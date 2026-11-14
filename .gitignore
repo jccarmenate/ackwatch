@@ -1,0 +1,10 @@
+target/
+node_modules/
+dist/
+.superpowers/
+
+# Capturas y trazas: nunca al repo, salvo fixtures de prueba
+*.etl
+*.pcap
+*.pcapng
+!crates/**/tests/fixtures/**

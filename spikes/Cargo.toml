@@ -1,0 +1,7 @@
+# DESECHABLE: prototipos de la Fase 0. Ningún crate de producto depende de esto.
+# Cada spike añade su crate a `members` al crearse.
+# s4-ui-volume es un proyecto Tauri con su propio Cargo.toml.
+[workspace]
+resolver = "3"
+members = []
+exclude = ["s4-ui-volume"]

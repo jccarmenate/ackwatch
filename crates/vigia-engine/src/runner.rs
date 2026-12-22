@@ -108,16 +108,15 @@ fn run(
     };
     let signatures = spawn_verifier(source.verifier(), monitor);
 
-    // Se pregunta siempre sin el cerrojo; si algo falla, vale lo que ya se sabía.
+    // Sin el cerrojo al preguntar. Si algo falla vale lo que ya se sabía, salvo la velocidad.
     for beat in 0_u64.. {
         if beat % SLOW_EVERY == 0
             && let Ok(adapters) = source.adapters()
         {
             lock(monitor).set_adapters(&adapters);
         }
-        if beat % COUNTERS_EVERY == 0
-            && let Ok(counters) = source.counters()
-        {
+        if beat % COUNTERS_EVERY == 0 {
+            let counters = source.counters().unwrap_or_default();
             lock(monitor).set_counters(counters, clock.now_ms());
         }
         let sockets = source.sockets();

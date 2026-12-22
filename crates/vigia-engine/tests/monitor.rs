@@ -145,6 +145,16 @@ fn totals_come_from_the_adapters_even_in_basic_mode() {
 }
 
 #[test]
+fn without_adapters_the_speed_is_unknown() {
+    let mut monitor = Monitor::new(FULL);
+    monitor.set_counters(Counters::from([(1, (0, 0))]), 1_000);
+    monitor.set_counters(Counters::from([(1, (5_000, 700))]), 2_000);
+    assert_eq!(totals(&monitor), (Some(5_000), Some(700)));
+    monitor.set_counters(Counters::new(), 3_000);
+    assert_eq!(totals(&monitor), (None, None));
+}
+
+#[test]
 fn restarted_or_new_counters_are_not_a_peak() {
     let mut monitor = monitor_with(FULL);
     let huge = 9_000_000_000;

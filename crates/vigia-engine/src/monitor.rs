@@ -126,7 +126,13 @@ impl Monitor {
         self.flows.set_adapters(adapters);
     }
 
+    /// Sin adaptadores no se sabe la velocidad: repetir la última sería mentir.
     pub fn set_counters(&mut self, counters: Counters, now_ms: u64) {
+        if counters.is_empty() {
+            self.counters = None;
+            self.totals.clear();
+            return;
+        }
         let Some((last, last_ms)) = self.counters.replace((counters.clone(), now_ms)) else {
             return;
         };

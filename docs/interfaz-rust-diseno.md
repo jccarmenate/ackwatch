@@ -74,6 +74,20 @@ adelante si, en este equipo:
 
 Si egui no cumple, se prueba Slint antes de escribir más código.
 
+**Resultado (2026-12-22): cumple.** Con datos inventados y sin el motor, que añade unos 19 MB:
+
+| Qué | Medido |
+| --- | --- |
+| Flotante visible, encima y con clics que la atraviesan | sí; el arreglo de egui 2537 funciona |
+| Solo la flotante | 58 MB y 0,02 % |
+| Tras abrir y cerrar la principal | 60 MB y 0,02 % |
+| Ventana principal abierta | 62 MB y 0,45 % |
+| Desplazar 100.000 filas | 100 % de 3.078 fotogramas en 20 ms o menos; el peor, 16,4 ms |
+
+Aprendido: las fuentes de egui no traen las flechas, hay que usar las de Windows; con fondo al 67 % se lee mal y al
+85 % bien; y mientras la tabla se desplaza sin pausa, la flotante no se actualiza (2,5 s de retraso en
+desplazamientos a ráfagas).
+
 ## Hecho cuando
 
 - No queda nada web en el repositorio y cada punto de "Ventana principal" funciona.

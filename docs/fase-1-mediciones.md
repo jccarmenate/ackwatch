@@ -36,3 +36,18 @@ Se usó `netstat` en lugar de `Get-NetTCPConnection` porque es más rápido, y a
 | Procesos sin ruta, usuario ni línea de comandos | 123 de 265 | 5 de 262 |
 | RTT | No | 19 de 20 conexiones a Internet |
 | Bytes y velocidades | No | Sí |
+
+## Rendimiento de la interfaz web
+
+Con administrador. Medición interrumpida en el minuto 20 porque se cerró la ventana; no se repite, porque esta interfaz se sustituye por una en Rust.
+
+| Qué | Resultado | Límite |
+| --- | --- | --- |
+| Memoria privada, en reposo / minuto 5 / 10 / 15 | 165 / 213,5 / 217,7 / 219,5 MB | 250 MB |
+| De ella, el programa en Rust | 13 / 16 / 18 / 19 MB | — |
+| Procesador, por ciclos | 0,39 % | 2 % |
+| Eventos perdidos bajando 200 MB | 0 | 0 |
+| Fotogramas en 20 ms o menos, con el detalle abierto | 100 % de 3.592 | 95 % |
+| Crecimiento entre los minutos 5 y 30 | sin dato; 6 MB hasta el 15 | 10 MB |
+
+El tiempo de procesador que da Windows se queda corto en este equipo (24 % para un núcleo ocupado al 98 %), así que las cifras valen solo por ciclos.

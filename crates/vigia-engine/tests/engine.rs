@@ -48,7 +48,7 @@ fn hello_with_matching_protocol_is_welcomed() {
 
 #[test]
 fn hello_with_other_protocol_is_a_mismatch() {
-    let events = Engine::new().handle(Command::Hello { protocol: 2 });
+    let events = Engine::new().handle(Command::Hello { protocol: 99 });
     assert_eq!(events.len(), 1);
     assert_error(&events[0], ErrorCode::ProtocolMismatch);
 }

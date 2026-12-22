@@ -68,7 +68,7 @@ pub fn enrich(process: &mut ProcessInfo) {
 }
 
 /// Nombre, padre e inicio de todos: esto lo da Windows sin permisos.
-fn list() -> io::Result<Vec<ProcessInfo>> {
+pub fn list() -> io::Result<Vec<ProcessInfo>> {
     // De u64 para que esté alineado como la estructura.
     let mut buffer = vec![0_u64; 64 * 1024];
     for _ in 0..5 {

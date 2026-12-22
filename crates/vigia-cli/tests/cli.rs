@@ -78,3 +78,22 @@ fn pipe_survives_garbage() {
     }
     assert_eq!(lines[3], WELCOME);
 }
+
+/// Contra este equipo: vale con y sin administrador.
+#[test]
+fn monitor_reports_status_and_processes() {
+    let args = ["monitor", "--seconds", "2", "--json"];
+    let output = cli().args(args).output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    let events: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let last = |evt: &str| events.iter().rfind(|event| event["evt"] == evt).unwrap();
+    let status = last("monitor_status");
+    assert!(["full", "basic"].contains(&status["level"].as_str().unwrap()));
+    assert!(status["processes"].as_u64().unwrap() > 0);
+    assert!(!last("process_rows")["rows"].as_array().unwrap().is_empty());
+    assert!(last("connection_rows")["total"].is_u64());
+}

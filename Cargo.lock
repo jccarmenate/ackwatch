@@ -3526,6 +3526,7 @@ dependencies = [
  "tauri-build",
  "vigia-engine",
  "vigia-protocol",
+ "vigia-win",
 ]
 
 [[package]]
@@ -3536,6 +3537,7 @@ dependencies = [
  "tempfile",
  "vigia-engine",
  "vigia-protocol",
+ "vigia-win",
 ]
 
 [[package]]

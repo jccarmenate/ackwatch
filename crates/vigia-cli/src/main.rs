@@ -3,21 +3,92 @@
 use std::{
     io::{self, BufRead, Write},
     process::ExitCode,
+    time::Duration,
 };
 
 use vigia_engine::Engine;
-use vigia_protocol::{Command, ErrorCode, Event};
+use vigia_protocol::{Command, ErrorCode, Event, ProcessRow, Query, View};
+use vigia_win::WindowsSource;
+
+const USAGE: &str = "uso:
+  vigia-cli summary <ruta>
+  vigia-cli pipe
+  vigia-cli monitor [--seconds N] [--json]";
 
 fn main() -> io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["summary", path] => summary(path),
         ["pipe"] => pipe(),
-        _ => {
-            eprintln!("uso: vigia-cli summary <ruta> | vigia-cli pipe");
-            Ok(ExitCode::from(2))
+        ["monitor", ref options @ ..] => match monitor_options(options) {
+            Some((seconds, json)) => monitor(seconds, json),
+            None => usage(),
+        },
+        _ => usage(),
+    }
+}
+
+fn usage() -> io::Result<ExitCode> {
+    eprintln!("{USAGE}");
+    Ok(ExitCode::from(2))
+}
+
+fn monitor_options(options: &[&str]) -> Option<(u64, bool)> {
+    match options {
+        [] => Some((u64::MAX, false)),
+        ["--json", rest @ ..] => Some((monitor_options(rest)?.0, true)),
+        ["--seconds", n, rest @ ..] => Some((n.parse().ok()?, monitor_options(rest)?.1)),
+        _ => None,
+    }
+}
+
+/// Cada segundo, el estado y los 10 procesos con más tráfico. Con `--json`, los eventos
+/// tal cual, incluidas las conexiones.
+fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
+    let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));
+    let mut stdout = io::stdout().lock();
+    let query = |view| {
+        Command::Query(Query {
+            view,
+            filter: String::new(),
+            sort: None,
+            process: None,
+            offset: 0,
+            limit: 500,
+        })
+    };
+    for _ in 0..seconds {
+        std::thread::sleep(Duration::from_secs(1));
+        let mut events = engine.handle(Command::MonitorStatus);
+        events.extend(engine.handle(query(View::Processes)));
+        if json {
+            events.extend(engine.handle(query(View::Connections)));
+        }
+        for event in events {
+            match event {
+                event if json => writeln!(stdout, "{}", serde_json::to_string(&event)?)?,
+                Event::ProcessRows { mut rows, .. } => {
+                    let rate =
+                        |row: &ProcessRow| row.down_rate.unwrap_or(0) + row.up_rate.unwrap_or(0);
+                    rows.sort_by_key(|row| std::cmp::Reverse(rate(row)));
+                    for row in rows.iter().take(10) {
+                        let (down, up) = (known(row.down_rate), known(row.up_rate));
+                        writeln!(
+                            stdout,
+                            "  {:>6} {:<32} ↓{down} ↑{up}",
+                            row.key.pid, row.name
+                        )?;
+                    }
+                }
+                event => writeln!(stdout, "{event:?}")?,
+            }
         }
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn known(rate: Option<u64>) -> String {
+    rate.map_or("—".into(), |rate| format!("{rate} B/s"))
 }
 
 fn summary(path: &str) -> io::Result<ExitCode> {

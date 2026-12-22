@@ -12,7 +12,7 @@ use std::{
 
 use vigia_engine::system::{EventSink, SourceEvent};
 use vigia_protocol::BasicReason;
-use vigia_win::etw::EtwSession;
+use vigia_win::{etw::EtwSession, tcp_stats};
 
 type Events = Arc<Mutex<Vec<SourceEvent>>>;
 
@@ -207,4 +207,32 @@ fn drop_stops_the_session() {
     assert!(logman(&["query", "vigia-monitor", "-ets"]));
     drop(session);
     assert!(!logman(&["query", "vigia-monitor", "-ets"]));
+}
+
+/// Con las conexiones a Internet que ya tengan abiertas otros programas.
+#[test]
+#[ignore = "admin"]
+fn open_connections_have_rtt() {
+    let established = |s: &vigia_engine::system::Socket| {
+        s.state == Some(vigia_protocol::TcpState::Established) && !s.local.ip().is_loopback()
+    };
+    let sockets = vigia_win::tables::sockets().unwrap().into_iter();
+    let flows: Vec<_> = sockets
+        .filter(established)
+        .filter_map(|s| Some((s.local, s.remote?)))
+        .collect();
+    // La primera lectura activa la medida.
+    tcp_stats::read(&flows);
+    std::thread::sleep(Duration::from_secs(5));
+    let start = Instant::now();
+    let stats = tcp_stats::read(&flows);
+    let time = start.elapsed();
+    let rtts: Vec<_> = stats.iter().flatten().filter_map(|s| s.rtt_us).collect();
+    println!(
+        "{} conexiones, {} leídas en {time:?}, RTT {rtts:?}",
+        flows.len(),
+        stats.iter().flatten().count()
+    );
+    assert!(!rtts.is_empty());
+    assert!(rtts.iter().all(|rtt| (100..5_000_000).contains(rtt)));
 }

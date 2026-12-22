@@ -8,6 +8,7 @@ publish.workspace = true
 serde_json = "1.0.157"
 vigia-engine = { path = "../vigia-engine" }
 vigia-protocol = { path = "../vigia-protocol" }
+vigia-win = { version = "0.0.0", path = "../vigia-win" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

@@ -17,6 +17,18 @@ pub mod tables;
 pub mod tcp_stats;
 
 use etw::EtwSession;
+use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SLIST};
+
+/// El separador de listas de la región del usuario, el que espera Excel en un CSV.
+pub fn list_separator() -> char {
+    let mut text = [0; 8];
+    // SAFETY: escribe como mucho lo que mide el búfer.
+    let len = unsafe { GetLocaleInfoEx(None, LOCALE_SLIST, Some(&mut text)) };
+    let first = text.first().filter(|_| len > 1);
+    first
+        .and_then(|unit| char::from_u32((*unit).into()))
+        .unwrap_or(',')
+}
 
 /// Este equipo.
 #[derive(Default)]

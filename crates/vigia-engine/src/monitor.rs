@@ -281,19 +281,19 @@ impl Monitor {
 
     /// Todo lo que cumple la consulta, y cuántas filas son. Sin línea de comandos:
     /// suele llevar contraseñas y el fichero se comparte.
-    pub fn csv(&self, query: &Query, now_ms: u64) -> Result<(String, u32), Event> {
+    pub fn csv(&self, query: &Query, separator: char, now_ms: u64) -> Result<(String, u32), Event> {
         Ok(match query.view {
             View::Processes => {
                 let (table, items) = self.select_processes(query, now_ms)?;
-                (view::csv(&table, &items), items.len() as u32)
+                (view::csv(&table, &items, separator), items.len() as u32)
             }
             View::Connections => {
                 let (table, items) = self.select_flows(query, now_ms)?;
-                (view::csv(&table, &items), items.len() as u32)
+                (view::csv(&table, &items, separator), items.len() as u32)
             }
             View::Ports => {
                 let (table, items) = self.select_ports(query, now_ms)?;
-                (view::csv(&table, &items), items.len() as u32)
+                (view::csv(&table, &items, separator), items.len() as u32)
             }
         })
     }

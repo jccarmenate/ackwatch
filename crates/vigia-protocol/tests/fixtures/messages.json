@@ -17,7 +17,8 @@
     {
       "cmd": "export_csv",
       "query": { "view": "ports", "filter": "", "sort": null, "process": null, "offset": 0, "limit": 0 },
-      "path": "C:\\Users\\José\\puertos.csv"
+      "path": "C:\\Users\\José\\puertos.csv",
+      "separator": ";"
     }
   ],
   "events": [

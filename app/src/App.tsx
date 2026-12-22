@@ -72,10 +72,11 @@ function Monitor() {
 
   const exportCsv = async () => {
     setMessage("");
-    const path = await invoke<string | null>("pick_csv_path", { suggested: `vigia-${t(view).toLowerCase()}.csv` });
-    if (path === null) return;
+    const target = await invoke<[path: string, separator: string] | null>("pick_csv_path", { suggested: `vigia-${t(view).toLowerCase()}.csv` });
+    if (target === null) return;
+    const [path, separator] = target;
     const query = { view, filter, sort: sorts[view] ?? null, process: null, offset: 0, limit: 0 };
-    const [event] = await send({ cmd: "export_csv", query, path });
+    const [event] = await send({ cmd: "export_csv", query, path, separator });
     setMessage(event?.evt === "exported" ? t("exported", { rows: event.rows }) : t("export_failed"));
   };
 

@@ -28,6 +28,8 @@ pub enum Command {
     ExportCsv {
         query: Query,
         path: String,
+        /// El de la región de quien exporta: con otro, Excel lo abre en una sola columna.
+        separator: char,
     },
 }
 

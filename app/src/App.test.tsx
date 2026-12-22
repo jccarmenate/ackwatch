@@ -127,7 +127,7 @@ it("Entrar sobre una conexión abre su proceso y Escape lo cierra", async () => 
 });
 
 it("exporta lo buscado y ordenado, y dice cuántas filas", async () => {
-  const asked = fakeEngine({}, { pick_csv_path: "C:\\p.csv" });
+  const asked = fakeEngine({}, { pick_csv_path: ["C:\\p.csv", ";"] });
   render(<App />);
   await screen.findByText("chrome.exe");
   fireEvent.click(screen.getByRole("button", { name: "PID" }));
@@ -136,7 +136,7 @@ it("exporta lo buscado y ordenado, y dice cuántas filas", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Exportar a CSV" }));
   await screen.findByText("600 filas exportadas");
   expect(asked.find((cmd) => cmd.cmd === "export_csv")).toEqual({
-    cmd: "export_csv", path: "C:\\p.csv",
+    cmd: "export_csv", path: "C:\\p.csv", separator: ";",
     query: { view: "processes", filter: "chrome", sort: { column: "pid", desc: true }, process: null, offset: 0, limit: 0 },
   });
 });
@@ -149,7 +149,7 @@ it("no exporta si se cancela, y avisa si no se puede guardar", async () => {
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("pick_csv_path", { suggested: "vigia-procesos.csv" }));
   await new Promise((done) => setTimeout(done, 50));
   expect(asked.some((cmd) => cmd.cmd === "export_csv")).toBe(false);
-  asked = fakeEngine({ exported: { evt: "error", code: "io", message: "x" } }, { pick_csv_path: "Z:\\p.csv" });
+  asked = fakeEngine({ exported: { evt: "error", code: "io", message: "x" } }, { pick_csv_path: ["Z:\\p.csv", ";"] });
   fireEvent.click(button);
   await screen.findByText(/No se pudo guardar/);
 });

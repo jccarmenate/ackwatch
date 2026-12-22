@@ -228,3 +228,15 @@ fn store_apps_are_signed() {
     }
     println!("{} aplicaciones de la Store", paths.len());
 }
+
+#[test]
+fn list_separator_is_the_one_in_the_control_panel() {
+    let query = r"HKCU\Control Panel\International";
+    let out = std::process::Command::new("reg")
+        .args(["query", query, "/v", "sList"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&out.stdout).into_owned();
+    let expected = out.trim().chars().last().unwrap();
+    assert_eq!(vigia_win::list_separator(), expected, "{out}");
+}

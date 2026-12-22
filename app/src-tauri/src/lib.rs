@@ -15,12 +15,13 @@ fn engine_command(cmd: Command, engine: State<'_, Mutex<Engine>>) -> Vec<Event> 
         .handle(cmd)
 }
 
-/// `None` si se cancela.
+/// La ruta y el separador que espera Excel en este equipo. `None` si se cancela.
 #[tauri::command(async)]
-fn pick_csv_path(suggested: String, app: AppHandle) -> Option<String> {
+fn pick_csv_path(suggested: String, app: AppHandle) -> Option<(String, char)> {
     let dialog = app.dialog().file().add_filter("CSV", &["csv"]);
     let path = dialog.set_file_name(suggested).blocking_save_file()?;
-    Some(path.into_path().ok()?.to_string_lossy().into_owned())
+    let path = path.into_path().ok()?.to_string_lossy().into_owned();
+    Some((path, vigia_win::list_separator()))
 }
 
 /// Si se acepta el aviso de Windows, esta ventana se cierra; si se cancela, no pasa nada.

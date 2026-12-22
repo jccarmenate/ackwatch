@@ -25,7 +25,7 @@ export type Command =
   | { cmd: "monitor_status" }
   | ({ cmd: "query" } & Query)
   | { cmd: "process_detail"; process: ProcessKey }
-  | { cmd: "export_csv"; query: Query; path: string };
+  | { cmd: "export_csv"; query: Query; path: string; separator: string };
 
 const ERROR_CODES = [
   "bad_request",

@@ -356,12 +356,21 @@ fn csv_is_safe_to_open() {
         SourceEvent::ProcessStarted(info(30, "=cmd,\"x\"", 1)),
         1_500,
     );
-    let (csv, rows) = monitor.csv(&query(View::Processes), 1_500).unwrap();
+    let (csv, rows) = monitor.csv(&query(View::Processes), ',', 1_500).unwrap();
     assert_eq!(rows, 5);
     assert!(csv.starts_with("\u{feff}name,pid,"));
     assert!(csv.contains("\r\n\"'=cmd,\"\"x\"\"\",30,"));
     assert!(csv.ends_with("\r\n") && !csv.replace("\r\n", "").contains('\n'));
     assert!(!csv.contains("secreto"));
+}
+
+#[test]
+fn csv_quotes_the_chosen_separator() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(SourceEvent::ProcessStarted(info(30, "a;b.exe", 1)), 1_500);
+    let (csv, _) = monitor.csv(&query(View::Processes), ';', 1_500).unwrap();
+    assert!(csv.starts_with("\u{feff}name;pid;"));
+    assert!(csv.contains("\r\n\"a;b.exe\";30;"));
 }
 
 #[test]
@@ -377,7 +386,7 @@ fn csv_ignores_the_page() {
         offset: 10,
         ..query(View::Connections)
     };
-    let (csv, rows) = monitor.csv(&page, 1_500).unwrap();
+    let (csv, rows) = monitor.csv(&page, ',', 1_500).unwrap();
     assert_eq!((rows, csv.lines().count()), (600, 601));
     assert_eq!(
         csv.lines().next().unwrap(),
@@ -502,6 +511,7 @@ fn export_writes_the_file() {
     let export = |path: &std::path::Path| Command::ExportCsv {
         query: query(View::Processes),
         path: path.to_str().unwrap().into(),
+        separator: ';',
     };
     let deadline = Instant::now() + Duration::from_secs(2);
     while engine.handle(export(&path)) != [Event::Exported { rows: 1 }] {
@@ -511,7 +521,7 @@ fn export_writes_the_file() {
     assert!(
         std::fs::read_to_string(&path)
             .unwrap()
-            .contains("chrome.exe,10,")
+            .contains("chrome.exe;10;")
     );
     let events = engine.handle(export(&dir.path().join("no existe").join("a.csv")));
     assert!(matches!(

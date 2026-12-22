@@ -100,39 +100,40 @@ pub fn page<'a, T>(items: &'a [T], query: &Query) -> &'a [T] {
 }
 
 /// Con BOM y CRLF, para que Excel lea bien los acentos.
-pub fn csv<T: Table>(table: &T, items: &[T::Item]) -> String {
+pub fn csv<T: Table>(table: &T, items: &[T::Item], separator: char) -> String {
     let mut out = String::from("\u{feff}");
     let header = T::COLUMNS.iter().map(|column| Some(Cell::label(column)));
-    push_line(&mut out, header);
+    push_line(&mut out, header, separator);
     for item in items {
         push_line(
             &mut out,
             T::COLUMNS.iter().map(|column| table.cell(item, *column)),
+            separator,
         );
     }
     out
 }
 
-fn push_line(out: &mut String, cells: impl Iterator<Item = Option<Cell>>) {
+fn push_line(out: &mut String, cells: impl Iterator<Item = Option<Cell>>, separator: char) {
     for (n, cell) in cells.enumerate() {
         if n > 0 {
-            out.push(',');
+            out.push(separator);
         }
         match cell {
             Some(Cell::Number(number)) => out.push_str(&number.to_string()),
             Some(Cell::Address(address)) => out.push_str(&address.to_string()),
-            Some(Cell::Text(text)) => push_text(out, &text),
+            Some(Cell::Text(text)) => push_text(out, &text, separator),
             None => {}
         }
     }
     out.push_str("\r\n");
 }
 
-fn push_text(out: &mut String, text: &str) {
+fn push_text(out: &mut String, text: &str, separator: char) {
     // Una hoja de cálculo ejecutaría como fórmula lo que empiece así.
     let formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
     let guard = if formula { "'" } else { "" };
-    if formula || text.contains([',', '"', '\r', '\n']) {
+    if formula || text.contains([separator, '"', '\r', '\n']) {
         out.push_str(&format!("\"{guard}{}\"", text.replace('"', "\"\"")));
     } else {
         out.push_str(text);

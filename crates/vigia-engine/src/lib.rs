@@ -56,7 +56,11 @@ impl Engine {
             Command::ProcessDetail { process } => {
                 self.ask(|monitor, now| monitor.detail(process, now))
             }
-            Command::ExportCsv { query, path } => self.export(&query, &path),
+            Command::ExportCsv {
+                query,
+                path,
+                separator,
+            } => self.export(&query, &path, separator),
         }
     }
 
@@ -67,18 +71,20 @@ impl Engine {
         }]
     }
 
-    fn export(&self, query: &Query, path: &str) -> Vec<Event> {
+    fn export(&self, query: &Query, path: &str, separator: char) -> Vec<Event> {
         let Some(runner) = &self.runner else {
             return vec![unavailable()];
         };
         // El disco puede tardar: se escribe con el monitor ya libre.
-        vec![match runner.ask(|monitor, now| monitor.csv(query, now)) {
-            Ok((csv, rows)) => match std::fs::write(path, csv) {
-                Ok(()) => Event::Exported { rows },
-                Err(error) => error_event(SourceError::Io(error)),
+        vec![
+            match runner.ask(|monitor, now| monitor.csv(query, separator, now)) {
+                Ok((csv, rows)) => match std::fs::write(path, csv) {
+                    Ok(()) => Event::Exported { rows },
+                    Err(error) => error_event(SourceError::Io(error)),
+                },
+                Err(event) => event,
             },
-            Err(event) => event,
-        }]
+        ]
     }
 }
 

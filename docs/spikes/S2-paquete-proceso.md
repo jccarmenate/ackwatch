@@ -1,0 +1,83 @@
+# S2 — ¿se puede unir cada paquete de Npcap con su proceso?
+
+2026-12-22 · Intel Core Ultra 9 185H · 16 GB · Windows 11 Home 10.0.22631 · adaptador de ExpressVPN (TUN) sobre Wi-Fi Intel AX211 · Npcap 1.88
+
+## Veredicto: PASA
+
+Medido una sola vez y con la VPN activa. Ver "No medido".
+
+## Números
+
+45 segundos, 25.181 paquetes, 128 flujos. Las tres columnas son del mismo tráfico.
+
+| Métrica | Umbral (ambas) | Ambas | Solo ETW | Solo tabla |
+| --- | --- | --- | --- | --- |
+| Paquetes atribuidos | ≥ 95 % | 100,00 % | 99,98 % | 99,77 % |
+| Bytes TCP atribuidos | ≥ 99 % | 100,00 % | 100,00 % | 99,98 % |
+| Paquetes UDP atribuidos | — | 100,00 % | 100,00 % | 99,94 % |
+| Del primer paquete al PID, p50 | — | 64 ms | 493 ms | 63 ms |
+| Del primer paquete al PID, p95 | — | 497 ms | 959 ms | 125 ms |
+| Del primer paquete al PID, máximo | — | 734 ms | 15.850 ms | 126 ms |
+
+| Otras comprobaciones | Umbral | Medido |
+| --- | --- | --- |
+| PID distintos entre ETW y tabla | 0 | 0 de 110 flujos (88 TCP, 22 UDP) |
+| Paquetes perdidos por la captura | — | 0 |
+| Bytes TCP recibidos: Npcap / ETW | — | 15.543.357 / 15.389.939 (−1,0 %) |
+| Bytes TCP enviados: Npcap / ETW | — | 211.049 / 210.802 (−0,1 %) |
+| Bytes UDP recibidos: Npcap / ETW | — | 598.375 / 604.893 (+1,1 %) |
+| Bytes UDP enviados: Npcap / ETW | — | 209.935 / 211.772 (+0,9 %) |
+
+Los volúmenes cierran lo que S1 dejó pendiente: el envío y el UDP también cuadran, con un
+margen del 1,1 %. No se ha investigado la causa de esa diferencia.
+
+## Cómo se midió
+
+El programa como administrador y, a la vez, el tráfico de prueba sin elevar:
+
+```powershell
+.\target\release\s2-attribution.exe --seconds 45 --out target\s2-medicion.txt
+.\s2-attribution\escenario.ps1
+```
+
+Desviaciones del plan:
+
+- **Una medición en vez de tres.** El programa evalúa las tres fuentes sobre los mismos
+  paquetes: compara mejor que tres ejecuciones con tráfico distinto, pero no dice cuánto
+  varía el resultado de una vez a otra.
+- Chrome sin ventana y con perfil temporal, para no abrir pestañas en el del usuario.
+- El tráfico multicast y de difusión se cuenta aparte. No hubo.
+
+**No medido:**
+
+- **Sin VPN.** Por el Wi-Fi solo se vio el flujo del túnel (100 % atribuido en 15 s, solo
+  con la tabla). Falta el caso normal: muchos flujos directamente sobre Wi-Fi o Ethernet.
+- **QUIC a fondo.** Hubo 60 paquetes UDP al puerto 443, todos atribuidos, pero la página
+  forzada a QUIC falló (`ERR_QUIC_PROTOCOL_ERROR`). El resto del UDP usaba otros puertos.
+- **ICMP.** `ping` fallaba en este equipo ("General failure"). Ninguna de las dos fuentes
+  lo cubre, así que saldrá sin dueño.
+- **Alta velocidad.** Fueron unos 560 paquetes por segundo.
+
+## Hallazgos que afectan al diseño
+
+- **Las dos fuentes se complementan.** La tabla responde antes y ETW recoge los flujos
+  breves que ya no están en ella. Juntas no dejaron nada sin dueño.
+- **La tabla sola ya da el 99,8 %** y aquí funcionó sin administrador, igual que la
+  captura. Hace posible un modo sin elevar. Depende de que Npcap no se haya instalado con
+  acceso solo para administradores.
+- **ETW cuenta envíos que no llegan a salir.** En S1 hubo consultas DNS con origen en el
+  Wi-Fi, pero al repetir consultas y capturar en ese adaptador no apareció ninguna.
+  Probablemente las bloquea la VPN; no se ha confirmado. Si hay Npcap, conviene
+  distinguir "intentado" de "enviado".
+- **Npcap deja `wpcap.dll` fuera de la ruta de búsqueda.** Enlazar sin más impide arrancar.
+  Se resuelve con `/DELAYLOAD:wpcap.dll` y `LoadLibraryExW`. Esto debería permitir también
+  arrancar sin Npcap, pero falta probarlo en un equipo que no lo tenga.
+- **El tipo de enlace cambia según el adaptador:** Ethernet (1) en el Wi-Fi, IP sin cabecera
+  (12) en la VPN, 0 en el bucle local.
+- En los eventos UDP recibidos hay que intercambiar los extremos (ver S1).
+
+## Decisión
+
+El motor usa las dos fuentes: la tabla al aparecer un flujo nuevo, como mucho cada 100 ms,
+y ETW en continuo. Gana la primera que responda. La interfaz debe admitir que el nombre
+del programa aparezca hasta un segundo después que el paquete.

@@ -52,7 +52,10 @@ Tampoco se ha probado a alta velocidad, así que "0 perdidos" vale para ~1 MB/s.
   arranques de proceso (proveedor `Microsoft-Windows-Kernel-Process`).
 - **El tráfico local también cuenta.** Las conexiones a 127.0.0.1 generan eventos, y en
   los dos extremos. Deben separarse del uso de red.
-- **`saddr` es siempre el extremo local**, también al recibir. No hay que orientar la conexión.
+- **Los extremos cambian según el protocolo.** En TCP `saddr` es siempre el local, también al
+  recibir. En UDP recibido (43 y 59) `saddr` es el remoto y hay que intercambiarlos. El
+  programa de S1 no lo hace: sus totales por proceso son correctos, pero parte cada flujo
+  UDP en dos líneas `CONN`.
 - **Los puertos llegan en orden de red** y `ferrisetw` no los convierte.
 - **Hasta 1 s de retraso** (p99), por el vaciado de búferes de ETW. La atribución de cada
   paquete tiene que admitir que el dueño llegue tarde.

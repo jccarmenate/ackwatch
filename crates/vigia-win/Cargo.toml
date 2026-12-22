@@ -6,3 +6,13 @@ publish.workspace = true
 
 [dependencies]
 vigia-engine = { path = "../vigia-engine" }
+vigia-protocol = { path = "../vigia-protocol" }
+
+[dependencies.windows]
+version = "0.62"
+features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+]

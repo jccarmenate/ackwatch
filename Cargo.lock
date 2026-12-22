@@ -3414,6 +3414,8 @@ name = "vigia-win"
 version = "0.0.0"
 dependencies = [
  "vigia-engine",
+ "vigia-protocol",
+ "windows",
 ]
 
 [[package]]

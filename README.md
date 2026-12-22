@@ -3,7 +3,7 @@
 Diagnóstico de red para Windows: qué proceso habla con quién, por dónde, y qué se dicen. "Vigía" es un nombre de trabajo.
 
 - Plan de acción: [docs/plan-de-accion.md](docs/plan-de-accion.md)
-- Fase en curso: [docs/fase-1-plan.md](docs/fase-1-plan.md)
+- Fase en curso: [docs/fase-1-plan.md](docs/fase-1-plan.md), con la interfaz de [docs/interfaz-rust-diseno.md](docs/interfaz-rust-diseno.md)
 - Mediciones: [docs/fase-1-mediciones.md](docs/fase-1-mediciones.md)
 - Antes de cada versión: [docs/lista-de-comprobacion.md](docs/lista-de-comprobacion.md)
 
@@ -11,32 +11,34 @@ Diagnóstico de red para Windows: qué proceso habla con quién, por dónde, y q
 
 Enseña en vivo qué programas usan la red: velocidad y bytes por proceso, conexiones con su RTT y sus retransmisiones, y puertos a la escucha, con la marca de si se ven desde la red o solo desde este equipo. Cada programa enseña su firma, su usuario y los servicios que contiene.
 
+- **Velocidad en pantalla**: una ventana pequeña, siempre encima, con la velocidad total y la aplicación que más consume. Los clics la atraviesan. La esquina se elige en el icono junto al reloj; se quita desde ahí o desde el pie de la ventana.
+- **Cerrar** la ventana principal deja la flotante y el icono en marcha. Con la flotante quitada, termina el programa.
 - **Doble clic o Entrar** sobre una fila abre el detalle de su proceso. **Ctrl+F** busca por nombre, PID, dirección o puerto. Un clic en una cabecera ordena. **Ctrl+C** copia la fila.
 - **Exportar a CSV** guarda todo lo buscado, no solo lo visible, con el separador de tu región para que Excel lo abra en columnas.
-- **Sin administrador** se ven procesos, conexiones y puertos, pero no bytes, velocidades ni RTT: Windows no los da. "Reiniciar como administrador" los activa.
+- **Sin administrador** se ven procesos, conexiones y puertos, y la velocidad total, pero no los bytes, las velocidades ni el RTT de cada programa: Windows no los da. "Reiniciar como administrador" los activa.
 
 Límites conocidos:
 
-- Con una VPN activa, el tráfico aparece en cada programa y otra vez en el proceso del túnel. El total de arriba no lo cuenta dos veces.
-- Solo una ventana a la vez puede medir. Las demás funcionan sin bytes.
+- Con una VPN activa, el tráfico aparece en cada programa y otra vez en el proceso del túnel. El total no lo cuenta dos veces: sale de los adaptadores físicos, con cabeceras incluidas, y por eso no cuadra al byte con la suma de los programas.
+- Abrirla otra vez trae delante la que ya está en marcha.
+- La ventana flotante no se ve sobre juegos en pantalla completa exclusiva.
 - Nada se guarda al cerrar: el historial llega en la Fase 5.
-- El instalador no está firmado. Windows avisará al abrirlo: es solo para uso propio.
+- El programa no está firmado y todavía no tiene instalador. Windows puede avisar al abrirlo: es solo para uso propio.
 - No ve el contenido de los paquetes, y nada sale del equipo.
 
 ## Compilar
 
 ```powershell
-npm --prefix app ci
-npm --prefix app run tauri build
+cargo build --release -p vigia
 ```
 
-El instalador queda en `target\release\bundle\`.
+Queda en `target\release\vigia.exe`, un solo fichero.
 
 ## Entorno
 
 Windows 10 22H2 o Windows 11, x64.
 
-1. **Herramientas de compilación C++** (Tauri en Windows necesita MSVC). En una terminal de administrador:
+1. **Herramientas de compilación C++** (Rust en Windows las usa para enlazar). En una terminal de administrador:
 
    ```powershell
    winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
@@ -52,8 +54,6 @@ Windows 10 22H2 o Windows 11, x64.
    Comprobación: `rustc -vV` dentro del repo muestra `host: x86_64-pc-windows-msvc`.
 
 3. **SDK de Npcap**, solo para capturar paquetes (los spikes ya retirados y, más adelante, la Fase 3). Descargar "Npcap SDK" de <https://npcap.com/#download>, extraer en `C:\npcap-sdk` y ejecutar `setx NPCAP_SDK_DIR C:\npcap-sdk`. La variable existe en las terminales abiertas después.
-
-4. **Node y npm** para la interfaz.
 
 Npcap (el runtime) no se incluye ni se redistribuye con Vigía. Quien quiera capturar paquetes lo instala por su cuenta desde npcap.com.
 

@@ -2,7 +2,7 @@
 
 2026-11-10 · actualizado el 2026-12-22 con los resultados de la [Fase 0](spikes/RESUMEN.md)
 
-> Producto para distribuir · Windows 10/11 x64 · Rust + Tauri · Npcap + ETW · "Vigía" es nombre de trabajo
+> Producto para distribuir · Windows 10/11 x64 · Rust · Npcap + ETW · "Vigía" es nombre de trabajo
 
 ## La decisión
 
@@ -33,7 +33,8 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 | Decisión | Elección |
 | --- | --- |
 | Propósito | Producto para distribuir a usuarios reales |
-| Stack | Rust (motor) + Tauri 2 (UI en WebView2) |
+| Stack | Todo en Rust, sin nada web: interfaz con egui (decidido el 2026-12-22; antes, Tauri y React) |
+| Velocidad en pantalla | Ventana flotante con la velocidad y la aplicación que más consume ([diseño](interfaz-rust-diseno.md)) |
 | Captura y atribución | Npcap (paquetes) + ETW (qué proceso), sin driver propio |
 | Ampliaciones | Historial y alertas · GeoIP/ASN/reputación · Diagnóstico activo · Bloquear/cortar por app |
 
@@ -46,7 +47,6 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 | Windows 10 22H2 y Windows 11, solo x64 al principio | ARM64 queda fuera hasta después de la 1.0 |
 | Interfaz en español e inglés desde el principio | Un producto para distribuir necesita inglés; poner el catálogo de textos el primer día es barato, añadirlo después no |
 | Solo se observa el equipo local | Sin captura remota, sin agentes, sin modo oculto |
-| Frontend en React + TypeScript | Por ecosistema de tablas virtualizadas y gráficas; si prefieres Svelte o Solid, se cambia sin tocar el motor |
 
 **Decisiones de producto que siguen abiertas** (ninguna bloquea la Fase 0; todas tienen fecha límite en la hoja de ruta):
 
@@ -102,12 +102,12 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 ## Arquitectura
 
 ```
-┌───────────────── UI · Tauri + WebView2 · sin privilegios ─────────────────┐
+┌──────────────────── UI · Rust + egui · sin privilegios ───────────────────┐
 │  Procesos · Conexiones · Puertos · Proxys · Paquetes · Historial · ...    │
-│  React + TypeScript · tablas virtualizadas · gráficas                     │
+│  tablas virtualizadas · gráficas · ventana flotante                       │
 └──────────────────────────────────▲────────────────────────────────────────┘
                                    │  protocolo: comandos ↓  eventos por lotes ↑
-                                   │  (IPC de Tauri en desarrollo · named pipe en producción)
+                                   │  (mismo proceso en desarrollo · named pipe en producción)
 ┌──────────────────────────────────┴────────────────────────────────────────┐
 │                      Motor · Rust · con privilegios                       │
 │                                                                           │
@@ -125,7 +125,7 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 
 **1. El motor es dueño de los datos; la interfaz solo pide ventanas.** Una captura tiene millones de filas y la tabla de conexiones cambia cientos de veces por segundo. La interfaz nunca recibe "todo": se suscribe a una vista (orden, filtro, filas de la *i* a la *j*) y el motor le envía diferencias agrupadas unas 4 veces por segundo. Es lo que permite que la interfaz vaya fluida con cualquier volumen.
 
-**2. La frontera motor↔interfaz es un protocolo de mensajes desde el primer día.** En desarrollo, motor e interfaz viven en el mismo proceso elevado. En producción, el motor pasa a un servicio de Windows y la interfaz corre sin privilegios, hablando por named pipe. Si la frontera es un protocolo serializable desde el principio, ese cambio es sustituir el transporte, no reescribir. Motivo de fondo: un WebView elevado que además analiza tráfico de red no es algo que se deba distribuir.
+**2. La frontera motor↔interfaz es un protocolo de mensajes desde el primer día.** En desarrollo, motor e interfaz viven en el mismo proceso elevado. En producción, el motor pasa a un servicio de Windows y la interfaz corre sin privilegios, hablando por named pipe. Si la frontera es un protocolo serializable desde el principio, ese cambio es sustituir el transporte, no reescribir. Motivo de fondo: una interfaz elevada que además analiza tráfico de red no es algo que se deba distribuir.
 
 **3. Toda fuente de datos de Windows está detrás de un trait con una implementación de reproducción.** La captura tiene tres backends (Npcap, nativo, fichero pcapng); ETW e IP Helper tienen versión "grabada". Así casi todo el motor se prueba sin administrador, sin Npcap y en CI, donde Npcap gratuito no se puede instalar en silencio.
 
@@ -143,7 +143,7 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 | `vigia-engine` | Tabla de flujos, atribución, enriquecimiento, almacén, alertas, SQLite. Define los traits de las fuentes de datos | `vigia-protocol`, `vigia-dissect`, `vigia-filter` |
 | `vigia-win` | Todo lo que toca Windows: ETW, IP Helper, captura, proxy, firewall, Wi-Fi, ICMP. Implementa los traits del motor | `windows`, `vigia-engine` |
 | `vigia-cli` | Herramienta de desarrollo: el motor sin interfaz, para pruebas y spikes | `vigia-engine` |
-| `vigia-app` (`app/`) | Carcasa Tauri e interfaz React; en desarrollo aloja el motor en el mismo proceso | `vigia-protocol`, `vigia-engine` |
+| `vigia-app` | Interfaz con egui: ventana principal, flotante e icono. Genera `vigia.exe`; en desarrollo aloja el motor en el mismo proceso | `vigia-protocol`, `vigia-engine`, `vigia-win` |
 | `vigia-service` | Anfitrión del motor como servicio de Windows (Fase 5) | `vigia-engine` |
 
 ### De dónde sale cada dato
@@ -175,7 +175,6 @@ Las marcadas con (S) se confirmaron en los spikes de la Fase 0.
 | **GeoIP/ASN** | DB-IP Lite: Creative Commons con atribución, actualización mensual. GeoLite2 tiene un EULA más restrictivo | DB-IP Lite en formato MMDB, con atribución en "Acerca de". Leer sus términos completos antes de empaquetar |
 | **Listas de reputación** | Cada lista tiene su licencia; algunas restringen el uso comercial | Revisar una por una antes de incluirlas. La consulta es siempre local: ninguna IP del usuario sale del equipo |
 | **Firma de código** | Azure Artifact Signing (~10 $/mes) admite personas físicas solo en EE. UU. y Canadá, y organizaciones en EE. UU., Canadá, UE y Reino Unido | Decidir la vía al inicio de la Fase 9: Artifact Signing con entidad, certificado OV de una CA, o un programa de firma para código abierto si el proyecto lo es (por verificar) |
-| **WebView2** | Viene con Windows 11; en Windows 10 puede faltar | El instalador incluye el bootstrapper |
 
 ## Hoja de ruta
 
@@ -237,7 +236,7 @@ De la Fase 0:
 - Búsqueda de texto simple en todas las tablas; copiar y exportar a CSV.
 - Catálogo de textos en español e inglés; tema claro y oscuro.
 
-**Criterio de salida:** una semana usándolo en lugar de TCPView sin tener que volver a abrir TCPView. Modo Monitor por debajo del 2% de CPU en reposo y de 250 MB de memoria en el equipo de referencia (eran 150 MB; S4 midió unos 200 MB con la tabla abierta, casi todos de WebView2). La atribución de S2 se repite sin VPN.
+**Criterio de salida:** una semana usándolo en lugar de TCPView sin tener que volver a abrir TCPView. Modo Monitor por debajo del 2% de CPU en reposo y de 250 MB de memoria en el equipo de referencia; solo con la flotante, por debajo del 0,5% y de 100 MB. La atribución de S2 se repite sin VPN.
 
 ### Fase 2 — Proxys y contexto de red (2 semanas) → 0.2
 
@@ -318,7 +317,7 @@ Aquí el motor se separa de la interfaz, porque historial y alertas exigen vigil
 
 ### Fase 9 — Producto (4 semanas) → 0.9 beta
 
-- Instalador (servicio, bootstrapper de WebView2, desinstalación limpia) y actualizaciones automáticas firmadas.
+- Instalador (servicio, desinstalación limpia) y actualizaciones automáticas firmadas.
 - Firma de código por la vía decidida; envío a Microsoft para análisis si algún antivirus lo marca.
 - Revisión de seguridad del servicio y del named pipe; campaña larga de fuzzing; perfilado de rendimiento y memoria.
 - Accesibilidad por teclado y lector de pantalla; revisión de las dos traducciones.

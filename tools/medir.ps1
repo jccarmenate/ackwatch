@@ -1,34 +1,31 @@
-# Procesador y memoria de Vigía y de todos sus procesos (WebView2 usa varios).
-# Uso, con Vigía abierta: .\tools\medir.ps1 [-Segundos 60]
+# Procesador y memoria de Vigía. Uso, con Vigía abierta: .\tools\medir.ps1 [-Segundos 60]
 param(
-    [int]$Id = (Get-Process vigia-app -ErrorAction Stop | Select-Object -First 1).Id,
+    [int]$Id = (Get-Process vigia -ErrorAction Stop | Select-Object -First 1).Id,
     [int]$Segundos = 60
 )
 
-function Get-Tree {
-    $all = Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object IDProcess
-    $tree = @($all | Where-Object IDProcess -eq $Id)
-    if (-not $tree) { throw "No hay ningún proceso $Id" }
-    for ($i = 0; $i -lt $tree.Count; $i++) {
-        $tree += @($all | Where-Object { $_.CreatingProcessID -eq $tree[$i].IDProcess -and $_.IDProcess -notin $tree.IDProcess })
-    }
-    $tree
-}
+# Por ciclos: el tiempo de procesador que da Windows puede quedarse corto.
+Add-Type -Namespace Vigia -Name Ciclos -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+[DllImport("kernel32.dll", SetLastError = true)] public static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
+'@
+# PROCESS_QUERY_LIMITED_INFORMATION: sirve también para una Vigía con administrador.
+$process = [Vigia.Ciclos]::OpenProcess(0x1000, $false, $Id)
+if ($process -eq [IntPtr]::Zero) { throw "No se puede leer el proceso $Id" }
+$hz = (Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0').'~MHz' * 1e6
 
-$before = Get-Tree
-if ($Segundos) { Start-Sleep $Segundos }
-$after = Get-Tree
-# Solo los que están en las dos fotos: el acumulado de uno que se va restaría.
-$ticks = 0
-foreach ($p in $after) {
-    $old = $before | Where-Object IDProcess -eq $p.IDProcess
-    if ($old) { $ticks += $p.PercentProcessorTime - $old.PercentProcessorTime }
-}
-$elapsed = $after[0].Timestamp_Sys100NS - $before[0].Timestamp_Sys100NS
+[ulong]$before = 0
+[ulong]$after = 0
+$null = [Vigia.Ciclos]::QueryProcessCycleTime($process, [ref]$before)
+$clock = [Diagnostics.Stopwatch]::StartNew()
+Start-Sleep $Segundos
+$null = [Vigia.Ciclos]::QueryProcessCycleTime($process, [ref]$after)
+$seconds = $clock.Elapsed.TotalSeconds
+
+$now = Get-Process -Id $Id
 [pscustomobject]@{
     # Del total del equipo, como la columna "Procesos" del Administrador de tareas.
-    CpuPct    = if ($Segundos) { [math]::Round(100 * $ticks / $elapsed / [Environment]::ProcessorCount, 2) }
-    PrivadaMB = [math]::Round(($after | Measure-Object PrivateBytes -Sum).Sum / 1MB, 1)
-    EnRamMB   = [math]::Round(($after | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB, 1)
-    Procesos  = ($after | ForEach-Object { "$($_.Name)=$([math]::Round($_.PrivateBytes / 1MB))" }) -join ' '
+    CpuPct    = [math]::Round(100 * ($after - $before) / $hz / $seconds / [Environment]::ProcessorCount, 2)
+    PrivadaMB = [math]::Round($now.PrivateMemorySize64 / 1MB, 1)
+    EnRamMB   = [math]::Round($now.WorkingSet64 / 1MB, 1)
 }

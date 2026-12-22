@@ -31,7 +31,9 @@ use eframe::{
     Storage,
     egui::{Context, Ui, ViewportBuilder, ViewportCommand, ViewportId, Visuals, WindowLevel},
 };
+use poll::Poll;
 use settings::Settings;
+use texts::Lang;
 use tray::{Act, Tray};
 use vigia_engine::Engine;
 use vigia_protocol::{Command, Query};
@@ -52,17 +54,16 @@ struct App {
     tray: Option<Tray>,
     /// Una vez creada, la flotante se oculta y no se destruye: con algunos controladores gráficos,
     /// destruir una ventana secundaria termina el programa.
-    overlay: Option<Arc<Mutex<Said>>>,
+    overlay: Option<Overlay>,
     /// Lo que se está guardando, mientras se elige el fichero.
     saving: Option<(Query, Receiver<Option<PathBuf>>)>,
 }
 
-/// Lo que se cuentan las dos ventanas.
-#[derive(Default)]
-struct Said {
-    status: Status,
-    /// Escala de la pantalla de la flotante, que puede no ser la de la principal.
-    scale: Option<f32>,
+struct Overlay {
+    /// Lo que enseña. La principal se redibuja mucho más a menudo.
+    status: Poll<Lang, Arc<Status>>,
+    /// Escala de su pantalla, que puede no ser la de la principal. Nada hasta su primer fotograma.
+    scale: Arc<Mutex<Option<f32>>>,
 }
 
 impl App {
@@ -102,9 +103,22 @@ impl App {
         if !shown && self.overlay.is_none() {
             return;
         }
-        let said = self.overlay.get_or_insert_default().clone();
-        let event = self.engine.handle(Command::MonitorStatus).pop();
-        let status = Status::of(event.as_ref());
+        let overlay = self.overlay.get_or_insert_with(|| Overlay {
+            // Algo menos de un segundo, que es cada cuánto se llega aquí en reposo.
+            status: Poll::new(0.9),
+            scale: Arc::default(),
+        });
+        let id = ViewportId::from_hash_of("flotante");
+        let lang = self.settings.lang;
+        let now = ui.input(|input| input.time);
+        overlay.status.refresh(lang, now, |_| {
+            ui.request_repaint_of(id);
+            let event = self.engine.handle(Command::MonitorStatus).pop();
+            Some(Arc::new(Status::of(event.as_ref())))
+        });
+        let Some(status) = overlay.status.value().cloned() else {
+            return;
+        };
         let size = overlay::size(&status);
         let mut builder = ViewportBuilder::default()
             .with_title(OVERLAY)
@@ -116,27 +130,22 @@ impl App {
             .with_resizable(false)
             .with_active(false)
             .with_visible(shown);
-        let scale = {
-            let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
-            said.status = status;
-            said.scale.unwrap_or(ui.pixels_per_point())
-        };
+        let own_scale = overlay.scale.clone();
+        let scale = *own_scale.lock().unwrap_or_else(PoisonError::into_inner);
+        let scale = scale.unwrap_or(ui.pixels_per_point());
         if let Some(area) = desktop::work_area() {
             let corner = self.settings.corner;
             builder = builder.with_position(overlay::place(area, scale, size, corner));
         }
-        let id = ViewportId::from_hash_of("flotante");
-        let lang = self.settings.lang;
         ui.show_viewport_deferred(id, builder, move |ui, _| {
-            let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
-            if said.scale.replace(ui.pixels_per_point()).is_none() {
+            let mut scale = own_scale.lock().unwrap_or_else(PoisonError::into_inner);
+            if scale.replace(ui.pixels_per_point()).is_none() {
                 // Pedirlo al crearla no basta: no se vería (egui 2537).
                 ui.send_viewport_cmd(ViewportCommand::MousePassthrough(true));
             }
-            overlay::show(ui, &said.status, lang);
+            overlay::show(ui, &status, lang);
         });
         desktop::keep_in_background(OVERLAY);
-        ui.request_repaint_of(id);
     }
 }
 

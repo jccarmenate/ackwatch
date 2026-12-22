@@ -51,3 +51,22 @@ Con administrador. Medición interrumpida en el minuto 20 porque se cerró la ve
 | Crecimiento entre los minutos 5 y 30 | sin dato; 6 MB hasta el 15 | 10 MB |
 
 El tiempo de procesador que da Windows se queda corto en este equipo (24 % para un núcleo ocupado al 98 %), así que las cifras valen solo por ciclos.
+
+## Rendimiento de la interfaz en Rust
+
+Con administrador, el 2026-12-22, con VPN. Medido con `tools/medir.ps1`; el procesador es sobre el total del equipo. Había un juego en pantalla que quizá tapaba la ventana; una medida anterior, sin administrador, dio 1,34 %.
+
+| Qué | Resultado | Límite |
+| --- | --- | --- |
+| Procesador, ventana y flotante, en reposo / descargando | 0,10 % / 0,10 % | 2 % |
+| Procesador y memoria privada, solo la flotante | 0,05 % y 72,6 MB | 0,5 % y 100 MB |
+| Memoria privada, ventana y flotante, en reposo / descargando | 67,6 / 68,4 MB | 250 MB |
+| Memoria privada en los minutos 5 / 10 / 15 | 72,9 / 73,4 / 73,6 MB | crecer menos de 10 MB hasta el 30 |
+| Fotogramas en 20 ms o menos al desplazar la tabla (sin administrador) | 100 % de 4.557; el 95 % en 4,9 ms | 95 % |
+| Aplicación que más consume, durante una descarga | `curl.exe` en los 13 segundos en que bajaba | — |
+| Eventos perdidos en una descarga de 60 s | 0 | 0 |
+| Salir desde el icono, con administrador | 0,1-0,3 s, y no queda la sesión `vigia-monitor` | — |
+| Una copia con administrador sustituye a la que no lo tiene | Sí | — |
+| Una segunda copia sin administrador ante una con él | Se va en 153 ms | — |
+
+La medida de memoria se cortó en el minuto 15; hasta el 30 no hay dato. La primera salida desde el icono falló porque el guion de la prueba usaba un número de menú que ya había cambiado; con el correcto, tres de tres.

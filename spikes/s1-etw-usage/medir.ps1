@@ -1,10 +1,10 @@
 # Mide S1: tres descargas con curl comparadas con lo que ETW atribuye a cada una.
 # Lanzar desde una terminal de administrador. Dura unos dos minutos.
 param(
-    [string]$Url = 'https://speed.cloudflare.com/__down?bytes=15000000',
+    [string]$Url = 'https://proof.ovh.net/files/10Mb.dat',
     # El curl de Git: en esta máquina simplewall no deja salir al de System32.
     [string]$Curl = 'C:\Program Files\Git\mingw64\bin\curl.exe',
-    [int]$Seconds = 110
+    [int]$Seconds = 100
 )
 $ErrorActionPreference = 'Stop'
 $spikes = Split-Path $PSScriptRoot
@@ -22,7 +22,8 @@ while (-not (Select-String -Path $log -Pattern '^READY' -Quiet)) {
 $descargas = foreach ($i in 1..3) {
     Write-Host "Descarga $i de 3..."
     $out = "$spikes\target\s1-curl.txt"
-    $p = Start-Process $Curl -ArgumentList '-s', '-o', 'NUL', '--max-time', '30', '-w', '%{size_download}', "`"$Url`"" -RedirectStandardOutput $out -NoNewWindow -PassThru -Wait
+    $p = Start-Process $Curl -ArgumentList '-s', '-f', '-o', 'NUL', '--max-time', '30', '-w', '%{size_download}', "`"$Url`"" -RedirectStandardOutput $out -NoNewWindow -PassThru -Wait
+    if ($p.ExitCode -ne 0) { Write-Warning "curl ha salido con $($p.ExitCode): descarga incompleta o rechazada" }
     [pscustomobject]@{ Pid = $p.Id; Bytes = [long](Get-Content $out) }
 }
 

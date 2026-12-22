@@ -267,6 +267,7 @@ impl Status {
             processes,
             connections,
             ports,
+            ..
         }) = event
         else {
             return Self::default();

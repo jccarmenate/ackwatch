@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -101,8 +101,11 @@ pub enum Event {
         level: Level,
         reason: Option<BasicReason>,
         lost_events: u64,
+        /// Lo que pasa por los adaptadores físicos: se sabe también sin administrador.
         down_rate: Option<u64>,
         up_rate: Option<u64>,
+        /// La aplicación que más usa la red ahora. `None`: ninguna, o no se mide.
+        top: Option<TopProcess>,
         tunnel: bool,
         processes: u32,
         connections: u32,
@@ -138,6 +141,13 @@ pub enum Event {
         code: ErrorCode,
         message: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TopProcess {
+    pub name: String,
+    /// Bajada más subida.
+    pub rate: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

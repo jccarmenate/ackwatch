@@ -3,7 +3,7 @@
 use std::{collections::HashMap, io, net::SocketAddr, sync::Arc};
 
 use vigia_engine::system::{
-    Adapter, Coverage, EventSink, ProcessInfo, Socket, SystemSource, TcpStats, Verifier,
+    Adapter, Counters, Coverage, EventSink, ProcessInfo, Socket, SystemSource, TcpStats, Verifier,
 };
 use vigia_protocol::Level;
 
@@ -90,6 +90,10 @@ impl SystemSource for WindowsSource {
 
     fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
         adapters::adapters()
+    }
+
+    fn counters(&mut self) -> io::Result<Counters> {
+        adapters::counters()
     }
 
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>> {

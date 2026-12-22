@@ -5,13 +5,13 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
-use vigia_engine::system::Adapter;
+use vigia_engine::system::{Adapter, Counters};
 use windows::Win32::{
     Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR},
     NetworkManagement::{
         IpHelper::{
-            GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
-            GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH,
+            FreeMibTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+            GetAdaptersAddresses, GetIfTable2, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
         },
         Ndis::IfOperStatusUp,
     },
@@ -44,6 +44,31 @@ pub fn adapters() -> io::Result<Vec<Adapter>> {
     Err(io::Error::other(
         "la lista de adaptadores no deja de crecer",
     ))
+}
+
+pub fn counters() -> io::Result<Counters> {
+    const HARDWARE: u8 = 1; // primer bit de los indicadores
+    let mut table = std::ptr::null_mut();
+    // SAFETY: Windows reserva la tabla y la deja en `table`.
+    unsafe { GetIfTable2(&mut table) }.ok()?;
+    // SAFETY: `Table` tiene `NumEntries` filas hasta que se libera la tabla.
+    let counters = unsafe {
+        let count = (*table).NumEntries as usize;
+        let rows =
+            std::slice::from_raw_parts((&raw const (*table).Table).cast::<MIB_IF_ROW2>(), count);
+        let physical =
+            |row: &&MIB_IF_ROW2| row.InterfaceAndOperStatusFlags._bitfield & HARDWARE != 0;
+        rows.iter()
+            .filter(physical)
+            .map(|row| (row.InterfaceLuid.Value, (row.InOctets, row.OutOctets)))
+            .collect::<Counters>()
+    };
+    // SAFETY: es la que reservó Windows y ya no se usa.
+    unsafe { FreeMibTable(table.cast()) };
+    if counters.is_empty() {
+        return Err(io::Error::other("no hay adaptadores físicos"));
+    }
+    Ok(counters)
 }
 
 /// SAFETY: `next` es nulo o el principio de una lista escrita por `GetAdaptersAddresses`.

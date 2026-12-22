@@ -22,12 +22,18 @@ pub struct Process {
     pub up_bytes: u64,
     pub loopback_bytes: u64,
     history: History,
+    /// La parte que pasa por dentro de una VPN.
+    tunnel: History,
 }
 
 impl Process {
     /// Bajada y subida, en bytes por segundo.
     pub fn rates(&self) -> (u64, u64) {
         self.history.rates()
+    }
+
+    pub fn tunnel_rates(&self) -> (u64, u64) {
+        self.tunnel.rates()
     }
 
     pub fn history(&self) -> (Vec<u32>, Vec<u32>) {
@@ -78,6 +84,7 @@ impl Processes {
             up_bytes: 0,
             loopback_bytes: 0,
             history: History::default(),
+            tunnel: History::default(),
         };
         self.all.insert(key, process);
     }
@@ -122,19 +129,22 @@ impl Processes {
             process.up_bytes += u64::from(bytes);
         }
         process.history.add(received, bytes);
+        if scope == Scope::Tunnel {
+            process.tunnel.add(received, bytes);
+        }
     }
 
-    /// Cierra los segundos enteros que hayan pasado. Devuelve cuántos.
-    pub fn sample(&mut self, now_ms: u64) -> u64 {
+    /// Cierra los segundos enteros que hayan pasado.
+    pub fn sample(&mut self, now_ms: u64) {
         let last = *self.sampled_ms.get_or_insert(now_ms);
         let seconds = now_ms.saturating_sub(last) / 1_000;
         if seconds > 0 {
             self.sampled_ms = Some(last + seconds * 1_000);
             for process in self.all.values_mut() {
                 process.history.close(seconds);
+                process.tunnel.close(seconds);
             }
         }
-        seconds
     }
 
     pub fn expire(&mut self, now_ms: u64, in_use: impl Fn(ProcessKey) -> bool) {

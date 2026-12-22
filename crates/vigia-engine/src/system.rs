@@ -32,6 +32,8 @@ pub enum SourceEvent {
     },
 }
 
+/// Por identificador de adaptador.
+pub type Counters = HashMap<u64, (u64, u64)>;
 pub type EventSink = Arc<dyn Fn(SourceEvent) + Send + Sync>;
 pub type Verifier = Arc<dyn Fn(&str) -> Signature + Send + Sync>;
 
@@ -49,6 +51,8 @@ pub trait SystemSource: Send {
     fn processes(&mut self) -> io::Result<Vec<ProcessInfo>>;
     fn sockets(&mut self) -> io::Result<Vec<Socket>>;
     fn adapters(&mut self) -> io::Result<Vec<Adapter>>;
+    /// Bytes recibidos y enviados por cada adaptador físico desde que arrancó.
+    fn counters(&mut self) -> io::Result<Counters>;
     /// Servicios en marcha, por PID.
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>>;
     /// Un resultado por flujo, en el mismo orden.

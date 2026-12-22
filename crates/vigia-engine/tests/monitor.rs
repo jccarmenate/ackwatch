@@ -13,6 +13,10 @@ const FULL: Coverage = Coverage {
     level: Level::Full,
     reason: None,
 };
+const BASIC: Coverage = Coverage {
+    level: Level::Basic,
+    reason: Some(BasicReason::NotElevated),
+};
 const WIFI: &str = "192.168.1.10:50000";
 const VPN: &str = "10.8.0.2:50000";
 const WEB: &str = "93.184.216.34:443";
@@ -109,28 +113,87 @@ fn ports(monitor: &Monitor, query: &Query, now: u64) -> Vec<PortRow> {
     }
 }
 
-fn down_rate(monitor: &Monitor) -> Option<u64> {
+fn totals(monitor: &Monitor) -> (Option<u64>, Option<u64>) {
     match monitor.status() {
-        Event::MonitorStatus { down_rate, .. } => down_rate,
+        Event::MonitorStatus {
+            down_rate, up_rate, ..
+        } => (down_rate, up_rate),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn top(monitor: &Monitor) -> Option<(String, u64)> {
+    match monitor.status() {
+        Event::MonitorStatus { top, .. } => top.map(|top| (top.name, top.rate)),
         other => panic!("{other:?}"),
     }
 }
 
 #[test]
-fn vpn_is_not_counted_twice() {
+fn totals_come_from_the_adapters_even_in_basic_mode() {
+    let mut monitor = monitor_with(BASIC);
+    monitor.set_counters(Counters::from([(1, (5_000, 700)), (2, (0, 0))]), 1_000);
+    assert_eq!(totals(&monitor), (None, None), "con una lectura no se sabe");
+    monitor.set_counters(Counters::from([(1, (7_000, 900)), (2, (400, 0))]), 2_000);
+    assert_eq!(totals(&monitor), (Some(2_400), Some(200)));
+    // Media de las dos últimas, como las de cada programa.
+    monitor.set_counters(Counters::from([(1, (7_000, 900)), (2, (400, 0))]), 4_000);
+    assert_eq!(totals(&monitor), (Some(1_200), Some(100)));
+    monitor.set_counters(Counters::from([(1, (7_000, 900)), (2, (400, 0))]), 5_000);
+    assert_eq!(totals(&monitor), (Some(0), Some(0)));
+    assert_eq!(top(&monitor), None);
+}
+
+#[test]
+fn restarted_or_new_counters_are_not_a_peak() {
+    let mut monitor = monitor_with(FULL);
+    let huge = 9_000_000_000;
+    monitor.set_counters(Counters::from([(1, (huge, huge))]), 1_000);
+    monitor.set_counters(Counters::from([(1, (10, 10))]), 2_000);
+    assert_eq!(totals(&monitor), (Some(0), Some(0)));
+    // Vuelve la wifi, con todo lo que ya llevaba contado.
+    monitor.set_counters(Counters::from([(1, (10, 10)), (2, (huge, huge))]), 3_000);
+    assert_eq!(totals(&monitor), (Some(0), Some(0)));
+}
+
+#[test]
+fn the_top_application_adds_all_its_processes() {
+    let mut monitor = monitor_with(FULL);
+    monitor.set_adapters(&[]);
+    assert_eq!(top(&monitor), None, "sin tráfico");
+    monitor.apply(
+        SourceEvent::ProcessStarted(info(11, "chrome.exe", 1)),
+        1_000,
+    );
+    monitor.apply(traffic(1, WIFI, WEB, 1_500), 1_500);
+    for pid in [10, 11] {
+        monitor.apply(traffic(pid, WIFI, WEB, 1_000), 1_500);
+    }
+    monitor.tick(2_000);
+    assert_eq!(top(&monitor), Some(("chrome.exe".into(), 2_000)));
+    monitor.tick(4_000);
+    assert_eq!(top(&monitor), None);
+}
+
+#[test]
+fn the_vpn_itself_is_never_the_top_application() {
     let mut monitor = monitor_with(FULL);
     monitor.apply(traffic(10, VPN, WEB, 1_000), 1_500);
     monitor.apply(traffic(20, WIFI, "203.0.113.1:1194", 1_050), 1_500);
     monitor.tick(2_000);
-    assert_eq!(down_rate(&monitor), Some(1_050));
+    assert_eq!(top(&monitor), Some(("chrome.exe".into(), 1_000)));
+    // En una pausa, lo que manda la VPN para seguir viva tampoco cuenta.
+    monitor.apply(traffic(20, WIFI, "203.0.113.1:1194", 50), 3_500);
+    monitor.tick(4_000);
+    assert_eq!(top(&monitor), None);
 }
 
 #[test]
-fn kernel_vpn_still_has_a_total() {
+fn without_events_from_the_tunnel_everyone_competes() {
     let mut monitor = monitor_with(FULL);
-    monitor.apply(traffic(10, VPN, WEB, 1_000), 1_500);
+    monitor.apply(traffic(10, WIFI, WEB, 1_000), 1_500);
     monitor.tick(2_000);
-    assert_eq!(down_rate(&monitor), Some(1_000));
+    assert_eq!(top(&monitor), Some(("chrome.exe".into(), 1_000)));
 }
 
 #[test]
@@ -138,7 +201,7 @@ fn loopback_is_not_network_use() {
     let mut monitor = monitor_with(FULL);
     monitor.apply(traffic(10, "127.0.0.1:1", "127.0.0.1:2", 1_000), 1_500);
     monitor.tick(2_000);
-    assert_eq!(down_rate(&monitor), Some(0));
+    assert_eq!(top(&monitor), None);
 }
 
 #[test]
@@ -247,16 +310,12 @@ fn offset_past_the_end_is_empty() {
 
 #[test]
 fn basic_level_has_null_bytes() {
-    let monitor = monitor_with(Coverage {
-        level: Level::Basic,
-        reason: Some(BasicReason::NotElevated),
-    });
+    let monitor = monitor_with(BASIC);
     let row = &processes(&monitor, &query(View::Processes), 1_500)[0];
     assert_eq!(
         (row.down_rate, row.down_bytes, row.up_rate, row.up_bytes),
         (None, None, None, None)
     );
-    assert_eq!(down_rate(&monitor), None);
 }
 
 #[test]
@@ -452,6 +511,9 @@ impl SystemSource for FakeSystem {
     }
     fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
         Ok(vec![])
+    }
+    fn counters(&mut self) -> io::Result<Counters> {
+        Ok(Counters::new())
     }
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>> {
         Ok(HashMap::from([(10, vec!["Cliente DNS".into()])]))

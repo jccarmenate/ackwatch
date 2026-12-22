@@ -1,6 +1,6 @@
 // Espejo de crates/vigia-protocol. Los mensajes canónicos se prueban en ambos lados.
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 export type View = "processes" | "connections" | "ports";
 export type Column =
@@ -103,6 +103,7 @@ export type MonitorStatus = {
   lost_events: number;
   down_rate: number | null;
   up_rate: number | null;
+  top: { name: string; rate: number } | null;
   tunnel: boolean;
   processes: number;
   connections: number;

@@ -18,6 +18,7 @@ use crate::{
 
 const BEAT: Duration = Duration::from_millis(500);
 // Cada cuántos latidos se pregunta por cada cosa.
+const COUNTERS_EVERY: u64 = 2;
 const STATS_EVERY: u64 = 4;
 const SLOW_EVERY: u64 = 10;
 /// Con ETW, la lista de procesos solo sirve para corregir avisos perdidos.
@@ -113,6 +114,11 @@ fn run(
             && let Ok(adapters) = source.adapters()
         {
             lock(monitor).set_adapters(&adapters);
+        }
+        if beat % COUNTERS_EVERY == 0
+            && let Ok(counters) = source.counters()
+        {
+            lock(monitor).set_counters(counters, clock.now_ms());
         }
         let sockets = source.sockets();
         let strangers = matches!(&sockets, Ok(sockets) if lock(monitor).has_strangers(sockets));

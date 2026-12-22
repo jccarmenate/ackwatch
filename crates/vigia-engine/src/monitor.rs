@@ -1,20 +1,20 @@
 //! El estado del monitor en vivo. Sin hilos ni reloj: todo entra por parámetros.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     net::SocketAddr,
 };
 
 use vigia_protocol::{
     Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, PortRow, ProcessKey,
-    ProcessRow, Proto, Query, RowState, Scope, Signature, SignatureStatus, TcpState, View,
+    ProcessRow, Proto, Query, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess,
+    View,
 };
 
 use crate::{
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
-    history::History,
     processes::{Process, Processes},
-    system::{Adapter, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
+    system::{Adapter, Counters, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
     view::{self, Cell, Table},
 };
 
@@ -22,10 +22,13 @@ pub struct Monitor {
     coverage: Coverage,
     flows: Flows,
     processes: Processes,
-    /// Lo que pasa por adaptadores normales y lo que pasa por túneles.
-    network: History,
-    tunnel: History,
+    /// Última lectura de los adaptadores y cuándo se hizo.
+    counters: Option<(Counters, u64)>,
+    /// Bajada y subida por segundo entre las últimas lecturas, la más antigua primero.
+    totals: VecDeque<(u64, u64)>,
     has_tunnel: bool,
+    /// El túnel avisa de lo que pasa dentro. Los del núcleo no lo hacen.
+    tunnel_seen: bool,
     lost_events: u64,
     /// Cuándo se hizo la primera foto: lo que ya estaba en ella no es nuevo.
     first_processes_ms: Option<u64>,
@@ -43,9 +46,10 @@ impl Monitor {
             coverage,
             flows: Flows::default(),
             processes: Processes::default(),
-            network: History::default(),
-            tunnel: History::default(),
+            counters: None,
+            totals: VecDeque::new(),
             has_tunnel: false,
+            tunnel_seen: false,
             lost_events: 0,
             first_processes_ms: None,
             first_sockets_ms: None,
@@ -73,11 +77,7 @@ impl Monitor {
                 let scope = self
                     .flows
                     .traffic(proto, local, remote, owner, received, bytes, now_ms);
-                match scope {
-                    Scope::Network => self.network.add(received, bytes),
-                    Scope::Tunnel => self.tunnel.add(received, bytes),
-                    Scope::Loopback => {}
-                }
+                self.tunnel_seen |= scope == Scope::Tunnel;
                 if let Some(owner) = owner {
                     self.processes.traffic(owner, scope, received, bytes);
                 }
@@ -122,7 +122,29 @@ impl Monitor {
 
     pub fn set_adapters(&mut self, adapters: &[Adapter]) {
         self.has_tunnel = adapters.iter().any(|adapter| adapter.tunnel);
+        self.tunnel_seen &= self.has_tunnel;
         self.flows.set_adapters(adapters);
+    }
+
+    pub fn set_counters(&mut self, counters: Counters, now_ms: u64) {
+        let Some((last, last_ms)) = self.counters.replace((counters.clone(), now_ms)) else {
+            return;
+        };
+        // Adaptador por adaptador: uno que reaparece o se reinicia no es tráfico de ahora.
+        let mut grown = (0, 0);
+        for (id, (down, up)) in counters {
+            if let Some(last) = last.get(&id) {
+                grown.0 += down.saturating_sub(last.0);
+                grown.1 += up.saturating_sub(last.1);
+            }
+        }
+        let elapsed_ms = now_ms.saturating_sub(last_ms).max(1);
+        let per_second = |bytes: u64| bytes.saturating_mul(1_000) / elapsed_ms;
+        if self.totals.len() == 2 {
+            self.totals.pop_front();
+        }
+        self.totals
+            .push_back((per_second(grown.0), per_second(grown.1)));
     }
 
     pub fn set_services(&mut self, mut services: HashMap<u32, Vec<String>>) {
@@ -182,11 +204,7 @@ impl Monitor {
 
     /// Cierra los segundos que hayan pasado y retira lo caducado.
     pub fn tick(&mut self, now_ms: u64) {
-        let seconds = self.processes.sample(now_ms);
-        if seconds > 0 {
-            self.network.close(seconds);
-            self.tunnel.close(seconds);
-        }
+        self.processes.sample(now_ms);
         self.flows.expire(now_ms);
         let in_use: HashSet<_> = self.flows.iter().filter_map(|flow| flow.owner).collect();
         self.processes.expire(now_ms, |key| in_use.contains(&key));
@@ -208,11 +226,6 @@ impl Monitor {
 // Lo que pregunta la interfaz.
 impl Monitor {
     pub fn status(&self) -> Event {
-        // Con VPN cada byte pasa dos veces: dentro del túnel y fuera, cifrado. Se cuenta
-        // el mayor de los dos y no el de fuera, porque las VPN del núcleo no dan eventos.
-        // shortcut: con túnel del núcleo y tráfico directo a la vez se queda corto; si
-        // importa, leer los contadores del adaptador.
-        let (network, tunnel) = (self.network.rates(), self.tunnel.rates());
         let open_flows = self.flows.iter().filter(|flow| flow.closed_ms.is_none());
         let open_ports = self
             .flows
@@ -224,13 +237,39 @@ impl Monitor {
             level: self.coverage.level,
             reason: self.coverage.reason,
             lost_events: self.lost_events,
-            down_rate: self.measured(network.0.max(tunnel.0)),
-            up_rate: self.measured(network.1.max(tunnel.1)),
+            down_rate: self.total(|(down, _)| *down),
+            up_rate: self.total(|(_, up)| *up),
+            top: self.top(),
             tunnel: self.has_tunnel,
             processes: alive.count() as u32,
             connections: open_flows.count() as u32,
             ports: open_ports.count() as u32,
         }
+    }
+
+    /// Media de las dos últimas lecturas, como la de cada proceso.
+    fn total(&self, side: impl Fn(&(u64, u64)) -> u64) -> Option<u64> {
+        let count = self.totals.len() as u64;
+        let sum: u64 = self.totals.iter().map(side).sum();
+        sum.checked_div(count)
+    }
+
+    /// Con VPN solo cuenta lo de dentro del túnel; si no, ganaría siempre la propia VPN.
+    fn top(&self) -> Option<TopProcess> {
+        let mut rates: HashMap<&str, u64> = HashMap::new();
+        for process in self.processes.iter() {
+            let (down, up) = match self.tunnel_seen {
+                true => process.tunnel_rates(),
+                false => process.rates(),
+            };
+            *rates.entry(&process.info.name).or_default() += down + up;
+        }
+        // A igualdad, siempre el mismo.
+        let (name, rate) = rates.into_iter().max_by_key(|&(name, rate)| (rate, name))?;
+        (rate > 0).then(|| TopProcess {
+            name: name.into(),
+            rate,
+        })
     }
 
     pub fn query(&self, query: &Query, now_ms: u64) -> Event {

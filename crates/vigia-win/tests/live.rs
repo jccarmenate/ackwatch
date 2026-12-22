@@ -67,6 +67,25 @@ fn adapters_include_the_loopback_address() {
     assert!(!adapters.iter().find(local).unwrap().tunnel);
 }
 
+/// Mientras corre hay que descargar 3 MB, y nada más grande.
+#[test]
+#[ignore = "descargando"]
+fn counters_grow_with_a_download() {
+    let total = || -> u64 {
+        let counters = adapters::counters().unwrap();
+        counters.values().map(|(down, _)| down).sum()
+    };
+    let before = total();
+    std::thread::sleep(std::time::Duration::from_secs(20));
+    let grown = total() - before;
+    // Una sola vez aunque haya VPN.
+    assert!((3_000_000..5_500_000).contains(&grown), "{grown}");
+
+    let start = std::time::Instant::now();
+    (0..20).for_each(|_| assert!(total() > 0));
+    println!("counters(): {:?}, {grown} bytes", start.elapsed() / 20);
+}
+
 /// Cuánto cuesta leer las tablas: se hace dos veces por segundo.
 #[test]
 #[ignore = "release"]

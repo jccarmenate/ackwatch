@@ -27,3 +27,14 @@ pub struct TcpStats {
     pub rtt_us: Option<u32>,
     pub retransmits: u32,
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessInfo {
+    pub pid: u32,
+    pub started_ms: u64,
+    pub parent_pid: u32,
+    pub name: String,
+    pub path: Option<String>,
+    pub command_line: Option<String>,
+    pub user: Option<String>,
+}

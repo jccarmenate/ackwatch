@@ -1,6 +1,8 @@
 //! El motor: dueño de los datos. No conoce ninguna API de Windows.
 
 pub mod flows;
+mod history;
+pub mod processes;
 pub mod replay;
 pub mod source;
 pub mod system;

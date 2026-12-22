@@ -1,5 +1,5 @@
 //! S4: ¿aguanta Tauri una tabla de un millón de filas alimentada en vivo?
-//! uso: s4-ui-volume ventana|empuje <informe.json>
+//! uso: s4-ui-volume ventana|empuje|elevacion <informe.json>
 #![windows_subsystem = "windows"]
 
 use std::{
@@ -11,6 +11,11 @@ use std::{
 
 use serde::Serialize;
 use tauri::{Manager, State, ipc::Channel};
+use windows::Win32::{
+    Foundation::HANDLE,
+    Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
+    System::Threading::{GetCurrentProcess, OpenProcessToken},
+};
 
 const TOTAL: u64 = 1_000_000;
 const PER_SECOND: u64 = 20_000;
@@ -144,6 +149,27 @@ fn start_push(on_batch: Channel<Vec<Row>>) {
 }
 
 #[tauri::command]
+fn is_elevated() -> Result<bool, String> {
+    let mut elevation = TOKEN_ELEVATION::default();
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)
+            .map_err(|e| e.to_string())?;
+        let token = windows::core::Owned::new(token);
+        let size = size_of::<TOKEN_ELEVATION>() as u32;
+        GetTokenInformation(
+            *token,
+            TokenElevation,
+            Some((&raw mut elevation).cast()),
+            size,
+            &mut 0,
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(elevation.TokenIsElevated != 0)
+}
+
+#[tauri::command]
 fn mode() -> String {
     std::env::args().nth(1).unwrap_or_else(|| "ventana".into())
 }
@@ -162,6 +188,7 @@ fn main() {
             get_rows,
             start_push,
             mode,
+            is_elevated,
             save_report
         ])
         .setup(|app| {

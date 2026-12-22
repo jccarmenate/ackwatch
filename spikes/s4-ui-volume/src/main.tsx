@@ -132,4 +132,11 @@ function App({ mode }: { mode: string }) {
 }
 
 const mode = await invoke<string>("mode");
-createRoot(document.getElementById("root")!).render(<App mode={mode} />);
+if (mode === "elevacion") {
+  // S5: basta con saber que la página carga, habla con Rust y con qué permisos.
+  const elevated = await invoke<boolean>("is_elevated");
+  document.body.textContent = `Administrador: ${elevated}`;
+  await invoke("save_report", { report: { is_elevated: elevated, webview: navigator.userAgent.match(/Edg\/[\d.]+/)?.[0], loaded_at: Date.now() } });
+} else {
+  createRoot(document.getElementById("root")!).render(<App mode={mode} />);
+}

@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 vigia-engine = { path = "../../crates/vigia-engine" }
 vigia-protocol = { path = "../../crates/vigia-protocol" }
 vigia-win = { version = "0.0.0", path = "../../crates/vigia-win" }

@@ -8,6 +8,7 @@ use vigia_engine::system::{
 use vigia_protocol::Level;
 
 pub mod adapters;
+pub mod elevation;
 pub mod etw;
 pub mod process;
 pub mod services;

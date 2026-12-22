@@ -66,7 +66,7 @@ const es = {
   lost_events_help: "Windows no pudo entregarlos todos: los volúmenes pueden quedarse cortos.",
 
   basic_not_elevated: "Sin permisos de administrador no se puede medir cuánto baja y sube cada programa.",
-  basic_already_running: "Hay otra ventana de Vigía midiendo el tráfico. Ciérrala para medirlo desde esta.",
+  basic_already_running: "Hay otra ventana de Vigía midiendo el tráfico. Para medirlo aquí, ciérrala y vuelve a abrir esta.",
   basic_etw_failed: "Windows no ha permitido medir el tráfico. Reinicia el equipo si continúa.",
   relaunch: "Reiniciar como administrador",
 
@@ -82,6 +82,9 @@ const es = {
   command_line: "Línea de comandos",
   command_line_help: "Puede contener contraseñas",
   last_minutes: "Últimos 5 minutos",
+  now: "ahora",
+  ago: "hace {time}",
+  peak: "máx. {max}",
   chart_label: "Bajada y subida de los últimos 5 minutos. Máximo: {max}",
 };
 
@@ -154,7 +157,7 @@ const en = {
   lost_events_help: "Windows could not deliver them all: volumes may fall short.",
 
   basic_not_elevated: "Without administrator rights, Vigía cannot measure how much each program downloads and uploads.",
-  basic_already_running: "Another Vigía window is measuring traffic. Close it to measure from this one.",
+  basic_already_running: "Another Vigía window is measuring traffic. To measure here, close it and open this one again.",
   basic_etw_failed: "Windows did not allow traffic to be measured. Restart the computer if this continues.",
   relaunch: "Restart as administrator",
 
@@ -170,6 +173,9 @@ const en = {
   command_line: "Command line",
   command_line_help: "May contain passwords",
   last_minutes: "Last 5 minutes",
+  now: "now",
+  ago: "{time} ago",
+  peak: "peak {max}",
   chart_label: "Down and up over the last 5 minutes. Peak: {max}",
 } satisfies Record<TextKey, string>;
 

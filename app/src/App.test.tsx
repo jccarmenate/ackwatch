@@ -114,3 +114,58 @@ it.each([
   render(<App />);
   expect((await screen.findByRole("alert")).textContent).toMatch(/no responde/);
 });
+
+it("Entrar sobre una conexión abre su proceso y Escape lo cierra", async () => {
+  fakeEngine();
+  render(<App />);
+  await screen.findByRole("navigation");
+  fireEvent.click(tab(/Conexiones/));
+  fireEvent.doubleClick(await screen.findByText("93.184.216.34:443"));
+  const panel = await screen.findByRole("complementary", { name: "Detalle de chrome.exe" });
+  fireEvent.keyDown(panel, { key: "Escape" });
+  expect(screen.queryByRole("complementary")).toBeNull();
+});
+
+it("exporta lo buscado y ordenado, y dice cuántas filas", async () => {
+  const asked = fakeEngine({}, { pick_csv_path: "C:\\p.csv" });
+  render(<App />);
+  await screen.findByText("chrome.exe");
+  fireEvent.click(screen.getByRole("button", { name: "PID" }));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "chrome" } });
+  await waitFor(() => expect(queries(asked).some((query) => query.filter === "chrome")).toBe(true));
+  fireEvent.click(screen.getByRole("button", { name: "Exportar a CSV" }));
+  await screen.findByText("600 filas exportadas");
+  expect(asked.find((cmd) => cmd.cmd === "export_csv")).toEqual({
+    cmd: "export_csv", path: "C:\\p.csv",
+    query: { view: "processes", filter: "chrome", sort: { column: "pid", desc: true }, process: null, offset: 0, limit: 0 },
+  });
+});
+
+it("no exporta si se cancela, y avisa si no se puede guardar", async () => {
+  let asked = fakeEngine({}, { pick_csv_path: null });
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "Exportar a CSV" });
+  fireEvent.click(button);
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("pick_csv_path", { suggested: "vigia-procesos.csv" }));
+  await new Promise((done) => setTimeout(done, 50));
+  expect(asked.some((cmd) => cmd.cmd === "export_csv")).toBe(false);
+  asked = fakeEngine({ exported: { evt: "error", code: "io", message: "x" } }, { pick_csv_path: "Z:\\p.csv" });
+  fireEvent.click(button);
+  await screen.findByText(/No se pudo guardar/);
+});
+
+it.each([
+  ["not_elevated", true],
+  ["already_running", false],
+  ["etw_failed", false],
+] as const)("con %s, el botón de administrador sale: %s", async (reason, offered) => {
+  fakeEngine({ monitor_status: basic(reason) });
+  render(<App />);
+  await screen.findByText(/administrador para|administrador no|otra ventana de Vigía|no ha permitido/);
+  const button = screen.queryByRole("button", { name: "Reiniciar como administrador" });
+  expect(button !== null).toBe(offered);
+  if (button) {
+    fireEvent.click(button);
+    expect(invoke).toHaveBeenCalledWith("relaunch_elevated");
+  }
+});

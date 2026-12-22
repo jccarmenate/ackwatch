@@ -1,11 +1,14 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { send } from "./engine";
 import { rate } from "./format";
 import { setLang, t, useLang, type Lang } from "./i18n";
-import { PROTOCOL_VERSION, type Sort, type View } from "./protocol";
+import { PROTOCOL_VERSION, type ProcessKey, type Sort, type View } from "./protocol";
 import { usePoll } from "./usePoll";
+import { processId } from "./views/cells";
 import { Connections } from "./views/Connections";
 import { Ports } from "./views/Ports";
+import { ProcessDetail } from "./views/ProcessDetail";
 import { Processes } from "./views/Processes";
 import "./style.css";
 
@@ -39,6 +42,8 @@ function Monitor() {
   const [sorts, setSorts] = useState<Partial<Record<View, Sort | null>>>({});
   const [text, setText] = useState("");
   const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState<ProcessKey>();
+  const [message, setMessage] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const { event, failed } = usePoll({ cmd: "monitor_status" }, 500);
   const status = event?.evt === "monitor_status" ? event : undefined;
@@ -65,6 +70,15 @@ function Monitor() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const exportCsv = async () => {
+    setMessage("");
+    const path = await invoke<string | null>("pick_csv_path", { suggested: `vigia-${t(view).toLowerCase()}.csv` });
+    if (path === null) return;
+    const query = { view, filter, sort: sorts[view] ?? null, process: null, offset: 0, limit: 0 };
+    const [event] = await send({ cmd: "export_csv", query, path });
+    setMessage(event?.evt === "exported" ? t("exported", { rows: event.rows }) : t("export_failed"));
+  };
+
   const Table = VIEWS[view];
   return (
     <>
@@ -85,6 +99,9 @@ function Monitor() {
           <span className="down">↓ <output aria-label={t("total_down")}>{rate(status?.down_rate ?? null)}</output></span>
           <span className="up">↑ <output aria-label={t("total_up")}>{rate(status?.up_rate ?? null)}</output></span>
         </div>
+        <button className="button" onClick={() => void exportCsv().catch(() => setMessage(t("export_failed")))}>
+          {t("export")}
+        </button>
         <select aria-label={t("language")} value={language} onChange={(e) => setLang(e.target.value as Lang)}>
           <option value="es">Español</option>
           <option value="en">English</option>
@@ -97,13 +114,19 @@ function Monitor() {
       </header>
       {failed && <div className="notice" role="alert">{t("engine_unreachable")}</div>}
       {status?.reason && view !== "ports" && (
-        <div className="notice" role="status">{t(`basic_${status.reason}`)}</div>
+        <div className="notice" role="status">
+          {t(`basic_${status.reason}`)}
+          {status.reason === "not_elevated" && (
+            <button className="button" onClick={() => void invoke("relaunch_elevated").catch(() => {})}>{t("relaunch")}</button>
+          )}
+        </div>
       )}
       <div className="work">
         <Table
           key={view} filter={filter} sort={sorts[view] ?? null}
-          onSort={(sort) => setSorts({ ...sorts, [view]: sort })}
+          onSort={(sort) => setSorts({ ...sorts, [view]: sort })} onOpen={setOpen}
         />
+        {open && <ProcessDetail key={processId(open)} process={open} onClose={() => setOpen(undefined)} />}
       </div>
       <footer className="status">
         {status && <span>{t(`level_${status.level}`)}</span>}
@@ -111,6 +134,7 @@ function Monitor() {
         {status !== undefined && status.lost_events > 0 && (
           <span title={t("lost_events_help")}>{t("lost_events", { count: status.lost_events })}</span>
         )}
+        <output>{message}</output>
       </footer>
     </>
   );

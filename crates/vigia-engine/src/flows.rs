@@ -69,6 +69,9 @@ impl Flows {
     ) -> Scope {
         let flow = self.entry(proto, local, remote, now_ms);
         flow.last_seen_ms = now_ms;
+        if proto == Proto::Udp {
+            flow.closed_ms = None; // solo estaba callado
+        }
         flow.owner = owner.or(flow.owner);
         if received {
             flow.down_bytes += u64::from(bytes);

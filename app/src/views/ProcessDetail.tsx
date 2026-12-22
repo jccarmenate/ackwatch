@@ -21,7 +21,12 @@ export function ProcessDetail({ process, onClose }: { process: ProcessKey; onClo
   if (event?.evt === "process_detail" && event !== last) setLast(event);
 
   const loaded = last !== undefined;
-  useEffect(() => panel.current?.focus(), [loaded]);
+  useEffect(() => {
+    if (!loaded) return;
+    const before = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => before?.focus(); // al cerrar, de vuelta a la fila
+  }, [loaded]);
 
   if (!last) return null;
   const { process: row } = last;

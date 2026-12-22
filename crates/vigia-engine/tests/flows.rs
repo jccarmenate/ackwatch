@@ -160,6 +160,18 @@ fn fresh_etw_flow_survives_reconcile() {
 }
 
 #[test]
+fn udp_that_speaks_again_is_not_closed() {
+    let mut flows = Flows::default();
+    let (local, remote) = (addr(LOCAL), addr(REMOTE));
+    flows.traffic(Proto::Udp, local, remote, None, false, 10, 0);
+    flows.expire(30_001);
+    flows.traffic(Proto::Udp, local, remote, None, false, 10, 30_500);
+    flows.expire(40_000);
+    let flow = only(&flows);
+    assert_eq!((flow.closed_ms, flow.up_bytes), (None, 20));
+}
+
+#[test]
 fn udp_expires_when_idle() {
     let mut flows = Flows::default();
     flows.traffic(Proto::Udp, addr(LOCAL), addr(REMOTE), None, true, 1, 0);

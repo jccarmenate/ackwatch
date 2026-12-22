@@ -120,10 +120,14 @@ it("Entrar sobre una conexión abre su proceso y Escape lo cierra", async () => 
   render(<App />);
   await screen.findByRole("navigation");
   fireEvent.click(tab(/Conexiones/));
-  fireEvent.doubleClick(await screen.findByText("93.184.216.34:443"));
+  const row = await screen.findByText("93.184.216.34:443");
+  screen.getByRole("grid").focus();
+  fireEvent.doubleClick(row);
   const panel = await screen.findByRole("complementary", { name: "Detalle de chrome.exe" });
+  expect(document.activeElement).toBe(panel);
   fireEvent.keyDown(panel, { key: "Escape" });
   expect(screen.queryByRole("complementary")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("grid"));
 });
 
 it("exporta lo buscado y ordenado, y dice cuántas filas", async () => {

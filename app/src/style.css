@@ -12,7 +12,7 @@
   --up: light-dark(#8f4b00, #f3b264);
   --born: light-dark(#d9f0dc, #1d4231);
   --gone: light-dark(#f8dbdb, #4d2a30);
-  /* La DIN de las señales; viene con Windows. Sus cifras miden todas lo mismo. */
+  /* La DIN de las señales; viene con Windows. Solo en pestañas y totales. */
   --signs: Bahnschrift, "Segoe UI", sans-serif;
   font: 13px/1.4 "Segoe UI", sans-serif;
   color: var(--ink);
@@ -221,7 +221,6 @@ main[role="alert"] {
 }
 .row .end {
   text-align: end;
-  font-family: var(--signs);
 }
 .row small {
   margin-inline-start: 8px;

@@ -7,6 +7,9 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // WebView2 se actualiza solo. Con un objetivo más antiguo, `light-dark()` se traduce a algo que
+  // solo mira el tema de Windows y el selector de tema deja de funcionar.
+  build: { target: "chrome130" },
   test: { environment: "jsdom", setupFiles: "src/test-setup.ts" },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

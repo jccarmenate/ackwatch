@@ -6,6 +6,7 @@ use std::{
     fs::File,
     io,
     os::windows::io::AsRawHandle,
+    path::Path,
     sync::{LazyLock, Mutex, PoisonError},
     time::SystemTime,
 };
@@ -122,23 +123,32 @@ fn in_catalog(file: HANDLE, path: &HSTRING) -> io::Result<Option<Signature>> {
         CryptCATAdminCalcHashFromFileHandle2(admin.0, file, &mut len, target, None)?;
         let hash = &mut hash[..len as usize];
 
-        let catalog = CryptCATAdminEnumCatalogFromHash(admin.0, hash, None, None);
-        if catalog == 0 {
+        let system = CryptCATAdminEnumCatalogFromHash(admin.0, hash, None, None);
+        let catalog = if system != 0 {
+            let mut info = CATALOG_INFO {
+                cbStruct: size_of::<CATALOG_INFO>() as u32,
+                ..Default::default()
+            };
+            let found = CryptCATCatalogInfoFromContext(system, &mut info, 0);
+            let _ = CryptCATAdminReleaseCatalogContext(admin.0, system, 0);
+            found?;
+            HSTRING::from_wide(
+                info.wszCatalogFile
+                    .split(|unit| *unit == 0)
+                    .next()
+                    .unwrap_or(&[]),
+            )
+        } else if let Some(catalog) = package_catalog(path) {
+            catalog
+        } else {
             return Ok(None);
-        }
-        let mut info = CATALOG_INFO {
-            cbStruct: size_of::<CATALOG_INFO>() as u32,
-            ..Default::default()
         };
-        let found = CryptCATCatalogInfoFromContext(catalog, &mut info, 0);
-        let _ = CryptCATAdminReleaseCatalogContext(admin.0, catalog, 0);
-        found?;
 
         let tag: String = hash.iter().map(|byte| format!("{byte:02X}")).collect();
         let tag = HSTRING::from(tag);
         let mut member = WINTRUST_CATALOG_INFO {
             cbStruct: size_of::<WINTRUST_CATALOG_INFO>() as u32,
-            pcwszCatalogFilePath: PCWSTR(info.wszCatalogFile.as_ptr()),
+            pcwszCatalogFilePath: PCWSTR(catalog.as_ptr()),
             pcwszMemberTag: PCWSTR(tag.as_ptr()),
             pcwszMemberFilePath: PCWSTR(path.as_ptr()),
             hMemberFile: file,
@@ -152,6 +162,17 @@ fn in_catalog(file: HANDLE, path: &HSTRING) -> io::Result<Option<Signature>> {
         };
         Ok(Some(trust(WTD_CHOICE_CATALOG, subject)))
     }
+}
+
+/// Las aplicaciones de la Store no firman cada programa, sino un catálogo en su paquete.
+fn package_catalog(path: &HSTRING) -> Option<HSTRING> {
+    let path = path.to_string();
+    let catalog = Path::new(&path)
+        .ancestors()
+        .skip(1)
+        .map(|folder| folder.join(r"AppxMetadata\CodeIntegrity.cat"))
+        .find(|catalog| catalog.is_file())?;
+    Some(HSTRING::from(catalog.as_path()))
 }
 
 /// SAFETY: `subject` es del tipo que dice `choice` y todo lo que apunta sigue vivo.
@@ -205,6 +226,9 @@ unsafe fn signer(state: HANDLE) -> Option<String> {
         let kind = CERT_NAME_SIMPLE_DISPLAY_TYPE;
         // La longitud incluye el cero final.
         let len = CertGetNameStringW(certificate, kind, 0, None, Some(&mut name)) as usize;
-        (len > 1).then(|| String::from_utf16_lossy(&name[..len - 1]))
+        let name = String::from_utf16_lossy(name.get(..len.checked_sub(1)?)?);
+        // La Store firma algunas con un GUID en lugar de un nombre.
+        let is_guid = name.len() == 36 && name.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit());
+        (!name.is_empty() && !is_guid).then_some(name)
     }
 }

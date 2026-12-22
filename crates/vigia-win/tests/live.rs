@@ -209,3 +209,22 @@ fn identity_cost() {
         drop(signature::verify(r"C:\Windows\System32\curl.exe"))
     });
 }
+
+/// Las aplicaciones de la Store llevan la firma en un catálogo dentro de su paquete.
+#[test]
+fn store_apps_are_signed() {
+    let mut paths: Vec<_> = process::all()
+        .unwrap()
+        .into_iter()
+        .filter_map(|p| p.path)
+        .collect();
+    paths.retain(|path| path.contains(r"\Program Files\WindowsApps\"));
+    for path in &paths {
+        let signature = signature::verify(path);
+        assert_eq!(signature.status, SignatureStatus::Valid, "{path}");
+        // La Store firma algunas con un identificador en lugar de un nombre: no dice nada.
+        let signer = signature.signer.unwrap_or_default();
+        assert_ne!(signer.matches('-').count(), 4, "{path}: {signer}");
+    }
+    println!("{} aplicaciones de la Store", paths.len());
+}

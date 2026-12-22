@@ -15,6 +15,8 @@ export interface ColumnDef<Row> {
   label: TextKey;
   width: number;
   align?: "end";
+  /** Se queda con el ancho que sobra. Si no lo dice ninguna, la primera. */
+  grow?: boolean;
   /** Elementos sencillos, no componentes: de aquí sale también el texto que se copia. */
   cell: (row: Row) => ReactNode;
 }
@@ -125,7 +127,8 @@ export function DataTable<Row extends { state: RowState }>(props: Props<Row>) {
     e.preventDefault();
   };
 
-  const template = columns.map(({ width }, i) => (i === 0 ? `minmax(${width}px, 1fr)` : `${width}px`)).join(" ");
+  const widest = columns.find((column) => column.grow) ?? columns[0];
+  const template = columns.map((column) => (column === widest ? `minmax(${column.width}px, 1fr)` : `${column.width}px`)).join(" ");
   const width = columns.reduce((sum, column) => sum + column.width, 0);
   const rowId = (index: number) => `${id}-${index}`;
   const activeLoaded = activeIndex !== undefined && rows[activeIndex - first] !== undefined;

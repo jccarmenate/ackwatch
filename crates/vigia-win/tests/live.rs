@@ -1,10 +1,14 @@
 //! Contra el Windows de verdad. Pasan con y sin administrador.
 
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::{
+    collections::HashSet,
+    net::{TcpListener, TcpStream, UdpSocket},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use vigia_engine::system::{Adapter, Socket};
-use vigia_protocol::{Proto, TcpState};
-use vigia_win::{adapters, tables};
+use vigia_protocol::{Proto, Signature, SignatureStatus, TcpState};
+use vigia_win::{adapters, process, services, signature, tables};
 
 fn mine() -> Vec<Socket> {
     let mut sockets = tables::sockets().unwrap();
@@ -82,4 +86,126 @@ fn sockets_cost() {
         .filter(|a| a.tunnel)
         .count();
     println!("túneles activos: {tunnels}");
+}
+
+#[test]
+fn describes_itself() {
+    let me = process::describe(std::process::id()).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    assert_eq!(me.path.as_deref(), exe.to_str());
+    assert_eq!(Some(me.name.as_str()), exe.file_name().unwrap().to_str());
+    assert!(me.command_line.unwrap().contains(&me.name));
+    assert!(
+        me.user
+            .unwrap()
+            .contains(&std::env::var("USERNAME").unwrap())
+    );
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let age = now.as_millis() as u64 - me.started_ms;
+    assert!(age < 10 * 60 * 1_000, "{age} ms");
+}
+
+#[test]
+fn a_missing_process_has_no_description() {
+    assert_eq!(process::describe(u32::MAX), None);
+}
+
+#[test]
+fn system_process_is_listed() {
+    let all = process::all().unwrap();
+    assert!(all.iter().any(|p| p.pid == 4 && p.name == "System"));
+}
+
+#[test]
+fn unreadable_processes_are_kept() {
+    let all = process::all().unwrap();
+    for process in &all {
+        assert!(!process.name.is_empty(), "{process:?}");
+        assert!(
+            process.started_ms > 0 || [0, 4].contains(&process.pid),
+            "{process:?}"
+        );
+    }
+    // Ni siquiera un administrador puede leer la ruta de estos.
+    assert!(all.iter().any(|p| p.path.is_none()));
+    println!(
+        "{} procesos, {} sin ruta",
+        all.len(),
+        all.iter().filter(|p| p.path.is_none()).count()
+    );
+}
+
+#[test]
+fn services_have_owners() {
+    let services = services::by_pid().unwrap();
+    let alive: HashSet<_> = process::all().unwrap().into_iter().map(|p| p.pid).collect();
+    assert!(!services.is_empty());
+    let strangers = services.keys().filter(|pid| !alive.contains(pid)).count();
+    assert!(strangers <= 2, "{strangers}");
+}
+
+fn assert_signed_by_microsoft(path: &str) {
+    let signature = signature::verify(path);
+    assert_eq!(signature.status, SignatureStatus::Valid, "{path}");
+    assert!(signature.signer.unwrap().contains("Microsoft"));
+}
+
+/// No lleva la firma dentro: está en un catálogo de Windows.
+#[test]
+fn catalog_signature_is_valid() {
+    assert_signed_by_microsoft(r"C:\Windows\System32\cmd.exe");
+}
+
+#[test]
+fn embedded_signature_is_valid() {
+    assert_signed_by_microsoft(r"C:\Windows\System32\curl.exe");
+}
+
+fn verify_copy(from: &std::path::Path, change: impl FnOnce(&mut Vec<u8>)) -> Signature {
+    let folder = tempfile::tempdir().unwrap();
+    let copy = folder.path().join("copia.exe");
+    let mut bytes = std::fs::read(from).unwrap();
+    change(&mut bytes);
+    std::fs::write(&copy, bytes).unwrap();
+    signature::verify(copy.to_str().unwrap())
+}
+
+#[test]
+fn unsigned_file() {
+    let signature = verify_copy(&std::env::current_exe().unwrap(), |_| {});
+    assert_eq!(signature.status, SignatureStatus::Unsigned);
+}
+
+#[test]
+fn tampered_file_is_not_valid() {
+    let curl = std::path::Path::new(r"C:\Windows\System32\curl.exe");
+    let signature = verify_copy(curl, |bytes| bytes[0x2000] ^= 1);
+    assert_eq!(signature.status, SignatureStatus::Invalid);
+    assert_eq!(signature.signer, None);
+}
+
+#[test]
+fn missing_file_is_unknown() {
+    let signature = signature::verify(r"C:\no\existe.exe");
+    assert_eq!(signature.status, SignatureStatus::Unknown);
+}
+
+#[test]
+#[ignore = "release"]
+fn identity_cost() {
+    let time = |name: &str, times: u32, work: &dyn Fn()| {
+        let start = std::time::Instant::now();
+        (0..times).for_each(|_| work());
+        println!("{name}: {:?} de media", start.elapsed() / times);
+    };
+    time("process::all()", 20, &|| drop(process::all().unwrap()));
+    time("services::by_pid()", 20, &|| {
+        drop(services::by_pid().unwrap())
+    });
+    time("verify(cmd.exe)", 1, &|| {
+        drop(signature::verify(r"C:\Windows\System32\cmd.exe"))
+    });
+    time("verify(curl.exe)", 1, &|| {
+        drop(signature::verify(r"C:\Windows\System32\curl.exe"))
+    });
 }

@@ -3413,6 +3413,7 @@ dependencies = [
 name = "vigia-win"
 version = "0.0.0"
 dependencies = [
+ "tempfile",
  "vigia-engine",
  "vigia-protocol",
  "windows",

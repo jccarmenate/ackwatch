@@ -11,8 +11,21 @@ vigia-protocol = { path = "../vigia-protocol" }
 [dependencies.windows]
 version = "0.62"
 features = [
+    "Wdk_System_SystemInformation",
+    "Wdk_System_Threading",
     "Win32_Foundation",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_System_Services",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
 ]
+
+[dev-dependencies]
+tempfile = "3"

@@ -102,13 +102,12 @@ impl Table {
             area = area.vertical_scroll_offset(top);
         }
         let colors = palette(ui);
-        let defs = columns(self.view, self.process.is_some());
         let frame = ui.available_rect_before_wrap();
         ui.painter().rect_filled(frame, 0.0, colors.paper);
         let clicked = area.show_viewport(ui, |ui, visible| {
             self.top = visible.top();
             self.height = visible.height();
-            self.contents(ui, visible, id, focused, defs, filter, lang)
+            self.contents(ui, visible, id, focused, filter, lang)
         });
         opened.or(clicked.inner)
     }
@@ -227,11 +226,11 @@ impl Table {
         visible: Rect,
         id: Id,
         focused: bool,
-        defs: &'static [ColumnDef],
         filter: &str,
         lang: Lang,
     ) -> Option<ProcessKey> {
         let colors = palette(ui);
+        let defs = columns(self.view, self.process.is_some());
         let total = self.poll.value().map_or(0, |page| page.total);
         let fixed: f32 = defs.iter().map(|def| def.width).sum();
         let width = fixed.max(visible.width());

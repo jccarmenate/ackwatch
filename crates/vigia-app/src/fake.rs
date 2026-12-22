@@ -67,10 +67,11 @@ impl Fake {
     }
 
     pub fn last_query(&self) -> &vigia_protocol::Query {
-        let query = |command| match command {
-            &Command::Query(ref query) => Some(query),
+        let mut latest = self.asked.iter().rev();
+        let query = latest.find_map(|command| match command {
+            Command::Query(query) => Some(query),
             _ => None,
-        };
-        self.asked.iter().rev().find_map(query).unwrap()
+        });
+        query.unwrap()
     }
 }

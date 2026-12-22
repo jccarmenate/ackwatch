@@ -32,7 +32,7 @@ pub fn install(ctx: &Context) {
     };
     let signs = FontFamily::Name(SIGNS.into());
     // Bahnschrift reserva más hueco debajo que encima.
-    add("bahnschrift.ttf", 0.13, &[signs.clone()]);
+    add("bahnschrift.ttf", 0.13, std::slice::from_ref(&signs));
     add("consola.ttf", 0.0, &[FontFamily::Monospace]);
     add(
         "segoeui.ttf",

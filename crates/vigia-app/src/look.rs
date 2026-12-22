@@ -2,7 +2,10 @@
 
 use std::{path::Path, sync::Arc};
 
-use eframe::egui::{Color32, Context, FontData, FontDefinitions, FontFamily, FontId, RichText, Ui};
+use eframe::egui::{
+    Color32, Context, FontData, FontDefinitions, FontFamily, FontId, FontTweak, RichText, Stroke,
+    TextStyle, Theme, Ui, Visuals, vec2,
+};
 
 /// La DIN de las señales; viene con Windows. Solo en pestañas y totales.
 const SIGNS: &str = "signs";
@@ -11,11 +14,13 @@ pub fn install(ctx: &Context) {
     let folder = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
     let mut fonts = FontDefinitions::empty();
     // Si falta alguna, el sistema pone otra en su lugar.
-    let mut add = |file: &str, families: &[FontFamily]| {
+    let mut add = |file: &str, lower: f32, families: &[FontFamily]| {
         if let Ok(data) = std::fs::read(Path::new(&folder).join("Fonts").join(file)) {
-            fonts
-                .font_data
-                .insert(file.into(), Arc::new(FontData::from_owned(data)));
+            let data = FontData::from_owned(data).tweak(FontTweak {
+                y_offset_factor: lower,
+                ..FontTweak::default()
+            });
+            fonts.font_data.insert(file.into(), Arc::new(data));
             for family in families {
                 fonts
                     .families
@@ -26,13 +31,52 @@ pub fn install(ctx: &Context) {
         }
     };
     let signs = FontFamily::Name(SIGNS.into());
-    add("bahnschrift.ttf", &[signs.clone()]);
-    add("consola.ttf", &[FontFamily::Monospace]);
+    // Bahnschrift reserva más hueco debajo que encima.
+    add("bahnschrift.ttf", 0.13, &[signs.clone()]);
+    add("consola.ttf", 0.0, &[FontFamily::Monospace]);
     add(
         "segoeui.ttf",
+        0.0,
         &[FontFamily::Proportional, signs, FontFamily::Monospace],
     );
     ctx.set_fonts(fonts);
+    for (theme, colors) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
+        ctx.set_visuals_of(theme, visuals(theme, colors));
+        ctx.style_mut_of(theme, |style| {
+            for (kind, size) in [(TextStyle::Body, 13.0), (TextStyle::Button, 13.0)] {
+                style.text_styles.insert(kind, FontId::proportional(size));
+            }
+            style.spacing.button_padding = vec2(8.0, 5.0);
+            // Lo que mide un botón: así el texto de al lado queda a su altura.
+            style.spacing.interact_size.y = 27.0;
+        });
+    }
+}
+
+fn visuals(theme: Theme, colors: &Palette) -> Visuals {
+    let mut visuals = theme.default_visuals();
+    visuals.override_text_color = Some(colors.ink);
+    visuals.weak_text_color = Some(colors.quiet);
+    visuals.panel_fill = colors.base;
+    visuals.window_fill = colors.paper;
+    visuals.extreme_bg_color = colors.paper;
+    visuals.selection.bg_fill = colors.pick;
+    visuals.selection.stroke = Stroke::new(1.0, colors.ink);
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, colors.line);
+    let widgets = &mut visuals.widgets;
+    for (widget, line) in [
+        (&mut widgets.inactive, colors.line),
+        (&mut widgets.hovered, colors.quiet),
+        (&mut widgets.active, colors.down),
+        (&mut widgets.open, colors.quiet),
+    ] {
+        widget.bg_fill = colors.paper;
+        widget.weak_bg_fill = colors.paper;
+        widget.bg_stroke = Stroke::new(1.0, line);
+        widget.corner_radius = 3.into();
+        widget.expansion = 0.0;
+    }
+    visuals
 }
 
 pub fn signs(text: impl Into<String>, size: f32) -> RichText {

@@ -10,7 +10,7 @@ use eframe::egui::{
     text::{LayoutJob, TextFormat, TextWrapping},
     vec2,
 };
-use vigia_protocol::{Column, Command, Event, ProcessKey, Query, RowState, Sort, View};
+use vigia_protocol::{Command, Event, ProcessKey, Query, RowState, Sort, View};
 
 use crate::{
     look::{Palette, palette},
@@ -80,7 +80,7 @@ impl Table {
     /// Devuelve el proceso de la fila que se ha abierto.
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, filter: &str, lang: Lang) -> Option<ProcessKey> {
         let id = ui
-            .id()
+            .scope_id()
             .with(("tabla", self.view as u8, self.process.is_some()));
         self.refresh(ui, ask, filter, lang);
         if std::mem::take(&mut self.focus) {
@@ -521,6 +521,7 @@ fn line_at(page: &Page, index: usize) -> Option<&Line> {
 mod tests {
     use eframe::egui::{Event as Input, Modifiers, OutputCommand};
     use egui_kittest::{Harness, kittest::Queryable};
+    use vigia_protocol::Column;
 
     use super::*;
     use crate::fake::{Fake, key};

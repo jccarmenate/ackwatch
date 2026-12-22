@@ -17,7 +17,7 @@ pub mod tables;
 pub mod tcp_stats;
 
 use etw::EtwSession;
-use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SLIST};
+use windows::Win32::Globalization::{GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_SLIST};
 
 /// El separador de listas de la región del usuario, el que espera Excel en un CSV.
 pub fn list_separator() -> char {
@@ -28,6 +28,12 @@ pub fn list_separator() -> char {
     first
         .and_then(|unit| char::from_u32((*unit).into()))
         .unwrap_or(',')
+}
+
+/// Si Windows está en español, de cualquier país.
+pub fn speaks_spanish() -> bool {
+    // SAFETY: no recibe nada. Los 10 bits bajos son el idioma y el resto, el país.
+    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x0a }
 }
 
 /// Este equipo.

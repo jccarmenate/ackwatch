@@ -1,0 +1,495 @@
+//! La ventana principal: barra, avisos, vistas y barra de estado.
+
+use eframe::egui::{
+    Align, CentralPanel, ComboBox, Frame, Key, Layout, Margin, Modifiers, Panel, Response, Role,
+    Sense, Stroke, StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText,
+    pos2,
+    text::{CCursor, CCursorRange},
+    vec2,
+};
+use vigia_protocol::{BasicReason, Command, Event, Level, ProcessKey, Query, View};
+
+use crate::{
+    format::rate,
+    look::{palette, signs},
+    poll::Poll,
+    settings::Settings,
+    table::{Ask, Table},
+    texts::{Lang, Texts},
+};
+
+const VIEWS: [View; 3] = [View::Processes, View::Connections, View::Ports];
+const STATUS_EVERY: f64 = 0.5;
+pub const MIN_SIZE: [f32; 2] = [1020.0, 600.0];
+
+/// Lo que la ventana pide y no puede hacer ella.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    Export(Query),
+    Elevate,
+}
+
+pub struct Window {
+    view: View,
+    tables: [Table; 3],
+    filter: String,
+    status: Poll<(), Event>,
+    open: Option<ProcessKey>,
+    pub message: String,
+    /// Lo que ocupaba la parte derecha de la barra en el fotograma anterior.
+    right: f32,
+}
+
+pub fn view_name(view: View, t: &'static Texts) -> &'static str {
+    match view {
+        View::Processes => t.processes,
+        View::Connections => t.connections,
+        View::Ports => t.ports,
+    }
+}
+
+impl Window {
+    pub fn new() -> Self {
+        Self {
+            view: View::Processes,
+            tables: VIEWS.map(|view| Table::new(view, None)),
+            filter: String::new(),
+            status: Poll::new(STATUS_EVERY),
+            open: None,
+            message: String::new(),
+            right: 0.0,
+        }
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
+        ui.ctx().set_theme(settings.theme);
+        let now = ui.input(|input| input.time);
+        self.status
+            .refresh((), now, |()| ask(Command::MonitorStatus).into_iter().next());
+        let status = Status::of(self.status.value());
+        let colors = palette(ui);
+        let frame = Frame::new().fill(colors.base);
+
+        let bar = frame.inner_margin(Margin::symmetric(12, 0));
+        let mut action = Panel::top("barra")
+            .exact_size(48.0)
+            .frame(bar)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| self.bar(ui, &status, settings))
+                    .inner
+            })
+            .inner;
+        let t = settings.lang.t();
+        if let Some(reason) = status.reason.filter(|_| self.view != View::Ports) {
+            let notice = Frame::new()
+                .fill(colors.paper)
+                .inner_margin(Margin::symmetric(12, 6));
+            Panel::top("aviso").frame(notice).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(match reason {
+                        BasicReason::NotElevated => t.basic_not_elevated,
+                        BasicReason::AlreadyRunning => t.basic_already_running,
+                        BasicReason::EtwFailed => t.basic_etw_failed,
+                    });
+                    if reason == BasicReason::NotElevated && ui.button(t.relaunch).clicked() {
+                        action = Some(Action::Elevate);
+                    }
+                });
+            });
+        }
+        Panel::bottom("estado")
+            .exact_size(28.0)
+            .frame(bar)
+            .show(ui, |ui| {
+                ui.horizontal_centered(|ui| self.footer(ui, &status, settings.lang));
+            });
+        CentralPanel::default()
+            .frame(Frame::new().fill(colors.paper))
+            .show(ui, |ui| {
+                let table = &mut self.tables[self.view as usize];
+                if let Some(process) = table.show(ui, ask, &self.filter, settings.lang) {
+                    self.open = Some(process);
+                }
+            });
+        action
+    }
+
+    fn bar(&mut self, ui: &mut Ui, status: &Status, settings: &mut Settings) -> Option<Action> {
+        let t = settings.lang.t();
+        let mut action = None;
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for view in VIEWS {
+            let count = status.counts.map(|counts| counts[view as usize]);
+            if tab(ui, view_name(view, t), count, view == self.view).clicked() {
+                self.view = view;
+            }
+        }
+        ui.add_space(16.0);
+        ui.spacing_mut().item_spacing.x = 12.0;
+        self.search(ui, t);
+        let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let themes = [
+                (ThemePreference::System, t.theme_system),
+                (ThemePreference::Light, t.theme_light),
+                (ThemePreference::Dark, t.theme_dark),
+            ];
+            choose(ui, t.theme, &mut settings.theme, &themes);
+            let langs = [(Lang::Es, "Español"), (Lang::En, "English")];
+            choose(ui, t.language, &mut settings.lang, &langs);
+            if ui.button(t.export).clicked() {
+                action = Some(Action::Export(Query {
+                    view: self.view,
+                    filter: self.filter.clone(),
+                    sort: self.tables[self.view as usize].sort,
+                    process: None,
+                    offset: 0,
+                    limit: 0,
+                }));
+            }
+            let colors = palette(ui);
+            for (arrow, name, value, color) in [
+                ("↑", t.total_up, status.up, colors.up),
+                ("↓", t.total_down, status.down, colors.down),
+            ] {
+                let value = rate(value, settings.lang);
+                let text = signs(format!("{arrow} {value}"), 18.0).color(color);
+                let size = vec2(104.0, 28.0);
+                let layout = Layout::right_to_left(Align::Center);
+                ui.allocate_ui_with_layout(size, layout, |ui| {
+                    ui.set_min_width(size.x);
+                    let label = ui.label(text);
+                    label.widget_info(|| {
+                        WidgetInfo::labeled(Role::Label, true, format!("{name} {value}"))
+                    });
+                });
+            }
+            ui.min_rect().width()
+        });
+        self.right = right.inner;
+        action
+    }
+
+    fn search(&mut self, ui: &mut Ui, t: &'static Texts) {
+        let id = ui.scope_id().with("buscar");
+        let find = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::F));
+        let edit = TextEdit::singleline(&mut self.filter)
+            .id(id)
+            .hint_text(t.search_hint)
+            .desired_width((ui.available_width() - self.right - 24.0).clamp(60.0, 300.0));
+        let mut edit = edit.show(ui);
+        ui.ctx()
+            .accesskit_node_builder(id, |node| node.set_label(t.search));
+        if find {
+            edit.response.request_focus();
+            let all = CCursorRange::two(CCursor::new(0), CCursor::new(self.filter.chars().count()));
+            edit.state.cursor.set_char_range(Some(all));
+            edit.state.store(ui.ctx(), id);
+        }
+    }
+
+    fn footer(&self, ui: &mut Ui, status: &Status, lang: Lang) {
+        let t = lang.t();
+        let quiet = palette(ui).quiet;
+        ui.spacing_mut().item_spacing.x = 20.0;
+        match status.level {
+            Some(Level::Full) => ui.colored_label(quiet, t.level_full),
+            Some(Level::Basic) => ui.colored_label(quiet, t.level_basic),
+            None => return,
+        };
+        if status.tunnel {
+            ui.colored_label(quiet, t.vpn_on).on_hover_text(t.vpn_help);
+        }
+        if status.lost_events > 0 {
+            let text = t
+                .lost_events
+                .replace("{count}", &status.lost_events.to_string());
+            ui.colored_label(quiet, text)
+                .on_hover_text(t.lost_events_help);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(&self.message);
+        });
+    }
+}
+
+/// Lo último que se sabe del monitor.
+#[derive(Default)]
+struct Status {
+    level: Option<Level>,
+    reason: Option<BasicReason>,
+    lost_events: u64,
+    down: Option<u64>,
+    up: Option<u64>,
+    tunnel: bool,
+    /// En el orden de `VIEWS`.
+    counts: Option<[u32; 3]>,
+}
+
+impl Status {
+    fn of(event: Option<&Event>) -> Self {
+        let Some(&Event::MonitorStatus {
+            level,
+            reason,
+            lost_events,
+            down_rate,
+            up_rate,
+            tunnel,
+            processes,
+            connections,
+            ports,
+        }) = event
+        else {
+            return Self::default();
+        };
+        Self {
+            level: Some(level),
+            reason,
+            lost_events,
+            down: down_rate,
+            up: up_rate,
+            tunnel,
+            counts: Some([processes, connections, ports]),
+        }
+    }
+}
+
+/// Una pestaña con su número y subrayada si es la actual.
+pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Response {
+    let colors = palette(ui);
+    let count = count.map(|count| count.to_string()).unwrap_or_default();
+    let ink = if current { colors.ink } else { colors.quiet };
+    let galley = |text: &str, size, color| {
+        let text = signs(text, size).color(color);
+        WidgetText::from(text).into_galley(ui, None, f32::INFINITY, TextStyle::Button)
+    };
+    let (title, number) = (galley(name, 15.0, ink), galley(&count, 12.0, colors.quiet));
+    let gap = if count.is_empty() { 0.0 } else { 6.0 };
+    let width = title.size().x + gap + number.size().x + 28.0;
+    let (rect, tab) = ui.allocate_exact_size(vec2(width, ui.available_height()), Sense::click());
+    tab.widget_info(|| {
+        let text = format!("{name} {count}");
+        WidgetInfo::selected(Role::Tab, true, current, text.trim())
+    });
+    let left = pos2(rect.left() + 14.0, rect.center().y);
+    let after = left + vec2(title.size().x + gap, 2.0 - number.size().y / 2.0);
+    ui.painter()
+        .galley(left - vec2(0.0, title.size().y / 2.0), title, ink);
+    ui.painter().galley(after, number, colors.quiet);
+    if current || tab.hovered() {
+        let line = Stroke::new(3.0, ink);
+        ui.painter()
+            .hline(rect.x_range(), rect.bottom() - 1.5, line);
+    }
+    if tab.has_focus() {
+        let ring = Stroke::new(2.0, colors.down);
+        ui.painter()
+            .rect_stroke(rect, 0.0, ring, StrokeKind::Inside);
+    }
+    tab
+}
+
+fn choose<T: PartialEq + Copy>(ui: &mut Ui, name: &str, value: &mut T, options: &[(T, &str)]) {
+    let current = options.iter().find(|(option, _)| option == value);
+    let current = current.map_or("", |(_, text)| text);
+    let combo = ComboBox::from_id_salt(name)
+        .width(80.0)
+        .selected_text(current)
+        .show_ui(ui, |ui| {
+            for (option, text) in options {
+                ui.selectable_value(value, *option, *text);
+            }
+        });
+    combo.response.widget_info(|| WidgetInfo {
+        current_text_value: Some(current.into()),
+        ..WidgetInfo::labeled(Role::ComboBox, true, name)
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    use super::*;
+    use crate::fake::{Fake, canonical};
+
+    struct Stage {
+        window: Window,
+        fake: Fake,
+        settings: Settings,
+        actions: Vec<Action>,
+    }
+
+    fn stage(fake: Fake) -> Harness<'static, Stage> {
+        let state = Stage {
+            window: Window::new(),
+            fake,
+            settings: Settings {
+                lang: Lang::Es,
+                theme: ThemePreference::Light,
+            },
+            actions: Vec::new(),
+        };
+        let mut harness = Harness::builder()
+            .with_size([1280.0, 800.0])
+            .with_step_dt(0.02)
+            .allow_missing_glyphs()
+            .with_context_setup(crate::look::install)
+            .build_ui_state(
+                |ui, stage: &mut Stage| {
+                    let Stage {
+                        window,
+                        fake,
+                        settings,
+                        actions,
+                    } = stage;
+                    actions.extend(window.show(ui, &mut |command| fake.ask(command), settings));
+                },
+                state,
+            );
+        harness.run_steps(3);
+        harness
+    }
+
+    fn basic(why: BasicReason) -> Fake {
+        let mut status = canonical().into_iter().find(
+            |event| matches!(event, Event::MonitorStatus { level, .. } if *level == Level::Basic),
+        );
+        if let Some(Event::MonitorStatus { reason, .. }) = &mut status {
+            *reason = Some(why);
+        }
+        Fake {
+            answers: status.into_iter().collect(),
+            ..Fake::default()
+        }
+    }
+
+    fn click(harness: &mut Harness<Stage>, label: &str) {
+        harness.get_by_label(label).click();
+        harness.run_steps(4);
+    }
+
+    #[test]
+    fn the_tabs_change_the_view_and_say_how_many() {
+        let mut harness = stage(Fake::default());
+        harness.get_by_label("Procesos 312");
+        click(&mut harness, "Conexiones 88");
+        harness.get_by_label_contains("ESTABLISHED");
+        click(&mut harness, "Puertos 58");
+        harness.get_by_label_contains("445 TCP");
+    }
+
+    #[test]
+    fn ctrl_f_searches_and_the_filter_reaches_the_engine() {
+        let mut harness = stage(Fake::default());
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        harness.run_steps(3);
+        let search = harness.get_by_role(Role::TextInput);
+        assert!(search.is_focused());
+        search.type_text("443");
+        harness.run_steps(3);
+        assert_eq!(harness.state().fake.last_query().filter, "443");
+        // Con texto, lo selecciona entero: escribir lo sustituye.
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
+        harness.run_steps(3);
+        harness.get_by_role(Role::TextInput).type_text("dns");
+        harness.run_steps(3);
+        assert_eq!(harness.state().fake.last_query().filter, "dns");
+    }
+
+    #[test]
+    fn says_what_basic_mode_cannot_do() {
+        let mut harness = stage(basic(BasicReason::NotElevated));
+        harness.get_by_label("Modo básico");
+        harness.get_by_label_contains("Sin permisos de administrador");
+        click(&mut harness, "Reiniciar como administrador");
+        assert_eq!(harness.state().actions, [Action::Elevate]);
+        click(&mut harness, "Conexiones 88");
+        harness.get_by_label_contains("Sin permisos de administrador");
+        // Los puertos se ven enteros sin permisos: no hay nada que avisar.
+        click(&mut harness, "Puertos 58");
+        assert!(harness.query_by_label_contains("Sin permisos").is_none());
+
+        let harness = stage(basic(BasicReason::AlreadyRunning));
+        harness.get_by_label_contains("Hay otra ventana de Vigía");
+        assert!(
+            harness
+                .query_by_label("Reiniciar como administrador")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn nothing_overlaps_in_the_smallest_window() {
+        let mut harness = stage(Fake::default());
+        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.run_steps(4);
+        let search = harness.get_by_role(Role::TextInput).rect();
+        let total = harness.get_by_label_contains("Bajada total").rect();
+        assert!(search.width() > 80.0, "{search}");
+        assert!(search.right() < total.left(), "{search} {total}");
+    }
+
+    #[test]
+    fn totals_and_vpn() {
+        let harness = stage(Fake::default());
+        harness.get_by_label("Bajada total 1,5 KB/s");
+        harness.get_by_label("Subida total 0");
+        harness.get_by_label("Vigilancia completa");
+        harness.get_by_label("VPN activa");
+        assert!(harness.query_by_label_contains("perdidos").is_none());
+    }
+
+    #[test]
+    fn lost_events_are_told() {
+        let mut status = canonical().into_iter().find(
+            |event| matches!(event, Event::MonitorStatus { level, .. } if *level == Level::Full),
+        );
+        if let Some(Event::MonitorStatus { lost_events, .. }) = &mut status {
+            *lost_events = 12;
+        }
+        let harness = stage(Fake {
+            answers: status.into_iter().collect(),
+            ..Fake::default()
+        });
+        harness.get_by_label("12 eventos perdidos");
+    }
+
+    #[test]
+    fn the_language_changes_everything() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Idioma");
+        click(&mut harness, "English");
+        assert_eq!(harness.state().settings.lang, Lang::En);
+        harness.get_by_label("Processes 312");
+        harness.get_by_label("Last minute");
+        harness.get_by_label("Total down 1.5 KB/s");
+    }
+
+    #[test]
+    fn the_theme_changes() {
+        let mut harness = stage(Fake::default());
+        assert!(!harness.ctx.global_style().visuals.dark_mode);
+        click(&mut harness, "Tema");
+        click(&mut harness, "Oscuro");
+        assert_eq!(harness.state().settings.theme, ThemePreference::Dark);
+        assert!(harness.ctx.global_style().visuals.dark_mode);
+    }
+
+    #[test]
+    fn export_carries_what_is_on_screen() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Puertos 58");
+        harness.get_by_role(Role::TextInput).focus();
+        harness.run_steps(2);
+        harness.get_by_role(Role::TextInput).type_text("tcp");
+        harness.run_steps(3);
+        click(&mut harness, "Protocolo");
+        click(&mut harness, "Exportar a CSV");
+        let Some(Action::Export(query)) = harness.state().actions.first() else {
+            panic!("no se ha pedido exportar");
+        };
+        assert_eq!((query.view, &*query.filter), (View::Ports, "tcp"));
+        assert_eq!(query.sort, harness.state().fake.last_query().sort);
+        assert!(query.sort.is_some());
+    }
+}

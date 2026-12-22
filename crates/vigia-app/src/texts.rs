@@ -50,8 +50,8 @@ texts! {
         "Tema",
         "Theme";
     theme_system:
-        "Según Windows",
-        "Same as Windows";
+        "Sistema",
+        "System";
     theme_light:
         "Claro",
         "Light";

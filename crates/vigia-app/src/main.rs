@@ -6,21 +6,35 @@ mod fake;
 mod format;
 mod look;
 mod poll;
+mod settings;
 mod table;
 mod texts;
 mod views;
+mod window;
 
-use eframe::egui::{self, ViewportBuilder};
+use eframe::{
+    Storage,
+    egui::{Ui, ViewportBuilder},
+};
+use settings::Settings;
+use vigia_engine::Engine;
+use vigia_win::WindowsSource;
+use window::Window;
 
-struct App;
+struct App {
+    engine: Engine,
+    window: Window,
+    settings: Settings,
+}
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.label("↓ 12,4 MB/s  ↑ 310 KB/s — … ñ á");
-            ui.label(look::signs("Procesos 312", 18.0));
-            ui.monospace("C:\\Windows 日本");
-        });
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let ask = &mut |command| self.engine.handle(command);
+        let _ = self.window.show(ui, ask, &mut self.settings);
+    }
+
+    fn save(&mut self, storage: &mut dyn Storage) {
+        self.settings.save(storage);
     }
 }
 
@@ -29,7 +43,7 @@ fn main() -> eframe::Result {
     let viewport = ViewportBuilder::default()
         .with_title("Vigía")
         .with_inner_size([1280.0, 800.0])
-        .with_min_inner_size([900.0, 600.0])
+        .with_min_inner_size(window::MIN_SIZE)
         .with_icon(icon.expect("el icono va dentro del programa"));
     let options = eframe::NativeOptions {
         viewport,
@@ -40,7 +54,11 @@ fn main() -> eframe::Result {
         options,
         Box::new(|creation| {
             look::install(&creation.egui_ctx);
-            Ok(Box::new(App))
+            Ok(Box::new(App {
+                engine: Engine::with_monitor(Box::new(WindowsSource::new())),
+                window: Window::new(),
+                settings: Settings::load(creation.storage),
+            }))
         }),
     )
 }

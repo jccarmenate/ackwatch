@@ -31,6 +31,32 @@ Medido una sola vez y con la VPN activa. Ver "No medido".
 Los volúmenes cierran lo que S1 dejó pendiente: el envío y el UDP también cuadran, con un
 margen del 1,1 %. No se ha investigado la causa de esa diferencia.
 
+## Sin VPN
+
+Repetido el 2026-12-22 en la Fase 1. De tres vueltas de 45 s solo vale la primera: la VPN estaba
+apagada al empezar, pero se reconectó antes de que acabara. Las otras dos volvieron a medir el túnel.
+
+| Métrica | Umbral | Wi-Fi directo | Túnel (vueltas 2 y 3) |
+| --- | --- | --- | --- |
+| Paquetes / flujos | — | 36.860 / 311 | 39.960 / 151 y 35.408 / 137 |
+| Paquetes atribuidos, ambas fuentes | ≥ 95 % | 100,00 % (falta 1) | 100,00 % |
+| Bytes TCP atribuidos, ambas fuentes | ≥ 99 % | 100,00 % | 100,00 % |
+| Paquetes UDP atribuidos: ETW / tabla | — | 100,00 % / 98,77 % | 100,00 % / 99,98 % |
+| PID distintos, TCP | 0 | 0 de 132 | 0 de 106 y 0 de 104 |
+| PID distintos, UDP | 0 | **3 de 64** | 0 de 26 y 0 de 20 |
+| UDP al puerto 443 (QUIC) | — | 1.577 de 1.577 | 33 de 33 en cada una |
+
+**Las tres discrepancias son consultas DNS**, y en las tres ETW da el mismo PID. Lo más probable es
+que se equivoque la tabla: el prototipo sigue buscando el dueño de un puerto UDP mientras no lo
+encuentra, y si el socket ya se cerró acaba asignándolo al siguiente programa que usa ese puerto.
+Encaja con que su peor retraso fuera de 10 s. No se pudo confirmar: ese proceso ya había terminado.
+
+Al monitor no le afecta: el dueño de un flujo UDP lo toma solo de ETW. En la Fase 3, la tabla solo
+debe valer para UDP si responde enseguida.
+
+Se da por buena con esa vuelta (decisión del usuario): cubre el caso que faltaba. No dice cuánto
+varía el resultado de una vez a otra.
+
 ## Cómo se midió
 
 El programa como administrador y, a la vez, el tráfico de prueba sin elevar:
@@ -50,8 +76,7 @@ Desviaciones del plan:
 
 **No medido:**
 
-- **Sin VPN.** Por el Wi-Fi solo se vio el flujo del túnel (100 % atribuido en 15 s, solo
-  con la tabla). Falta el caso normal: muchos flujos directamente sobre Wi-Fi o Ethernet.
+- **Sin VPN, más de una vez.** Hay una sola vuelta válida; ver "Sin VPN".
 - **QUIC a fondo.** Hubo 60 paquetes UDP al puerto 443, todos atribuidos, pero la página
   forzada a QUIC falló (`ERR_QUIC_PROTOCOL_ERROR`). El resto del UDP usaba otros puertos.
 - **ICMP.** `ping` fallaba en este equipo ("General failure"). Ninguna de las dos fuentes

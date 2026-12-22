@@ -362,7 +362,7 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 
 | Riesgo | Probabilidad | Impacto | Respuesta |
 | --- | --- | --- | --- |
-| La atribución paquete↔proceso no alcanza la precisión objetivo | Baja | Alto | S2 atribuyó el 100 %, medido una vez y con VPN; se repite sin ella en la Fase 1 |
+| La atribución paquete↔proceso no alcanza la precisión objetivo | Baja | Alto | S2 atribuyó el 100 %, medido una vez con VPN y otra sin ella. La tabla de Windows se equivocó en 3 de 64 flujos UDP: en la Fase 3, para UDP manda ETW |
 | pktmon gasta demasiada memoria o falla en Windows 10 | Media | Medio | S3 pasó en Windows 11; se comprueba al empezar la Fase 3. El producto funciona sin captura |
 | La interfaz sin tarjeta gráfica va lenta en equipos modestos | Media | Medio | Probarlo en la Fase 1; la alternativa es activarla y aceptar unos 400 MB |
 | Deriva hacia "otro Wireshark" | Alta | Alto | Lista cerrada de disectores; "Abrir en Wireshark" como salida |
@@ -375,7 +375,7 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 
 ## Próximos pasos
 
-Ejecutar el [plan detallado de la Fase 1](fase-1-plan.md). Su primera tarea es repetir S2 con la VPN apagada.
+Terminar la [Fase 1](fase-1-plan.md): una semana usando la 0.1 en lugar de TCPView.
 
 ## Fuentes
 

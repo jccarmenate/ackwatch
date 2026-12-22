@@ -7,7 +7,7 @@ Los cinco pasan. El código está en la etiqueta de git `spikes-fase-0`, carpeta
 | Spike | Veredicto | Número principal | Decisión tomada |
 | --- | --- | --- | --- |
 | [S1 · Uso por proceso](S1-uso-por-proceso.md) | PASA | Error de 0,21–0,29 % (umbral 5 %) | Fuente: proveedor de manifiesto `Microsoft-Windows-Kernel-Network`. No hace falta el NT Kernel Logger |
-| [S2 · Paquete ↔ proceso](S2-paquete-proceso.md) | PASA | 100 % de 25.181 paquetes atribuidos, 0 contradicciones | Tabla de conexiones y ETW a la vez; gana la primera que responda. La interfaz tolera hasta 1 s de retraso |
+| [S2 · Paquete ↔ proceso](S2-paquete-proceso.md) | PASA | 100 % de 25.181 paquetes atribuidos, 0 contradicciones. Sin VPN, 100 % de 36.860 con 3 contradicciones en UDP | Tabla de conexiones y ETW a la vez; gana la primera que responda, salvo en UDP, donde manda ETW. La interfaz tolera hasta 1 s de retraso |
 | [S3 · Captura sin Npcap](S3-captura-nativa.md) | PASA | 0 pérdidas en 58.036 paquetes a 50 Mbit/s | El backend nativo (pktmon) entra en la Fase 3 como alternativa. Npcap, si está, tiene preferencia |
 | [S4 · Interfaz con volumen](S4-interfaz-volumen.md) | PASA con `--disable-gpu` | 210 MB y 99,5 % de fotogramas ≤ 20 ms; por defecto, 384 MB | JSON por páginas, con las filas en Rust. Sin tope de filas. WebView2 dibuja sin tarjeta gráfica |
 | [S5 · Privilegios](S5-privilegios.md) | PASA | 12 µs de ida y vuelta (p50) con un servicio SYSTEM | Desarrollo sin manifiesto elevado, desde terminal de administrador si hace falta. Pipe: `D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;<SID del usuario>)` |
@@ -16,7 +16,6 @@ Los cinco pasan. El código está en la etiqueta de git `spikes-fase-0`, carpeta
 
 | Pendiente | Spike | Cuándo |
 | --- | --- | --- |
-| Atribución sin VPN, con muchos flujos sobre Wi-Fi o Ethernet | S2 | Antes de dar por buena la Fase 1 |
 | Fluidez con `--disable-gpu` en un equipo modesto y con gráficas | S4 | Fase 1, al tener la primera gráfica |
 | Memoria real de pktmon (anuncia 704 MB) y su uso de CPU | S3 | Inicio de la Fase 3 |
 | Windows 10 22H2 | S3 y todos | Fase 1 para el Monitor, Fase 3 para pktmon |

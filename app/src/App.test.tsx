@@ -7,19 +7,19 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 afterEach(cleanup);
 
 it("muestra la versión del motor", async () => {
-  vi.mocked(invoke).mockResolvedValue([{ evt: "welcome", protocol: 1, engine_version: "0.0.0" }]);
+  vi.mocked(invoke).mockResolvedValue([{ evt: "welcome", protocol: 2, engine_version: "0.0.0" }]);
   render(<App />);
-  await screen.findByText("Motor 0.0.0 · protocolo 1");
-  expect(invoke).toHaveBeenCalledWith("engine_command", { cmd: { cmd: "hello", protocol: 1 } });
+  await screen.findByText("Motor 0.0.0 · protocolo 2");
+  expect(invoke).toHaveBeenCalledWith("engine_command", { cmd: { cmd: "hello", protocol: 2 } });
 });
 
 it("muestra el error del motor", async () => {
   vi.mocked(invoke).mockResolvedValue([
-    { evt: "error", code: "protocol_mismatch", message: "protocolo 2, se esperaba 1" },
+    { evt: "error", code: "protocol_mismatch", message: "protocolo 1, se esperaba 2" },
   ]);
   render(<App />);
   const alert = await screen.findByRole("alert");
-  expect(alert.textContent).toBe("Error del motor: protocolo 2, se esperaba 1");
+  expect(alert.textContent).toBe("Error del motor: protocolo 1, se esperaba 2");
 });
 
 it.each([

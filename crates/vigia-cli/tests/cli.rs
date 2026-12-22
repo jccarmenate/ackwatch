@@ -32,7 +32,7 @@ fn pipe(input: &[u8]) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-const WELCOME: &str = r#"{"evt":"welcome","protocol":1,"engine_version":"0.0.0"}"#;
+const WELCOME: &str = r#"{"evt":"welcome","protocol":2,"engine_version":"0.0.0"}"#;
 
 #[test]
 fn summary_prints_one_line() {
@@ -63,14 +63,14 @@ fn summary_of_missing_file_exits_1() {
 
 #[test]
 fn pipe_answers_hello() {
-    assert_eq!(pipe(b"{\"cmd\":\"hello\",\"protocol\":1}\n"), [WELCOME]);
+    assert_eq!(pipe(b"{\"cmd\":\"hello\",\"protocol\":2}\n"), [WELCOME]);
 }
 
 #[test]
 fn pipe_survives_garbage() {
     // La segunda línea ni siquiera es UTF-8.
     let lines = pipe(
-        b"esto no es json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":1}\n",
+        b"esto no es json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":2}\n",
     );
     assert_eq!(lines.len(), 4);
     for line in &lines[..3] {

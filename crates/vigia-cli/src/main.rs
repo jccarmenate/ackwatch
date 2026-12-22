@@ -38,7 +38,7 @@ fn summary(path: &str) -> io::Result<ExitCode> {
                 eprintln!("error: {}: {message}", code.as_str().unwrap_or_default());
                 exit = ExitCode::FAILURE;
             }
-            Event::Welcome { .. } => {}
+            _ => {}
         }
     }
     Ok(exit)

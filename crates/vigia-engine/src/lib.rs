@@ -32,6 +32,13 @@ impl Engine {
                 Ok(source) => summarize(source),
                 Err(error) => vec![error_event(error)],
             },
+            Command::MonitorStatus
+            | Command::Query(_)
+            | Command::ProcessDetail { .. }
+            | Command::ExportCsv { .. } => vec![Event::Error {
+                code: ErrorCode::Unavailable,
+                message: "el monitor no está en marcha".into(),
+            }],
         }
     }
 }

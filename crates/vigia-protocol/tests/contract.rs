@@ -32,7 +32,14 @@ fn unknown_command_is_rejected() {
 #[test]
 fn hello_serializes_exactly() {
     assert_eq!(
-        serde_json::to_string(&Command::Hello { protocol: 1 }).unwrap(),
-        r#"{"cmd":"hello","protocol":1}"#
+        serde_json::to_string(&Command::Hello { protocol: 2 }).unwrap(),
+        r#"{"cmd":"hello","protocol":2}"#
     );
+}
+
+#[test]
+fn query_is_flat_json() {
+    let json = r#"{"cmd":"query","view":"ports","filter":"","sort":{"column":"port","desc":false},"process":null,"offset":0,"limit":50}"#;
+    let cmd: Command = serde_json::from_str(json).unwrap();
+    assert_eq!(serde_json::to_string(&cmd).unwrap(), json);
 }

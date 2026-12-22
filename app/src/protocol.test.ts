@@ -23,3 +23,9 @@ it("rechaza lo que no es un evento", () => {
 it("la versión coincide con la de Rust", () => {
   expect(PROTOCOL_VERSION).toBe(fixture.commands[0].protocol);
 });
+
+it("rechaza filas que no son una lista y niveles desconocidos", () => {
+  expect(isEvent({ evt: "process_rows", total: 1, offset: 0, rows: {} })).toBe(false);
+  const status = fixture.events.find((e) => e.evt === "monitor_status");
+  expect(isEvent({ ...status, level: "total" })).toBe(false);
+});

@@ -375,8 +375,7 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 
 ## Próximos pasos
 
-1. Repetir S2 con la VPN apagada.
-2. Escribir el **plan de implementación detallado de la Fase 1**, con los números de la Fase 0.
+Ejecutar el [plan detallado de la Fase 1](fase-1-plan.md). Su primera tarea es repetir S2 con la VPN apagada.
 
 ## Fuentes
 

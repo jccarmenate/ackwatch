@@ -3,8 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use eframe::egui::{
-    self, Align, Align2, EventFilter, FontId, Id, Key, Label, Modifiers, Rect, RichText, Role,
-    ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
+    self, Align2, EventFilter, FontId, Id, Key, Modifiers, Rect, Role, ScrollArea, Sense, Shape,
+    Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
     accesskit::SortDirection,
     pos2,
     text::{LayoutJob, TextFormat, TextWrapping},
@@ -338,14 +338,11 @@ impl Table {
         if self.poll.value().is_some() && total == 0 {
             let t = lang.t();
             let text = match filter.trim() {
-                "" => t.empty.into(),
+                "" => t.empty.to_string(),
                 _ => t.no_match.replace("{filter}", filter),
             };
-            let place = Rect::from_min_size(body.min + vec2(24.0, 24.0), vec2(600.0, 24.0));
-            ui.put(
-                place,
-                Label::new(RichText::new(text).color(colors.quiet)).halign(Align::Min),
-            );
+            let place = UiBuilder::new().max_rect(body.shrink(24.0));
+            ui.new_child(place).colored_label(colors.quiet, text);
         }
         opened
     }

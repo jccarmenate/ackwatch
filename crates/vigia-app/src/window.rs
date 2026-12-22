@@ -7,9 +7,10 @@ use eframe::egui::{
     text::{CCursor, CCursorRange},
     vec2,
 };
-use vigia_protocol::{BasicReason, Command, Event, Level, ProcessKey, Query, View};
+use vigia_protocol::{BasicReason, Command, Event, Level, Query, View};
 
 use crate::{
+    detail::Detail,
     format::rate,
     look::{palette, signs},
     poll::Poll,
@@ -34,7 +35,7 @@ pub struct Window {
     tables: [Table; 3],
     filter: String,
     status: Poll<(), Event>,
-    open: Option<ProcessKey>,
+    detail: Option<Detail>,
     pub message: String,
     /// Lo que ocupaba la parte derecha de la barra en el fotograma anterior.
     right: f32,
@@ -55,10 +56,24 @@ impl Window {
             tables: VIEWS.map(|view| Table::new(view, None)),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
-            open: None,
+            detail: None,
             message: String::new(),
             right: 0.0,
         }
+    }
+
+    pub fn export(&mut self, ask: Ask, query: Query, path: String, separator: char, lang: Lang) {
+        let command = Command::ExportCsv {
+            query,
+            path,
+            separator,
+        };
+        self.message = match ask(command).first() {
+            Some(Event::Exported { rows }) => {
+                lang.t().exported.replace("{rows}", &rows.to_string())
+            }
+            _ => lang.t().export_failed.into(),
+        };
     }
 
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
@@ -103,12 +118,24 @@ impl Window {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| self.footer(ui, &status, settings.lang));
             });
+        if let Some(detail) = &mut self.detail {
+            let side = Frame::new().fill(colors.paper).inner_margin(12);
+            let panel = Panel::right("detalle").resizable(false).exact_size(440.0);
+            let open = panel
+                .frame(side)
+                .show(ui, |ui| detail.show(ui, &mut *ask, settings.lang))
+                .inner;
+            if !open {
+                self.detail = None;
+                self.tables[self.view as usize].take_focus(); // de vuelta a la fila
+            }
+        }
         CentralPanel::default()
             .frame(Frame::new().fill(colors.paper))
             .show(ui, |ui| {
                 let table = &mut self.tables[self.view as usize];
                 if let Some(process) = table.show(ui, ask, &self.filter, settings.lang) {
-                    self.open = Some(process);
+                    self.detail = Some(Detail::new(process));
                 }
             });
         action
@@ -207,7 +234,10 @@ impl Window {
                 .on_hover_text(t.lost_events_help);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(&self.message);
+            let told = ui.label(&self.message);
+            ui.ctx().accesskit_node_builder(told.id, |node| {
+                node.set_live(eframe::egui::accesskit::Live::Polite)
+            });
         });
     }
 }
@@ -308,6 +338,7 @@ fn choose<T: PartialEq + Copy>(ui: &mut Ui, name: &str, value: &mut T, options: 
 #[cfg(test)]
 mod tests {
     use egui_kittest::{Harness, kittest::Queryable};
+    use vigia_protocol::{ErrorCode, RowState};
 
     use super::*;
     use crate::fake::{Fake, canonical};
@@ -491,5 +522,123 @@ mod tests {
         assert_eq!((query.view, &*query.filter), (View::Ports, "tcp"));
         assert_eq!(query.sort, harness.state().fake.last_query().sort);
         assert!(query.sort.is_some());
+    }
+
+    fn open_chrome(fake: Fake) -> Harness<'static, Stage> {
+        let mut harness = stage(fake);
+        for _ in 0..2 {
+            harness.get_by_label_contains("chrome.exe 4242").click();
+        }
+        harness.run_steps(4);
+        harness
+    }
+
+    fn detail(change: impl Fn(&mut Event)) -> Fake {
+        let mut event = canonical()
+            .into_iter()
+            .find(|event| matches!(event, Event::ProcessDetail { .. }))
+            .unwrap();
+        change(&mut event);
+        Fake {
+            answers: vec![event],
+            ..Fake::default()
+        }
+    }
+
+    #[test]
+    fn a_row_opens_its_detail_and_escape_goes_back_to_it() {
+        let mut harness = open_chrome(Fake::default());
+        harness.get_by_label("Detalle de chrome.exe");
+        harness.get_by_label("Cliente DNS");
+        assert!(harness.get_by_label("Cerrar").is_focused());
+        // Plegada: puede llevar contraseñas.
+        assert!(harness.query_by_label_contains("--type=renderer").is_none());
+        click(&mut harness, "Línea de comandos");
+        harness.run_steps(30);
+        harness.get_by_label_contains("--type=renderer");
+
+        harness.key_press(Key::Escape);
+        harness.run_steps(3);
+        assert!(harness.query_by_label("Detalle de chrome.exe").is_none());
+        harness.key_press(Key::Enter);
+        harness.run_steps(3);
+        harness.get_by_label("Detalle de chrome.exe");
+        click(&mut harness, "Cerrar");
+        assert!(harness.query_by_label("Detalle de chrome.exe").is_none());
+    }
+
+    #[test]
+    fn the_detail_lists_only_what_belongs_to_the_process() {
+        let mut harness = open_chrome(Fake::default());
+        let asked = |harness: &Harness<Stage>| {
+            let own = |command: &Command| match command {
+                Command::Query(query) => Some((query.view, query.process?.pid)),
+                _ => None,
+            };
+            harness.state().fake.asked.iter().rev().find_map(own)
+        };
+        assert_eq!(asked(&harness), Some((View::Connections, 4242)));
+        harness.get_by_role_and_label(Role::Tab, "Puertos").click();
+        harness.run_steps(4);
+        assert_eq!(asked(&harness), Some((View::Ports, 4242)));
+    }
+
+    #[test]
+    fn a_dead_process_keeps_its_last_figures() {
+        let mut harness = open_chrome(detail(|event| {
+            if let Event::ProcessDetail { process, .. } = event {
+                process.state = RowState::Normal;
+            }
+        }));
+        assert!(harness.query_by_label("Terminado").is_none());
+        harness.get_by_role(Role::Image);
+        harness.state_mut().fake.unknown_process = true;
+        harness.run_steps(40);
+        harness.get_by_label("Terminado");
+        harness.get_by_label("Cliente DNS");
+    }
+
+    #[test]
+    fn without_measuring_there_is_no_chart() {
+        let harness = open_chrome(detail(|event| {
+            if let Event::ProcessDetail { process, .. } = event {
+                (process.down_bytes, process.up_bytes) = (None, None);
+            }
+        }));
+        harness.get_by_label("Detalle de chrome.exe");
+        assert!(harness.query_by_role(Role::Image).is_none());
+    }
+
+    #[test]
+    fn says_how_the_export_went() {
+        let mut harness = stage(Fake::default());
+        let query = harness.state().fake.last_query().clone();
+        for (answer, told) in [
+            (Event::Exported { rows: 600 }, "600 filas exportadas"),
+            (
+                Event::Error {
+                    code: ErrorCode::Io,
+                    message: "disco lleno".into(),
+                },
+                "No se pudo guardar el fichero",
+            ),
+        ] {
+            let Stage { window, fake, .. } = harness.state_mut();
+            fake.asked.clear();
+            let mut ask = |command| {
+                fake.ask(command);
+                vec![answer.clone()]
+            };
+            let path = "C:/a.csv".to_string();
+            window.export(&mut ask, query.clone(), path.clone(), ';', Lang::Es);
+            let command = Command::ExportCsv {
+                query: query.clone(),
+                path,
+                separator: ';',
+            };
+            assert_eq!(fake.asked, [command]);
+            harness.run_steps(2);
+            harness.get_by_label_contains(told);
+        }
     }
 }

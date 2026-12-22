@@ -8,6 +8,7 @@ description = "Vigía: quién usa la red en este equipo"
 [dependencies]
 # Sin `default_fonts`: sus fuentes llevan otras licencias. Se usan las de Windows.
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow", "persistence", "system_fonts"] }
+rfd = { version = "0.18", default-features = false }
 serde = { version = "1", features = ["derive"] }
 vigia-engine = { path = "../vigia-engine" }
 vigia-protocol = { path = "../vigia-protocol" }

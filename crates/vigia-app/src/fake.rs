@@ -1,6 +1,6 @@
 //! Un motor de mentira para las pruebas: responde con los mensajes canónicos del protocolo.
 
-use vigia_protocol::{Command, Event, ProcessKey, View};
+use vigia_protocol::{Command, ErrorCode, Event, ProcessKey, View};
 
 #[derive(Default)]
 pub struct Fake {
@@ -9,6 +9,7 @@ pub struct Fake {
     pub answers: Vec<Event>,
     /// Con un número, `proceso0`, `proceso1`… en vez de los procesos canónicos.
     pub many: Option<u32>,
+    pub unknown_process: bool,
 }
 
 pub fn canonical() -> Vec<Event> {
@@ -24,6 +25,12 @@ pub fn key(pid: u32) -> ProcessKey {
 impl Fake {
     pub fn ask(&mut self, command: Command) -> Vec<Event> {
         self.asked.push(command.clone());
+        if self.unknown_process && matches!(command, Command::ProcessDetail { .. }) {
+            return vec![Event::Error {
+                code: ErrorCode::NotFound,
+                message: String::new(),
+            }];
+        }
         let fits = |event: &&Event| match &command {
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),

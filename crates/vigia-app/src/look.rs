@@ -76,11 +76,17 @@ fn visuals(theme: Theme, colors: &Palette) -> Visuals {
         widget.corner_radius = 3.into();
         widget.expansion = 0.0;
     }
+    // También es lo que se ve al llegar con el tabulador.
+    visuals.widgets.active.bg_stroke.width = 2.0;
     visuals
 }
 
+pub fn signs_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(SIGNS.into()))
+}
+
 pub fn signs(text: impl Into<String>, size: f32) -> RichText {
-    RichText::new(text).font(FontId::new(size, FontFamily::Name(SIGNS.into())))
+    RichText::new(text).font(signs_font(size))
 }
 
 /// El color significa dirección: azul lo que entra, ámbar lo que sale. No se usa para nada más.

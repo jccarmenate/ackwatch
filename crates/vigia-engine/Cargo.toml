@@ -8,3 +8,7 @@ publish.workspace = true
 vigia-protocol = { path = "../vigia-protocol" }
 vigia-dissect = { path = "../vigia-dissect" }
 vigia-filter = { path = "../vigia-filter" }
+pcap-file = "2"
+
+[dev-dependencies]
+tempfile = "3.27.0"

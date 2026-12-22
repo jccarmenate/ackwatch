@@ -5,5 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde_json = "1.0.157"
 vigia-engine = { path = "../vigia-engine" }
 vigia-protocol = { path = "../vigia-protocol" }
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -1,6 +1,6 @@
 # Interfaz en Rust y ventana flotante · diseño
 
-Estado: **pendiente de aprobar** (2026-12-22).
+Estado: aprobado por el usuario (2026-12-22).
 
 ## Qué y por qué
 

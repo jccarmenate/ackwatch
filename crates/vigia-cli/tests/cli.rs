@@ -32,7 +32,11 @@ fn pipe(input: &[u8]) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-const WELCOME: &str = r#"{"evt":"welcome","protocol":2,"engine_version":"0.0.0"}"#;
+const WELCOME: &str = concat!(
+    r#"{"evt":"welcome","protocol":2,"engine_version":""#,
+    env!("CARGO_PKG_VERSION"),
+    r#""}"#
+);
 
 #[test]
 fn summary_prints_one_line() {

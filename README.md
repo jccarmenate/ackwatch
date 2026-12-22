@@ -3,7 +3,34 @@
 Diagnóstico de red para Windows: qué proceso habla con quién, por dónde, y qué se dicen. "Vigía" es un nombre de trabajo.
 
 - Plan de acción: [docs/plan-de-accion.md](docs/plan-de-accion.md)
-- Fase en curso: [docs/fase-0-plan.md](docs/fase-0-plan.md)
+- Fase en curso: [docs/fase-1-plan.md](docs/fase-1-plan.md)
+- Mediciones: [docs/fase-1-mediciones.md](docs/fase-1-mediciones.md)
+- Antes de cada versión: [docs/lista-de-comprobacion.md](docs/lista-de-comprobacion.md)
+
+## Qué hace la 0.1
+
+Enseña en vivo qué programas usan la red: velocidad y bytes por proceso, conexiones con su RTT y sus retransmisiones, y puertos a la escucha, con la marca de si se ven desde la red o solo desde este equipo. Cada programa enseña su firma, su usuario y los servicios que contiene.
+
+- **Doble clic o Entrar** sobre una fila abre el detalle de su proceso. **Ctrl+F** busca por nombre, PID, dirección o puerto. Un clic en una cabecera ordena. **Ctrl+C** copia la fila.
+- **Exportar a CSV** guarda todo lo buscado, no solo lo visible, con el separador de tu región para que Excel lo abra en columnas.
+- **Sin administrador** se ven procesos, conexiones y puertos, pero no bytes, velocidades ni RTT: Windows no los da. "Reiniciar como administrador" los activa.
+
+Límites conocidos:
+
+- Con una VPN activa, el tráfico aparece en cada programa y otra vez en el proceso del túnel. El total de arriba no lo cuenta dos veces.
+- Solo una ventana a la vez puede medir. Las demás funcionan sin bytes.
+- Nada se guarda al cerrar: el historial llega en la Fase 5.
+- El instalador no está firmado. Windows avisará al abrirlo: es solo para uso propio.
+- No ve el contenido de los paquetes, y nada sale del equipo.
+
+## Compilar
+
+```powershell
+npm --prefix app ci
+npm --prefix app run tauri build
+```
+
+El instalador queda en `target\release\bundle\`.
 
 ## Entorno
 

@@ -211,6 +211,36 @@ texts! {
     relaunch:
         "Reiniciar como administrador",
         "Restart as administrator";
+    overlay:
+        "Velocidad en pantalla",
+        "On-screen speed";
+    overlay_help:
+        "Una ventana pequeña, siempre a la vista, con la velocidad y la aplicación que más consume. La esquina se elige en el icono junto al reloj.",
+        "A small, always visible window with the speed and the most demanding application. Choose its corner from the icon next to the clock.";
+    overlay_elevate:
+        "Para ver la aplicación, abre Vigía como administrador",
+        "To see the application, open Vigía as administrator";
+    open:
+        "Abrir Vigía",
+        "Open Vigía";
+    corner:
+        "Esquina",
+        "Corner";
+    top_left:
+        "Arriba a la izquierda",
+        "Top left";
+    top_right:
+        "Arriba a la derecha",
+        "Top right";
+    bottom_left:
+        "Abajo a la izquierda",
+        "Bottom left";
+    bottom_right:
+        "Abajo a la derecha",
+        "Bottom right";
+    quit:
+        "Salir",
+        "Exit";
     close:
         "Cerrar",
         "Close";

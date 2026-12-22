@@ -118,7 +118,7 @@ static LIGHT: Palette = Palette {
     gone: rgb(0xf8dbdb),
 };
 
-static DARK: Palette = Palette {
+pub static DARK: Palette = Palette {
     base: rgb(0x16212b),
     paper: rgb(0x1c2934),
     stripe: rgb(0x202e3a),

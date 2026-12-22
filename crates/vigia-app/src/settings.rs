@@ -12,6 +12,17 @@ const KEY: &str = "ajustes";
 pub struct Settings {
     pub lang: Lang,
     pub theme: ThemePreference,
+    /// Si se ve la ventana flotante, y dónde.
+    pub overlay: bool,
+    pub corner: Corner,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 impl Default for Settings {
@@ -22,6 +33,8 @@ impl Default for Settings {
                 false => Lang::En,
             },
             theme: ThemePreference::System,
+            overlay: true,
+            corner: Corner::BottomRight,
         }
     }
 }
@@ -67,6 +80,8 @@ mod tests {
         let settings = Settings {
             lang: Lang::En,
             theme: ThemePreference::Dark,
+            overlay: false,
+            corner: Corner::TopLeft,
         };
         settings.save(&mut storage);
         assert_eq!(Settings::load(Some(&storage)), settings);

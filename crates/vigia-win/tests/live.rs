@@ -8,7 +8,7 @@ use std::{
 
 use vigia_engine::system::{Adapter, Socket};
 use vigia_protocol::{Proto, Signature, SignatureStatus, TcpState};
-use vigia_win::{adapters, process, services, signature, tables};
+use vigia_win::{adapters, desktop, process, services, signature, single, tables};
 
 fn mine() -> Vec<Socket> {
     let mut sockets = tables::sockets().unwrap();
@@ -65,6 +65,27 @@ fn adapters_include_the_loopback_address() {
     let adapters = adapters::adapters().unwrap();
     let local = |adapter: &&Adapter| adapter.addresses.iter().any(|a| a.is_loopback());
     assert!(!adapters.iter().find(local).unwrap().tunnel);
+}
+
+#[test]
+fn a_second_copy_opens_the_first() {
+    let name = format!("vigia-prueba-{}", std::process::id());
+    let first = single::claim(&name).unwrap().unwrap();
+    let (tell, asked) = std::sync::mpsc::channel();
+    first.on_open(move || tell.send(()).unwrap());
+    let soon = std::time::Duration::from_millis(200);
+    assert!(asked.recv_timeout(soon).is_err());
+    for _ in 0..2 {
+        assert!(single::claim(&name).unwrap().is_none());
+        asked.recv_timeout(soon * 5).unwrap();
+    }
+    assert!(!first.replaced());
+}
+
+#[test]
+fn the_work_area_is_a_screen() {
+    let [left, top, right, bottom] = desktop::work_area().unwrap();
+    assert!(right - left >= 640 && bottom - top >= 400);
 }
 
 /// Mientras corre hay que descargar 3 MB, y nada más grande.

@@ -10,6 +10,7 @@ description = "Vigía: quién usa la red en este equipo"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow", "persistence", "system_fonts"] }
 rfd = { version = "0.18", default-features = false }
 serde = { version = "1", features = ["derive"] }
+tray-icon = { version = "0.28.0", default-features = false }
 vigia-engine = { path = "../vigia-engine" }
 vigia-protocol = { path = "../vigia-protocol" }
 vigia-win = { path = "../vigia-win" }

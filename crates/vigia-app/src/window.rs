@@ -7,7 +7,7 @@ use eframe::egui::{
     text::{CCursor, CCursorRange},
     vec2,
 };
-use vigia_protocol::{BasicReason, Command, Event, Level, Query, View};
+use vigia_protocol::{BasicReason, Command, Event, Level, Query, TopProcess, View};
 
 use crate::{
     detail::Detail,
@@ -116,7 +116,7 @@ impl Window {
             .exact_size(28.0)
             .frame(bar)
             .show(ui, |ui| {
-                ui.horizontal_centered(|ui| self.footer(ui, &status, settings.lang));
+                ui.horizontal_centered(|ui| self.footer(ui, &status, settings));
             });
         if let Some(detail) = &mut self.detail {
             let side = Frame::new().fill(colors.paper).inner_margin(12);
@@ -214,8 +214,8 @@ impl Window {
         }
     }
 
-    fn footer(&self, ui: &mut Ui, status: &Status, lang: Lang) {
-        let t = lang.t();
+    fn footer(&self, ui: &mut Ui, status: &Status, settings: &mut Settings) {
+        let t = settings.lang.t();
         let quiet = palette(ui).quiet;
         ui.spacing_mut().item_spacing.x = 20.0;
         match status.level {
@@ -234,6 +234,8 @@ impl Window {
                 .on_hover_text(t.lost_events_help);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.checkbox(&mut settings.overlay, t.overlay)
+                .on_hover_text(t.overlay_help);
             let told = ui.label(&self.message);
             ui.ctx().accesskit_node_builder(told.id, |node| {
                 node.set_live(eframe::egui::accesskit::Live::Polite)
@@ -244,19 +246,20 @@ impl Window {
 
 /// Lo último que se sabe del monitor.
 #[derive(Default)]
-struct Status {
-    level: Option<Level>,
-    reason: Option<BasicReason>,
-    lost_events: u64,
-    down: Option<u64>,
-    up: Option<u64>,
-    tunnel: bool,
+pub struct Status {
+    pub level: Option<Level>,
+    pub reason: Option<BasicReason>,
+    pub lost_events: u64,
+    pub down: Option<u64>,
+    pub up: Option<u64>,
+    pub top: Option<TopProcess>,
+    pub tunnel: bool,
     /// En el orden de `VIEWS`.
-    counts: Option<[u32; 3]>,
+    pub counts: Option<[u32; 3]>,
 }
 
 impl Status {
-    fn of(event: Option<&Event>) -> Self {
+    pub fn of(event: Option<&Event>) -> Self {
         let Some(&Event::MonitorStatus {
             level,
             reason,
@@ -267,7 +270,7 @@ impl Status {
             processes,
             connections,
             ports,
-            ..
+            ref top,
         }) = event
         else {
             return Self::default();
@@ -278,6 +281,7 @@ impl Status {
             lost_events,
             down: down_rate,
             up: up_rate,
+            top: top.clone(),
             tunnel,
             counts: Some([processes, connections, ports]),
         }
@@ -342,7 +346,10 @@ mod tests {
     use vigia_protocol::{ErrorCode, RowState};
 
     use super::*;
-    use crate::fake::{Fake, canonical};
+    use crate::{
+        fake::{Fake, canonical},
+        settings::Corner,
+    };
 
     struct Stage {
         window: Window,
@@ -358,6 +365,8 @@ mod tests {
             settings: Settings {
                 lang: Lang::Es,
                 theme: ThemePreference::Light,
+                overlay: false,
+                corner: Corner::TopLeft,
             },
             actions: Vec::new(),
         };
@@ -505,6 +514,13 @@ mod tests {
         click(&mut harness, "Oscuro");
         assert_eq!(harness.state().settings.theme, ThemePreference::Dark);
         assert!(harness.ctx.global_style().visuals.dark_mode);
+    }
+
+    #[test]
+    fn the_overlay_is_switched_from_here() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Velocidad en pantalla");
+        assert!(harness.state().settings.overlay);
     }
 
     #[test]

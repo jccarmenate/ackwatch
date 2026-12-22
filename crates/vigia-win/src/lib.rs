@@ -8,11 +8,13 @@ use vigia_engine::system::{
 use vigia_protocol::Level;
 
 pub mod adapters;
+pub mod desktop;
 pub mod elevation;
 pub mod etw;
 pub mod process;
 pub mod services;
 pub mod signature;
+pub mod single;
 pub mod tables;
 pub mod tcp_stats;
 

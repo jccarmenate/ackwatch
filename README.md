@@ -24,7 +24,7 @@ Windows 10 22H2 o Windows 11, x64.
 
    Comprobación: `rustc -vV` dentro del repo muestra `host: x86_64-pc-windows-msvc`.
 
-3. **SDK de Npcap**, solo para los spikes que capturan paquetes. Descargar "Npcap SDK" de <https://npcap.com/#download>, extraer en `C:\npcap-sdk` y ejecutar `setx NPCAP_SDK_DIR C:\npcap-sdk`. La variable existe en las terminales abiertas después.
+3. **SDK de Npcap**, solo para capturar paquetes (los spikes ya retirados y, más adelante, la Fase 3). Descargar "Npcap SDK" de <https://npcap.com/#download>, extraer en `C:\npcap-sdk` y ejecutar `setx NPCAP_SDK_DIR C:\npcap-sdk`. La variable existe en las terminales abiertas después.
 
 4. **Node y npm** para la interfaz.
 
@@ -32,8 +32,8 @@ Npcap (el runtime) no se incluye ni se redistribuye con Vigía. Quien quiera cap
 
 ## Terminal de administrador
 
-Todo lo que observa el sistema en vivo (ETW, Npcap, pktmon, servicios) necesita una terminal elevada. Las pruebas del workspace de producto no: pasan sin administrador y sin Npcap.
+ETW, pktmon y los servicios necesitan una terminal elevada. Npcap no, salvo que se instalara solo para administradores. Las pruebas del workspace de producto no: pasan sin administrador y sin Npcap.
 
-## `spikes/`
+## Prototipos de la Fase 0
 
-Prototipos desechables de la Fase 0, en un workspace aparte. Ningún crate de producto depende de ellos. Sus resultados están en `docs/spikes/`.
+El código se retiró; está en la etiqueta `spikes-fase-0`. Los resultados y las decisiones, en [docs/spikes/RESUMEN.md](docs/spikes/RESUMEN.md).

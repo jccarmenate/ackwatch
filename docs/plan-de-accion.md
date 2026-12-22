@@ -1,6 +1,6 @@
 # VIGÍA — Plan de acción
 
-2026-11-10
+2026-11-10 · actualizado el 2026-12-22 con los resultados de la [Fase 0](spikes/RESUMEN.md)
 
 > Producto para distribuir · Windows 10/11 x64 · Rust + Tauri · Npcap + ETW · "Vigía" es nombre de trabajo
 
@@ -18,7 +18,7 @@ Tres cosas gobiernan todo lo que sigue.
 
 **La unión es el producto; la paridad con Wireshark no.** Wireshark tiene más de 3.000 disectores y veinticinco años de ventaja. Vigía diseca bien los ~15 protocolos que explican la gran mayoría de los diagnósticos de escritorio y, para el resto, exporta un pcapng anotado con el proceso de cada paquete y lo abre en Wireshark. Cada vez que aparezca la tentación de "un disector más", la respuesta por defecto es no.
 
-**Npcap no se puede empaquetar.** La licencia gratuita de Npcap permite al usuario final instalarlo en hasta 5 equipos, pero prohíbe redistribuirlo y no incluye instalador silencioso; la licencia OEM de redistribución cuesta decenas de miles de dólares. Consecuencia de diseño, no detalle legal: **Vigía tiene que ser útil sin Npcap**. El modo Monitor (procesos, conexiones, puertos, uso por app, proxys, historial, alertas) funciona solo con componentes de Windows. La captura de paquetes usa Npcap si el usuario lo instaló por su cuenta, y se investiga un backend nativo (pktmon) como alternativa.
+**Npcap no se puede empaquetar.** La licencia gratuita de Npcap permite al usuario final instalarlo en hasta 5 equipos, pero prohíbe redistribuirlo y no incluye instalador silencioso; la licencia OEM de redistribución cuesta decenas de miles de dólares. Consecuencia de diseño, no detalle legal: **Vigía tiene que ser útil sin Npcap**. El modo Monitor (procesos, conexiones, puertos, uso por app, proxys, historial, alertas) funciona solo con componentes de Windows. La captura de paquetes usa Npcap si el usuario lo instaló por su cuenta, y, si no, pktmon, que viene con Windows y pasó la prueba S3.
 
 **Los riesgos baratos van antes que el trabajo caro.** Hay cinco preguntas técnicas que pueden invalidar partes del plan. Todas se responden con prototipos desechables en las dos primeras semanas (Fase 0), antes de escribir una línea de producto.
 
@@ -129,7 +129,7 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 
 **3. Toda fuente de datos de Windows está detrás de un trait con una implementación de reproducción.** La captura tiene tres backends (Npcap, nativo, fichero pcapng); ETW e IP Helper tienen versión "grabada". Así casi todo el motor se prueba sin administrador, sin Npcap y en CI, donde Npcap gratuito no se puede instalar en silencio.
 
-**4. La atribución a proceso es tardía.** Un paquete se asigna a su flujo al instante por la 5-tupla. El flujo recibe su proceso cuando ETW o la tabla de conexiones lo confirman, normalmente unos cientos de milisegundos después. La interfaz muestra el proceso en cuanto se resuelve. Los casos sin dueño (paquetes descartados por el firewall, tráfico del kernel) se muestran como tales, no se inventan.
+**4. La atribución a proceso es tardía.** Un paquete se asigna a su flujo al instante por la 5-tupla. El flujo recibe su proceso cuando ETW o la tabla de conexiones lo confirman, la que llegue antes: 64 ms de mediana y casi medio segundo en el p95 (S2). La interfaz muestra el proceso en cuanto se resuelve. Los casos sin dueño (ICMP, paquetes descartados por el firewall, tráfico del kernel) se muestran como tales, no se inventan.
 
 **5. Lo que analiza bytes de la red no usa `unsafe` y se fuzzea.** Los disectores procesan datos que controla cualquiera en la red, dentro de un proceso con privilegios. El crate de disección prohíbe `unsafe`, cada disector llega con su objetivo de fuzzing, y un disector que falla degrada a "datos sin interpretar", nunca tumba el motor.
 
@@ -148,17 +148,17 @@ No es un plan de implementación tarea a tarea: eso se escribe **por fase**, jus
 
 ### De dónde sale cada dato
 
-Las APIs de esta tabla son el punto de partida; las marcadas con (S) se confirman en los spikes de la Fase 0.
+Las marcadas con (S) se confirmaron en los spikes de la Fase 0.
 
 | Dato | Fuente en Windows |
 | --- | --- |
 | Bytes por proceso y por conexión (S) | ETW `Microsoft-Windows-Kernel-Network` en sesión propia en tiempo real |
-| Conexiones y puertos en escucha con PID | `GetExtendedTcpTable` / `GetExtendedUdpTable` |
+| Conexiones y puertos en escucha con PID (S) | `GetExtendedTcpTable` / `GetExtendedUdpTable`. No exige administrador |
 | RTT y retransmisiones por conexión | `GetPerTcpConnectionEStats` |
 | Alta y baja de procesos (para no perder los efímeros) | ETW `Microsoft-Windows-Kernel-Process` |
 | Identidad del proceso | `QueryFullProcessImageName`, token del proceso, `WinVerifyTrust`, `EnumServicesStatusEx` |
 | Consultas DNS por proceso | ETW `Microsoft-Windows-DNS-Client` |
-| Paquetes (S) | Npcap (`wpcap.dll` cargada bajo demanda, para arrancar aunque no esté) |
+| Paquetes (S) | Npcap (`wpcap.dll` cargada bajo demanda desde `System32\Npcap`, que está fuera de la ruta de búsqueda) o, si falta, los eventos ETW de pktmon |
 | Proxy del sistema y efectivo | Registro de Internet Settings, `WinHttpGetIEProxyConfigForCurrentUser`, `WinHttpGetDefaultProxyConfiguration`, `WinHttpGetProxyForUrl` |
 | Adaptadores, rutas, VPN/túneles | `GetAdaptersAddresses`, `GetIpForwardTable2` |
 | Reglas de firewall | COM `INetFwPolicy2` |
@@ -220,6 +220,15 @@ Después de los spikes, el esqueleto real:
 
 ### Fase 1 — Monitor en vivo (5 semanas) → 0.1
 
+De la Fase 0:
+
+- **No contar dos veces la VPN.** El tráfico aparece en cada programa y otra vez en el proceso del túnel. Hay que reconocer los túneles y dejarlos fuera del total.
+- **Registrar los arranques de proceso** desde el principio: 2 de 30 procesos breves ya habían terminado al preguntar su nombre.
+- **Separar el bucle local** (127.0.0.1) del uso de red.
+- **Sin administrador**, la tabla de conexiones da procesos, conexiones y puertos, pero no bytes. La app se abre igual y ofrece elevarse.
+- **Tabla propia:** filas de altura fija que se reutilizan, páginas pedidas de una en una y barra comprimida por encima del límite de altura del navegador.
+- **`--disable-gpu`** de partida; se revisa en un equipo modesto al tener la primera gráfica.
+
 - Motor: sesión ETW de red y de procesos; tabla de flujos; instantánea inicial con `GetExtendedTcpTable`/`GetExtendedUdpTable`; caché de identidad de procesos que sobrevive a su cierre.
 - Vista **Procesos**: árbol, ruta, línea de comandos, firma, usuario, servicios dentro de cada `svchost`, velocidad de subida/bajada con minigráfica.
 - Vista **Conexiones**: estado, extremos, bytes, antigüedad; resaltado de nuevas y cerradas; RTT y retransmisiones.
@@ -228,7 +237,7 @@ Después de los spikes, el esqueleto real:
 - Búsqueda de texto simple en todas las tablas; copiar y exportar a CSV.
 - Catálogo de textos en español e inglés; tema claro y oscuro.
 
-**Criterio de salida:** una semana usándolo en lugar de TCPView sin tener que volver a abrir TCPView. Modo Monitor por debajo del 2% de CPU en reposo y de 150 MB de memoria en el equipo de referencia.
+**Criterio de salida:** una semana usándolo en lugar de TCPView sin tener que volver a abrir TCPView. Modo Monitor por debajo del 2% de CPU en reposo y de 250 MB de memoria en el equipo de referencia (eran 150 MB; S4 midió unos 200 MB con la tabla abierta, casi todos de WebView2). La atribución de S2 se repite sin VPN.
 
 ### Fase 2 — Proxys y contexto de red (2 semanas) → 0.2
 
@@ -243,9 +252,11 @@ Después de los spikes, el esqueleto real:
 
 ### Fase 3 — Captura y disección de paquetes (6 semanas) → 0.3
 
-- Backends de captura: Npcap (incluido loopback) y, si S3 pasó, nativo. Selección de interfaz, filtro de captura BPF, detección de Npcap ausente con guía de instalación.
+- Backends de captura: Npcap (incluido loopback) y pktmon cuando Npcap no está. Selección de interfaz, filtro de captura BPF, detección de Npcap ausente con guía de instalación.
+- pktmon exige administrador y solo admite una captura en todo el sistema: se consulta su estado antes y no se detiene una ajena. Antes de integrarlo, medir su memoria (anuncia 704 MB) y probarlo en Windows 10 22H2.
+- Tipo de enlace por adaptador: Ethernet, IP sin cabecera (VPN), bucle local y 802.11 (Wi-Fi con pktmon).
 - Almacén de paquetes: en memoria con tope configurable, desbordando a fichero temporal; índice por tiempo, flujo y proceso; contador de pérdidas siempre visible.
-- Disectores: Ethernet, VLAN, ARP, IPv4, IPv6, ICMP/ICMPv6, TCP, UDP, DNS/mDNS/LLMNR, DHCP, saludo TLS (SNI, ALPN, versión), HTTP/1.x, QUIC inicial (SNI), NTP, SSDP. Cada uno con pruebas sobre capturas reales y su objetivo de fuzzing.
+- Disectores: Ethernet, 802.11 + LLC, VLAN, ARP, IPv4, IPv6, ICMP/ICMPv6, TCP, UDP, DNS/mDNS/LLMNR, DHCP, saludo TLS (SNI, ALPN, versión), HTTP/1.x, QUIC inicial (SNI), NTP, SSDP. Cada uno con pruebas sobre capturas reales y su objetivo de fuzzing.
 - Seguimiento de TCP: tiempo de establecimiento, retransmisiones, reinicios, reensamblado básico.
 - Vista **Paquetes**: lista virtualizada con columna de proceso, árbol de disección, hexadecimal sincronizado, reglas de color.
 - Seguir flujo; estadísticas por conversación, extremo y protocolo.
@@ -268,6 +279,7 @@ Después de los spikes, el esqueleto real:
 Aquí el motor se separa de la interfaz, porque historial y alertas exigen vigilar con la ventana cerrada.
 
 - `vigia-service`: el motor como servicio de Windows; transporte por named pipe; control de quién puede conectarse (el historial revela los destinos de todos los usuarios del equipo, así que el acceso se restringe).
+- Lista de acceso de partida: SYSTEM, administradores y el usuario con la máscara `0x12019b`. El permiso genérico de escritura dejaría a cualquier programa suplantar al servicio (S5). Límite de longitud por mensaje.
 - La interfaz deja de correr elevada. Icono en la bandeja.
 - Historial en SQLite: agregados por minuto de aplicación × destino × puerto, solo metadatos; retención y tope de tamaño configurables; pausa.
 - Vista **Historial**: uso por app y por destino en el tiempo, con zoom y comparación.
@@ -297,6 +309,7 @@ Aquí el motor se separa de la interfaz, porque historial y alertas exigen vigil
 
 ### Fase 8 — Bloquear y cortar por aplicación (2 semanas) → 0.8
 
+- El servicio identifica al usuario, no al programa que le habla (S5): las órdenes que cambian el sistema necesitan otra autorización, por ejemplo UAC.
 - Bloquear una aplicación, un destino o un puerto creando reglas en el Firewall de Windows, agrupadas bajo el nombre del producto para poder listarlas y deshacerlas.
 - Cerrar una conexión concreta (IPv4) y terminar un proceso, con confirmación.
 - Panel de reglas creadas por Vigía; deshacer con un clic; al desinstalar, se ofrecen para borrar.
@@ -329,7 +342,7 @@ De lo primero a lo último que se sacrifica, pasando la función a una 1.x:
 1. Fase 8 (bloquear y cortar): útil, pero el Firewall de Windows ya existe.
 2. Fase 7 excepto el asistente "¿dónde falla?".
 3. Fase 6 (GeoIP y reputación).
-4. Backend de captura nativo, si S3 salió justo.
+4. Backend de captura nativo.
 
 No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la separación en servicio, la firma de código.
 
@@ -349,8 +362,9 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 
 | Riesgo | Probabilidad | Impacto | Respuesta |
 | --- | --- | --- | --- |
-| La atribución paquete↔proceso no alcanza la precisión objetivo | Media | Alto | Spike S2 en la semana 1; atribución tardía con doble fuente |
-| pktmon no sirve como backend nativo | Media | Medio | El producto ya está diseñado para funcionar sin captura; S3 lo decide pronto |
+| La atribución paquete↔proceso no alcanza la precisión objetivo | Baja | Alto | S2 atribuyó el 100 %, medido una vez y con VPN; se repite sin ella en la Fase 1 |
+| pktmon gasta demasiada memoria o falla en Windows 10 | Media | Medio | S3 pasó en Windows 11; se comprueba al empezar la Fase 3. El producto funciona sin captura |
+| La interfaz sin tarjeta gráfica va lenta en equipos modestos | Media | Medio | Probarlo en la Fase 1; la alternativa es activarla y aceptar unos 400 MB |
 | Deriva hacia "otro Wireshark" | Alta | Alto | Lista cerrada de disectores; "Abrir en Wireshark" como salida |
 | Un disector con un fallo compromete un proceso con privilegios | Baja | Muy alto | Sin `unsafe`, fuzzing, degradación controlada, servicio con superficie mínima |
 | Antivirus o SmartScreen bloquean la app (las herramientas de captura levantan sospechas) | Alta | Alto | Firma desde la primera beta; envío a análisis; reputación gradual |
@@ -361,9 +375,8 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 
 ## Próximos pasos
 
-1. **Revisa este documento** y corrige supuestos, alcance u orden de fases.
-2. Con tu visto bueno, escribo la **especificación y el plan de implementación detallado de la Fase 0** (los cinco spikes, tarea a tarea).
-3. Se crea el repositorio y se ejecuta la Fase 0. Sus resultados pueden cambiar las fases 1 y 3, y por eso sus planes detallados se escriben después, no ahora.
+1. Repetir S2 con la VPN apagada.
+2. Escribir el **plan de implementación detallado de la Fase 1**, con los números de la Fase 0.
 
 ## Fuentes
 

@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 
 const SAMPLES: usize = 300;
-const SPARK: usize = 30;
+const SPARK: usize = 60;
 
 #[derive(Default)]
 pub struct History {

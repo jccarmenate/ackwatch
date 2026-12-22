@@ -1,9 +1,14 @@
 //! La ventana de Vigía.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod fake;
 mod format;
 mod look;
+mod poll;
+mod table;
 mod texts;
+mod views;
 
 use eframe::egui::{self, ViewportBuilder};
 

@@ -1,0 +1,318 @@
+//! Qué columnas tiene cada vista y qué pone en cada celda.
+
+use vigia_protocol::{
+    Column, ConnectionRow, Endpoint, Event, Exposure, PortRow, ProcessKey, ProcessRow, RowState,
+    Scope, Signature, SignatureStatus, TcpState, View,
+};
+
+use crate::{
+    format::{UNKNOWN, age, bytes, number, rate},
+    texts::{Lang, Texts},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Tone {
+    #[default]
+    Normal,
+    Quiet,
+    Down,
+    Up,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Cell {
+    pub text: String,
+    pub tone: Tone,
+    /// Sangría del árbol.
+    pub indent: f32,
+    /// En pequeño, detrás.
+    pub note: String,
+    /// En un recuadro, detrás.
+    pub mark: Option<&'static str>,
+    pub help: Option<&'static str>,
+    pub spark: Option<Vec<u32>>,
+}
+
+impl Cell {
+    /// Lo que se copia y lo que oye quien no ve la tabla.
+    pub fn plain(&self) -> String {
+        let parts = [&self.text, &self.note, self.mark.unwrap_or_default()];
+        let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+        parts.join(" ")
+    }
+}
+
+impl<T: Into<String>> From<T> for Cell {
+    fn from(text: T) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+}
+
+pub struct Line {
+    pub id: String,
+    pub process: Option<ProcessKey>,
+    pub state: RowState,
+    pub cells: Vec<Cell>,
+}
+
+pub struct Page {
+    pub total: usize,
+    pub offset: usize,
+    pub lines: Vec<Line>,
+}
+
+pub struct ColumnDef {
+    /// Sin él no se puede ordenar.
+    pub id: Option<Column>,
+    pub label: fn(&'static Texts) -> &'static str,
+    pub width: f32,
+    pub end: bool,
+}
+
+const fn column(
+    id: Option<Column>,
+    label: fn(&'static Texts) -> &'static str,
+    width: f32,
+    end: bool,
+) -> ColumnDef {
+    ColumnDef {
+        id,
+        label,
+        width,
+        end,
+    }
+}
+
+static PROCESSES: [ColumnDef; 11] = [
+    column(Some(Column::Name), |t| t.name, 240.0, false),
+    column(Some(Column::Pid), |t| t.pid, 64.0, true),
+    column(Some(Column::DownRate), |t| t.down_rate, 90.0, true),
+    column(Some(Column::UpRate), |t| t.up_rate, 90.0, true),
+    column(None, |t| t.spark, 100.0, false),
+    column(Some(Column::DownBytes), |t| t.down_bytes, 84.0, true),
+    column(Some(Column::UpBytes), |t| t.up_bytes, 84.0, true),
+    column(Some(Column::Connections), |t| t.connections, 90.0, true),
+    column(Some(Column::Ports), |t| t.ports, 70.0, true),
+    column(Some(Column::Signature), |t| t.signature, 200.0, false),
+    column(Some(Column::User), |t| t.user, 150.0, false),
+];
+
+static CONNECTIONS: [ColumnDef; 10] = [
+    column(Some(Column::Name), |t| t.process, 180.0, false),
+    column(Some(Column::Proto), |t| t.proto, 76.0, false),
+    column(Some(Column::Local), |t| t.local, 230.0, false),
+    column(Some(Column::Remote), |t| t.remote, 230.0, false),
+    column(Some(Column::State), |t| t.state, 120.0, false),
+    column(Some(Column::DownBytes), |t| t.down_bytes, 84.0, true),
+    column(Some(Column::UpBytes), |t| t.up_bytes, 84.0, true),
+    column(Some(Column::Rtt), |t| t.rtt, 76.0, true),
+    column(Some(Column::Retransmits), |t| t.retransmits, 84.0, true),
+    column(Some(Column::Age), |t| t.age, 90.0, true),
+];
+
+static PORTS: [ColumnDef; 6] = [
+    column(Some(Column::Port), |t| t.port, 110.0, false),
+    column(Some(Column::Proto), |t| t.proto, 90.0, false),
+    column(Some(Column::Address), |t| t.address, 260.0, false),
+    column(Some(Column::Exposure), |t| t.exposure, 160.0, false),
+    column(Some(Column::Name), |t| t.process, 260.0, false),
+    column(Some(Column::Pid), |t| t.pid, 80.0, true),
+];
+
+/// Dentro del detalle de un proceso (`nested`) sobran las columnas que dicen cuál es.
+pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
+    match (view, nested) {
+        (View::Processes, _) => &PROCESSES,
+        (View::Connections, false) => &CONNECTIONS,
+        (View::Connections, true) => &CONNECTIONS[1..],
+        (View::Ports, false) => &PORTS,
+        (View::Ports, true) => &PORTS[..4],
+    }
+}
+
+/// La columna que se queda con el ancho que sobra.
+pub fn growing(view: View, nested: bool) -> usize {
+    match (view, nested) {
+        (View::Ports, false) => 4,
+        _ => 0,
+    }
+}
+
+/// `None` si no son filas.
+pub fn page(event: Event, nested: bool, lang: Lang, now_ms: u64) -> Option<Page> {
+    let (total, offset, lines) = match event {
+        Event::ProcessRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| process(row, lang))),
+        Event::ConnectionRows {
+            total,
+            offset,
+            rows,
+        } => {
+            let line = |row| connection(row, nested, lang, now_ms);
+            (total, offset, lines(rows, line))
+        }
+        Event::PortRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| port(row, nested, lang))),
+        _ => return None,
+    };
+    Some(Page {
+        total: total as usize,
+        offset: offset as usize,
+        lines,
+    })
+}
+
+fn lines<R>(rows: Vec<R>, line: impl Fn(R) -> Line) -> Vec<Line> {
+    rows.into_iter().map(line).collect()
+}
+
+fn key_id(key: Option<ProcessKey>) -> String {
+    key.map_or(String::new(), |key| {
+        format!("{}-{}", key.pid, key.started_ms)
+    })
+}
+
+fn process(row: ProcessRow, lang: Lang) -> Line {
+    let speed = |value: Option<u64>, tone| Cell {
+        tone: if value.unwrap_or(0) > 0 {
+            tone
+        } else {
+            Tone::Quiet
+        },
+        ..rate(value, lang).into()
+    };
+    Line {
+        id: key_id(Some(row.key)),
+        process: Some(row.key),
+        state: row.state,
+        cells: vec![
+            Cell {
+                indent: f32::from(row.depth) * 14.0,
+                note: row.services.join(", "),
+                ..row.name.into()
+            },
+            row.key.pid.to_string().into(),
+            speed(row.down_rate, Tone::Down),
+            speed(row.up_rate, Tone::Up),
+            Cell {
+                spark: Some(row.spark),
+                ..Cell::default()
+            },
+            bytes(row.down_bytes, lang).into(),
+            bytes(row.up_bytes, lang).into(),
+            row.connections.to_string().into(),
+            row.ports.to_string().into(),
+            signature(&row.signature, lang).into(),
+            row.user.unwrap_or(UNKNOWN.into()).into(),
+        ],
+    }
+}
+
+fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line {
+    let t = lang.t();
+    let (mark, help) = match row.scope {
+        Scope::Network => (None, None),
+        Scope::Tunnel => (Some(t.scope_tunnel), Some(t.scope_tunnel_help)),
+        Scope::Loopback => (Some(t.scope_loopback), Some(t.scope_loopback_help)),
+    };
+    let rtt = |us: u32| format!("{} ms", number(f64::from(us) / 1_000.0, 0, lang));
+    let mut cells = vec![
+        row.process_name.unwrap_or(UNKNOWN.into()).into(),
+        format!("{:?}", row.proto).to_uppercase().into(),
+        Cell {
+            mark,
+            help,
+            ..endpoint(&row.local).into()
+        },
+        endpoint(&row.remote).into(),
+        row.tcp_state.map_or(UNKNOWN.into(), netstat).into(),
+        bytes(row.down_bytes, lang).into(),
+        bytes(row.up_bytes, lang).into(),
+        row.rtt_us.map_or(UNKNOWN.into(), rtt).into(),
+        row.retransmits
+            .map_or(UNKNOWN.into(), |count| count.to_string())
+            .into(),
+        age(row.first_seen_ms, now_ms).into(),
+    ];
+    if nested {
+        cells.remove(0);
+    }
+    Line {
+        id: row.id.to_string(),
+        process: row.process,
+        state: row.state,
+        cells,
+    }
+}
+
+fn port(row: PortRow, nested: bool, lang: Lang) -> Line {
+    let t = lang.t();
+    let exposure = match row.exposure {
+        Exposure::Local => t.exposure_local.into(),
+        Exposure::Exposed => Cell {
+            help: Some(t.exposure_exposed_help),
+            ..t.exposure_exposed.into()
+        },
+    };
+    let owner = key_id(row.process);
+    let mut cells = vec![
+        row.port.to_string().into(),
+        format!("{:?}", row.proto).to_uppercase().into(),
+        row.address.clone().into(),
+        exposure,
+        row.process_name.unwrap_or(UNKNOWN.into()).into(),
+        row.process
+            .map_or(UNKNOWN.into(), |key| key.pid.to_string())
+            .into(),
+    ];
+    if nested {
+        cells.truncate(4);
+    }
+    Line {
+        id: format!("{:?},{},{},{owner}", row.proto, row.address, row.port),
+        process: row.process,
+        state: row.state,
+        cells,
+    }
+}
+
+fn endpoint(end: &Endpoint) -> String {
+    if end.ip.contains(':') {
+        format!("[{}]:{}", end.ip, end.port)
+    } else {
+        format!("{}:{}", end.ip, end.port)
+    }
+}
+
+/// Como lo escribe `netstat`, sin traducir: es lo que se busca.
+fn netstat(state: TcpState) -> String {
+    let mut text = String::new();
+    for letter in format!("{state:?}").chars() {
+        if letter.is_ascii_uppercase() && !text.is_empty() {
+            text.push('_');
+        }
+        text.push(letter.to_ascii_uppercase());
+    }
+    text
+}
+
+pub fn signature(signature: &Signature, lang: Lang) -> String {
+    let t = lang.t();
+    match (signature.status, &signature.signer) {
+        (SignatureStatus::Unknown, _) => UNKNOWN.into(),
+        (SignatureStatus::Valid, Some(signer)) => t.sig_valid_by.replace("{signer}", signer),
+        (SignatureStatus::Valid, None) => t.sig_valid.into(),
+        (SignatureStatus::Unsigned, _) => t.sig_unsigned.into(),
+        (SignatureStatus::Invalid, _) => t.sig_invalid.into(),
+        (SignatureStatus::Pending, _) => t.sig_pending.into(),
+    }
+}

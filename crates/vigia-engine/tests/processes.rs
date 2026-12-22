@@ -168,3 +168,13 @@ fn dead_process_leaves_the_tree_but_is_remembered() {
     assert!(processes.get(key(1, 1)).is_none());
     assert_eq!(processes.current(1), None);
 }
+
+#[test]
+fn spark_is_the_last_minute() {
+    let mut processes = Processes::default();
+    processes.started(info(7, 1, 0), 0);
+    processes.sample(0);
+    processes.sample(70_000);
+    let process = processes.iter().next().unwrap();
+    assert_eq!(process.spark().len(), 60);
+}

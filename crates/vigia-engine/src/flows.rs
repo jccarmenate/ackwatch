@@ -130,6 +130,13 @@ impl Flows {
         self.listeners.extend(new);
     }
 
+    pub fn set_stats(&mut self, local: SocketAddr, remote: SocketAddr, stats: Option<TcpStats>) {
+        let key = (Proto::Tcp, canonical(local), canonical(remote));
+        if let Some(flow) = self.flows.get_mut(&key) {
+            flow.stats = stats.or(flow.stats);
+        }
+    }
+
     pub fn set_adapters(&mut self, adapters: &[Adapter]) {
         self.tunnels = adapters
             .iter()

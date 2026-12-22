@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use vigia_protocol::{ProcessKey, Scope, Signature, SignatureStatus};
+use vigia_protocol::{ProcessKey, Scope};
 
 use crate::{flows::CLOSED_VISIBLE_MS, history::History, system::ProcessInfo};
 
@@ -15,7 +15,6 @@ pub struct Process {
     pub key: ProcessKey,
     pub info: ProcessInfo,
     pub services: Vec<String>,
-    pub signature: Signature,
     pub first_seen_ms: u64,
     pub stopped_ms: Option<u64>,
     /// Sin contar el tráfico local.
@@ -73,10 +72,6 @@ impl Processes {
             key,
             info,
             services: Vec::new(),
-            signature: Signature {
-                status: SignatureStatus::Pending,
-                signer: None,
-            },
             first_seen_ms: now_ms,
             stopped_ms: None,
             down_bytes: 0,

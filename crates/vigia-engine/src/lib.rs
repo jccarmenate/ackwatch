@@ -2,24 +2,39 @@
 
 pub mod flows;
 mod history;
+pub mod monitor;
 pub mod processes;
 pub mod replay;
+mod runner;
 pub mod source;
 pub mod system;
+mod view;
 
 use std::{io::ErrorKind, path::Path};
 
-use vigia_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION};
+use vigia_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION, Query};
 
+use monitor::Monitor;
 use replay::PcapFileSource;
+use runner::Runner;
 use source::{PacketSource, SourceError};
+use system::SystemSource;
 
 #[derive(Default)]
-pub struct Engine {}
+pub struct Engine {
+    runner: Option<Runner>,
+}
 
 impl Engine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Con el monitor en marcha. Al soltar el motor, se para.
+    pub fn with_monitor(source: Box<dyn SystemSource>) -> Self {
+        Self {
+            runner: Some(Runner::start(source)),
+        }
     }
 
     pub fn handle(&mut self, cmd: Command) -> Vec<Event> {
@@ -36,14 +51,41 @@ impl Engine {
                 Ok(source) => summarize(source),
                 Err(error) => vec![error_event(error)],
             },
-            Command::MonitorStatus
-            | Command::Query(_)
-            | Command::ProcessDetail { .. }
-            | Command::ExportCsv { .. } => vec![Event::Error {
-                code: ErrorCode::Unavailable,
-                message: "el monitor no está en marcha".into(),
-            }],
+            Command::MonitorStatus => self.ask(|monitor, _| monitor.status()),
+            Command::Query(query) => self.ask(|monitor, now| monitor.query(&query, now)),
+            Command::ProcessDetail { process } => {
+                self.ask(|monitor, now| monitor.detail(process, now))
+            }
+            Command::ExportCsv { query, path } => self.export(&query, &path),
         }
+    }
+
+    fn ask(&self, question: impl FnOnce(&Monitor, u64) -> Event) -> Vec<Event> {
+        vec![match &self.runner {
+            Some(runner) => runner.ask(question),
+            None => unavailable(),
+        }]
+    }
+
+    fn export(&self, query: &Query, path: &str) -> Vec<Event> {
+        let Some(runner) = &self.runner else {
+            return vec![unavailable()];
+        };
+        // El disco puede tardar: se escribe con el monitor ya libre.
+        vec![match runner.ask(|monitor, now| monitor.csv(query, now)) {
+            Ok((csv, rows)) => match std::fs::write(path, csv) {
+                Ok(()) => Event::Exported { rows },
+                Err(error) => error_event(SourceError::Io(error)),
+            },
+            Err(event) => event,
+        }]
+    }
+}
+
+fn unavailable() -> Event {
+    Event::Error {
+        code: ErrorCode::Unavailable,
+        message: "el monitor no está en marcha".into(),
     }
 }
 

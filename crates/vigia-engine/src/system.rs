@@ -1,8 +1,62 @@
 //! Lo que el motor necesita del sistema. `vigia-win` lo implementa con Windows.
 
-use std::net::{IpAddr, SocketAddr};
+use std::{
+    collections::HashMap,
+    io,
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
-use vigia_protocol::{Proto, TcpState};
+use vigia_protocol::{BasicReason, Level, Proto, Signature, TcpState};
+
+/// Lo que el sistema avisa en el momento.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SourceEvent {
+    /// `bytes` es 0 al abrir una conexión: da el dueño antes que el primer dato.
+    Traffic {
+        proto: Proto,
+        local: SocketAddr,
+        remote: SocketAddr,
+        pid: u32,
+        received: bool,
+        bytes: u32,
+    },
+    TcpClosed {
+        local: SocketAddr,
+        remote: SocketAddr,
+    },
+    ProcessStarted(ProcessInfo),
+    ProcessStopped {
+        pid: u32,
+        started_ms: u64,
+    },
+}
+
+pub type EventSink = Arc<dyn Fn(SourceEvent) + Send + Sync>;
+pub type Verifier = Arc<dyn Fn(&str) -> Signature + Send + Sync>;
+
+/// Hasta dónde llega la vigilancia y, si no es completa, por qué.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Coverage {
+    pub level: Level,
+    pub reason: Option<BasicReason>,
+}
+
+/// Al soltarla deja de vigilar.
+pub trait SystemSource: Send {
+    /// Empieza a avisar por `sink`, si puede.
+    fn start(&mut self, sink: EventSink) -> Coverage;
+    fn processes(&mut self) -> io::Result<Vec<ProcessInfo>>;
+    fn sockets(&mut self) -> io::Result<Vec<Socket>>;
+    fn adapters(&mut self) -> io::Result<Vec<Adapter>>;
+    /// Servicios en marcha, por PID.
+    fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>>;
+    /// Un resultado por flujo, en el mismo orden.
+    fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>>;
+    fn lost_events(&self) -> u64;
+    /// Comprueba la firma de un fichero. Es lento: se llama desde otro hilo.
+    fn verifier(&self) -> Verifier;
+}
 
 /// Una fila de las tablas de conexiones del sistema.
 #[derive(Debug, Clone, PartialEq)]

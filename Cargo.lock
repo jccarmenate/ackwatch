@@ -3389,6 +3389,8 @@ name = "vigia-engine"
 version = "0.0.0"
 dependencies = [
  "pcap-file",
+ "serde",
+ "serde_json",
  "tempfile",
  "vigia-dissect",
  "vigia-filter",

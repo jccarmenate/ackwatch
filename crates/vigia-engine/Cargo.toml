@@ -1,0 +1,10 @@
+[package]
+name = "vigia-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+vigia-protocol = { path = "../vigia-protocol" }
+vigia-dissect = { path = "../vigia-dissect" }
+vigia-filter = { path = "../vigia-filter" }

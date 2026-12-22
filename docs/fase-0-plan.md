@@ -111,7 +111,7 @@ Diez días laborables. Los spikes no dependen entre sí salvo S2, que reutiliza 
 
 ---
 
-### Tarea 1: Entorno y repositorio
+### Task 1: Entorno y repositorio
 
 **Archivos:**
 - Crear: `vigia/.gitignore`, `vigia/README.md`, `vigia/spikes/Cargo.toml`, `vigia/docs/spikes/_PLANTILLA.md`
@@ -175,7 +175,7 @@ git commit -m "chore: repositorio, entorno y plantilla de spikes"
 
 ---
 
-### Tarea 2: S1 — uso de red por proceso con ETW
+### Task 2: S1 — uso de red por proceso con ETW
 
 **Pregunta:** ¿ETW da bytes por proceso fiables desde Rust?
 
@@ -247,7 +247,7 @@ git commit -m "spike(s1): uso de red por proceso con ETW"
 
 ---
 
-### Tarea 3: S2 — unir cada paquete con su proceso
+### Task 3: S2 — unir cada paquete con su proceso
 
 **Pregunta:** ¿se puede unir cada paquete de Npcap con su proceso?
 
@@ -315,7 +315,7 @@ git commit -m "spike(s2): atribución de paquetes a procesos"
 
 ---
 
-### Tarea 4: S3 — captura nativa con pktmon, sin Npcap
+### Task 4: S3 — captura nativa con pktmon, sin Npcap
 
 **Pregunta:** ¿sirve pktmon en tiempo real como backend de captura nativo? **Tope de tiempo: 2 días.** Agotado el tope sin PASA, el veredicto es FALLA.
 
@@ -401,7 +401,7 @@ git commit -m "spike(s3): captura nativa con pktmon"
 
 ---
 
-### Tarea 5: S4 — interfaz Tauri con un millón de filas
+### Task 5: S4 — interfaz Tauri con un millón de filas
 
 **Pregunta:** ¿aguanta Tauri una tabla de un millón de filas alimentada en vivo?
 
@@ -456,7 +456,7 @@ git commit -m "spike(s4): tabla de un millón de filas en Tauri"
 
 ---
 
-### Tarea 6: S5 — privilegios, servicio y named pipe
+### Task 6: S5 — privilegios, servicio y named pipe
 
 **Pregunta:** ¿cómo se eleva en desarrollo y cómo se separará en producción?
 
@@ -517,7 +517,7 @@ git commit -m "spike(s5): elevación, servicio y named pipe"
 
 ---
 
-### Tarea 7: Workspace de producto
+### Task 7: Workspace de producto
 
 **Archivos:**
 - Crear: `Cargo.toml`, `deny.toml`, `crates/vigia-{protocol,dissect,filter,win,engine,cli}/Cargo.toml` y su `src/lib.rs` o `src/main.rs`
@@ -585,7 +585,7 @@ git commit -m "chore: workspace de producto con los seis crates"
 
 ---
 
-### Tarea 8: Primer corte vertical — protocolo, motor, reproducción y CLI
+### Task 8: Primer corte vertical — protocolo, motor, reproducción y CLI
 
 **Archivos:**
 - Crear: `crates/vigia-protocol/src/lib.rs`, `crates/vigia-protocol/tests/contract.rs`, `crates/vigia-protocol/tests/fixtures/messages.json`
@@ -812,7 +812,7 @@ git commit -m "feat: protocolo v1, reproducción desde fichero y CLI"
 
 ---
 
-### Tarea 9: Carcasa Tauri conectada al motor
+### Task 9: Carcasa Tauri conectada al motor
 
 **Archivos:**
 - Crear: `app/` (proyecto Tauri), `app/src/protocol.ts`, `app/src/engine.ts`, `app/src/App.tsx`, `app/src/App.test.tsx`, `app/src/protocol.test.ts`, `app/eslint.config.js`
@@ -902,7 +902,7 @@ git commit -m "feat: carcasa Tauri conectada al motor"
 
 ---
 
-### Tarea 10: Integración continua
+### Task 10: Integración continua
 
 **Archivos:**
 - Crear: `.github/workflows/ci.yml`
@@ -979,7 +979,7 @@ git push
 
 ---
 
-### Tarea 11: Cierre de la Fase 0
+### Task 11: Cierre de la Fase 0
 
 **Archivos:**
 - Crear: `docs/spikes/RESUMEN.md`

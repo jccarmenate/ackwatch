@@ -277,6 +277,9 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         if self.desk.open {
             self.main(ui, frame);
+        } else {
+            // eframe la enseña siempre tras el primer fotograma, aunque se arranque en segundo plano.
+            ui.send_viewport_cmd(ViewportCommand::Visible(false));
         }
         self.overlay(ui);
         self.notice(ui);
@@ -351,7 +354,6 @@ fn main() -> eframe::Result {
         .with_min_inner_size(window::MIN_SIZE)
         // Ella no lo es, pero de aquí sale si la flotante puede serlo.
         .with_transparent(true)
-        .with_visible(!background)
         .with_icon(icon.expect("el icono va dentro del programa"));
     let options = eframe::NativeOptions {
         viewport,

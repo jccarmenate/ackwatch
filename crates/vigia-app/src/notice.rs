@@ -7,7 +7,7 @@ use vigia_protocol::{Decision, FirewallCommand, FirewallStatus, Notice};
 
 use crate::{look::DARK, texts::Lang, views};
 
-pub const SIZE: Vec2 = vec2(360.0, 172.0);
+pub const SIZE: Vec2 = vec2(360.0, 162.0);
 /// Sin respuesta, se va y el programa sigue bloqueado.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// Recién salido no se puede contestar: el clic iba a otra parte.

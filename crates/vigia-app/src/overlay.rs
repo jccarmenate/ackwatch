@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn two_small_windows_never_overlap() {
         let area = [0, 0, 1920, 1040];
-        let (first, second) = (vec2(WIDTH, 64.0), vec2(360.0, 172.0));
+        let (first, second) = (vec2(WIDTH, 64.0), crate::notice::SIZE);
         for corner in [
             Corner::TopLeft,
             Corner::TopRight,

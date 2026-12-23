@@ -102,6 +102,7 @@ fn live_blocks_tells_and_allows() {
     assert!(curl(&format!("http://127.0.0.1:{port}/")));
     answer.join().unwrap();
 
+    std::thread::sleep(Duration::from_secs(1)); // los avisos llegan con retraso
     while told.try_recv().is_ok() {}
     wall.apply(&rules(Some(Decision::Allow))).unwrap();
     assert!(curl(OUTSIDE), "con permiso conecta");
@@ -121,17 +122,65 @@ fn live_blocks_tells_and_allows() {
 }
 
 #[test]
+#[ignore = "necesita administrador y red; unos segundos solo se conecta lo que ya estaba abierto"]
+fn live_everything_is_blocked_but_what_is_allowed() {
+    // Lo que está abierto sigue conectado: quien prueba no pierde su partida ni su VPN.
+    let open = Command::new("powershell")
+        .args(["-NoProfile", "-Command"])
+        .arg("[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process).Path | sort -Unique")
+        .output()
+        .unwrap();
+    let open = String::from_utf8(open.stdout).unwrap();
+    let rules = |decision| {
+        let mut rules = rules(decision);
+        for path in open.lines().filter(|path| *path != CURL) {
+            rules.decide(path, Decision::Allow, None);
+        }
+        rules
+    };
+    assert!(open.lines().count() > 10, "{open}");
+    let mut wall = trial(None);
+    let (tell, told) = mpsc::channel();
+    let tell = Mutex::new(tell);
+    let sink = move |attempt| drop(tell.lock().unwrap().send(attempt));
+    wall.watch(Arc::new(sink)).unwrap();
+    wall.apply(&rules(None)).unwrap();
+    let blocked = !curl(OUTSIDE);
+    wall.apply(&rules(Some(Decision::Allow))).unwrap();
+    // Sin lo que Windows recuerda, el nombre se tiene que preguntar de verdad.
+    let forgotten = Command::new("ipconfig").arg("/flushdns").output().unwrap();
+    let allowed = curl(OUTSIDE);
+    wall.watch = None;
+    wall.remove().unwrap();
+    let after = curl(OUTSIDE);
+    let mut told: Vec<Attempt> = told.try_iter().collect();
+    told.sort_by(|a, b| a.path.cmp(&b.path));
+    told.dedup_by(|a, b| a.path == b.path);
+    let paths: Vec<_> = told.iter().map(|attempt| &attempt.path).collect();
+    println!("quisieron conectarse: {paths:#?}");
+    assert!(forgotten.status.success());
+    assert!(blocked, "sin permiso no conecta");
+    assert!(told.iter().any(|attempt| attempt.path == CURL));
+    assert!(allowed, "con permiso conecta, y los nombres funcionan");
+    assert!(after, "al quitarlos todo vuelve");
+}
+
+#[test]
 #[ignore = "necesita administrador"]
 fn live_a_bad_filter_changes_nothing() {
     let mut wall = trial(Some(CURL));
     wall.apply(&rules(None)).unwrap();
     let engine = &wall.trial.as_ref().unwrap().engine;
     let before = engine.own(wall.keys).unwrap();
+    let before_told = wall.told.lock().unwrap().clone();
     let mut filters = filters::all(&rules(None), Some(Path::new(CURL))).unwrap();
     filters.last_mut().unwrap().weight = 200; // Windows admite hasta 15
     let failed = engine.transaction(|| engine.replace(wall.keys, &filters, false, &wall.told));
     assert!(failed.is_err());
     assert_eq!(engine.own(wall.keys).unwrap(), before);
+    // Y se sigue sabiendo cuáles son los que quedan.
+    let told = wall.told.lock().unwrap();
+    assert!(before_told.is_subset(&told));
 }
 
 /// Los filtros de verdad, que duran y valen para todos, sin llegar a ponerlos.

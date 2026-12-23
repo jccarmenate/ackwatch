@@ -329,6 +329,18 @@ fn without_admin_it_only_looks() {
     assert_eq!((world.applies, &world.saved), (0, &allowed(&[OLD])));
 }
 
+/// Decir "apagado" con los filtros puestos dejaría sin red y sin explicación.
+#[test]
+fn without_decisions_nothing_stays_blocked() {
+    let wall = world(|world| {
+        world.damaged = true;
+        world.applied = Some(allowed(&[OLD]));
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    wait("quitar", || wall.0.lock().unwrap().applied.is_none());
+    assert!(!status(guard.status()).on);
+}
+
 #[test]
 fn what_cannot_be_read_is_said() {
     let wall = world(|world| world.damaged = true);

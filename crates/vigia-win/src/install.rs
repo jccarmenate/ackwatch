@@ -57,7 +57,8 @@ pub fn enable(task: &str) -> io::Result<()> {
     fs::create_dir_all(&folder)?;
     let program = folder.join("vigia.exe");
     let own = std::env::current_exe()?;
-    if own != program {
+    // Aunque se haya abierto con otras mayúsculas: apartarse a sí mismo la dejaría sin copia.
+    if !same(&own, &program) {
         // Uno abierto no se puede sustituir, pero sí apartar.
         let old = program.with_extension("viejo");
         let _ = fs::remove_file(&old);
@@ -78,6 +79,12 @@ pub fn disable(task: &str) -> io::Result<()> {
         Ok(()) => schtasks(&["/Delete", "/F", "/TN", task], None),
         Err(_) => Ok(()), // no estaba
     }
+}
+
+/// `false` si alguno no está.
+fn same(one: &Path, other: &Path) -> bool {
+    let real = |path| fs::canonicalize(path).ok();
+    real(one).is_some_and(|one| real(other) == Some(one))
 }
 
 fn schtasks(arguments: &[&str], file: Option<&Path>) -> io::Result<()> {
@@ -132,6 +139,17 @@ mod tests {
         let command = r#"<Command>"C:\Tom &amp; Jerry\vigia.exe"</Command>"#;
         assert!(xml.contains(command), "{xml}");
         assert!(xml.contains("<Arguments>--fondo</Arguments>"));
+    }
+
+    #[test]
+    fn the_same_program_is_known_however_it_is_written() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("Vigia.exe");
+        let other = folder.path().join("vigia.EXE");
+        assert!(!same(&file, &other), "aún no está");
+        fs::write(&file, "").unwrap();
+        assert!(same(&file, &other));
+        assert!(!same(&file, folder.path()));
     }
 
     #[test]

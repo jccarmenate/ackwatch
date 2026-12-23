@@ -227,6 +227,13 @@ fn run(
     tick: Duration,
 ) {
     lock(shared).simplewall = (tools.simplewall)();
+    {
+        let mut shared = lock(shared);
+        // Sin decisiones se empieza apagado: que no siga bloqueando lo que pusieron.
+        if shared.problem == Some(FirewallProblem::Damaged) && shared.wall.available() {
+            let _ = shared.wall.remove();
+        }
+    }
     if lock(shared).working() {
         tidy(shared, tools);
         {

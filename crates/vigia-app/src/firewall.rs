@@ -275,6 +275,10 @@ mod tests {
     }
 
     fn stage(fake: Fake) -> Harness<'static, Stage> {
+        sized(fake, [1280.0, 700.0])
+    }
+
+    fn sized(fake: Fake, size: [f32; 2]) -> Harness<'static, Stage> {
         let state = Stage {
             firewall: Firewall::new(),
             table: Table::new(View::Firewall, None),
@@ -284,7 +288,7 @@ mod tests {
             lang: Lang::Es,
         };
         let mut harness = Harness::builder()
-            .with_size([1280.0, 700.0])
+            .with_size(size)
             .with_step_dt(0.02)
             .allow_missing_glyphs()
             .with_context_setup(crate::look::install)
@@ -400,6 +404,32 @@ mod tests {
             on: true,
         };
         assert_eq!(orders(&harness), [expected]);
+    }
+
+    #[test]
+    fn nothing_overlaps_in_the_smallest_window() {
+        for (lang, rules, disable) in [
+            (Lang::Es, "Reglas de Windows", "Desactivar"),
+            (Lang::En, "Windows rules", "Turn off"),
+        ] {
+            let fake = answering(|status| status.windows[0].id = "ws_discovery".into());
+            let mut harness = sized(fake, crate::window::MIN_SIZE);
+            harness.state_mut().lang = lang;
+            harness.run_steps(4);
+            click(&mut harness, rules);
+            click(&mut harness, disable);
+            let t = lang.t();
+            let rect = |label| harness.get_by_label(label).rect();
+            let row = [t.fw_allow, t.fw_block, t.fw_forget, t.fw_sure];
+            let row = row.into_iter().chain([t.fw_yes_disable, t.cancel]);
+            let row: Vec<_> = row.map(rect).collect();
+            for pair in row.windows(2) {
+                assert!(pair[0].right() < pair[1].left(), "{pair:?}");
+            }
+            assert!(row[5].right() < crate::window::MIN_SIZE[0]);
+            let longest = harness.get_by_label(t.rule_ws_discovery).rect();
+            assert!(longest.right() < crate::window::MIN_SIZE[0], "{longest}");
+        }
     }
 
     #[test]

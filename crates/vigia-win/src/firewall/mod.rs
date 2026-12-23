@@ -38,6 +38,8 @@ const NAME: &str = "Vigía";
 
 /// Los filtros propios que hay que contar cuando bloquean.
 type Told = Arc<Mutex<HashSet<u64>>>;
+/// Filtros que se recuerdan. Windows no repite sus números.
+const KNOWN: usize = 100_000;
 
 pub struct WindowsWall {
     keys: Keys,
@@ -255,7 +257,12 @@ impl Engine {
             }
         }
         // Antes de que empiecen a valer, para no perder el primer bloqueo.
-        *told.lock().unwrap_or_else(PoisonError::into_inner) = ids;
+        // Y sin olvidar los anteriores: Windows avisa con retraso, y si esto se deshace siguen ellos.
+        let mut told = told.lock().unwrap_or_else(PoisonError::into_inner);
+        if told.len() > KNOWN {
+            told.clear();
+        }
+        told.extend(ids);
         Ok(())
     }
 

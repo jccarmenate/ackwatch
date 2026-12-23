@@ -3039,6 +3039,7 @@ name = "vigia-win"
 version = "0.1.0"
 dependencies = [
  "ferrisetw",
+ "serde_json",
  "tempfile",
  "vigia-engine",
  "vigia-protocol",

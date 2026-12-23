@@ -1,5 +1,7 @@
 # Vigía · Fase 0 — Plan de implementación
 
+Estado: terminado el 2026-12-22 ([resultados](../spikes/RESUMEN.md)). Se conserva como registro: las casillas no se marcaron, y las rutas son las de entonces.
+
 2026-11-10
 
 > **Para quien lo ejecute (persona o agente):** SUB-SKILL OBLIGATORIA: usa `superpowers:subagent-driven-development` (recomendada) o `superpowers:executing-plans` para ejecutar este plan tarea a tarea. Los pasos llevan casillas (`- [ ]`) para el seguimiento.
@@ -10,7 +12,7 @@
 
 **Stack:** Rust 1.98 (toolchain MSVC) · Tauri 2 · React + TypeScript + Vite · `ferrisetw` 1.2 · `pcap` 2.5 · `etherparse` 0.21 · `windows` 0.62 · `windows-service` 0.8 · GitHub Actions.
 
-**Spec:** [plan-de-accion.md](plan-de-accion.md), secciones "Arquitectura" y "Fase 0". Quien ejecute lee ambos documentos.
+**Spec:** [plan-de-accion.md](../plan-de-accion.md), secciones "Arquitectura" y "Fase 0". Quien ejecute lee ambos documentos.
 
 ## Estado real del entorno
 

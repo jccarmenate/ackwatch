@@ -1,5 +1,7 @@
 # Cortafuegos · plan
 
+Estado: programado el 2026-12-23; falta lo que se prueba a mano ([lista](../lista-de-comprobacion.md#cortafuegos)). Se conserva como registro: las casillas no se marcaron, y las rutas son las de entonces.
+
 > **Para quien lo ejecute:** SUB-SKILL OBLIGATORIA: superpowers:executing-plans (o
 > superpowers:subagent-driven-development), tarea a tarea. Cada tarea va prueba en rojo → código → prueba en
 > verde → commit.
@@ -12,7 +14,7 @@ los bloqueos; `vigia-app` añade una pestaña y una ventana de aviso. Hablan con
 **Tecnología:** `windows` 0.62.2, ya instalado, con las funciones `WindowsFilteringPlatform`, `Rpc` y `Security_Isolation`
 si hicieran falta. Ninguna dependencia nueva.
 
-**Especificación:** [cortafuegos-diseno.md](cortafuegos-diseno.md).
+**Especificación:** [cortafuegos-diseno.md](../cortafuegos-diseno.md).
 
 ## Restricciones
 

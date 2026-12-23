@@ -1,0 +1,4 @@
+# Lo mismo en todos los equipos, tenga Git la configuración que tenga
+* text=auto eol=lf
+*.png binary
+*.ico binary

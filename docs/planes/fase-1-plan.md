@@ -1,5 +1,7 @@
 # Vigía · Fase 1 (Monitor en vivo) — Plan de implementación
 
+Estado: programado el 2026-12-22; falta la semana de uso que cierra la fase. La interfaz web que describe se sustituyó por la de [interfaz-rust-plan.md](interfaz-rust-plan.md). Se conserva como registro: las casillas no se marcaron, y las rutas son las de entonces.
+
 2026-12-22
 
 > **Para quien lo ejecute (persona o agente):** SUB-SKILL OBLIGATORIA: usa `superpowers:subagent-driven-development` o `superpowers:executing-plans` para ejecutar este plan tarea a tarea. Los pasos llevan casillas (`- [ ]`) para el seguimiento.
@@ -10,7 +12,7 @@
 
 **Stack:** Rust (MSVC, edición 2024) · `ferrisetw` 1.2 · `windows` 0.62 · Tauri 2 · `tauri-plugin-dialog` 2 · React 19 + TypeScript 6 + Vite 8 + vitest 4.
 
-**Spec:** [plan-de-accion.md](plan-de-accion.md), secciones "Qué hace el producto", "Arquitectura" y "Fase 1". Resultados que la condicionan: [spikes/RESUMEN.md](spikes/RESUMEN.md). Quien ejecute lee los dos.
+**Spec:** [plan-de-accion.md](../plan-de-accion.md), secciones "Qué hace el producto", "Arquitectura" y "Fase 1". Resultados que la condicionan: [spikes/RESUMEN.md](../spikes/RESUMEN.md). Quien ejecute lee los dos.
 
 ## Datos medidos en este equipo
 

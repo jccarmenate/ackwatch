@@ -2,11 +2,7 @@
 
 Diagnóstico de red para Windows: qué proceso habla con quién, por dónde, y qué se dicen. "Vigía" es un nombre de trabajo.
 
-- Plan de acción: [docs/plan-de-accion.md](docs/plan-de-accion.md)
-- Fase en curso: [docs/fase-1-plan.md](docs/fase-1-plan.md), con la interfaz de [docs/interfaz-rust-diseno.md](docs/interfaz-rust-diseno.md)
-- Mediciones: [docs/fase-1-mediciones.md](docs/fase-1-mediciones.md)
-- Cortafuegos: [docs/cortafuegos-diseno.md](docs/cortafuegos-diseno.md)
-- Antes de cada versión: [docs/lista-de-comprobacion.md](docs/lista-de-comprobacion.md)
+**Estado:** versión 0.1 en pruebas, para uso propio. Enseña quién usa la red y, si se activa, decide quién puede usarla. Lo que falta está en el [plan de acción](docs/plan-de-accion.md).
 
 ## Qué hace la 0.1
 
@@ -83,6 +79,37 @@ Npcap (el runtime) no se incluye ni se redistribuye con Vigía. Quien quiera cap
 
 ETW, pktmon y los servicios necesitan una terminal elevada. Npcap no, salvo que se instalara solo para administradores. Las pruebas del workspace de producto no: pasan sin administrador y sin Npcap.
 
-## Prototipos de la Fase 0
+## Qué hay en cada sitio
 
-El código se retiró; está en la etiqueta `spikes-fase-0`. Los resultados y las decisiones, en [docs/spikes/RESUMEN.md](docs/spikes/RESUMEN.md).
+| Carpeta | Qué es |
+| --- | --- |
+| `crates/vigia-app` | La interfaz: ventana, flotante, icono y aviso. Genera `vigia.exe` |
+| `crates/vigia-engine` | El motor: decide y calcula sin conocer Windows |
+| `crates/vigia-win` | Todo lo que habla con Windows, incluidos los filtros del cortafuegos |
+| `crates/vigia-protocol` | Los mensajes entre motor e interfaz |
+| `crates/vigia-cli` | El motor sin interfaz, para desarrollo |
+| `crates/vigia-dissect`, `crates/vigia-filter` | Vacíos: su sitio está reservado para las fases 3 y 4 |
+| `tools/medir.ps1` | Mide el procesador y la memoria de Vigía |
+
+| Documento | Para qué |
+| --- | --- |
+| [Plan de acción](docs/plan-de-accion.md) | Qué se construye, en qué orden y dónde estamos |
+| [Lista de comprobación](docs/lista-de-comprobacion.md) | Lo que se prueba a mano antes de cada versión |
+| Diseños: [interfaz](docs/interfaz-rust-diseno.md), [cortafuegos](docs/cortafuegos-diseno.md) | Cómo funciona cada parte y por qué |
+| [Mediciones](docs/fase-1-mediciones.md) | Rendimiento y contraste con otras herramientas |
+| [Prototipos](docs/spikes/RESUMEN.md) | Resultados de la Fase 0. Su código está en la etiqueta `spikes-fase-0` |
+| [Planes](docs/planes/) | Los de cada fase, ya hechos, como registro |
+
+## Antes de subir cambios
+
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+GitHub pasa lo mismo, y además el rendimiento del motor y las licencias de las dependencias. Las pruebas del cortafuegos que necesitan administrador solo se pasan a mano: `cargo test -p vigia-win --lib -- --ignored --test-threads 1 live_`, con `VIGIA_SIMPLEWALL` en `si` o `no`. Una de ellas bloquea durante unos segundos lo que se abra en ese momento; lo que ya esté abierto sigue conectado.
+
+## De terceros
+
+La lista de direcciones de telemetría de Windows es de [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), con licencia MIT ([texto](crates/vigia-win/src/firewall/LICENSE-WindowsSpyBlocker)). Vigía todavía no tiene licencia propia: es una decisión abierta del plan.

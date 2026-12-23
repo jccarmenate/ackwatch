@@ -1,8 +1,17 @@
 # VIGÍA — Plan de acción
 
-2026-11-10 · actualizado el 2026-12-22 con los resultados de la [Fase 0](spikes/RESUMEN.md)
+2026-11-10 · actualizado el 2026-12-23
 
 > Producto para distribuir · Windows 10/11 x64 · Rust · Npcap + ETW · "Vigía" es nombre de trabajo
+
+## Dónde estamos
+
+| Fase | Estado | Plan |
+| --- | --- | --- |
+| 0 | Terminada ([resultados](spikes/RESUMEN.md)) | [fase-0-plan.md](planes/fase-0-plan.md) |
+| 1 | Programada; falta una semana de uso real | [fase-1-plan.md](planes/fase-1-plan.md), [interfaz-rust-plan.md](planes/interfaz-rust-plan.md) |
+| 8, solo el cortafuegos | Programado; falta activarlo y probarlo a mano | [cortafuegos-plan.md](planes/cortafuegos-plan.md) |
+| 2 a 7, 9 y 10 | Sin empezar | Se escribe al empezar cada una |
 
 ## La decisión
 
@@ -225,8 +234,7 @@ De la Fase 0:
 - **Registrar los arranques de proceso** desde el principio: 2 de 30 procesos breves ya habían terminado al preguntar su nombre.
 - **Separar el bucle local** (127.0.0.1) del uso de red.
 - **Sin administrador**, la tabla de conexiones da procesos, conexiones y puertos, pero no bytes. La app se abre igual y ofrece elevarse.
-- **Tabla propia:** filas de altura fija que se reutilizan, páginas pedidas de una en una y barra comprimida por encima del límite de altura del navegador.
-- **`--disable-gpu`** de partida; se revisa en un equipo modesto al tener la primera gráfica.
+- **Tabla propia:** filas de altura fija que se reutilizan y páginas pedidas de una en una.
 
 - Motor: sesión ETW de red y de procesos; tabla de flujos; instantánea inicial con `GetExtendedTcpTable`/`GetExtendedUdpTable`; caché de identidad de procesos que sobrevive a su cierre.
 - Vista **Procesos**: árbol, ruta, línea de comandos, firma, usuario, servicios dentro de cada `svchost`, velocidad de subida/bajada con minigráfica.
@@ -365,7 +373,7 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 | --- | --- | --- | --- |
 | La atribución paquete↔proceso no alcanza la precisión objetivo | Baja | Alto | S2 atribuyó el 100 %, medido una vez con VPN y otra sin ella. La tabla de Windows se equivocó en 3 de 64 flujos UDP: en la Fase 3, para UDP manda ETW |
 | pktmon gasta demasiada memoria o falla en Windows 10 | Media | Medio | S3 pasó en Windows 11; se comprueba al empezar la Fase 3. El producto funciona sin captura |
-| La interfaz sin tarjeta gráfica va lenta en equipos modestos | Media | Medio | Probarlo en la Fase 1; la alternativa es activarla y aceptar unos 400 MB |
+| La interfaz va lenta en equipos modestos | Baja | Medio | En el de desarrollo gasta el 0,10 % del procesador ([mediciones](fase-1-mediciones.md)); falta probarlo en uno modesto |
 | Deriva hacia "otro Wireshark" | Alta | Alto | Lista cerrada de disectores; "Abrir en Wireshark" como salida |
 | Un disector con un fallo compromete un proceso con privilegios | Baja | Muy alto | Sin `unsafe`, fuzzing, degradación controlada, servicio con superficie mínima |
 | Antivirus o SmartScreen bloquean la app (las herramientas de captura levantan sospechas) | Alta | Alto | Firma desde la primera beta; envío a análisis; reputación gradual |
@@ -376,7 +384,7 @@ No se recorta nunca: la atribución a proceso, el fuzzing de disectores, la sepa
 
 ## Próximos pasos
 
-Terminar la [Fase 1](fase-1-plan.md): una semana usando la 0.1 en lugar de TCPView.
+Terminar la [Fase 1](planes/fase-1-plan.md): una semana usando la 0.1 en lugar de TCPView. Activar el cortafuegos y pasar su parte de la [lista de comprobación](lista-de-comprobacion.md#cortafuegos). Después, la Fase 2.
 
 ## Fuentes
 

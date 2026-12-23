@@ -1,5 +1,7 @@
 # Interfaz en Rust y ventana flotante · plan
 
+Estado: terminado el 2026-12-22. Se conserva como registro: las casillas no se marcaron, y las rutas son las de entonces.
+
 > **Para quien lo ejecute:** SUB-SKILL OBLIGATORIA: superpowers:executing-plans (o
 > superpowers:subagent-driven-development), tarea a tarea. Cada tarea va prueba en rojo → código → prueba en
 > verde → commit.
@@ -12,7 +14,7 @@ otra ventana (`show_viewport_deferred`) que se abre y se cierra sin terminar el 
 
 **Tecnología:** eframe, egui_extras y egui_kittest 0.38.1 (render `glow`), tray-icon 0.28, rfd 0.18.
 
-**Especificación:** [interfaz-rust-diseno.md](interfaz-rust-diseno.md), con los resultados del prototipo.
+**Especificación:** [interfaz-rust-diseno.md](../interfaz-rust-diseno.md), con los resultados del prototipo.
 
 ## Restricciones
 

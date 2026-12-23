@@ -11,6 +11,7 @@ use vigia_protocol::{BasicReason, Command, Event, Level, Query, TopProcess, View
 
 use crate::{
     detail::Detail,
+    firewall::Firewall,
     format::rate,
     look::{palette, signs},
     poll::Poll,
@@ -19,7 +20,12 @@ use crate::{
     texts::{Lang, Texts},
 };
 
-const VIEWS: [View; 3] = [View::Processes, View::Connections, View::Ports];
+const VIEWS: [View; 4] = [
+    View::Processes,
+    View::Connections,
+    View::Ports,
+    View::Firewall,
+];
 const STATUS_EVERY: f64 = 0.5;
 pub const MIN_SIZE: [f32; 2] = [1020.0, 600.0];
 
@@ -32,7 +38,8 @@ pub enum Action {
 
 pub struct Window {
     view: View,
-    tables: [Table; 3],
+    tables: [Table; 4],
+    firewall: Firewall,
     filter: String,
     status: Poll<(), Event>,
     detail: Option<Detail>,
@@ -55,6 +62,7 @@ impl Window {
         Self {
             view: View::Processes,
             tables: VIEWS.map(|view| Table::new(view, None)),
+            firewall: Firewall::new(),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
             detail: None,
@@ -83,6 +91,7 @@ impl Window {
         self.status
             .refresh((), now, |()| ask(Command::MonitorStatus).into_iter().next());
         let status = Status::of(self.status.value());
+        self.firewall.refresh(now, &mut *ask);
         let colors = palette(ui);
         let frame = Frame::new().fill(colors.base);
 
@@ -96,7 +105,7 @@ impl Window {
             })
             .inner;
         let t = settings.lang.t();
-        if let Some(reason) = status.reason.filter(|_| self.view != View::Ports) {
+        if let Some(reason) = status.reason.filter(|_| measures(self.view)) {
             let notice = Frame::new()
                 .fill(colors.paper)
                 .inner_margin(Margin::symmetric(12, 6));
@@ -119,6 +128,17 @@ impl Window {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| self.footer(ui, &status, settings));
             });
+        if self.view == View::Firewall {
+            let asked = self.firewall.show(
+                ui,
+                &mut *ask,
+                &mut self.tables[View::Firewall as usize],
+                &self.filter,
+                &mut self.message,
+                settings.lang,
+            );
+            return action.or(asked);
+        }
         if let Some(detail) = &mut self.detail {
             let side = Frame::new().fill(colors.paper).inner_margin(12);
             let panel = Panel::right("detalle").resizable(false).exact_size(440.0);
@@ -147,7 +167,10 @@ impl Window {
         let mut action = None;
         ui.spacing_mut().item_spacing.x = 0.0;
         for view in VIEWS {
-            let count = status.counts.map(|counts| counts[view as usize]);
+            let count = match view {
+                View::Firewall => self.firewall.waiting(),
+                _ => status.counts.map(|counts| counts[view as usize]),
+            };
             if tab(ui, view_name(view, t), count, view == self.view).clicked() {
                 self.view = view;
             }
@@ -162,8 +185,6 @@ impl Window {
                 (ThemePreference::Dark, t.theme_dark),
             ];
             choose(ui, t.theme, &mut settings.theme, &themes);
-            let langs = [(Lang::Es, "Español"), (Lang::En, "English")];
-            choose(ui, t.language, &mut settings.lang, &langs);
             if ui.button(t.export).clicked() {
                 action = Some(Action::Export(Query {
                     view: self.view,
@@ -235,6 +256,8 @@ impl Window {
                 .on_hover_text(t.lost_events_help);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let langs = [(Lang::Es, "Español"), (Lang::En, "English")];
+            choose(ui, t.language, &mut settings.lang, &langs);
             ui.checkbox(&mut settings.overlay, t.overlay)
                 .on_hover_text(t.overlay_help);
             let told = ui.label(&self.message);
@@ -243,6 +266,11 @@ impl Window {
             });
         });
     }
+}
+
+/// Si enseña cifras que sin administrador faltan.
+fn measures(view: View) -> bool {
+    matches!(view, View::Processes | View::Connections)
 }
 
 /// Lo último que se sabe del monitor.
@@ -255,7 +283,7 @@ pub struct Status {
     pub up: Option<u64>,
     pub top: Option<TopProcess>,
     pub tunnel: bool,
-    /// En el orden de `VIEWS`.
+    /// De las tres primeras `VIEWS`.
     pub counts: Option<[u32; 3]>,
 }
 
@@ -300,13 +328,13 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
     };
     let (title, number) = (galley(name, 15.0, ink), galley(&count, 12.0, colors.quiet));
     let gap = if count.is_empty() { 0.0 } else { 6.0 };
-    let width = title.size().x + gap + number.size().x + 28.0;
+    let width = title.size().x + gap + number.size().x + 20.0;
     let (rect, tab) = ui.allocate_exact_size(vec2(width, ui.available_height()), Sense::click());
     tab.widget_info(|| {
         let text = format!("{name} {count}");
         WidgetInfo::selected(Role::Tab, true, current, text.trim())
     });
-    let left = pos2(rect.left() + 14.0, rect.center().y);
+    let left = pos2(rect.left() + 10.0, rect.center().y);
     let after = left + vec2(title.size().x + gap, 2.0 - number.size().y / 2.0);
     ui.painter()
         .galley(left - vec2(0.0, title.size().y / 2.0), title, ink);
@@ -467,7 +495,7 @@ mod tests {
         harness.run_steps(4);
         let search = harness.get_by_role(Role::TextInput).rect();
         let total = harness.get_by_label_contains("Bajada total").rect();
-        assert!(search.width() > 80.0, "{search}");
+        assert!(search.width() > 80.0, "{search} {total}");
         assert!(search.right() < total.left(), "{search} {total}");
     }
 

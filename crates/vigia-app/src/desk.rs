@@ -11,9 +11,9 @@ pub struct Desk {
 }
 
 impl Desk {
-    pub fn new() -> Self {
+    pub fn new(open: bool) -> Self {
         Self {
-            open: true,
+            open,
             front: false,
             quit: false,
         }
@@ -31,10 +31,10 @@ impl Desk {
         }
     }
 
-    /// Han cerrado la principal. Sin nada a la vista, o sin icono desde el que volver, se termina.
-    pub fn closed(&mut self, overlay: bool, tray: bool) {
+    /// Han cerrado la principal. Sin nada más que hacer, o sin icono desde el que volver, se termina.
+    pub fn closed(&mut self, busy: bool, tray: bool) {
         self.open = false;
-        self.quit |= !(overlay && tray);
+        self.quit |= !(busy && tray);
     }
 }
 
@@ -45,21 +45,21 @@ mod tests {
 
     #[test]
     fn closing_leaves_the_overlay_running() {
-        let mut desk = Desk::new();
+        let mut desk = Desk::new(true);
         desk.closed(true, true);
         assert!(!desk.open && !desk.quit);
     }
 
     #[test]
     fn closing_without_overlay_ends_the_program() {
-        let mut desk = Desk::new();
+        let mut desk = Desk::new(true);
         desk.closed(false, true);
         assert!(desk.quit);
     }
 
     #[test]
     fn closing_without_a_way_back_ends_the_program() {
-        let mut desk = Desk::new();
+        let mut desk = Desk::new(true);
         desk.closed(true, false);
         assert!(desk.quit);
     }
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn the_icon_opens_again_and_ends() {
         let mut settings = Settings::default();
-        let mut desk = Desk::new();
+        let mut desk = Desk::new(true);
         desk.closed(true, true);
         desk.act(Act::Open, &mut settings);
         assert!(desk.open && desk.front && !desk.quit);
@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn the_icon_moves_and_hides_the_overlay_without_ending() {
         let mut settings = Settings::default();
-        let mut desk = Desk::new();
+        let mut desk = Desk::new(true);
         desk.closed(true, true);
         desk.act(Act::Corner(Corner::TopLeft), &mut settings);
         desk.act(Act::Overlay, &mut settings);

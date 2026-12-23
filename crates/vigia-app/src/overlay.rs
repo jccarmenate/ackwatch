@@ -25,6 +25,18 @@ pub fn size(status: &Status) -> Vec2 {
     vec2(WIDTH, if help { 80.0 } else { 64.0 })
 }
 
+/// Hueco entre dos ventanas pequeñas.
+const GAP: f32 = 8.0;
+
+/// Junto a otra ventana que está en la misma esquina, hacia el centro de la pantalla.
+pub fn beside(at: Pos2, other: Vec2, corner: Corner) -> Pos2 {
+    let step = vec2(0.0, other.y + GAP);
+    match corner {
+        Corner::TopLeft | Corner::TopRight => at + step,
+        Corner::BottomLeft | Corner::BottomRight => at - step,
+    }
+}
+
 /// Dónde va, en puntos. `area`, en píxeles: izquierda, arriba, derecha y abajo.
 pub fn place(area: [i32; 4], scale: f32, size: Vec2, corner: Corner) -> Pos2 {
     let [left, top, right, bottom] = area.map(|edge| edge as f32 / scale);
@@ -84,6 +96,7 @@ pub fn show(ui: &mut Ui, status: &Status, lang: Lang) {
 
 #[cfg(test)]
 mod tests {
+    use eframe::egui::Rect;
     use egui_kittest::{Harness, kittest::Queryable};
     use vigia_protocol::TopProcess;
 
@@ -108,6 +121,24 @@ mod tests {
                 rate: 12_373_196,
             }),
             ..Status::default()
+        }
+    }
+
+    #[test]
+    fn two_small_windows_never_overlap() {
+        let area = [0, 0, 1920, 1040];
+        let (first, second) = (vec2(WIDTH, 64.0), vec2(360.0, 172.0));
+        for corner in [
+            Corner::TopLeft,
+            Corner::TopRight,
+            Corner::BottomLeft,
+            Corner::BottomRight,
+        ] {
+            let a = Rect::from_min_size(place(area, 1.0, first, corner), first);
+            let at = beside(place(area, 1.0, second, corner), first, corner);
+            let b = Rect::from_min_size(at, second);
+            assert!(!a.intersects(b), "{a} {b}");
+            assert!(b.top() > 0.0 && b.bottom() < 1040.0);
         }
     }
 

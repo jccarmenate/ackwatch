@@ -1,4 +1,4 @@
-//! La tabla de las tres vistas: solo pide y pinta las filas que se ven.
+//! La tabla de todas las vistas: solo pide y pinta las filas que se ven.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -70,6 +70,11 @@ impl Table {
             active: None,
             focus: false,
         }
+    }
+
+    /// Las claves de las filas elegidas.
+    pub fn selected(&self) -> impl Iterator<Item = &str> {
+        self.selected.iter().map(|(id, _)| &**id)
     }
 
     /// En el próximo fotograma recibe el teclado.
@@ -337,6 +342,7 @@ impl Table {
         if self.poll.value().is_some() && total == 0 {
             let t = lang.t();
             let text = match filter.trim() {
+                "" if self.view == View::Firewall => t.fw_nobody.into(),
                 "" => t.empty.to_string(),
                 _ => t.no_match.replace("{filter}", filter),
             };

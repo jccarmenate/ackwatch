@@ -10,6 +10,8 @@ pub struct Fake {
     /// Con un número, `proceso0`, `proceso1`… en vez de los procesos canónicos.
     pub many: Option<u32>,
     pub unknown_process: bool,
+    /// Lo que contesta a cualquier orden del cortafuegos.
+    pub refusal: Option<Event>,
 }
 
 pub fn canonical() -> Vec<Event> {
@@ -30,6 +32,9 @@ impl Fake {
                 code: ErrorCode::NotFound,
                 message: String::new(),
             }];
+        }
+        if let (Command::Firewall(_), Some(refusal)) = (&command, &self.refusal) {
+            return vec![refusal.clone()];
         }
         let fits = |event: &&Event| match &command {
             Command::FirewallStatus | Command::Firewall(_) => {

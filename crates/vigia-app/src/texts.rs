@@ -58,6 +58,159 @@ texts! {
     blocked:
         "Bloqueado",
         "Blocked";
+    fw_off:
+        "El cortafuegos está apagado",
+        "The firewall is off";
+    fw_what:
+        "Al activarlo, ningún programa podrá conectarse sin tu permiso. Vigía te preguntará la primera vez que lo intente cada uno, y recordará la respuesta aunque se actualice.",
+        "Once it is on, no program can connect without your permission. Vigía asks the first time each one tries, and remembers the answer even after updates.";
+    fw_how:
+        "Sigue protegiendo con Vigía cerrada y mientras arranca Windows. Para poder preguntarte, Vigía se abrirá al iniciar sesión.",
+        "It keeps protecting while Vigía is closed and while Windows starts. So that it can ask you, Vigía will open when you sign in.";
+    fw_enable:
+        "Activar",
+        "Turn on";
+    fw_disable:
+        "Desactivar",
+        "Turn off";
+    fw_on:
+        "Cortafuegos activado",
+        "Firewall on";
+    fw_sure:
+        "¿Dejar que cualquier programa se conecte?",
+        "Let any program connect?";
+    fw_yes_disable:
+        "Sí, desactivar",
+        "Yes, turn off";
+    cancel:
+        "Cancelar",
+        "Cancel";
+    fw_allow:
+        "Permitir",
+        "Allow";
+    fw_block:
+        "Bloquear",
+        "Block";
+    fw_forget:
+        "Olvidar",
+        "Forget";
+    fw_forget_help:
+        "Borra la decisión: queda bloqueado y volverá a preguntar.",
+        "Deletes the decision: it stays blocked and will ask again.";
+    fw_windows:
+        "Reglas de Windows",
+        "Windows rules";
+    fw_windows_help:
+        "Lo que Windows necesita para funcionar en una red.",
+        "What Windows needs to work on a network.";
+    fw_need_admin:
+        "Para cambiar el cortafuegos hacen falta permisos de administrador.",
+        "Changing the firewall needs administrator permissions.";
+    fw_simplewall:
+        "simplewall también está activo: cada programa necesita permiso en los dos.",
+        "simplewall is also active: each program needs permission in both.";
+    fw_failed:
+        "No se pudo cambiar el cortafuegos: {why}",
+        "The firewall could not be changed: {why}";
+    fw_damaged:
+        "No se pudieron leer las decisiones guardadas. Se han apartado y se empieza de cero.",
+        "The saved decisions could not be read. They were set aside and you start from scratch.";
+    fw_filters:
+        "No se pudieron poner al día los filtros de Windows. Siguen los anteriores.",
+        "The Windows filters could not be updated. The previous ones remain.";
+    fw_watch:
+        "Se bloquea, pero Windows no avisa de qué: no podremos preguntarte.",
+        "Blocking works, but Windows does not tell what: we cannot ask you.";
+    fw_autostart:
+        "No se pudo preparar el arranque con Windows. Se seguirá bloqueando, pero solo te preguntará con Vigía abierta.",
+        "Could not set up starting with Windows. Blocking continues, but it only asks while Vigía is open.";
+    fw_nobody:
+        "Nadie ha intentado conectarse todavía.",
+        "Nobody has tried to connect yet.";
+    fw_wants_out:
+        "{name} quiere conectarse",
+        "{name} wants to connect";
+    fw_wants_in:
+        "Alguien quiere conectarse a {name}",
+        "Someone wants to connect to {name}";
+    fw_outbound:
+        "saliente",
+        "outbound";
+    fw_inbound:
+        "entrante",
+        "inbound";
+    fw_later:
+        "Más tarde",
+        "Later";
+    fw_notice_failed:
+        "No se pudo aplicar",
+        "Could not be applied";
+    fw_more:
+        "{count} más esperan",
+        "{count} more waiting";
+    rule_dns:
+        "Nombres de Internet (DNS)",
+        "Internet names (DNS)";
+    rule_dhcp:
+        "Dirección de red (DHCP)",
+        "Network address (DHCP)";
+    rule_igmp:
+        "Grupos de difusión (IGMP)",
+        "Multicast groups (IGMP)";
+    rule_llmnr:
+        "Nombres en la red local (LLMNR)",
+        "Local network names (LLMNR)";
+    rule_mdns:
+        "Nombres en la red local (mDNS)",
+        "Local network names (mDNS)";
+    rule_netbios:
+        "Nombres y carpetas antiguos (NetBIOS)",
+        "Old names and folders (NetBIOS)";
+    rule_ntp:
+        "Hora (NTP)",
+        "Time (NTP)";
+    rule_ssdp:
+        "Encontrar aparatos (SSDP)",
+        "Finding devices (SSDP)";
+    rule_upnp:
+        "Usar aparatos de la red (UPnP)",
+        "Using network devices (UPnP)";
+    rule_ws_discovery:
+        "Encontrar equipos e impresoras (WS-Discovery)",
+        "Finding computers and printers (WS-Discovery)";
+    rule_ncsi:
+        "Indicador de conexión a Internet",
+        "Internet connection indicator";
+    rule_certificates:
+        "Comprobar certificados",
+        "Checking certificates";
+    rule_lsass:
+        "Iniciar sesión en redes de empresa (lsass)",
+        "Signing in to work networks (lsass)";
+    rule_kms:
+        "Activación de Windows en empresas (KMS)",
+        "Windows activation at work (KMS)";
+    rule_windows_update:
+        "Windows Update",
+        "Windows Update";
+    rule_microsoft_account:
+        "Cuenta de Microsoft",
+        "Microsoft account";
+    rule_printers:
+        "Impresoras de red",
+        "Network printers";
+    rule_rdp:
+        "Escritorio remoto hacia este equipo",
+        "Remote desktop to this computer";
+    rule_smb:
+        "Carpetas compartidas (SMB)",
+        "Shared folders (SMB)";
+    rule_snmp:
+        "Supervisión de red (SNMP)",
+        "Network monitoring (SNMP)";
+    rule_ipsec:
+        "VPN de Windows (IPsec, L2TP, IKEv2)",
+        "Windows VPN (IPsec, L2TP, IKEv2)";
     search:
         "Buscar",
         "Search";

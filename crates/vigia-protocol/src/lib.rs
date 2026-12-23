@@ -143,6 +143,28 @@ pub enum Event {
     },
 }
 
+/// Lo que se puede hacer con un programa que quiere conectarse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    Allow,
+    Block,
+}
+
+/// Un programa bloqueado que espera respuesta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Notice {
+    pub path: String,
+    pub name: String,
+    pub signature: Signature,
+    pub remote: Endpoint,
+    /// `None`: ni TCP ni UDP, como un ping.
+    pub proto: Option<Proto>,
+    pub inbound: bool,
+    /// Cuántos esperan detrás.
+    pub more: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TopProcess {
     pub name: String,

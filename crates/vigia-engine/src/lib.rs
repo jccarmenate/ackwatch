@@ -1,5 +1,6 @@
 //! El motor: dueño de los datos. No conoce ninguna API de Windows.
 
+pub mod firewall;
 pub mod flows;
 mod history;
 pub mod monitor;

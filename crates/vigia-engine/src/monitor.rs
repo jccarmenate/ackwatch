@@ -428,7 +428,7 @@ fn state(first_ms: u64, closed_ms: Option<u64>, baseline: Option<u64>, now_ms: u
     }
 }
 
-fn endpoint(address: SocketAddr) -> Endpoint {
+pub(crate) fn endpoint(address: SocketAddr) -> Endpoint {
     Endpoint {
         ip: address.ip().to_string(),
         port: address.port(),

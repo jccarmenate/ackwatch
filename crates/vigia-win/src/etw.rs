@@ -115,7 +115,7 @@ impl EtwSession {
     }
 }
 
-fn is_elevated() -> bool {
+pub fn is_elevated() -> bool {
     let mut token = HANDLE::default();
     let mut elevation = TOKEN_ELEVATION::default();
     let size = size_of::<TOKEN_ELEVATION>() as u32;

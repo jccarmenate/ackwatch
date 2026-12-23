@@ -1,0 +1,546 @@
+//! El cortafuegos sobre los filtros de Windows (WFP). Aquí se ponen y se quitan.
+
+use std::{
+    collections::HashSet,
+    io,
+    path::{Component, Path, PathBuf, Prefix},
+    ptr::null_mut,
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use vigia_engine::{
+    firewall::{Presence, Rules},
+    system::{AttemptSink, Wall, WallTools},
+};
+use windows::{
+    Win32::{
+        Foundation::{
+            FWP_E_ALREADY_EXISTS, FWP_E_PROVIDER_NOT_FOUND, FWP_E_SUBLAYER_NOT_FOUND, HANDLE,
+        },
+        NetworkManagement::WindowsFilteringPlatform::*,
+        Storage::FileSystem::GetDriveTypeW,
+        System::{Rpc::RPC_C_AUTHN_WINNT, WindowsProgramming::DRIVE_FIXED},
+    },
+    core::{GUID, HRESULT, HSTRING, PWSTR},
+};
+
+use crate::{etw::is_elevated, install, signature};
+use filters::{Action, Condition, Filter};
+use watch::Watch;
+
+mod filters;
+mod watch;
+mod windows_rules;
+
+const PROVIDER: GUID = GUID::from_u128(0x5e1f0c3a_7d42_4b0e_9a86_2f4c1b7d9e10);
+const SUBLAYER: GUID = GUID::from_u128(0x5e1f0c3a_7d42_4b0e_9a86_2f4c1b7d9e11);
+const NAME: &str = "Vigía";
+
+/// Los filtros propios que hay que contar cuando bloquean.
+type Told = Arc<Mutex<HashSet<u64>>>;
+
+pub struct WindowsWall {
+    keys: Keys,
+    /// De prueba: los filtros se van solos al cerrar el programa.
+    trial: Option<Trial>,
+    told: Told,
+    watch: Option<Watch>,
+}
+
+#[derive(Clone, Copy)]
+struct Keys {
+    provider: GUID,
+    sublayer: GUID,
+}
+
+struct Trial {
+    engine: Engine,
+    only: Option<PathBuf>,
+}
+
+impl WindowsWall {
+    pub fn new() -> Self {
+        Self {
+            keys: Keys {
+                provider: PROVIDER,
+                sublayer: SUBLAYER,
+            },
+            trial: None,
+            told: Told::default(),
+            watch: None,
+        }
+    }
+
+    fn with_engine<T>(&self, work: impl FnOnce(&Engine) -> io::Result<T>) -> io::Result<T> {
+        match &self.trial {
+            Some(trial) => work(&trial.engine),
+            None => work(&Engine::open(false)?),
+        }
+    }
+}
+
+impl Default for WindowsWall {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Wall for WindowsWall {
+    fn available(&self) -> bool {
+        is_elevated()
+    }
+
+    fn windows_rules(&self) -> &'static [(&'static str, bool)] {
+        &windows_rules::DEFAULTS
+    }
+
+    fn apply(&mut self, rules: &Rules) -> io::Result<()> {
+        let only = self.trial.as_ref().and_then(|trial| trial.only.as_deref());
+        let filters = filters::all(rules, only)?;
+        let lasting = self.trial.is_none();
+        self.with_engine(|engine| {
+            engine.transaction(|| engine.replace(self.keys, &filters, lasting, &self.told))
+        })
+    }
+
+    fn remove(&mut self) -> io::Result<()> {
+        self.with_engine(|engine| engine.transaction(|| engine.clear(self.keys)))
+    }
+
+    fn watch(&mut self, sink: AttemptSink) -> io::Result<()> {
+        self.watch = None;
+        self.watch = Some(Watch::start(self.told.clone(), sink)?);
+        Ok(())
+    }
+
+    fn autostart(&mut self, on: bool) -> io::Result<()> {
+        match on {
+            true => install::enable(install::TASK),
+            false => install::disable(install::TASK),
+        }
+    }
+
+    fn load(&self) -> io::Result<Rules> {
+        install::load()
+    }
+
+    fn save(&self, rules: &Rules) -> io::Result<()> {
+        install::save(rules)
+    }
+
+    fn tools(&self) -> WallTools {
+        WallTools {
+            verifier: Arc::new(signature::verify),
+            presence: Box::new(presence),
+            simplewall: Box::new(simplewall),
+        }
+    }
+}
+
+/// Si el programa sigue en su sitio. Ante la duda, no se sabe.
+pub fn presence(path: &str) -> Presence {
+    let path = Path::new(path);
+    let Err(error) = std::fs::metadata(path) else {
+        return Presence::Exists;
+    };
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return Presence::Unknown;
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return Presence::Unknown;
+    };
+    // Un USB o una unidad de red pueden no estar hoy, o ser otros con la misma letra.
+    let root = format!(r"{}:\", char::from(letter));
+    // SAFETY: la cadena vive durante la llamada.
+    let fixed = unsafe { GetDriveTypeW(&HSTRING::from(&*root)) } == DRIVE_FIXED;
+    let gone = error.kind() == io::ErrorKind::NotFound;
+    match gone && fixed && std::fs::metadata(root).is_ok() {
+        true => Presence::Gone,
+        false => Presence::Unknown,
+    }
+}
+
+/// Si simplewall tiene puestos sus filtros. Sin permiso para mirar, no.
+fn simplewall() -> bool {
+    let providers = Engine::open(false).and_then(|engine| engine.providers());
+    let mut names = providers.into_iter().flatten();
+    names.any(|name| name.eq_ignore_ascii_case("simplewall"))
+}
+
+fn check(code: u32) -> io::Result<()> {
+    match code {
+        0 => Ok(()),
+        // Windows da unas veces un código suyo y otras uno de COM.
+        _ => Err(io::Error::from_raw_os_error(code as i32)),
+    }
+}
+
+fn check_or(code: u32, fine: HRESULT) -> io::Result<()> {
+    match code == fine.0 as u32 {
+        true => Ok(()),
+        false => check(code),
+    }
+}
+
+struct Engine(HANDLE);
+
+// SAFETY: Windows admite usar la conexión desde cualquier hilo.
+unsafe impl Send for Engine {}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        // SAFETY: la abrió `open` y nadie más la cierra.
+        unsafe { FwpmEngineClose0(self.0) };
+    }
+}
+
+impl Engine {
+    /// Con `dynamic`, todo lo que se ponga desaparece al soltarla.
+    fn open(dynamic: bool) -> io::Result<Self> {
+        let session = FWPM_SESSION0 {
+            flags: if dynamic {
+                FWPM_SESSION_FLAG_DYNAMIC
+            } else {
+                0
+            },
+            // Lo que se espera si otro programa está cambiando sus filtros.
+            txnWaitTimeoutInMSec: 10_000,
+            ..Default::default()
+        };
+        let mut engine = HANDLE::default();
+        // SAFETY: `session` vive durante la llamada.
+        let code =
+            unsafe { FwpmEngineOpen0(None, RPC_C_AUTHN_WINNT, None, Some(&session), &mut engine) };
+        check(code)?;
+        Ok(Self(engine))
+    }
+
+    /// O todo o nada.
+    fn transaction<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        // SAFETY: la conexión está abierta.
+        unsafe {
+            check(FwpmTransactionBegin0(self.0, 0))?;
+            let done = work().and_then(|done| check(FwpmTransactionCommit0(self.0)).map(|()| done));
+            if done.is_err() {
+                FwpmTransactionAbort0(self.0);
+            }
+            done
+        }
+    }
+
+    /// Quita los filtros propios y pone estos. Hay que llamarla en una transacción.
+    fn replace(
+        &self,
+        keys: Keys,
+        filters: &[Filter],
+        lasting: bool,
+        told: &Told,
+    ) -> io::Result<()> {
+        self.clear(keys)?;
+        self.introduce(keys, lasting)?;
+        let mut ids = HashSet::new();
+        for filter in filters {
+            if filter.boot && !lasting {
+                continue; // no caben en una sesión de prueba
+            }
+            let id = self.add(keys, filter, lasting)?;
+            if filter.tells {
+                ids.insert(id);
+            }
+        }
+        // Antes de que empiecen a valer, para no perder el primer bloqueo.
+        *told.lock().unwrap_or_else(PoisonError::into_inner) = ids;
+        Ok(())
+    }
+
+    /// Dice a Windows de quién son los filtros.
+    fn introduce(&self, keys: Keys, lasting: bool) -> io::Result<()> {
+        let name = HSTRING::from(NAME);
+        let display = FWPM_DISPLAY_DATA0 {
+            name: PWSTR(name.as_ptr().cast_mut()),
+            description: PWSTR::null(),
+        };
+        let mut key = keys.provider;
+        let provider = FWPM_PROVIDER0 {
+            providerKey: key,
+            displayData: display,
+            flags: if lasting {
+                FWPM_PROVIDER_FLAG_PERSISTENT
+            } else {
+                0
+            },
+            ..Default::default()
+        };
+        let sublayer = FWPM_SUBLAYER0 {
+            subLayerKey: keys.sublayer,
+            displayData: display,
+            flags: if lasting {
+                FWPM_SUBLAYER_FLAG_PERSISTENT
+            } else {
+                0
+            },
+            providerKey: &mut key,
+            // De los primeros en mirar, para poder contar lo que bloquea aunque haya otro cortafuegos.
+            weight: u16::MAX,
+            ..Default::default()
+        };
+        // SAFETY: Windows copia las dos estructuras y lo que apuntan.
+        unsafe {
+            check_or(
+                FwpmProviderAdd0(self.0, &provider, None),
+                FWP_E_ALREADY_EXISTS,
+            )?;
+            check_or(
+                FwpmSubLayerAdd0(self.0, &sublayer, None),
+                FWP_E_ALREADY_EXISTS,
+            )
+        }
+    }
+
+    fn clear(&self, keys: Keys) -> io::Result<()> {
+        for filter in self.own(keys)? {
+            // SAFETY: la clave es de un filtro propio que se acaba de leer.
+            check(unsafe { FwpmFilterDeleteByKey0(self.0, &filter) })?;
+        }
+        // SAFETY: son las claves propias.
+        unsafe {
+            let code = FwpmSubLayerDeleteByKey0(self.0, &keys.sublayer);
+            check_or(code, FWP_E_SUBLAYER_NOT_FOUND)?;
+            let code = FwpmProviderDeleteByKey0(self.0, &keys.provider);
+            check_or(code, FWP_E_PROVIDER_NOT_FOUND)
+        }
+    }
+
+    /// Las claves de los filtros propios.
+    fn own(&self, keys: Keys) -> io::Result<Vec<GUID>> {
+        let mut own = Vec::new();
+        let mut list = HANDLE::default();
+        // SAFETY: cada página se lee antes de devolverla y la lista se cierra al final.
+        unsafe {
+            check(FwpmFilterCreateEnumHandle0(self.0, None, &mut list))?;
+            let read = pages(
+                |page, count| FwpmFilterEnum0(self.0, list, PAGE, page, count),
+                |filter: &FWPM_FILTER0| {
+                    let provider = filter.providerKey.as_ref();
+                    if provider == Some(&keys.provider) {
+                        own.push(filter.filterKey);
+                    }
+                },
+            );
+            FwpmFilterDestroyEnumHandle0(self.0, list);
+            read?;
+        }
+        Ok(own)
+    }
+
+    /// Los nombres de quienes ponen filtros.
+    fn providers(&self) -> io::Result<Vec<String>> {
+        let mut names = Vec::new();
+        let mut list = HANDLE::default();
+        // SAFETY: como en `own`.
+        unsafe {
+            check(FwpmProviderCreateEnumHandle0(self.0, None, &mut list))?;
+            let read = pages(
+                |page, count| FwpmProviderEnum0(self.0, list, PAGE, page, count),
+                |provider: &FWPM_PROVIDER0| {
+                    let name = provider.displayData.name;
+                    if !name.is_null() {
+                        names.push(name.display().to_string());
+                    }
+                },
+            );
+            FwpmProviderDestroyEnumHandle0(self.0, list);
+            read?;
+        }
+        Ok(names)
+    }
+
+    fn add(&self, keys: Keys, filter: &Filter, lasting: bool) -> io::Result<u64> {
+        let count = filter.conditions.len();
+        // Windows recibe punteros a lo que hay dentro: con el sitio reservado, nada se mueve.
+        let mut blobs = Vec::with_capacity(count);
+        let mut ranges = Vec::with_capacity(count);
+        let mut addresses = Vec::with_capacity(count);
+        let mut conditions = Vec::with_capacity(count);
+        for condition in &filter.conditions {
+            conditions.push(match condition {
+                Condition::App(id) => {
+                    blobs.push(blob(id));
+                    let blob = blobs.last_mut().map_or(null_mut(), |blob| blob);
+                    let value = FWP_CONDITION_VALUE0_0 { byteBlob: blob };
+                    equal(FWPM_CONDITION_ALE_APP_ID, FWP_BYTE_BLOB_TYPE, value)
+                }
+                Condition::Service(descriptor) => {
+                    blobs.push(blob(descriptor));
+                    let blob = blobs.last_mut().map_or(null_mut(), |blob| blob);
+                    let value = FWP_CONDITION_VALUE0_0 { sd: blob };
+                    equal(
+                        FWPM_CONDITION_ALE_USER_ID,
+                        FWP_SECURITY_DESCRIPTOR_TYPE,
+                        value,
+                    )
+                }
+                Condition::Loopback(inside) => {
+                    let value = FWP_CONDITION_VALUE0_0 {
+                        uint32: FWP_CONDITION_FLAG_IS_LOOPBACK,
+                    };
+                    FWPM_FILTER_CONDITION0 {
+                        matchType: match inside {
+                            true => FWP_MATCH_FLAGS_ALL_SET,
+                            false => FWP_MATCH_FLAGS_NONE_SET,
+                        },
+                        ..equal(FWPM_CONDITION_FLAGS, FWP_UINT32, value)
+                    }
+                }
+                Condition::Protocol(number) => {
+                    let value = FWP_CONDITION_VALUE0_0 { uint8: *number };
+                    equal(FWPM_CONDITION_IP_PROTOCOL, FWP_UINT8, value)
+                }
+                Condition::LocalPort(low, high) | Condition::RemotePort(low, high) => {
+                    let end = |port| FWP_VALUE0 {
+                        r#type: FWP_UINT16,
+                        Anonymous: FWP_VALUE0_0 { uint16: port },
+                    };
+                    ranges.push(FWP_RANGE0 {
+                        valueLow: end(*low),
+                        valueHigh: end(*high),
+                    });
+                    let range = ranges.last_mut().map_or(null_mut(), |range| range);
+                    let field = match condition {
+                        Condition::LocalPort(..) => FWPM_CONDITION_IP_LOCAL_PORT,
+                        _ => FWPM_CONDITION_IP_REMOTE_PORT,
+                    };
+                    let value = FWP_CONDITION_VALUE0_0 { rangeValue: range };
+                    FWPM_FILTER_CONDITION0 {
+                        matchType: FWP_MATCH_RANGE,
+                        ..equal(field, FWP_RANGE_TYPE, value)
+                    }
+                }
+                Condition::Remote(std::net::IpAddr::V4(ip)) => {
+                    let value = FWP_CONDITION_VALUE0_0 {
+                        uint32: (*ip).into(),
+                    };
+                    equal(FWPM_CONDITION_IP_REMOTE_ADDRESS, FWP_UINT32, value)
+                }
+                Condition::Remote(std::net::IpAddr::V6(ip)) => {
+                    addresses.push(FWP_BYTE_ARRAY16 {
+                        byteArray16: ip.octets(),
+                    });
+                    let ip = addresses.last_mut().map_or(null_mut(), |ip| ip);
+                    let value = FWP_CONDITION_VALUE0_0 { byteArray16: ip };
+                    equal(
+                        FWPM_CONDITION_IP_REMOTE_ADDRESS,
+                        FWP_BYTE_ARRAY16_TYPE,
+                        value,
+                    )
+                }
+            });
+        }
+
+        let name = HSTRING::from(format!("{NAME}: {}", filter.name));
+        let mut provider = keys.provider;
+        let raw = FWPM_FILTER0 {
+            displayData: FWPM_DISPLAY_DATA0 {
+                name: PWSTR(name.as_ptr().cast_mut()),
+                description: PWSTR::null(),
+            },
+            flags: match (filter.boot, lasting) {
+                (true, _) => FWPM_FILTER_FLAG_BOOTTIME,
+                (false, true) => FWPM_FILTER_FLAG_PERSISTENT,
+                (false, false) => FWPM_FILTER_FLAG_NONE,
+            },
+            providerKey: &mut provider,
+            layerKey: filter.layer,
+            subLayerKey: keys.sublayer,
+            weight: FWP_VALUE0 {
+                r#type: FWP_UINT8,
+                Anonymous: FWP_VALUE0_0 {
+                    uint8: filter.weight,
+                },
+            },
+            numFilterConditions: conditions.len() as u32,
+            filterCondition: conditions.as_mut_ptr(),
+            action: action(filter),
+            ..Default::default()
+        };
+        let mut id = 0;
+        // SAFETY: todo lo que apunta `raw` vive hasta el final de esta función, y Windows lo copia.
+        check(unsafe { FwpmFilterAdd0(self.0, &raw, None, Some(&mut id)) })?;
+        Ok(id)
+    }
+}
+
+const PAGE: u32 = 512;
+
+/// SAFETY: `next` tiene que rellenar una página de punteros válidos a `T` que haya que devolver.
+unsafe fn pages<T>(
+    mut next: impl FnMut(*mut *mut *mut T, *mut u32) -> u32,
+    mut each: impl FnMut(&T),
+) -> io::Result<()> {
+    loop {
+        let mut page = null_mut();
+        let mut count = 0;
+        check(next(&mut page, &mut count))?;
+        if page.is_null() {
+            return Ok(());
+        }
+        // SAFETY: lo garantiza quien llama.
+        unsafe {
+            for item in std::slice::from_raw_parts(page, count as usize) {
+                each(&**item);
+            }
+            FwpmFreeMemory0((&raw mut page).cast());
+        }
+        if count < PAGE {
+            return Ok(());
+        }
+    }
+}
+
+/// Windows no escribe en lo que se le da así.
+fn blob(bytes: &[u8]) -> FWP_BYTE_BLOB {
+    FWP_BYTE_BLOB {
+        size: bytes.len() as u32,
+        data: bytes.as_ptr().cast_mut(),
+    }
+}
+
+fn equal(
+    field: GUID,
+    kind: FWP_DATA_TYPE,
+    value: FWP_CONDITION_VALUE0_0,
+) -> FWPM_FILTER_CONDITION0 {
+    FWPM_FILTER_CONDITION0 {
+        fieldKey: field,
+        matchType: FWP_MATCH_EQUAL,
+        conditionValue: FWP_CONDITION_VALUE0 {
+            r#type: kind,
+            Anonymous: value,
+        },
+    }
+}
+
+fn action(filter: &Filter) -> FWPM_ACTION0 {
+    let kind = match filter.action {
+        Action::Permit => FWP_ACTION_PERMIT,
+        Action::Block => FWP_ACTION_BLOCK,
+        Action::Hush => FWP_ACTION_CALLOUT_TERMINATING,
+    };
+    // El que trae Windows para no contestar.
+    let silent = match filter.layer == FWPM_LAYER_INBOUND_TRANSPORT_V6_DISCARD {
+        true => FWPM_CALLOUT_WFP_TRANSPORT_LAYER_V6_SILENT_DROP,
+        false => FWPM_CALLOUT_WFP_TRANSPORT_LAYER_V4_SILENT_DROP,
+    };
+    FWPM_ACTION0 {
+        r#type: kind,
+        Anonymous: FWPM_ACTION0_0 {
+            calloutKey: match filter.action {
+                Action::Hush => silent,
+                _ => GUID::zeroed(),
+            },
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests;

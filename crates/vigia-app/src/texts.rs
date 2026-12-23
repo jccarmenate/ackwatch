@@ -37,6 +37,30 @@ texts! {
     ports:
         "Puertos",
         "Ports";
+    firewall:
+        "Cortafuegos",
+        "Firewall";
+    program:
+        "Programa",
+        "Program";
+    attempts:
+        "Intentos",
+        "Attempts";
+    last_seen:
+        "Hace",
+        "Last seen";
+    path:
+        "Ruta",
+        "Path";
+    pending:
+        "Pendiente",
+        "Pending";
+    allowed:
+        "Permitido",
+        "Allowed";
+    blocked:
+        "Bloqueado",
+        "Blocked";
     search:
         "Buscar",
         "Search";

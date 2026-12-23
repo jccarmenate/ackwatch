@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -30,6 +30,33 @@ pub enum Command {
         path: String,
         /// El de la región de quien exporta: con otro, Excel lo abre en una sola columna.
         separator: char,
+    },
+    FirewallStatus,
+    Firewall(FirewallCommand),
+}
+
+/// Contestan con el estado en que queda, o con un error y todo como estaba.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum FirewallCommand {
+    Enable,
+    Disable,
+    Decide {
+        path: String,
+        decision: Decision,
+    },
+    /// Que no avise durante un rato.
+    Later {
+        path: String,
+    },
+    /// Como si nunca se hubiera contestado.
+    Forget {
+        path: String,
+    },
+    /// Una de las reglas de Windows.
+    Windows {
+        id: String,
+        on: bool,
     },
 }
 
@@ -56,6 +83,7 @@ pub enum View {
     Processes,
     Connections,
     Ports,
+    Firewall,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +109,10 @@ pub enum Column {
     Address,
     Port,
     Exposure,
+    Status,
+    Attempts,
+    LastSeen,
+    Path,
 }
 
 // Los u64 viajan como números JSON: exactos mientras no pasen de 2^53.
@@ -126,6 +158,12 @@ pub enum Event {
         offset: u32,
         rows: Vec<PortRow>,
     },
+    FirewallRows {
+        total: u32,
+        offset: u32,
+        rows: Vec<FirewallRow>,
+    },
+    Firewall(FirewallStatus),
     ProcessDetail {
         process: Box<ProcessRow>,
         command_line: Option<String>,
@@ -149,6 +187,40 @@ pub enum Event {
 pub enum Decision {
     Allow,
     Block,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FirewallStatus {
+    pub on: bool,
+    /// Se puede cambiar: hace falta ser administrador.
+    pub available: bool,
+    /// simplewall tiene filtros puestos: un programa necesita permiso en los dos.
+    pub simplewall: bool,
+    pub windows: Vec<WindowsRule>,
+    /// Programas sin decisión.
+    pub waiting: u32,
+    pub notice: Option<Notice>,
+    pub problem: Option<FirewallProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowsRule {
+    pub id: String,
+    pub on: bool,
+}
+
+/// Lo que no funciona aunque el cortafuegos siga como estaba.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirewallProblem {
+    /// No se pudo leer lo guardado.
+    Damaged,
+    /// No se pudieron poner los filtros.
+    Filters,
+    /// Bloquea, pero no se sabe qué.
+    Watch,
+    /// No arrancará con Windows.
+    Autostart,
 }
 
 /// Un programa bloqueado que espera respuesta.

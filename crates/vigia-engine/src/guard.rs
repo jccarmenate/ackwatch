@@ -1,0 +1,299 @@
+//! El cortafuegos en marcha: une las decisiones con los filtros del sistema.
+
+use std::{
+    io,
+    sync::{Arc, Mutex, mpsc},
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use vigia_protocol::{
+    ErrorCode, Event, FirewallCommand, FirewallProblem, FirewallStatus, Query, WindowsRule,
+};
+
+use crate::{
+    firewall::{AppTable, Attempt, Firewall, Presence, Rules},
+    runner::{Clock, lock},
+    system::{Wall, WallTools},
+    view,
+};
+
+/// Cada cuánto se buscan programas que ya no existen.
+pub const CLEAN_EVERY: Duration = Duration::from_secs(3_600);
+/// Por cada limpieza se mira tantas veces si simplewall sigue ahí.
+const TICKS: u32 = 60;
+/// Avisos de Windows en espera. Si se llena se pierden: el programa volverá a intentarlo.
+const QUEUE: usize = 10_000;
+
+enum News {
+    Attempt(Attempt),
+    Tidy,
+    Stop,
+}
+
+pub struct Guard {
+    shared: Arc<Mutex<Shared>>,
+    clock: Clock,
+    news: mpsc::SyncSender<News>,
+    thread: Option<JoinHandle<()>>,
+}
+
+struct Shared {
+    firewall: Firewall,
+    wall: Box<dyn Wall>,
+    simplewall: bool,
+    problem: Option<FirewallProblem>,
+    news: mpsc::SyncSender<News>,
+}
+
+impl Guard {
+    pub fn start(wall: Box<dyn Wall>, clean_every: Duration) -> Self {
+        let (news, inbox) = mpsc::sync_channel(QUEUE);
+        let (rules, problem) = match wall.load() {
+            Ok(rules) => (rules, None),
+            Err(_) => (Rules::default(), Some(FirewallProblem::Damaged)),
+        };
+        let tools = wall.tools();
+        let shared = Arc::new(Mutex::new(Shared {
+            firewall: Firewall::new(rules),
+            wall,
+            simplewall: false,
+            problem,
+            news: news.clone(),
+        }));
+        let clock = Clock::new();
+        let own = shared.clone();
+        let thread = thread::spawn(move || run(&own, &tools, clock, &inbox, clean_every / TICKS));
+        Self {
+            shared,
+            clock,
+            news,
+            thread: Some(thread),
+        }
+    }
+
+    pub fn status(&self) -> Event {
+        lock(&self.shared).status()
+    }
+
+    pub fn query(&self, query: &Query) -> Event {
+        let shared = lock(&self.shared);
+        match shared.firewall.select(query) {
+            Ok(rows) => Event::FirewallRows {
+                total: rows.len() as u32,
+                offset: query.offset,
+                rows: view::page(&rows, query).to_vec(),
+            },
+            Err(event) => event,
+        }
+    }
+
+    pub fn csv(&self, query: &Query, separator: char) -> Result<(String, u32), Event> {
+        let shared = lock(&self.shared);
+        let rows = shared.firewall.select(query)?;
+        Ok((view::csv(&AppTable, &rows, separator), rows.len() as u32))
+    }
+
+    pub fn command(&self, command: FirewallCommand) -> Event {
+        lock(&self.shared).command(command, self.clock.now_ms())
+    }
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let _ = self.news.send(News::Stop);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Shared {
+    fn status(&self) -> Event {
+        let rules = &self.firewall.rules;
+        let windows = self.wall.windows_rules().iter();
+        Event::Firewall(FirewallStatus {
+            on: rules.on,
+            available: self.wall.available(),
+            simplewall: self.simplewall,
+            windows: windows
+                .map(|&(id, on)| WindowsRule {
+                    id: id.into(),
+                    on: rules.windows.get(id).copied().unwrap_or(on),
+                })
+                .collect(),
+            waiting: self.firewall.waiting(),
+            notice: self.firewall.notice(),
+            problem: self.problem,
+        })
+    }
+
+    fn command(&mut self, command: FirewallCommand, now_ms: u64) -> Event {
+        let refuse = |code, message: String| Event::Error { code, message };
+        if !self.wall.available() {
+            return refuse(
+                ErrorCode::Unavailable,
+                "hace falta ser administrador".into(),
+            );
+        }
+        let done = match command {
+            FirewallCommand::Enable => self.switch(true),
+            FirewallCommand::Disable => self.switch(false),
+            FirewallCommand::Decide { path, decision } => {
+                self.change(|firewall| firewall.decide(&path, decision))
+            }
+            FirewallCommand::Later { path } => {
+                self.firewall.later(&path, now_ms);
+                Ok(())
+            }
+            FirewallCommand::Forget { path } => {
+                self.change(|firewall| firewall.rules.forget(&path))
+            }
+            FirewallCommand::Windows { id, on } => {
+                if !self
+                    .wall
+                    .windows_rules()
+                    .iter()
+                    .any(|(known, _)| *known == id)
+                {
+                    return refuse(ErrorCode::BadRequest, format!("no hay ninguna regla {id}"));
+                }
+                self.change(|firewall| {
+                    firewall.rules.windows.insert(id, on);
+                })
+            }
+        };
+        match done {
+            Ok(()) => self.status(),
+            Err(error) => refuse(ErrorCode::Io, error.to_string()),
+        }
+    }
+
+    fn switch(&mut self, on: bool) -> io::Result<()> {
+        self.change(|firewall| firewall.rules.on = on)?;
+        self.problem = None;
+        if on {
+            self.watch();
+            let _ = self.news.try_send(News::Tidy);
+        }
+        if self.wall.autostart(on).is_err() {
+            self.problem = Some(FirewallProblem::Autostart);
+        }
+        Ok(())
+    }
+
+    /// O queda aplicado y guardado, o todo sigue como estaba.
+    fn change(&mut self, edit: impl FnOnce(&mut Firewall)) -> io::Result<()> {
+        let before = self.firewall.rules.clone();
+        edit(&mut self.firewall);
+        if self.firewall.rules == before {
+            return Ok(());
+        }
+        let done = self
+            .put()
+            .and_then(|()| self.wall.save(&self.firewall.rules));
+        if done.is_err() {
+            self.firewall.rules = before;
+            let _ = self.put();
+        }
+        done
+    }
+
+    fn put(&mut self) -> io::Result<()> {
+        match self.firewall.rules.on {
+            true => self.wall.apply(&self.firewall.rules),
+            false => self.wall.remove(),
+        }
+    }
+
+    fn watch(&mut self) {
+        let news = self.news.clone();
+        let sink = Arc::new(move |attempt| drop(news.try_send(News::Attempt(attempt))));
+        if self.wall.watch(sink).is_err() {
+            self.problem = Some(FirewallProblem::Watch);
+        }
+    }
+
+    fn working(&self) -> bool {
+        self.firewall.rules.on && self.wall.available()
+    }
+}
+
+fn run(
+    shared: &Mutex<Shared>,
+    tools: &WallTools,
+    clock: Clock,
+    inbox: &mpsc::Receiver<News>,
+    tick: Duration,
+) {
+    lock(shared).simplewall = (tools.simplewall)();
+    if lock(shared).working() {
+        tidy(shared, tools);
+        let mut shared = lock(shared);
+        // Siguen puestos desde la última vez, pero esta versión puede traer otros.
+        if shared.put().is_err() {
+            shared.problem = Some(FirewallProblem::Filters);
+        }
+        shared.watch();
+    }
+    let mut next = Instant::now() + tick;
+    for turn in 1_u32.. {
+        // Aunque no paren de llegar intentos.
+        while let left = next.saturating_duration_since(Instant::now())
+            && !left.is_zero()
+        {
+            match inbox.recv_timeout(left) {
+                Ok(News::Attempt(attempt)) => look_at(shared, tools, attempt, clock),
+                Ok(News::Tidy) => tidy(shared, tools),
+                Ok(News::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        next = Instant::now() + tick;
+        let simplewall = (tools.simplewall)();
+        lock(shared).simplewall = simplewall;
+        if turn.is_multiple_of(TICKS) {
+            tidy(shared, tools);
+        }
+    }
+}
+
+/// La firma tarda: se mira sin el cerrojo.
+fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: Clock) {
+    let path = attempt.path.clone();
+    if !lock(shared).firewall.attempt(attempt, clock.now_ms()) {
+        return;
+    }
+    let signature = (tools.verifier)(&path);
+    let mut shared = lock(shared);
+    let inherits = |firewall: &mut Firewall| {
+        firewall.verified(&path, signature);
+    };
+    if shared.change(inherits).is_err() {
+        shared.problem = Some(FirewallProblem::Filters);
+    }
+}
+
+/// Fuera los programas que ya no existen. El disco puede tardar: se mira sin el cerrojo.
+fn tidy(shared: &Mutex<Shared>, tools: &WallTools) {
+    let paths = {
+        let shared = lock(shared);
+        if !shared.working() {
+            return;
+        }
+        shared.firewall.paths()
+    };
+    let gone: Vec<_> = paths
+        .into_iter()
+        .filter(|path| (tools.presence)(path) == Presence::Gone)
+        .collect();
+    let mut shared = lock(shared);
+    let presence = |path: &str| match gone.iter().any(|gone| gone == path) {
+        true => Presence::Gone,
+        false => Presence::Unknown,
+    };
+    let done = shared.change(|firewall| drop(firewall.clean(presence)));
+    if done.is_err() {
+        shared.problem = Some(FirewallProblem::Filters);
+    }
+}

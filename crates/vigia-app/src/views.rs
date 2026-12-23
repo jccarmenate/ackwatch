@@ -1,8 +1,8 @@
 //! Qué columnas tiene cada vista y qué pone en cada celda.
 
 use vigia_protocol::{
-    Column, ConnectionRow, Endpoint, Event, Exposure, PortRow, ProcessKey, ProcessRow, RowState,
-    Scope, Signature, SignatureStatus, TcpState, View,
+    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, PortRow, ProcessKey,
+    ProcessRow, RowState, Scope, Signature, SignatureStatus, TcpState, View,
 };
 
 use crate::{
@@ -122,6 +122,16 @@ static PORTS: [ColumnDef; 6] = [
     column(Some(Column::Pid), |t| t.pid, 80.0, true),
 ];
 
+static FIREWALL: [ColumnDef; 7] = [
+    column(Some(Column::Name), |t| t.program, 200.0, false),
+    column(Some(Column::Status), |t| t.state, 110.0, false),
+    column(Some(Column::Remote), |t| t.remote, 220.0, false),
+    column(Some(Column::Attempts), |t| t.attempts, 90.0, true),
+    column(Some(Column::LastSeen), |t| t.last_seen, 110.0, true),
+    column(Some(Column::Signature), |t| t.signature, 220.0, false),
+    column(Some(Column::Path), |t| t.path, 400.0, false),
+];
+
 /// Dentro del detalle de un proceso (`nested`) sobran las columnas que dicen cuál es.
 pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
     match (view, nested) {
@@ -130,6 +140,7 @@ pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
         (View::Connections, true) => &CONNECTIONS[1..],
         (View::Ports, false) => &PORTS,
         (View::Ports, true) => &PORTS[..4],
+        (View::Firewall, _) => &FIREWALL,
     }
 }
 
@@ -137,6 +148,7 @@ pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
 pub fn growing(view: View, nested: bool) -> usize {
     match (view, nested) {
         (View::Ports, false) => 4,
+        (View::Firewall, _) => 6,
         _ => 0,
     }
 }
@@ -162,6 +174,11 @@ pub fn page(event: Event, nested: bool, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => (total, offset, lines(rows, |row| port(row, nested, lang))),
+        Event::FirewallRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| app(row, lang, now_ms))),
         _ => return None,
     };
     Some(Page {
@@ -285,7 +302,32 @@ fn port(row: PortRow, nested: bool, lang: Lang) -> Line {
     }
 }
 
-fn endpoint(end: &Endpoint) -> String {
+fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
+    let t = lang.t();
+    let status = match row.status {
+        AppStatus::Pending => t.pending,
+        AppStatus::Allowed => t.allowed,
+        AppStatus::Blocked => t.blocked,
+    };
+    let remote = row.remote.as_ref();
+    let last = row.last_ms.map(|last| age(last, now_ms));
+    Line {
+        cells: vec![
+            row.name.into(),
+            status.into(),
+            remote.map_or(UNKNOWN.into(), endpoint).into(),
+            row.attempts.to_string().into(),
+            last.unwrap_or(UNKNOWN.into()).into(),
+            signature(&row.signature, lang).into(),
+            row.path.clone().into(),
+        ],
+        id: row.path,
+        process: None,
+        state: RowState::Normal,
+    }
+}
+
+pub fn endpoint(end: &Endpoint) -> String {
     if end.ip.contains(':') {
         format!("[{}]:{}", end.ip, end.port)
     } else {

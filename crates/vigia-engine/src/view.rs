@@ -77,7 +77,7 @@ pub fn select<T: Table>(
             (cell, table.tie(&item), item)
         })
         .collect();
-    keyed.sort_unstable_by(|(a, tie_a, _), (b, tie_b, _)| {
+    keyed.sort_by(|(a, tie_a, _), (b, tie_b, _)| {
         let order = match (a, b) {
             (Some(a), Some(b)) if sort.desc => b.cmp(a),
             (Some(a), Some(b)) => a.cmp(b),

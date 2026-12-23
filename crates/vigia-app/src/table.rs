@@ -593,6 +593,16 @@ mod tests {
                 "chrome.exe TCP 10.8.0.2:50000 VPN 93.184.216.34:443 ESTABLISHED",
             ),
             (View::Ports, "Alcance", "445 TCP 0.0.0.0 Red System 4"),
+            (
+                View::Firewall,
+                "Intentos",
+                "Discord.exe Pendiente 162.159.135.232:443 3 ",
+            ),
+            (
+                View::Firewall,
+                "Ruta",
+                r"curl.exe Permitido — 0 — — C:\curl.exe",
+            ),
         ] {
             let harness = stage(view, Fake::default());
             harness.get_by_label(column);

@@ -303,6 +303,7 @@ impl Monitor {
                     offset: query.offset,
                     rows: table.rows(view::page(&items, query)),
                 }),
+            View::Firewall => Err(not_here()),
         };
         event.unwrap_or_else(|error| error)
     }
@@ -340,6 +341,7 @@ impl Monitor {
                 let (table, items) = self.select_ports(query, now_ms)?;
                 (view::csv(&table, &items, separator), items.len() as u32)
             }
+            View::Firewall => return Err(not_here()),
         })
     }
 
@@ -414,6 +416,14 @@ impl Monitor {
             },
             None => known(SignatureStatus::Unknown),
         }
+    }
+}
+
+/// El cortafuegos no es cosa del monitor.
+fn not_here() -> Event {
+    Event::Error {
+        code: ErrorCode::Unavailable,
+        message: "el cortafuegos no está en marcha".into(),
     }
 }
 

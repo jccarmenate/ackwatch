@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "cmd": "hello", "protocol": 3 },
+    { "cmd": "hello", "protocol": 4 },
     { "cmd": "open_capture", "path": "C:\\capturas\\a.pcapng" },
     { "cmd": "monitor_status" },
     { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "offset": 0, "limit": 50 },
@@ -19,13 +19,21 @@
       "query": { "view": "ports", "filter": "", "sort": null, "process": null, "offset": 0, "limit": 0 },
       "path": "C:\\Users\\José\\puertos.csv",
       "separator": ";"
-    }
+    },
+    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "offset": 0, "limit": 50 },
+    { "cmd": "firewall_status" },
+    { "cmd": "firewall", "do": "enable" },
+    { "cmd": "firewall", "do": "disable" },
+    { "cmd": "firewall", "do": "decide", "path": "C:\\Discord\\Discord.exe", "decision": "allow" },
+    { "cmd": "firewall", "do": "later", "path": "C:\\Discord\\Discord.exe" },
+    { "cmd": "firewall", "do": "forget", "path": "C:\\Discord\\Discord.exe" },
+    { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 3, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 4, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
-    { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 3" },
+    { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 4" },
     { "evt": "error", "code": "unavailable", "message": "el monitor no está en marcha" },
     {
       "evt": "monitor_status", "level": "full", "reason": null, "lost_events": 0,
@@ -101,6 +109,43 @@
       },
       "command_line": "chrome.exe --type=renderer", "loopback_bytes": 512, "down": [0, 10], "up": [0, 0]
     },
-    { "evt": "exported", "rows": 600 }
+    { "evt": "exported", "rows": 600 },
+    {
+      "evt": "firewall_rows",
+      "total": 3,
+      "offset": 0,
+      "rows": [
+        {
+          "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe", "status": "pending",
+          "remote": { "ip": "162.159.135.232", "port": 443 }, "last_ms": 1766360000000, "attempts": 3,
+          "signature": { "status": "valid", "signer": "Discord Inc." }
+        },
+        {
+          "path": "C:\\curl.exe", "name": "curl.exe", "status": "allowed",
+          "remote": null, "last_ms": null, "attempts": 0,
+          "signature": { "status": "unknown", "signer": null }
+        },
+        {
+          "path": "C:\\malo.exe", "name": "malo.exe", "status": "blocked",
+          "remote": { "ip": "2001:db8::1", "port": 80 }, "last_ms": 1766360000000, "attempts": 12,
+          "signature": { "status": "unsigned", "signer": null }
+        }
+      ]
+    },
+    {
+      "evt": "firewall", "on": true, "available": true, "simplewall": true,
+      "windows": [{ "id": "dns", "on": true }, { "id": "windows_update", "on": false }],
+      "waiting": 2,
+      "notice": {
+        "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe",
+        "signature": { "status": "valid", "signer": "Discord Inc." },
+        "remote": { "ip": "162.159.135.232", "port": 443 }, "proto": "tcp", "inbound": false, "more": 1
+      },
+      "problem": null
+    },
+    {
+      "evt": "firewall", "on": false, "available": false, "simplewall": false, "windows": [], "waiting": 0,
+      "notice": null, "problem": "damaged"
+    }
   ]
 }

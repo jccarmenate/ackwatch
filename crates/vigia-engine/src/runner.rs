@@ -27,13 +27,13 @@ const STATS_PER_TURN: usize = 500;
 
 /// Hora que no salta aunque se cambie el reloj del equipo.
 #[derive(Clone, Copy)]
-struct Clock {
+pub(crate) struct Clock {
     start: Instant,
     epoch_ms: u64,
 }
 
 impl Clock {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let epoch = SystemTime::now().duration_since(UNIX_EPOCH);
         Self {
             start: Instant::now(),
@@ -41,7 +41,7 @@ impl Clock {
         }
     }
 
-    fn now_ms(self) -> u64 {
+    pub(crate) fn now_ms(self) -> u64 {
         self.epoch_ms + self.start.elapsed().as_millis() as u64
     }
 }
@@ -85,8 +85,8 @@ impl Drop for Runner {
     }
 }
 
-fn lock(monitor: &Mutex<Monitor>) -> MutexGuard<'_, Monitor> {
-    monitor.lock().unwrap_or_else(PoisonError::into_inner)
+pub(crate) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn run(

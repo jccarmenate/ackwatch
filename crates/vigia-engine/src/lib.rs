@@ -2,6 +2,7 @@
 
 pub mod firewall;
 pub mod flows;
+pub mod guard;
 mod history;
 pub mod monitor;
 pub mod processes;
@@ -13,17 +14,19 @@ mod view;
 
 use std::{io::ErrorKind, path::Path};
 
-use vigia_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION, Query};
+use vigia_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION, Query, View};
 
+use guard::{CLEAN_EVERY, Guard};
 use monitor::Monitor;
 use replay::PcapFileSource;
 use runner::Runner;
 use source::{PacketSource, SourceError};
-use system::SystemSource;
+use system::{SystemSource, Wall};
 
 #[derive(Default)]
 pub struct Engine {
     runner: Option<Runner>,
+    guard: Option<Guard>,
 }
 
 impl Engine {
@@ -35,6 +38,14 @@ impl Engine {
     pub fn with_monitor(source: Box<dyn SystemSource>) -> Self {
         Self {
             runner: Some(Runner::start(source)),
+            guard: None,
+        }
+    }
+
+    pub fn with_firewall(self, wall: Box<dyn Wall>) -> Self {
+        Self {
+            guard: Some(Guard::start(wall, CLEAN_EVERY)),
+            ..self
         }
     }
 
@@ -53,6 +64,11 @@ impl Engine {
                 Err(error) => vec![error_event(error)],
             },
             Command::MonitorStatus => self.ask(|monitor, _| monitor.status()),
+            Command::FirewallStatus => self.guard(Guard::status),
+            Command::Firewall(command) => self.guard(|guard| guard.command(command)),
+            Command::Query(query) if query.view == View::Firewall => {
+                self.guard(|guard| guard.query(&query))
+            }
             Command::Query(query) => self.ask(|monitor, now| monitor.query(&query, now)),
             Command::ProcessDetail { process } => {
                 self.ask(|monitor, now| monitor.detail(process, now))
@@ -72,27 +88,31 @@ impl Engine {
         }]
     }
 
+    fn guard(&self, question: impl FnOnce(&Guard) -> Event) -> Vec<Event> {
+        vec![self.guard.as_ref().map_or_else(unavailable, question)]
+    }
+
     fn export(&self, query: &Query, path: &str, separator: char) -> Vec<Event> {
-        let Some(runner) = &self.runner else {
-            return vec![unavailable()];
-        };
         // El disco puede tardar: se escribe con el monitor ya libre.
-        vec![
-            match runner.ask(|monitor, now| monitor.csv(query, separator, now)) {
-                Ok((csv, rows)) => match std::fs::write(path, csv) {
-                    Ok(()) => Event::Exported { rows },
-                    Err(error) => error_event(SourceError::Io(error)),
-                },
-                Err(event) => event,
+        let csv = match (&self.runner, &self.guard) {
+            (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
+            (Some(runner), _) => runner.ask(|monitor, now| monitor.csv(query, separator, now)),
+            _ => Err(unavailable()),
+        };
+        vec![match csv {
+            Ok((csv, rows)) => match std::fs::write(path, csv) {
+                Ok(()) => Event::Exported { rows },
+                Err(error) => error_event(SourceError::Io(error)),
             },
-        ]
+            Err(event) => event,
+        }]
     }
 }
 
 fn unavailable() -> Event {
     Event::Error {
         code: ErrorCode::Unavailable,
-        message: "el monitor no está en marcha".into(),
+        message: "no está en marcha".into(),
     }
 }
 

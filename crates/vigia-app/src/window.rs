@@ -46,6 +46,7 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::Processes => t.processes,
         View::Connections => t.connections,
         View::Ports => t.ports,
+        View::Firewall => t.firewall,
     }
 }
 

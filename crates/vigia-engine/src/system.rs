@@ -9,6 +9,8 @@ use std::{
 
 use vigia_protocol::{BasicReason, Level, Proto, Signature, TcpState};
 
+use crate::firewall::{Attempt, Presence, Rules};
+
 /// Lo que el sistema avisa en el momento.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SourceEvent {
@@ -60,6 +62,35 @@ pub trait SystemSource: Send {
     fn lost_events(&self) -> u64;
     /// Comprueba la firma de un fichero. Es lento: se llama desde otro hilo.
     fn verifier(&self) -> Verifier;
+}
+
+pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;
+
+/// Lo que se pregunta sin tener la pared: puede tardar.
+pub struct WallTools {
+    pub verifier: Verifier,
+    pub presence: Box<dyn Fn(&str) -> Presence + Send>,
+    /// Si simplewall tiene filtros puestos.
+    pub simplewall: Box<dyn Fn() -> bool + Send>,
+}
+
+/// Los filtros del sistema. Siguen puestos al soltarla y al apagar el equipo.
+pub trait Wall: Send {
+    /// Si hay permiso para cambiarlos.
+    fn available(&self) -> bool;
+    /// Reglas para lo básico del sistema, y si vienen activas de fábrica.
+    fn windows_rules(&self) -> &'static [(&'static str, bool)];
+    /// Sustituye los filtros anteriores: o todos o ninguno.
+    fn apply(&mut self, rules: &Rules) -> io::Result<()>;
+    fn remove(&mut self) -> io::Result<()>;
+    /// Avisa de cada conexión que bloquean estos filtros, mientras no se suelte.
+    fn watch(&mut self, sink: AttemptSink) -> io::Result<()>;
+    /// Que Vigía se abra con el equipo, para poder avisar.
+    fn autostart(&mut self, on: bool) -> io::Result<()>;
+    /// Sin nada guardado, las de fábrica.
+    fn load(&self) -> io::Result<Rules>;
+    fn save(&self, rules: &Rules) -> io::Result<()>;
+    fn tools(&self) -> WallTools;
 }
 
 /// Una fila de las tablas de conexiones del sistema.

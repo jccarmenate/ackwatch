@@ -1,14 +1,21 @@
 //! Qué programas pueden conectarse. Decide sin conocer Windows ni el reloj.
 
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, HashMap, HashSet},
     net::SocketAddr,
 };
 
 use serde::{Deserialize, Serialize};
-use vigia_protocol::{Decision, Notice, Proto, Signature, SignatureStatus};
+use vigia_protocol::{
+    AppStatus, Column, Decision, Event, FirewallRow, Notice, Proto, Query, Signature,
+    SignatureStatus,
+};
 
-use crate::monitor::endpoint;
+use crate::{
+    monitor::endpoint,
+    view::{self, Cell},
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct App {
@@ -253,5 +260,98 @@ impl Firewall {
             self.seen.remove(&key(path));
         }
         gone
+    }
+}
+
+impl Firewall {
+    /// Sin orden pedido, primero los pendientes, y de ellos los últimos.
+    pub(crate) fn select(&self, query: &Query) -> Result<Vec<FirewallRow>, Event> {
+        let decided = self.rules.apps.iter().map(|app| {
+            let status = match app.decision {
+                Decision::Allow => AppStatus::Allowed,
+                Decision::Block => AppStatus::Blocked,
+            };
+            let seen = self.seen.get(&key(&app.path));
+            row(&app.path, status, app.signer.as_ref(), seen)
+        });
+        let pending = self
+            .pending()
+            .map(|(_, seen)| row(&seen.last.path, AppStatus::Pending, None, Some(seen)));
+        let mut rows: Vec<_> = pending.chain(decided).collect();
+        rows.sort_by_cached_key(|row| {
+            let waits = row.status == AppStatus::Pending;
+            (
+                !waits,
+                Reverse(row.last_ms.filter(|_| waits)),
+                key(&row.name),
+                key(&row.path),
+            )
+        });
+        view::select(&AppTable, rows, query)
+    }
+}
+
+fn row(path: &str, status: AppStatus, signer: Option<&String>, seen: Option<&Seen>) -> FirewallRow {
+    // La firma de ahora si se ha mirado; si no, la que tenía al decidir.
+    let (known, signer) = match (seen, signer) {
+        (Some(_), _) => (SignatureStatus::Pending, None),
+        (None, Some(signer)) => (SignatureStatus::Valid, Some(signer.clone())),
+        (None, None) => (SignatureStatus::Unknown, None),
+    };
+    let signature = seen.and_then(|seen| seen.signature.clone());
+    FirewallRow {
+        path: path.into(),
+        name: file_name(path).into(),
+        status,
+        remote: seen.map(|seen| endpoint(seen.last.remote)),
+        last_ms: seen.map(|seen| seen.last_ms),
+        attempts: seen.map_or(0, |seen| seen.attempts),
+        signature: signature.unwrap_or(Signature {
+            status: known,
+            signer,
+        }),
+    }
+}
+
+pub(crate) struct AppTable;
+
+impl view::Table for AppTable {
+    type Item = FirewallRow;
+    const COLUMNS: &'static [Column] = &[
+        Column::Name,
+        Column::Status,
+        Column::Remote,
+        Column::Attempts,
+        Column::LastSeen,
+        Column::Signature,
+        Column::Path,
+    ];
+
+    fn cell(&self, row: &FirewallRow, column: Column) -> Option<Cell> {
+        match column {
+            Column::Name => Some(Cell::text(&row.name)),
+            Column::Status => Some(Cell::label(row.status)),
+            Column::Remote => {
+                let remote = row.remote.as_ref()?;
+                let ip = remote.ip.parse().ok()?;
+                Some(Cell::Address(SocketAddr::new(ip, remote.port)))
+            }
+            Column::Attempts => Some(Cell::Number(row.attempts)),
+            Column::LastSeen => row.last_ms.map(Cell::Number),
+            Column::Signature => Some(Cell::label(row.signature.status)),
+            Column::Path => Some(Cell::text(&row.path)),
+            _ => None,
+        }
+    }
+
+    fn haystack(&self, row: &FirewallRow) -> String {
+        let signer = row.signature.signer.as_deref().unwrap_or_default();
+        let remote = row.remote.as_ref().map_or("", |remote| &remote.ip);
+        format!("{}\n{signer}\n{remote}", row.path)
+    }
+
+    /// Ya vienen por nombre, y al ordenar no se mueven los iguales.
+    fn tie(&self, _: &FirewallRow) -> u64 {
+        0
     }
 }

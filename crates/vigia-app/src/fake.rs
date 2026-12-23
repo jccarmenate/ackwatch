@@ -32,6 +32,9 @@ impl Fake {
             }];
         }
         let fits = |event: &&Event| match &command {
+            Command::FirewallStatus | Command::Firewall(_) => {
+                matches!(event, Event::Firewall(_))
+            }
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),
             Command::ExportCsv { .. } => matches!(event, Event::Exported { .. }),
@@ -39,6 +42,7 @@ impl Fake {
                 View::Processes => matches!(event, Event::ProcessRows { .. }),
                 View::Connections => matches!(event, Event::ConnectionRows { .. }),
                 View::Ports => matches!(event, Event::PortRows { .. }),
+                View::Firewall => matches!(event, Event::FirewallRows { .. }),
             },
             _ => false,
         };

@@ -33,7 +33,7 @@ fn pipe(input: &[u8]) -> Vec<String> {
 }
 
 const WELCOME: &str = concat!(
-    r#"{"evt":"welcome","protocol":3,"engine_version":""#,
+    r#"{"evt":"welcome","protocol":4,"engine_version":""#,
     env!("CARGO_PKG_VERSION"),
     r#""}"#
 );

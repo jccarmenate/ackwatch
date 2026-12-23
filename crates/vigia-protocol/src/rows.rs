@@ -59,6 +59,26 @@ pub struct PortRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FirewallRow {
+    pub path: String,
+    pub name: String,
+    pub status: AppStatus,
+    /// Su último intento bloqueado. `None`: ninguno desde que se abrió Vigía.
+    pub remote: Option<Endpoint>,
+    pub last_ms: Option<u64>,
+    pub attempts: u64,
+    pub signature: Signature,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppStatus {
+    Pending,
+    Allowed,
+    Blocked,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Endpoint {
     pub ip: String,
     pub port: u16,

@@ -124,7 +124,7 @@ fn world(setup: impl FnOnce(&mut World)) -> FakeWall {
 
 fn status(event: Event) -> FirewallStatus {
     match event {
-        Event::Firewall(status) => status,
+        Event::Firewall(status) => *status,
         other => panic!("{other:?}"),
     }
 }
@@ -331,7 +331,7 @@ fn windows_rules_can_be_changed_one_by_one() {
     let guard = Guard::start(Box::new(wall.clone()), HOUR);
     let change = |id: &str, on| FirewallCommand::Windows { id: id.into(), on };
     assert!(status(guard.command(change("windows_update", true))).windows[1].on);
-    assert_eq!(wall.0.lock().unwrap().saved.windows["windows_update"], true);
+    assert!(wall.0.lock().unwrap().saved.windows["windows_update"]);
     assert_eq!(
         refused(guard.command(change("nada", true))),
         ErrorCode::BadRequest

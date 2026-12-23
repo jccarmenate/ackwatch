@@ -49,9 +49,6 @@ texts! {
     last_seen:
         "Hace",
         "Last seen";
-    path:
-        "Ruta",
-        "Path";
     pending:
         "Pendiente",
         "Pending";

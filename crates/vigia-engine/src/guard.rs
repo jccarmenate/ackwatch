@@ -112,7 +112,7 @@ impl Shared {
     fn status(&self) -> Event {
         let rules = &self.firewall.rules;
         let windows = self.wall.windows_rules().iter();
-        Event::Firewall(FirewallStatus {
+        Event::Firewall(Box::new(FirewallStatus {
             on: rules.on,
             available: self.wall.available(),
             simplewall: self.simplewall,
@@ -125,7 +125,7 @@ impl Shared {
             waiting: self.firewall.waiting(),
             notice: self.firewall.notice(),
             problem: self.problem,
-        })
+        }))
     }
 
     fn command(&mut self, command: FirewallCommand, now_ms: u64) -> Event {

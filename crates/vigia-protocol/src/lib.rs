@@ -163,7 +163,7 @@ pub enum Event {
         offset: u32,
         rows: Vec<FirewallRow>,
     },
-    Firewall(FirewallStatus),
+    Firewall(Box<FirewallStatus>),
     ProcessDetail {
         process: Box<ProcessRow>,
         command_line: Option<String>,

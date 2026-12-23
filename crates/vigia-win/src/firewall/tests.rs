@@ -150,9 +150,11 @@ fn live_everything_is_blocked_but_what_is_allowed() {
     // Sin lo que Windows recuerda, el nombre se tiene que preguntar de verdad.
     let forgotten = Command::new("ipconfig").arg("/flushdns").output().unwrap();
     let allowed = curl(OUTSIDE);
-    wall.watch = None;
     wall.remove().unwrap();
     let after = curl(OUTSIDE);
+    // El primer aviso llega cuando sus filtros ya se han cambiado, y no se puede perder.
+    std::thread::sleep(Duration::from_secs(2));
+    wall.watch = None;
     let mut told: Vec<Attempt> = told.try_iter().collect();
     told.sort_by(|a, b| a.path.cmp(&b.path));
     told.dedup_by(|a, b| a.path == b.path);

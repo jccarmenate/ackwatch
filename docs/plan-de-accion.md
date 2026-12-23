@@ -308,6 +308,8 @@ Aquí el motor se separa de la interfaz, porque historial y alertas exigen vigil
 
 ### Fase 8 — Bloquear y cortar por aplicación (2 semanas) → 0.8
 
+**Adelantado el 2026-12-23, a petición del usuario:** cortafuegos por aplicación al estilo de simplewall, con filtros propios de Windows (WFP) y no con el Firewall de Windows. Diseño en [cortafuegos-diseno.md](cortafuegos-diseno.md). Hace lo de "bloquear una aplicación" y su panel; lo demás de esta lista sigue pendiente, y el instalador tendrá que quitar los filtros al desinstalar.
+
 - El servicio identifica al usuario, no al programa que le habla (S5): las órdenes que cambian el sistema necesitan otra autorización, por ejemplo UAC.
 - Bloquear una aplicación, un destino o un puerto creando reglas en el Firewall de Windows, agrupadas bajo el nombre del producto para poder listarlas y deshacerlas.
 - Cerrar una conexión concreta (IPv4) y terminar un proceso, con confirmación.

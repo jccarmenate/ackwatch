@@ -22,6 +22,23 @@ Lo que las pruebas automáticas no cubren. Se hace con `target\release\vigia.exe
 - [ ] Con dos pantallas de distinta escala, y al cambiar la escala, sigue en su esquina de la principal.
 - [ ] Al reiniciar el Explorador de Windows, el icono vuelve.
 
+## Cortafuegos
+
+Activarlo corta la red de lo que no tenga permiso: con el trabajo guardado, y la VPN permitida lo primero.
+
+- [ ] Sin administrador, la pestaña lo explica y no deja activarlo.
+- [ ] Activarlo: `curl.exe` saca el aviso y no conecta. Permitir: conecta. Los nombres se resuelven.
+- [ ] El aviso no quita el foco a lo que se está escribiendo, no tapa la flotante y no sale con un juego a pantalla completa.
+- [ ] Bloquear, permitir y olvidar varias filas a la vez desde la pestaña.
+- [ ] Reiniciar Windows: Vigía se abre sola, solo el icono y la flotante, sin pedir permisos. Lo bloqueado lo está también antes de iniciar sesión.
+- [ ] Cerrar Vigía del todo: lo bloqueado sigue bloqueado.
+- [ ] Actualizar un programa que cambia de carpeta, como Discord: conserva el permiso, y la versión vieja desaparece de la lista.
+- [ ] Desconectar un USB con un programa permitido: sigue en la lista.
+- [ ] Con simplewall a la vez: la pestaña lo dice, y un programa necesita permiso en los dos.
+- [ ] Abrir una versión más nueva como administrador: la copia de `Archivos de programa\Vigía` se actualiza.
+- [ ] `vigia.exe --desactivar-cortafuegos`: vuelve toda la red, y no queda la tarea "Vigía" en el Programador de tareas.
+- [ ] Desactivar desde la pestaña: lo mismo.
+
 ## Datos
 
 - [ ] Descargar un fichero de tamaño conocido con `curl.exe`: los bytes recibidos cuadran, con un 1 % de margen.
@@ -33,7 +50,7 @@ Lo que las pruebas automáticas no cubren. Se hace con `target\release\vigia.exe
 ## Uso
 
 - [ ] Solo con teclado: cambiar de vista, ordenar, buscar (Ctrl+F), moverse por las filas, abrir el detalle con Entrar y cerrarlo con Escape.
-- [ ] Las tres vistas y el detalle en claro y en oscuro, en español y en inglés.
+- [ ] Las cuatro vistas, el detalle y el aviso en claro y en oscuro, en español y en inglés.
 - [ ] Al 150 % de escala y con la ventana al mínimo (1020 × 600), nada se corta sin barra de desplazamiento.
 - [ ] Exportar con una búsqueda puesta y abrir el CSV en Excel con doble clic: tildes y columnas bien.
 

@@ -142,7 +142,10 @@ pub fn turn_off() -> io::Result<()> {
     wall.remove()?;
     install::disable(install::TASK)?;
     let rules = install::load()?;
-    install::save(&Rules { on: false, ..rules })
+    match rules.on {
+        true => install::save(&Rules { on: false, ..rules }),
+        false => Ok(()), // quizá ni está instalada
+    }
 }
 
 /// Si el programa sigue en su sitio. Ante la duda, no se sabe.

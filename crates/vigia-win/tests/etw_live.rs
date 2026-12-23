@@ -1,4 +1,4 @@
-//! La sesión ETW contra el Windows de verdad. Con administrador y de una en una:
+//! The ETW session against the real Windows. With administrator and one at a time:
 //! `cargo test -p vigia-win --test etw_live -- --ignored --test-threads=1`
 
 use std::{
@@ -25,7 +25,7 @@ fn recorder() -> (Events, EventSink) {
     )
 }
 
-/// Espera hasta 5 s a que se cumpla la condición.
+/// Waits up to 5 s for the condition to hold.
 fn wait(events: &Events, condition: impl Fn(&[SourceEvent]) -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
@@ -37,7 +37,7 @@ fn wait(events: &Events, condition: impl Fn(&[SourceEvent]) -> bool) -> bool {
     false
 }
 
-/// Descarga `size` bytes de sí mismo y devuelve los extremos vistos por quien descarga.
+/// Downloads `size` bytes from itself and returns the ends seen by the downloader.
 fn download(size: usize) -> (std::net::SocketAddr, std::net::SocketAddr) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -74,7 +74,7 @@ fn is_elevated() -> bool {
     let groups = Command::new("whoami")
         .args(["/groups", "/fo", "csv"])
         .output();
-    // Nivel de integridad alto.
+    // High integrity level.
     String::from_utf8_lossy(&groups.unwrap().stdout).contains("S-1-16-12288")
 }
 
@@ -138,7 +138,7 @@ fn short_process_has_a_name() {
     assert_eq!(started(&events), stopped(&events));
 }
 
-/// Si el inicio del evento no coincidiera con el de la lista, cada proceso saldría dos veces.
+/// If the event's start did not match the list's, each process would appear twice.
 #[test]
 #[ignore = "admin"]
 fn events_and_list_agree_on_the_key() {
@@ -209,7 +209,7 @@ fn drop_stops_the_session() {
     assert!(!logman(&["query", "vigia-monitor", "-ets"]));
 }
 
-/// Con las conexiones a Internet que ya tengan abiertas otros programas.
+/// With the Internet connections other programs already have open.
 #[test]
 #[ignore = "admin"]
 fn open_connections_have_rtt() {
@@ -221,7 +221,7 @@ fn open_connections_have_rtt() {
         .filter(established)
         .filter_map(|s| Some((s.local, s.remote?)))
         .collect();
-    // La primera lectura activa la medida.
+    // The first read turns on the measurement.
     tcp_stats::read(&flows);
     std::thread::sleep(Duration::from_secs(5));
     let start = Instant::now();
@@ -229,7 +229,7 @@ fn open_connections_have_rtt() {
     let time = start.elapsed();
     let rtts: Vec<_> = stats.iter().flatten().filter_map(|s| s.rtt_us).collect();
     println!(
-        "{} conexiones, {} leídas en {time:?}, RTT {rtts:?}",
+        "{} connections, {} read in {time:?}, RTT {rtts:?}",
         flows.len(),
         stats.iter().flatten().count()
     );

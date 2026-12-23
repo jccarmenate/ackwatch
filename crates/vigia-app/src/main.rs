@@ -1,4 +1,4 @@
-//! La ventana de Vigía.
+//! Vigía's window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod chart;
@@ -51,47 +51,47 @@ use window::{Action, Status, Window, view_name};
 
 const OVERLAY: &str = "Vigía: velocidad";
 const NOTICE: &str = "Vigía: aviso";
-/// Quita el cortafuegos sin abrir nada, por si deja sin red.
+/// Removes the firewall without opening anything, in case it cuts off the network.
 const TURN_OFF: &str = "--desactivar-cortafuegos";
 
-/// Escala de la pantalla de una ventana, que puede no ser la de la principal. Nada hasta su primer
-/// fotograma.
+/// Screen scale of a window, which may not be the main window's. Nothing until its first
+/// frame.
 type Scale = Arc<Mutex<Option<f32>>>;
 
 const FIREWALL_EVERY: f64 = 0.5;
 
-/// La ventana raíz es la principal: es la única que eframe hace accesible.
+/// The root window is the main one: it is the only one eframe makes accessible.
 struct App {
     engine: Engine,
     window: Window,
     settings: Settings,
     desk: Desk,
     claim: single::Claim,
-    /// Lo que se pide desde el icono o al abrir otra copia.
+    /// What is asked for from the icon or by opening another copy.
     acts: Receiver<Act>,
     tray: Option<Tray>,
-    /// Una vez creada, la flotante se oculta y no se destruye: con algunos controladores gráficos,
-    /// destruir una ventana secundaria termina el programa.
+    /// Once created, the overlay is hidden and not destroyed: with some graphics drivers,
+    /// destroying a secondary window ends the program.
     overlay: Option<Overlay>,
     firewall: Poll<(), FirewallStatus>,
     notices: Notices,
-    /// La ventana del aviso, que tampoco se destruye.
+    /// The notice window, which is not destroyed either.
     card: Option<Card>,
-    /// Por dónde llega lo que se contesta en ella.
+    /// Where the answers given in it arrive.
     answers: (Sender<FirewallCommand>, Receiver<FirewallCommand>),
     started: Instant,
-    /// Lo que se está guardando, mientras se elige el fichero.
+    /// What is being saved, while the file is being chosen.
     saving: Option<(Query, Receiver<Option<PathBuf>>)>,
 }
 
 struct Overlay {
-    /// Lo que enseña. La principal se redibuja mucho más a menudo.
+    /// What it shows. The main window is redrawn far more often.
     status: Poll<Lang, Arc<Status>>,
     scale: Scale,
 }
 
 struct Card {
-    /// El último aviso, que sigue ahí aunque no se vea.
+    /// The last notice, still there even when it is not visible.
     shown: Shown,
     scale: Scale,
 }
@@ -101,7 +101,7 @@ impl App {
         let ask = &mut |command| self.engine.handle(command);
         let lang = self.settings.lang;
         match self.window.show(ui, ask, &mut self.settings) {
-            // Si se cancela el aviso de Windows, todo sigue igual.
+            // If the Windows prompt is cancelled, everything stays the same.
             Some(Action::Elevate) if elevation::relaunch("").is_ok() => {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
@@ -134,11 +134,11 @@ impl App {
             return;
         }
         let overlay = self.overlay.get_or_insert_with(|| Overlay {
-            // Algo menos de un segundo, que es cada cuánto se llega aquí en reposo.
+            // Slightly less than a second, which is how often this point is reached when idle.
             status: Poll::new(0.9),
             scale: Arc::default(),
         });
-        let id = ViewportId::from_hash_of("flotante");
+        let id = ViewportId::from_hash_of("overlay window");
         let lang = self.settings.lang;
         let now = ui.input(|input| input.time);
         overlay.status.refresh(lang, now, |_| {
@@ -158,7 +158,7 @@ impl App {
         ui.show_viewport_deferred(id, builder, move |ui, _| {
             let mut scale = own_scale.lock().unwrap_or_else(PoisonError::into_inner);
             if scale.replace(ui.pixels_per_point()).is_none() {
-                // Pedirlo al crearla no basta: no se vería (egui 2537).
+                // Asking for it on creation is not enough: it would not show (egui 2537).
                 ui.send_viewport_cmd(ViewportCommand::MousePassthrough(true));
             }
             overlay::show(ui, &status, lang);
@@ -179,9 +179,9 @@ impl App {
         let Some(card) = &self.card else {
             return;
         };
-        let id = ViewportId::from_hash_of("aviso");
+        let id = ViewportId::from_hash_of("notice");
         let corner = self.settings.corner;
-        // Si se ve la flotante, encima o debajo de ella.
+        // If the overlay is showing, above or below it.
         let overlay = self.overlay.as_ref().filter(|_| self.settings.overlay);
         let other = overlay.and_then(|overlay| Some(overlay::size(overlay.status.value()?)));
         let own_scale = card.scale.clone();
@@ -201,7 +201,7 @@ impl App {
         desktop::keep_in_background(NOTICE);
     }
 
-    /// Pregunta al cortafuegos si hay algo que avisar.
+    /// Asks the firewall whether there is anything to notify.
     fn guard(&mut self, ctx: &Context) {
         let ask = &mut |command| self.engine.handle(command);
         let before = self.notices.shown.clone();
@@ -230,10 +230,10 @@ impl App {
         if self.notices.shown.is_some() && path(&self.notices.shown) != path(&before) {
             desktop::chime();
         }
-        // También con todo lo demás oculto.
+        // Also with everything else hidden.
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
         ctx.request_repaint();
-        ctx.request_repaint_of(ViewportId::from_hash_of("aviso"));
+        ctx.request_repaint_of(ViewportId::from_hash_of("notice"));
     }
 }
 
@@ -242,11 +242,11 @@ impl eframe::App for App {
         [0.0; 4]
     }
 
-    /// También se llama con todo oculto o minimizado.
+    /// It is also called with everything hidden or minimized.
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         for act in self.acts.try_iter() {
             self.desk.act(act, &mut self.settings);
-            // Para que la flotante se entere aunque no haya nada a la vista.
+            // So the overlay finds out even if nothing is in view.
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
         }
         if let Some(tray) = &mut self.tray {
@@ -254,7 +254,7 @@ impl eframe::App for App {
         }
         self.guard(ctx);
         if ctx.input(|input| input.viewport().close_requested()) && !self.desk.quit {
-            // Con el cortafuegos puesto hay que seguir para poder avisar.
+            // With the firewall on it has to keep going to be able to notify.
             let status = self.firewall.value();
             let guarding = status.is_some_and(|status| status.on && status.available);
             let busy = self.settings.overlay || guarding;
@@ -278,7 +278,7 @@ impl eframe::App for App {
         if self.desk.open {
             self.main(ui, frame);
         } else {
-            // eframe la enseña siempre tras el primer fotograma, aunque se arranque en segundo plano.
+            // eframe always shows it after the first frame, even when started in the background.
             ui.send_viewport_cmd(ViewportCommand::Visible(false));
         }
         self.overlay(ui);
@@ -290,7 +290,7 @@ impl eframe::App for App {
     }
 }
 
-/// Sin marco, encima de las demás y sin quitarles el foco.
+/// Frameless, above the others and without taking their focus.
 fn small_window(
     title: &str,
     size: Vec2,
@@ -318,7 +318,7 @@ fn current(scale: &Scale, ui: &Ui) -> f32 {
     scale.unwrap_or(ui.pixels_per_point())
 }
 
-/// En su propio hilo, para que lo demás siga al día mientras se elige.
+/// On its own thread, so everything else keeps up while choosing.
 fn pick_file(name: String, parent: &eframe::Frame, ctx: Context) -> Receiver<Option<PathBuf>> {
     let (tell, answer) = channel();
     let dialog = rfd::FileDialog::new()
@@ -345,16 +345,16 @@ fn main() -> eframe::Result {
     let claim = match single::claim("vigia") {
         Ok(Some(claim)) => claim,
         Ok(None) => return Ok(()),
-        Err(error) => panic!("no se pudo saber si Vigía ya está abierta: {error}"),
+        Err(error) => panic!("could not tell whether Vigía is already open: {error}"),
     };
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/128x128.png"));
     let viewport = ViewportBuilder::default()
         .with_title("Vigía")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size(window::MIN_SIZE)
-        // Ella no lo es, pero de aquí sale si la flotante puede serlo.
+        // The main one is not, but this is what decides whether the overlay can be.
         .with_transparent(true)
-        .with_icon(icon.expect("el icono va dentro del programa"));
+        .with_icon(icon.expect("the icon is inside the program"));
     let options = eframe::NativeOptions {
         viewport,
         ..Default::default()
@@ -376,7 +376,7 @@ fn main() -> eframe::Result {
             let tray = Tray::new(settings, tell).ok();
             let mut desk = Desk::new(!background);
             if tray.is_none() {
-                desk.open = true; // no habría otra forma de abrirla
+                desk.open = true; // there would be no other way to open it
                 desk.front = true;
             }
             Ok(Box::new(App {

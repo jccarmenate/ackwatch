@@ -1,4 +1,4 @@
-//! Bajada y subida de los últimos cinco minutos.
+//! Download and upload over the last five minutes.
 
 use eframe::egui::{
     Align, EventFilter, Key, Layout, Modifiers, Role, Sense, Shape, Stroke, StrokeKind, Ui,
@@ -15,12 +15,12 @@ const SECONDS: usize = 300;
 
 #[derive(Default)]
 pub struct Chart {
-    /// Segundos hacia atrás del instante señalado.
+    /// Seconds back from the instant pointed at.
     ago: usize,
 }
 
 impl Chart {
-    /// Un valor por segundo; el último es ahora. Las cifras de arriba son las del instante señalado.
+    /// One value per second; the last one is now. The figures above belong to the instant pointed at.
     pub fn show(&mut self, ui: &mut Ui, down: &[u32], up: &[u32], lang: Lang) {
         let colors = palette(ui);
         let oldest = down.len().saturating_sub(1);
@@ -79,7 +79,7 @@ impl Chart {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, colors.base);
         let x = |ago: usize| rect.right() - ago as f32 / last * rect.width();
-        // Un poco de aire para que la línea no se corte en el máximo ni en el cero.
+        // A little air so the line is not clipped at the maximum or at zero.
         let (top, bottom) = (rect.top() + 2.0, rect.bottom() - 2.0);
         for (values, color) in [(up, colors.up), (down, colors.down)] {
             let points = values.iter().rev().take(SECONDS).enumerate();
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn the_figures_are_those_of_the_marked_instant() {
-        // Hace 10 s, 1 KB/s; ahora, 5 KB/s.
+        // 10 s ago, 1 KB/s; now, 5 KB/s.
         let mut down = vec![0; 300];
         (down[289], down[299]) = (1_024, 5_120);
         let mut harness = stage(down);

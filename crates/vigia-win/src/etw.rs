@@ -1,4 +1,4 @@
-//! La sesión ETW: tráfico por proceso y procesos que empiezan y acaban, en el momento.
+//! The ETW session: traffic per process, and processes starting and ending, as it happens.
 
 use std::{
     net::{IpAddr, SocketAddr},
@@ -35,8 +35,8 @@ const SESSION: &str = "vigia-monitor";
 const KERNEL_NETWORK: &str = "7DD42A49-5329-4832-8DFD-43D979153A88";
 const KERNEL_PROCESS: &str = "22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716";
 
-/// Al soltarla se detiene. Los campos se sueltan en orden: primero la sesión y después el
-/// mutex, para que otra Vigía no la dé por huérfana mientras se cierra.
+/// Dropping it stops it. Fields are dropped in order: first the session and then the
+/// mutex, so that another Vigía does not take it for orphaned while it closes.
 pub struct EtwSession {
     _trace: UserTrace,
     _only_one: OwnedHandle,
@@ -48,7 +48,7 @@ impl EtwSession {
             return Err(BasicReason::NotElevated);
         }
         let only_one = lock_session()?;
-        // Con el mutex en la mano, una sesión con este nombre es de una Vigía que murió.
+        // With the mutex in hand, a session with this name belongs to a Vigía that died.
         let _ = stop_trace_by_name(SESSION);
 
         let network_sink = sink.clone();
@@ -61,7 +61,7 @@ impl EtwSession {
             })
             .build();
         let processes = Provider::by_guid(KERNEL_PROCESS)
-            .any(0x10) // procesos, sin hilos ni bibliotecas
+            .any(0x10) // processes, without threads or libraries
             .add_callback(move |record: &EventRecord, schemas: &SchemaLocator| {
                 if let Some(event) = process_event(record, schemas) {
                     sink(event);
@@ -86,20 +86,20 @@ impl EtwSession {
         })
     }
 
-    /// Eventos que Windows no pudo entregar desde que se abrió la sesión.
+    /// Events that Windows could not deliver since the session was opened.
     pub fn lost_events(&self) -> u64 {
-        // ferrisetw no expone los contadores: se piden directamente a Windows.
+        // ferrisetw does not expose the counters: they are requested directly from Windows.
         #[repr(C)]
         #[derive(Default)]
         struct Query {
             properties: EVENT_TRACE_PROPERTIES,
-            names: [[u16; 32]; 16], // sitio para los dos nombres que escribe Windows
+            names: [[u16; 32]; 16], // room for the two names Windows writes
         }
         let mut query = Query::default();
         query.properties.Wnode.BufferSize = size_of::<Query>() as u32;
         query.properties.LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
         query.properties.LogFileNameOffset = query.properties.LoggerNameOffset + 512;
-        // SAFETY: `query` mide lo que dice su cabecera.
+        // SAFETY: `query` is as large as its header says.
         let code = unsafe {
             ControlTraceW(
                 CONTROLTRACE_HANDLE::default(),
@@ -120,7 +120,7 @@ pub fn is_elevated() -> bool {
     let mut elevation = TOKEN_ELEVATION::default();
     let size = size_of::<TOKEN_ELEVATION>() as u32;
     let mut used = 0;
-    // SAFETY: el token se cierra al soltarlo y el destino mide `size`.
+    // SAFETY: the token is closed when dropped and the destination is `size` large.
     let read = unsafe {
         OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).and_then(|()| {
             let token = Owned::new(token);
@@ -131,13 +131,13 @@ pub fn is_elevated() -> bool {
     read.is_ok() && elevation.TokenIsElevated != 0
 }
 
-/// Solo una Vigía a la vez puede tener la sesión, en todo el equipo.
+/// Only one Vigía at a time can hold the session, on the whole machine.
 fn lock_session() -> Result<OwnedHandle, BasicReason> {
-    // SAFETY: se lee el error antes de cualquier otra llamada y el handle pasa a ser nuestro.
+    // SAFETY: the error is read before any other call, and the handle becomes ours.
     unsafe {
         let mutex = CreateMutexW(None, false, w!(r"Global\vigia-monitor"));
         let exists = GetLastError() == ERROR_ALREADY_EXISTS;
-        // Si no se deja abrir, es que lo creó otro usuario.
+        // If it cannot be opened, another user created it.
         let mutex = OwnedHandle::from_raw_handle(mutex.map_err(|_| BasicReason::AlreadyRunning)?.0);
         if exists {
             return Err(BasicReason::AlreadyRunning);
@@ -165,7 +165,7 @@ fn network_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
     let parser = Parser::create(record, &schema);
     let addr = |ip: &str, port: &str| {
         let ip: IpAddr = parser.try_parse(ip).ok()?;
-        // La librería no convierte el puerto, que viene en orden de red.
+        // The library does not convert the port, which comes in network order.
         let port: u16 = parser.try_parse(port).ok()?;
         Some(SocketAddr::new(ip, u16::from_be(port)))
     };
@@ -175,7 +175,7 @@ fn network_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
         Kind::Open => (false, 0),
         Kind::Data { received } => (received, parser.try_parse("size").ok()?),
     };
-    // Al recibir, UDP da el origen del paquete como `saddr`; TCP da siempre el extremo local.
+    // On receive, UDP gives the packet's source as `saddr`; TCP always gives the local end.
     if proto == Proto::Udp && received {
         std::mem::swap(&mut local, &mut remote);
     }
@@ -203,7 +203,7 @@ fn process_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
     if !started {
         return Some(SourceEvent::ProcessStopped { pid, started_ms });
     }
-    // Llega como `\Device\HarddiskVolume3\...`: sirve para el nombre, no para la ruta.
+    // It arrives as `\Device\HarddiskVolume3\...`: good for the name, not for the path.
     let Ok(image) = parser.try_parse::<String>("ImageName") else {
         return process::describe(pid).map(SourceEvent::ProcessStarted);
     };

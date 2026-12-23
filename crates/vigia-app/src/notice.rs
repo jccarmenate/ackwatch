@@ -1,4 +1,4 @@
-//! El aviso de que un programa quiere conectarse.
+//! The notice that a program wants to connect.
 
 use std::time::{Duration, Instant};
 
@@ -8,12 +8,12 @@ use vigia_protocol::{Decision, FirewallCommand, FirewallStatus, Notice};
 use crate::{look::DARK, texts::Lang, views};
 
 pub const SIZE: Vec2 = vec2(360.0, 162.0);
-/// Sin respuesta, se va y el programa sigue bloqueado.
+/// Without an answer, it goes away and the program stays blocked.
 const PATIENCE: Duration = Duration::from_secs(60);
-/// Recién salido no se puede contestar: el clic iba a otra parte.
+/// It cannot be answered right after it appears: the click was meant for something else.
 const CARE: Duration = Duration::from_millis(500);
 
-/// Qué aviso se está enseñando.
+/// Which notice is showing.
 #[derive(Default)]
 pub struct Notices {
     pub shown: Option<Shown>,
@@ -23,12 +23,12 @@ pub struct Notices {
 pub struct Shown {
     pub notice: Notice,
     pub since: Instant,
-    /// Se contestó y no se pudo aplicar.
+    /// It was answered and could not be applied.
     pub failed: bool,
 }
 
 impl Notices {
-    /// Lo que hay que decirle al motor, si se ha acabado el tiempo.
+    /// What to tell the engine, if time has run out.
     pub fn update(
         &mut self,
         status: &FirewallStatus,
@@ -48,7 +48,7 @@ impl Notices {
                     let path = notice.path.clone();
                     return Some(FirewallCommand::Later { path });
                 }
-                // El destino no cambia mientras se lee.
+                // The destination does not change while it is being read.
                 shown.notice.more = notice.more;
             }
             _ => {
@@ -200,7 +200,7 @@ mod tests {
         assert!(notices.shown.is_none());
         notices.update(&status("a"), || false, start);
         assert!(notices.shown.is_some());
-        // Mientras se juega no corre el tiempo: al volver empieza de nuevo.
+        // Time does not run while a game is on: on return it starts again.
         assert_eq!(
             notices.update(&status("a"), || true, after(start, 70.0)),
             None
@@ -321,8 +321,8 @@ mod tests {
     fn everything_fits_with_a_very_long_path() {
         let harness = stage(
             |shown| {
-                shown.notice.path = format!(r"C:\{}\a.exe", "carpeta larga".repeat(20));
-                shown.notice.name = "nombre larguísimo".repeat(8);
+                shown.notice.path = format!(r"C:\{}\a.exe", "long folder".repeat(20));
+                shown.notice.name = "very long name".repeat(8);
             },
             1.0,
         );

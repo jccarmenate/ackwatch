@@ -1,4 +1,4 @@
-//! Buscar, ordenar, paginar y pasar a CSV, igual para todas las vistas.
+//! Search, sort, paginate and convert to CSV, the same for every view.
 
 use std::{cmp::Ordering, net::SocketAddr};
 
@@ -7,7 +7,7 @@ use vigia_protocol::{Column, ErrorCode, Event, Query};
 
 const MAX_PAGE: usize = 500;
 
-/// El valor de una celda, para ordenar y para exportar.
+/// A cell's value, for sorting and for exporting.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cell {
     Number(u64),
@@ -20,24 +20,24 @@ impl Cell {
         Self::Text(value.into())
     }
 
-    /// El nombre con el que viaja en el protocolo.
+    /// The name it travels under in the protocol.
     pub fn label(value: impl Serialize) -> Self {
         let value = serde_json::to_value(value).unwrap_or_default();
         Self::text(value.as_str().unwrap_or_default())
     }
 }
 
-/// Una vista: sus columnas, sus celdas, sus textos de búsqueda y el desempate.
+/// A view: its columns, its cells, its search texts and the tiebreak.
 pub trait Table {
     type Item;
     const COLUMNS: &'static [Column];
     fn cell(&self, item: &Self::Item, column: Column) -> Option<Cell>;
-    /// Todo lo que se puede buscar, separado por saltos de línea.
+    /// Everything that can be searched, separated by newlines.
     fn haystack(&self, item: &Self::Item) -> String;
     fn tie(&self, item: &Self::Item) -> u64;
 }
 
-/// Lo que cumple la consulta, en orden. Sin `sort` se respeta el orden de entrada.
+/// What matches the query, in order. Without `sort` the input order is kept.
 pub fn select<T: Table>(
     table: &T,
     items: Vec<T::Item>,
@@ -61,10 +61,7 @@ pub fn select<T: Table>(
     if !T::COLUMNS.contains(&sort.column) {
         return Err(Event::Error {
             code: ErrorCode::BadRequest,
-            message: format!(
-                "la vista {:?} no tiene la columna {:?}",
-                query.view, sort.column
-            ),
+            message: format!("view {:?} has no column {:?}", query.view, sort.column),
         });
     }
     let mut keyed: Vec<_> = items
@@ -81,7 +78,7 @@ pub fn select<T: Table>(
         let order = match (a, b) {
             (Some(a), Some(b)) if sort.desc => b.cmp(a),
             (Some(a), Some(b)) => a.cmp(b),
-            // Lo desconocido, al final en los dos sentidos.
+            // The unknown, last in both directions.
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
             (None, None) => Ordering::Equal,
@@ -99,7 +96,7 @@ pub fn page<'a, T>(items: &'a [T], query: &Query) -> &'a [T] {
     &items[from..to]
 }
 
-/// Con BOM y CRLF, para que Excel lea bien los acentos.
+/// With BOM and CRLF, so Excel reads accents correctly.
 pub fn csv<T: Table>(table: &T, items: &[T::Item], separator: char) -> String {
     let mut out = String::from("\u{feff}");
     let header = T::COLUMNS.iter().map(|column| Some(Cell::label(column)));
@@ -130,7 +127,7 @@ fn push_line(out: &mut String, cells: impl Iterator<Item = Option<Cell>>, separa
 }
 
 fn push_text(out: &mut String, text: &str, separator: char) {
-    // Una hoja de cálculo ejecutaría como fórmula lo que empiece así.
+    // A spreadsheet would run anything starting like this as a formula.
     let formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
     let guard = if formula { "'" } else { "" };
     if formula || text.contains([separator, '"', '\r', '\n']) {

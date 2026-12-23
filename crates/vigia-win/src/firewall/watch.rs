@@ -1,4 +1,4 @@
-//! Qué se está bloqueando.
+//! What is being blocked.
 
 use std::{
     collections::HashMap,
@@ -21,14 +21,14 @@ use windows::{
 
 use super::{Engine, Told, check};
 
-/// Sin sitio se pierden: el programa volverá a intentarlo.
+/// With no room they are lost: the program will try again.
 const QUEUE: usize = 1_000;
-/// Rutas ya traducidas que se recuerdan.
+/// Already translated paths that are remembered.
 const KNOWN: usize = 1_000;
 const INBOUND: u32 = 0x3900;
 
 pub struct Watch {
-    /// Declarada antes que `context`: Windows deja de avisar antes de soltarlo.
+    /// Declared before `context`: Windows stops reporting before it is dropped.
     subscription: Subscription,
     context: Option<Box<Context>>,
     thread: Option<JoinHandle<()>>,
@@ -39,7 +39,7 @@ struct Subscription {
     events: HANDLE,
 }
 
-// SAFETY: es un número que solo usa `Drop`.
+// SAFETY: it is a number only used by `Drop`.
 unsafe impl Send for Subscription {}
 
 struct Context {
@@ -47,7 +47,7 @@ struct Context {
     raw: mpsc::SyncSender<Raw>,
 }
 
-/// Lo que se copia del aviso de Windows.
+/// What is copied from the Windows report.
 struct Raw {
     app: Vec<u16>,
     remote: SocketAddr,
@@ -67,7 +67,7 @@ impl Watch {
         let subscription = FWPM_NET_EVENT_SUBSCRIPTION0::default();
         let mut events = HANDLE::default();
         let to = Some((&raw const *context).cast::<c_void>());
-        // SAFETY: `context` no se mueve y vive más que la suscripción.
+        // SAFETY: `context` does not move and outlives the subscription.
         unsafe {
             check(FwpmEngineSetOption0(
                 engine.0,
@@ -93,18 +93,18 @@ impl Watch {
 
 impl Drop for Watch {
     fn drop(&mut self) {
-        // SAFETY: es la suscripción que se hizo al empezar; al volver ya no hay avisos en curso.
+        // SAFETY: it is the subscription made at the start; on return no reports are in progress.
         unsafe { FwpmNetEventUnsubscribe0(self.subscription.engine.0, self.subscription.events) };
-        self.context = None; // sin quien mande, el hilo termina
+        self.context = None; // with nobody sending, the thread ends
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
     }
 }
 
-/// La llama Windows en un hilo suyo: solo copia. Un `panic` aquí cerraría el programa.
+/// Windows calls it on one of its threads: it only copies. A `panic` here would close the program.
 unsafe extern "system" fn told_by_windows(context: *mut c_void, event: *const FWPM_NET_EVENT5) {
-    // SAFETY: Windows da un aviso válido mientras dura la llamada, y el contexto es el de `start`.
+    // SAFETY: Windows gives a valid report for the duration of the call, and the context is `start`'s.
     unsafe {
         let (Some(context), Some(event)) = (context.cast::<Context>().as_ref(), event.as_ref())
         else {
@@ -126,7 +126,7 @@ unsafe extern "system" fn told_by_windows(context: *mut c_void, event: *const FW
     }
 }
 
-/// SAFETY: los punteros de la cabecera tienen que ser válidos según sus marcas.
+/// SAFETY: the header's pointers must be valid according to its flags.
 unsafe fn copy(
     header: &FWPM_NET_EVENT_HEADER3,
     drop: &FWPM_NET_EVENT_CLASSIFY_DROP2,
@@ -136,7 +136,7 @@ unsafe fn copy(
     if header.flags & needed != needed || header.appId.data.is_null() {
         return None;
     }
-    // SAFETY: lo garantiza quien llama, y cada unión se lee según la versión de IP.
+    // SAFETY: guaranteed by the caller, and each union is read according to the IP version.
     let (app, ip) = unsafe {
         let app = std::slice::from_raw_parts(header.appId.data, header.appId.size as usize);
         let ip = match header.ipVersion {
@@ -175,7 +175,7 @@ fn translate(inbox: &mpsc::Receiver<Raw>, sink: &AttemptSink) {
         let path = known
             .entry(raw.app)
             .or_insert_with_key(|app| real_path(&String::from_utf16_lossy(app)));
-        // Una unidad que Windows ya no conoce: no hay fichero al que dar permiso.
+        // A drive Windows no longer knows: there is no file to give permission to.
         let Some(path) = path.clone() else {
             continue;
         };
@@ -192,13 +192,13 @@ fn translate(inbox: &mpsc::Receiver<Raw>, sink: &AttemptSink) {
     }
 }
 
-/// De `\device\harddiskvolume3\…` a `C:\…`, con sus mayúsculas.
+/// From `\device\harddiskvolume3\…` to `C:\…`, with its capitals.
 fn real_path(app: &str) -> Option<String> {
     let path = to_drive(app, &volumes())?;
     let real = std::fs::canonicalize(&path).ok();
     let real = real.and_then(|real| real.to_str().map(String::from));
     let real = real.and_then(|real| real.strip_prefix(r"\\?\").map(String::from));
-    // Una ruta de red sale como `\\?\UNC\…`: esa ya estaba bien.
+    // A network path comes out as `\\?\UNC\…`: that one was already right.
     Some(real.filter(|real| real.len() == path.len()).unwrap_or(path))
 }
 
@@ -219,13 +219,13 @@ fn to_drive(app: &str, volumes: &[(String, String)]) -> Option<String> {
     found.next()
 }
 
-/// Cada unidad y el nombre que le da el sistema.
+/// Each drive and the name the system gives it.
 fn volumes() -> Vec<(String, String)> {
     let mut volumes = Vec::new();
     for letter in 'A'..='Z' {
         let drive = format!("{letter}:");
         let mut target = [0; 1024];
-        // SAFETY: Windows escribe como mucho lo que mide el búfer.
+        // SAFETY: Windows writes at most the size of the buffer.
         let len = unsafe { QueryDosDeviceW(&HSTRING::from(&*drive), Some(&mut target)) };
         let first = target[..len as usize].split(|unit| *unit == 0).next();
         if let Some(first) = first.filter(|first| !first.is_empty()) {

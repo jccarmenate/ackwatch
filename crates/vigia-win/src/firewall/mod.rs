@@ -1,4 +1,4 @@
-//! El cortafuegos sobre los filtros de Windows (WFP). Aquí se ponen y se quitan.
+//! The firewall over the Windows filters (WFP). They are added and removed here.
 
 use std::{
     collections::HashSet,
@@ -36,14 +36,14 @@ const PROVIDER: GUID = GUID::from_u128(0x5e1f0c3a_7d42_4b0e_9a86_2f4c1b7d9e10);
 const SUBLAYER: GUID = GUID::from_u128(0x5e1f0c3a_7d42_4b0e_9a86_2f4c1b7d9e11);
 const NAME: &str = "Vigía";
 
-/// Los filtros propios que hay que contar cuando bloquean.
+/// Our own filters that must be reported when they block.
 type Told = Arc<Mutex<HashSet<u64>>>;
-/// Filtros que se recuerdan. Windows no repite sus números.
+/// Filters remembered. Windows does not repeat their numbers.
 const KNOWN: usize = 100_000;
 
 pub struct WindowsWall {
     keys: Keys,
-    /// De prueba: los filtros se van solos al cerrar el programa.
+    /// For testing: the filters go away by themselves when the program closes.
     trial: Option<Trial>,
     told: Told,
     watch: Option<Watch>,
@@ -136,7 +136,7 @@ impl Wall for WindowsWall {
     }
 }
 
-/// La salida de emergencia: lo quita todo sin abrir ninguna ventana.
+/// The emergency exit: it removes everything without opening any window.
 pub fn turn_off() -> io::Result<()> {
     let mut wall = WindowsWall::new();
     wall.remove()?;
@@ -144,11 +144,11 @@ pub fn turn_off() -> io::Result<()> {
     let rules = install::load()?;
     match rules.on {
         true => install::save(&Rules { on: false, ..rules }),
-        false => Ok(()), // quizá ni está instalada
+        false => Ok(()), // it may not even be installed
     }
 }
 
-/// Si el programa sigue en su sitio. Ante la duda, no se sabe.
+/// Whether the program is still in place. When in doubt, unknown.
 pub fn presence(path: &str) -> Presence {
     let path = Path::new(path);
     let Err(error) = std::fs::metadata(path) else {
@@ -160,9 +160,9 @@ pub fn presence(path: &str) -> Presence {
     let Prefix::Disk(letter) = prefix.kind() else {
         return Presence::Unknown;
     };
-    // Un USB o una unidad de red pueden no estar hoy, o ser otros con la misma letra.
+    // A USB or network drive may be missing today, or be another one with the same letter.
     let root = format!(r"{}:\", char::from(letter));
-    // SAFETY: la cadena vive durante la llamada.
+    // SAFETY: the string lives during the call.
     let fixed = unsafe { GetDriveTypeW(&HSTRING::from(&*root)) } == DRIVE_FIXED;
     let gone = error.kind() == io::ErrorKind::NotFound;
     match gone && fixed && std::fs::metadata(root).is_ok() {
@@ -171,7 +171,7 @@ pub fn presence(path: &str) -> Presence {
     }
 }
 
-/// Si simplewall tiene puestos sus filtros. Sin permiso para mirar, no.
+/// Whether simplewall has its filters in place. Without permission to look, no.
 fn simplewall() -> bool {
     let providers = Engine::open(false).and_then(|engine| engine.providers());
     let mut names = providers.into_iter().flatten();
@@ -181,7 +181,7 @@ fn simplewall() -> bool {
 fn check(code: u32) -> io::Result<()> {
     match code {
         0 => Ok(()),
-        // Windows da unas veces un código suyo y otras uno de COM.
+        // Windows sometimes gives a code of its own and sometimes a COM one.
         _ => Err(io::Error::from_raw_os_error(code as i32)),
     }
 }
@@ -195,18 +195,18 @@ fn check_or(code: u32, fine: HRESULT) -> io::Result<()> {
 
 struct Engine(HANDLE);
 
-// SAFETY: Windows admite usar la conexión desde cualquier hilo.
+// SAFETY: Windows allows using the connection from any thread.
 unsafe impl Send for Engine {}
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        // SAFETY: la abrió `open` y nadie más la cierra.
+        // SAFETY: `open` opened it and nobody else closes it.
         unsafe { FwpmEngineClose0(self.0) };
     }
 }
 
 impl Engine {
-    /// Con `dynamic`, todo lo que se ponga desaparece al soltarla.
+    /// With `dynamic`, everything added disappears when it is dropped.
     fn open(dynamic: bool) -> io::Result<Self> {
         let session = FWPM_SESSION0 {
             flags: if dynamic {
@@ -214,21 +214,21 @@ impl Engine {
             } else {
                 0
             },
-            // Lo que se espera si otro programa está cambiando sus filtros.
+            // How long to wait if another program is changing its filters.
             txnWaitTimeoutInMSec: 10_000,
             ..Default::default()
         };
         let mut engine = HANDLE::default();
-        // SAFETY: `session` vive durante la llamada.
+        // SAFETY: `session` lives during the call.
         let code =
             unsafe { FwpmEngineOpen0(None, RPC_C_AUTHN_WINNT, None, Some(&session), &mut engine) };
         check(code)?;
         Ok(Self(engine))
     }
 
-    /// O todo o nada.
+    /// All or nothing.
     fn transaction<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        // SAFETY: la conexión está abierta.
+        // SAFETY: the connection is open.
         unsafe {
             check(FwpmTransactionBegin0(self.0, 0))?;
             let done = work().and_then(|done| check(FwpmTransactionCommit0(self.0)).map(|()| done));
@@ -239,7 +239,7 @@ impl Engine {
         }
     }
 
-    /// Quita los filtros propios y pone estos. Hay que llamarla en una transacción.
+    /// Removes our own filters and adds these. It must be called in a transaction.
     fn replace(
         &self,
         keys: Keys,
@@ -252,15 +252,15 @@ impl Engine {
         let mut ids = HashSet::new();
         for filter in filters {
             if filter.boot && !lasting {
-                continue; // no caben en una sesión de prueba
+                continue; // they do not fit in a test session
             }
             let id = self.add(keys, filter, lasting)?;
             if filter.tells {
                 ids.insert(id);
             }
         }
-        // Antes de que empiecen a valer, para no perder el primer bloqueo.
-        // Y sin olvidar los anteriores: Windows avisa con retraso, y si esto se deshace siguen ellos.
+        // Before they take effect, so as not to miss the first block.
+        // And without forgetting the previous ones: Windows reports late, and if this is undone they remain.
         let mut told = told.lock().unwrap_or_else(PoisonError::into_inner);
         if told.len() > KNOWN {
             told.clear();
@@ -269,7 +269,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Dice a Windows de quién son los filtros.
+    /// Tells Windows whose filters these are.
     fn introduce(&self, keys: Keys, lasting: bool) -> io::Result<()> {
         let name = HSTRING::from(NAME);
         let display = FWPM_DISPLAY_DATA0 {
@@ -296,11 +296,11 @@ impl Engine {
                 0
             },
             providerKey: &mut key,
-            // De los primeros en mirar, para poder contar lo que bloquea aunque haya otro cortafuegos.
+            // Among the first to look, to be able to report what it blocks even with another firewall.
             weight: u16::MAX,
             ..Default::default()
         };
-        // SAFETY: Windows copia las dos estructuras y lo que apuntan.
+        // SAFETY: Windows copies both structures and what they point to.
         unsafe {
             check_or(
                 FwpmProviderAdd0(self.0, &provider, None),
@@ -315,10 +315,10 @@ impl Engine {
 
     fn clear(&self, keys: Keys) -> io::Result<()> {
         for filter in self.own(keys)? {
-            // SAFETY: la clave es de un filtro propio que se acaba de leer.
+            // SAFETY: the key belongs to one of our own filters that was just read.
             check(unsafe { FwpmFilterDeleteByKey0(self.0, &filter) })?;
         }
-        // SAFETY: son las claves propias.
+        // SAFETY: they are our own keys.
         unsafe {
             let code = FwpmSubLayerDeleteByKey0(self.0, &keys.sublayer);
             check_or(code, FWP_E_SUBLAYER_NOT_FOUND)?;
@@ -327,11 +327,11 @@ impl Engine {
         }
     }
 
-    /// Las claves de los filtros propios.
+    /// The keys of our own filters.
     fn own(&self, keys: Keys) -> io::Result<Vec<GUID>> {
         let mut own = Vec::new();
         let mut list = HANDLE::default();
-        // SAFETY: cada página se lee antes de devolverla y la lista se cierra al final.
+        // SAFETY: each page is read before giving it back and the list is closed at the end.
         unsafe {
             check(FwpmFilterCreateEnumHandle0(self.0, None, &mut list))?;
             let read = pages(
@@ -349,11 +349,11 @@ impl Engine {
         Ok(own)
     }
 
-    /// Los nombres de quienes ponen filtros.
+    /// The names of those who add filters.
     fn providers(&self) -> io::Result<Vec<String>> {
         let mut names = Vec::new();
         let mut list = HANDLE::default();
-        // SAFETY: como en `own`.
+        // SAFETY: as in `own`.
         unsafe {
             check(FwpmProviderCreateEnumHandle0(self.0, None, &mut list))?;
             let read = pages(
@@ -373,7 +373,7 @@ impl Engine {
 
     fn add(&self, keys: Keys, filter: &Filter, lasting: bool) -> io::Result<u64> {
         let count = filter.conditions.len();
-        // Windows recibe punteros a lo que hay dentro: con el sitio reservado, nada se mueve.
+        // Windows gets pointers to what is inside: with the space reserved, nothing moves.
         let mut blobs = Vec::with_capacity(count);
         let mut ranges = Vec::with_capacity(count);
         let mut addresses = Vec::with_capacity(count);
@@ -480,7 +480,7 @@ impl Engine {
             ..Default::default()
         };
         let mut id = 0;
-        // SAFETY: todo lo que apunta `raw` vive hasta el final de esta función, y Windows lo copia.
+        // SAFETY: everything `raw` points to lives until the end of this function, and Windows copies it.
         check(unsafe { FwpmFilterAdd0(self.0, &raw, None, Some(&mut id)) })?;
         Ok(id)
     }
@@ -488,7 +488,7 @@ impl Engine {
 
 const PAGE: u32 = 512;
 
-/// SAFETY: `next` tiene que rellenar una página de punteros válidos a `T` que haya que devolver.
+/// SAFETY: `next` must fill a page of valid pointers to `T` that has to be given back.
 unsafe fn pages<T>(
     mut next: impl FnMut(*mut *mut *mut T, *mut u32) -> u32,
     mut each: impl FnMut(&T),
@@ -500,7 +500,7 @@ unsafe fn pages<T>(
         if page.is_null() {
             return Ok(());
         }
-        // SAFETY: lo garantiza quien llama.
+        // SAFETY: guaranteed by the caller.
         unsafe {
             for item in std::slice::from_raw_parts(page, count as usize) {
                 each(&**item);
@@ -513,7 +513,7 @@ unsafe fn pages<T>(
     }
 }
 
-/// Windows no escribe en lo que se le da así.
+/// Windows does not write to what it is given this way.
 fn blob(bytes: &[u8]) -> FWP_BYTE_BLOB {
     FWP_BYTE_BLOB {
         size: bytes.len() as u32,
@@ -542,7 +542,7 @@ fn action(filter: &Filter) -> FWPM_ACTION0 {
         Action::Block => FWP_ACTION_BLOCK,
         Action::Hush => FWP_ACTION_CALLOUT_TERMINATING,
     };
-    // El que trae Windows para no contestar.
+    // The one Windows ships for not answering.
     let silent = match filter.layer == FWPM_LAYER_INBOUND_TRANSPORT_V6_DISCARD {
         true => FWPM_CALLOUT_WFP_TRANSPORT_LAYER_V6_SILENT_DROP,
         false => FWPM_CALLOUT_WFP_TRANSPORT_LAYER_V4_SILENT_DROP,

@@ -5,5 +5,5 @@ fn main() {
         .set("ProductName", "Vigía")
         .set("FileDescription", "Vigía")
         .compile()
-        .expect("no se pudo incrustar el icono");
+        .expect("the icon could not be embedded");
 }

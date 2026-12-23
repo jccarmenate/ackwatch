@@ -1,4 +1,4 @@
-//! Adaptadores de red activos y cuáles son túneles.
+//! Active network adapters and which ones are tunnels.
 
 use std::{
     io,
@@ -22,12 +22,12 @@ use windows::Win32::{
 
 pub fn adapters() -> io::Result<Vec<Adapter>> {
     let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
-    // De u64 para que esté alineado como la estructura.
+    // As u64 so that it is aligned like the structure.
     let mut buffer = vec![0_u64; 4 * 1024];
     for _ in 0..5 {
         let mut size = (buffer.len() * 8) as u32;
         let first = buffer.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
-        // SAFETY: `first` apunta a `size` bytes alineados.
+        // SAFETY: `first` points to `size` aligned bytes.
         let code = unsafe {
             GetAdaptersAddresses(AF_UNSPEC.0.into(), flags, None, Some(first), &mut size)
         };
@@ -38,20 +38,18 @@ pub fn adapters() -> io::Result<Vec<Adapter>> {
         if code != NO_ERROR.0 {
             return Err(io::Error::from_raw_os_error(code as i32));
         }
-        // SAFETY: Windows ha escrito la lista en `buffer`, que sigue vivo.
+        // SAFETY: Windows wrote the list into `buffer`, which is still alive.
         return Ok(unsafe { read(first) });
     }
-    Err(io::Error::other(
-        "la lista de adaptadores no deja de crecer",
-    ))
+    Err(io::Error::other("the adapter list keeps growing"))
 }
 
 pub fn counters() -> io::Result<Counters> {
-    const HARDWARE: u8 = 1; // primer bit de los indicadores
+    const HARDWARE: u8 = 1; // first bit of the flags
     let mut table = std::ptr::null_mut();
-    // SAFETY: Windows reserva la tabla y la deja en `table`.
+    // SAFETY: Windows allocates the table and leaves it in `table`.
     unsafe { GetIfTable2(&mut table) }.ok()?;
-    // SAFETY: `Table` tiene `NumEntries` filas hasta que se libera la tabla.
+    // SAFETY: `Table` has `NumEntries` rows until the table is freed.
     let counters = unsafe {
         let count = (*table).NumEntries as usize;
         let rows =
@@ -63,15 +61,15 @@ pub fn counters() -> io::Result<Counters> {
             .map(|row| (row.InterfaceLuid.Value, (row.InOctets, row.OutOctets)))
             .collect::<Counters>()
     };
-    // SAFETY: es la que reservó Windows y ya no se usa.
+    // SAFETY: it is the one Windows allocated and it is no longer used.
     unsafe { FreeMibTable(table.cast()) };
     if counters.is_empty() {
-        return Err(io::Error::other("no hay adaptadores físicos"));
+        return Err(io::Error::other("there are no physical adapters"));
     }
     Ok(counters)
 }
 
-/// SAFETY: `next` es nulo o el principio de una lista escrita por `GetAdaptersAddresses`.
+/// SAFETY: `next` is null or the start of a list written by `GetAdaptersAddresses`.
 unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
     let mut adapters = Vec::new();
     while let Some(adapter) = unsafe { next.as_ref() } {
@@ -94,7 +92,7 @@ unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
     adapters
 }
 
-/// SAFETY: la dirección viene de Windows y su familia dice qué estructura es.
+/// SAFETY: the address comes from Windows and its family says which structure it is.
 unsafe fn ip(address: &SOCKET_ADDRESS) -> Option<IpAddr> {
     let sockaddr = address.lpSockaddr;
     match unsafe { sockaddr.as_ref() }?.sa_family {
@@ -110,8 +108,8 @@ unsafe fn ip(address: &SOCKET_ADDRESS) -> Option<IpAddr> {
     }
 }
 
-/// PPP, virtual propietario (WireGuard, ExpressVPN...) y túnel. OpenVPN se anuncia como
-/// Ethernet y solo se distingue por la descripción.
+/// PPP, proprietary virtual (WireGuard, ExpressVPN...) and tunnel. OpenVPN announces itself as
+/// Ethernet and can only be told apart by its description.
 fn is_tunnel(if_type: u32, description: &str) -> bool {
     matches!(if_type, 23 | 53 | 131) || description.starts_with("TAP-")
 }
@@ -127,10 +125,10 @@ mod tests {
             (53, "WireGuard Tunnel", true),
             (23, "WAN Miniport (L2TP)", true),
             (131, "Teredo Tunneling Pseudo-Interface", true),
-            // OpenVPN se anuncia como Ethernet.
+            // OpenVPN announces itself as Ethernet.
             (6, "TAP-Windows Adapter V9", true),
             (6, "Intel(R) Ethernet Connection", false),
-            // Con un conmutador externo, por aquí sale el tráfico real.
+            // With an external switch, the real traffic leaves through here.
             (6, "Hyper-V Virtual Ethernet Adapter", false),
             (71, "Intel(R) Wi-Fi 6E AX211 160MHz", false),
             (24, "Software Loopback Interface 1", false),

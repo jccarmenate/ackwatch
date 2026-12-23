@@ -1,4 +1,4 @@
-//! El hilo que pregunta al sistema y alimenta al `Monitor`.
+//! The thread that asks the system and feeds the `Monitor`.
 
 use std::{
     sync::{
@@ -17,15 +17,15 @@ use crate::{
 };
 
 const BEAT: Duration = Duration::from_millis(500);
-// Cada cuántos latidos se pregunta por cada cosa.
+// How many beats between questions, for each thing.
 const COUNTERS_EVERY: u64 = 2;
 const STATS_EVERY: u64 = 4;
 const SLOW_EVERY: u64 = 10;
-/// Con ETW, la lista de procesos solo sirve para corregir avisos perdidos.
+/// With ETW, the process list only serves to correct missed notices.
 const PROCESSES_EVERY: (u64, u64) = (20, 4);
 const STATS_PER_TURN: usize = 500;
 
-/// Hora que no salta aunque se cambie el reloj del equipo.
+/// A time that does not jump even if the machine's clock is changed.
 #[derive(Clone, Copy)]
 pub(crate) struct Clock {
     start: Instant,
@@ -99,7 +99,7 @@ fn run(
         let monitor = monitor.clone();
         Arc::new(move |event| lock(&monitor).apply(event, clock.now_ms()))
     };
-    // Antes que la primera lista, para no perder lo que arranque entre medias.
+    // Before the first list, so as not to miss what starts in between.
     let coverage = source.start(sink);
     lock(monitor).set_coverage(coverage);
     let processes_every = match coverage.level {
@@ -108,7 +108,7 @@ fn run(
     };
     let signatures = spawn_verifier(source.verifier(), monitor);
 
-    // Sin el cerrojo al preguntar. Si algo falla vale lo que ya se sabía, salvo la velocidad.
+    // No lock while asking. If something fails, what was known stands, except the speed.
     for beat in 0_u64.. {
         if beat % SLOW_EVERY == 0
             && let Ok(adapters) = source.adapters()
@@ -154,7 +154,7 @@ fn run(
     }
 }
 
-/// Comprobar una firma cuesta décimas de segundo: va en su propio hilo.
+/// Checking a signature costs tenths of a second: it goes on its own thread.
 fn spawn_verifier(verify: Verifier, monitor: &Arc<Mutex<Monitor>>) -> mpsc::Sender<String> {
     let (sender, paths) = mpsc::channel::<String>();
     let monitor = Arc::downgrade(monitor);
@@ -162,7 +162,7 @@ fn spawn_verifier(verify: Verifier, monitor: &Arc<Mutex<Monitor>>) -> mpsc::Send
         for path in paths {
             let signature = verify(&path);
             let Some(monitor) = monitor.upgrade() else {
-                break; // el motor ya no existe
+                break; // the engine no longer exists
             };
             lock(&monitor).set_signature(&path, signature);
         }

@@ -1,6 +1,6 @@
-//! Repetir una pregunta al motor sin hacerlo en cada fotograma.
+//! Repeating a question to the engine without doing it on every frame.
 
-/// Los tiempos van en segundos.
+/// Times are in seconds.
 pub struct Poll<K, T> {
     every: f64,
     last: Option<(K, f64)>,
@@ -16,7 +16,7 @@ impl<K: PartialEq, T> Poll<K, T> {
         }
     }
 
-    /// Pregunta si ha cambiado la pregunta o ha pasado el plazo. Si no hay respuesta, vale la última.
+    /// Asks if the question has changed or the interval has passed. With no answer, the last one stands.
     pub fn refresh(&mut self, key: K, now: f64, ask: impl FnOnce(&K) -> Option<T>) {
         let fresh = |(last, at): &(K, f64)| *last == key && now - at < self.every;
         if self.last.as_ref().is_some_and(fresh) {
@@ -62,6 +62,6 @@ mod tests {
             asked = true;
             None
         });
-        assert!(!asked, "tras un fallo también se espera");
+        assert!(!asked, "it also waits after a failure");
     }
 }

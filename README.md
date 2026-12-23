@@ -1,106 +1,106 @@
 # Vigía
 
-Diagnóstico de red para Windows: qué proceso habla con quién, por dónde, y qué se dicen. "Vigía" es un nombre de trabajo.
+Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. "Vigía" (Spanish for "lookout") is a working name.
 
-**Estado:** versión 0.1 en pruebas, para uso propio. Enseña quién usa la red y, si se activa, decide quién puede usarla. Lo que falta está en el [plan de acción](docs/plan-de-accion.md).
+**Status:** version 0.1, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
-## Qué hace la 0.1
+## What 0.1 does
 
-Enseña en vivo qué programas usan la red: velocidad y bytes por proceso, conexiones con su RTT y sus retransmisiones, y puertos a la escucha, con la marca de si se ven desde la red o solo desde este equipo. Cada programa enseña su firma, su usuario y los servicios que contiene.
+It shows live which programs use the network: speed and bytes per process, connections with their RTT and retransmissions, and listening ports, marked as visible from the network or only from this machine. Each program shows its signature, its user and the services it hosts. The interface is in English and Spanish.
 
-- **Velocidad en pantalla**: una ventana pequeña, siempre encima, con la velocidad total y la aplicación que más consume. Los clics la atraviesan. La esquina se elige en el icono junto al reloj; se quita desde ahí o desde el pie de la ventana.
-- **Cerrar** la ventana principal deja la flotante y el icono en marcha. Con la flotante quitada, termina el programa, salvo que el cortafuegos esté activado: entonces sigue en el icono para poder avisar.
-- **Doble clic o Entrar** sobre una fila abre el detalle de su proceso. **Ctrl+F** busca por nombre, PID, dirección o puerto. Un clic en una cabecera ordena. **Ctrl+C** copia la fila.
-- **Exportar a CSV** guarda todo lo buscado, no solo lo visible, con el separador de tu región para que Excel lo abra en columnas.
-- **Sin administrador** se ven procesos, conexiones y puertos, y la velocidad total, pero no los bytes, las velocidades ni el RTT de cada programa: Windows no los da. "Reiniciar como administrador" los activa.
+- **On-screen speed**: a small window, always on top, with the total speed and the application using the most. Clicks go through it. Its corner is chosen from the icon by the clock; it is hidden from there or from the bottom of the window.
+- **Closing** the main window leaves the overlay and the icon running. With the overlay hidden, the program ends, unless the firewall is on: then it stays in the icon so it can notify.
+- **Double click or Enter** on a row opens the detail of its process. **Ctrl+F** searches by name, PID, address or port. A click on a header sorts. **Ctrl+C** copies the row.
+- **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
+- **Without administrator** you see processes, connections, ports and the total speed, but not each program's bytes, speeds or RTT: Windows does not give them. "Restart as administrator" turns them on.
 
-## Cortafuegos
+## Firewall
 
-Apagado de fábrica. Se activa en su pestaña, como administrador. Desde ese momento **ningún programa se conecta sin permiso**:
+Off by default. It is turned on from its tab, as administrator. From then on **no program connects without permission**:
 
-- La primera vez que uno lo intenta sale un aviso con su nombre, quién lo firma y adónde va: Permitir, Bloquear o Más tarde. Sin respuesta en un minuto sigue bloqueado, y vuelve a preguntar si lo intenta pasados 15 minutos.
-- La pestaña enseña quién espera, quién tiene permiso y quién no, y cuántas veces lo ha intentado.
-- Cada hora se borran los programas que ya no existen. Si uno se actualiza y cambia de carpeta, la versión nueva hereda la decisión, siempre que la firme la misma empresa y la ruta solo cambie en los números. Lo que está en un USB o en la red no se borra.
-- Bloquea también con Vigía cerrada y mientras arranca Windows. Al activarlo, Vigía se copia a `Archivos de programa\Vigía` y se abre sola, oculta, al iniciar sesión un administrador.
-- Lo que Windows necesita para la red viene permitido, y Windows Update no. Se cambia en "Reglas de Windows".
+- The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
+- The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
+- Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed.
+- It also blocks with Vigía closed and while Windows starts. When turned on, Vigía copies itself to `Program Files\Vigía` and opens by itself, hidden, when an administrator signs in.
+- What Windows needs for the network comes allowed; Windows Update does not. This is changed in "Windows rules".
 
-Antes de activarlo:
+Before turning it on:
 
-- **Con una VPN, permite primero la VPN**: hasta entonces nada se conecta, ni se resuelven los nombres.
-- **Con simplewall a la vez**, cada programa necesita permiso en los dos.
-- A pantalla completa no sale el aviso: queda en la pestaña.
-- **Desactívalo antes de borrar Vigía**, porque los filtros se quedan en Windows. Si algo va mal, esto los quita sin abrir la ventana (cierra Vigía antes):
+- **With a VPN, allow the VPN first**: until then nothing connects and no names are resolved.
+- **Alongside simplewall**, each program needs permission in both.
+- In full screen the notice does not appear: it stays in the tab.
+- **Turn it off before deleting Vigía**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (close Vigía first):
 
   ```powershell
   & "$env:ProgramFiles\Vigía\vigia.exe" --desactivar-cortafuegos
   ```
 
-## Límites conocidos
+## Known limits
 
-- Con una VPN activa, el tráfico aparece en cada programa y otra vez en el proceso del túnel. El total no lo cuenta dos veces: sale de los adaptadores físicos, con cabeceras incluidas, y por eso no cuadra al byte con la suma de los programas.
-- Abrirla otra vez trae delante la que ya está en marcha.
-- La ventana flotante no se ve sobre juegos en pantalla completa exclusiva.
-- Nada se guarda al cerrar: el historial llega en la Fase 5.
-- El programa no está firmado y todavía no tiene instalador. Windows puede avisar al abrirlo: es solo para uso propio.
-- No ve el contenido de los paquetes, y nada sale del equipo.
+- With a VPN on, traffic appears in each program and again in the tunnel's process. The total does not count it twice: it comes from the physical adapters, headers included, so it does not match the sum of the programs to the byte.
+- Opening it again brings the running one to the front.
+- The overlay is not visible over games in exclusive full screen.
+- Nothing is saved on closing: history arrives in Phase 5.
+- The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
+- It does not see the contents of packets, and nothing leaves the machine.
 
-## Compilar
+## Build
 
 ```powershell
 cargo build --release -p vigia
 ```
 
-Queda en `target\release\vigia.exe`, un solo fichero.
+The result is `target\release\vigia.exe`, a single file.
 
-## Entorno
+## Setup
 
-Windows 10 22H2 o Windows 11, x64.
+Windows 10 22H2 or Windows 11, x64.
 
-1. **Herramientas de compilación C++** (Rust en Windows las usa para enlazar). En una terminal de administrador:
+1. **C++ build tools** (Rust on Windows links with them). In an administrator terminal:
 
    ```powershell
    winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
    ```
 
-2. **Toolchain MSVC de Rust, solo en esta carpeta.** No cambia el toolchain por defecto de la máquina:
+2. **Rust's MSVC toolchain, only in this folder.** It does not change the machine's default toolchain:
 
    ```powershell
    rustup override set stable-x86_64-pc-windows-msvc
    rustup component add rustfmt clippy --toolchain stable-x86_64-pc-windows-msvc
    ```
 
-   Comprobación: `rustc -vV` dentro del repo muestra `host: x86_64-pc-windows-msvc`.
+   To check: `rustc -vV` inside the repo shows `host: x86_64-pc-windows-msvc`.
 
-3. **SDK de Npcap**, solo para capturar paquetes (los spikes ya retirados y, más adelante, la Fase 3). Descargar "Npcap SDK" de <https://npcap.com/#download>, extraer en `C:\npcap-sdk` y ejecutar `setx NPCAP_SDK_DIR C:\npcap-sdk`. La variable existe en las terminales abiertas después.
+3. **Npcap SDK**, only for capturing packets (the retired spikes and, later, Phase 3). Download "Npcap SDK" from <https://npcap.com/#download>, extract it to `C:\npcap-sdk` and run `setx NPCAP_SDK_DIR C:\npcap-sdk`. The variable exists in terminals opened afterwards.
 
-Npcap (el runtime) no se incluye ni se redistribuye con Vigía. Quien quiera capturar paquetes lo instala por su cuenta desde npcap.com.
+Npcap (the runtime) is neither included nor redistributed with Vigía. Whoever wants to capture packets installs it on their own from npcap.com.
 
-## Terminal de administrador
+## Administrator terminal
 
-ETW, pktmon y los servicios necesitan una terminal elevada. Npcap no, salvo que se instalara solo para administradores. Las pruebas del workspace de producto no: pasan sin administrador y sin Npcap.
+ETW, pktmon and services need an elevated terminal. Npcap does not, unless it was installed for administrators only. The product workspace's tests do not: they pass without administrator and without Npcap.
 
-## Qué hay en cada sitio
+## What is where
 
-| Carpeta | Qué es |
+| Folder | What it is |
 | --- | --- |
-| `crates/vigia-app` | La interfaz: ventana, flotante, icono y aviso. Genera `vigia.exe` |
-| `crates/vigia-engine` | El motor: decide y calcula sin conocer Windows |
-| `crates/vigia-win` | Todo lo que habla con Windows, incluidos los filtros del cortafuegos |
-| `crates/vigia-protocol` | Los mensajes entre motor e interfaz |
-| `crates/vigia-cli` | El motor sin interfaz, para desarrollo |
-| `crates/vigia-dissect`, `crates/vigia-filter` | Vacíos: su sitio está reservado para las fases 3 y 4 |
-| `tools/medir.ps1` | Mide el procesador y la memoria de Vigía |
+| `crates/vigia-app` | The interface: window, overlay, icon and notice. Builds `vigia.exe` |
+| `crates/vigia-engine` | The engine: decides and calculates without knowing Windows |
+| `crates/vigia-win` | Everything that talks to Windows, including the firewall filters |
+| `crates/vigia-protocol` | The messages between engine and interface |
+| `crates/vigia-cli` | The engine without an interface, for development |
+| `crates/vigia-dissect`, `crates/vigia-filter` | Empty: their place is reserved for phases 3 and 4 |
+| `tools/measure.ps1` | Measures Vigía's processor and memory use |
 
-| Documento | Para qué |
+| Document | What for |
 | --- | --- |
-| [Plan de acción](docs/plan-de-accion.md) | Qué se construye, en qué orden y dónde estamos |
-| [Lista de comprobación](docs/lista-de-comprobacion.md) | Lo que se prueba a mano antes de cada versión |
-| Diseños: [interfaz](docs/interfaz-rust-diseno.md), [cortafuegos](docs/cortafuegos-diseno.md) | Cómo funciona cada parte y por qué |
-| [Mediciones](docs/fase-1-mediciones.md) | Rendimiento y contraste con otras herramientas |
-| [Prototipos](docs/spikes/RESUMEN.md) | Resultados de la Fase 0. Su código está en la etiqueta `spikes-fase-0` |
-| [Planes](docs/planes/) | Los de cada fase, ya hechos, como registro |
+| [Action plan](docs/action-plan.md) | What gets built, in what order and where we are |
+| [Release checklist](docs/release-checklist.md) | What is tested by hand before each version |
+| Designs: [interface](docs/rust-ui-design.md), [firewall](docs/firewall-design.md) | How each part works and why |
+| [Measurements](docs/phase-1-measurements.md) | Performance and comparison with other tools |
+| [Spikes](docs/spikes/SUMMARY.md) | Results of Phase 0. Their code is in the `spikes-fase-0` tag |
+| [Plans](docs/plans/) | Those of each phase already built, kept as a record |
 
-## Antes de subir cambios
+## Before pushing changes
 
 ```powershell
 cargo fmt --all --check
@@ -108,8 +108,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-GitHub pasa lo mismo, y además el rendimiento del motor y las licencias de las dependencias. Las pruebas del cortafuegos que necesitan administrador solo se pasan a mano: `cargo test -p vigia-win --lib -- --ignored --test-threads 1 live_`, con `VIGIA_SIMPLEWALL` en `si` o `no`. Una de ellas bloquea durante unos segundos lo que se abra en ese momento; lo que ya esté abierto sigue conectado.
+GitHub runs the same, plus the engine's performance and the dependencies' licenses. The firewall tests that need administrator are only run by hand: `cargo test -p vigia-win --lib -- --ignored --test-threads 1 live_`, with `VIGIA_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
 
-## De terceros
+## Third parties
 
-La lista de direcciones de telemetría de Windows es de [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), con licencia MIT ([texto](crates/vigia-win/src/firewall/LICENSE-WindowsSpyBlocker)). Vigía todavía no tiene licencia propia: es una decisión abierta del plan.
+The list of Windows telemetry addresses comes from [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), under the MIT license ([text](crates/vigia-win/src/firewall/LICENSE-WindowsSpyBlocker)). Vigía does not have a license of its own yet: it is an open decision in the plan.

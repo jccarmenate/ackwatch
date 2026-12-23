@@ -1,4 +1,4 @@
-//! Procesos: quiénes son, de quién descienden y cuánto usan la red.
+//! Processes: who they are, who they descend from and how much they use the network.
 
 use std::collections::{HashMap, HashSet};
 
@@ -6,9 +6,9 @@ use vigia_protocol::{ProcessKey, Scope};
 
 use crate::{flows::CLOSED_VISIBLE_MS, history::History, system::ProcessInfo};
 
-/// Un proceso terminado se recuerda este tiempo, por si llega tráfico suyo con retraso.
+/// A finished process is remembered this long, in case its traffic arrives late.
 const REMEMBERED_MS: u64 = 60_000;
-/// Margen para no dar por muerto a uno que arrancó mientras se hacía la lista.
+/// Grace so as not to give up for dead one that started while the list was being made.
 const LIST_LAG_MS: u64 = 1_000;
 
 pub struct Process {
@@ -17,17 +17,17 @@ pub struct Process {
     pub services: Vec<String>,
     pub first_seen_ms: u64,
     pub stopped_ms: Option<u64>,
-    /// Sin contar el tráfico local.
+    /// Not counting local traffic.
     pub down_bytes: u64,
     pub up_bytes: u64,
     pub loopback_bytes: u64,
     history: History,
-    /// La parte que pasa por dentro de una VPN.
+    /// The part that goes through a VPN.
     tunnel: History,
 }
 
 impl Process {
-    /// Bajada y subida, en bytes por segundo.
+    /// Download and upload, in bytes per second.
     pub fn rates(&self) -> (u64, u64) {
         self.history.rates()
     }
@@ -53,13 +53,13 @@ impl Process {
 #[derive(Default)]
 pub struct Processes {
     all: HashMap<ProcessKey, Process>,
-    /// El último que ha usado cada PID, vivo o no.
+    /// The last one to use each PID, alive or not.
     latest: HashMap<u32, ProcessKey>,
     sampled_ms: Option<u64>,
 }
 
 impl Processes {
-    /// Alta. Si ya se conocía, completa lo que faltara.
+    /// Adds it. If it was already known, fills in what was missing.
     pub fn started(&mut self, info: ProcessInfo, now_ms: u64) {
         let key = ProcessKey {
             pid: info.pid,
@@ -95,7 +95,7 @@ impl Processes {
         }
     }
 
-    /// Contrasta con la lista completa: altas y bajas de las que nadie avisó.
+    /// Compares with the full list: arrivals and departures nobody reported.
     pub fn reconcile(&mut self, all: Vec<ProcessInfo>, now_ms: u64) {
         let alive: HashSet<_> = all.iter().map(|info| (info.pid, info.started_ms)).collect();
         for process in self.all.values_mut() {
@@ -110,7 +110,7 @@ impl Processes {
         }
     }
 
-    /// El proceso de un PID: el vivo o, si no hay, el último que lo usó.
+    /// The process of a PID: the live one or, if there is none, the last one that used it.
     pub fn current(&self, pid: u32) -> Option<ProcessKey> {
         self.latest.get(&pid).copied()
     }
@@ -134,7 +134,7 @@ impl Processes {
         }
     }
 
-    /// Cierra los segundos enteros que hayan pasado.
+    /// Closes the whole seconds that have passed.
     pub fn sample(&mut self, now_ms: u64) {
         let last = *self.sampled_ms.get_or_insert(now_ms);
         let seconds = now_ms.saturating_sub(last) / 1_000;
@@ -167,7 +167,7 @@ impl Processes {
         self.all.values_mut()
     }
 
-    /// Los visibles, cada uno detrás de su padre, con su profundidad.
+    /// The visible ones, each after its parent, with its depth.
     pub fn tree(&self, now_ms: u64) -> Vec<(ProcessKey, u16)> {
         let mut keys: Vec<_> = self
             .iter()
@@ -183,7 +183,7 @@ impl Processes {
         let mut roots = Vec::new();
         let mut children: HashMap<ProcessKey, Vec<ProcessKey>> = HashMap::new();
         for key in &keys {
-            // Un "padre" más joven que el hijo es otro proceso con el PID reutilizado.
+            // A "parent" younger than the child is another process with the PID reused.
             let older =
                 |parent: &&ProcessKey| parent.started_ms <= key.started_ms && *parent != key;
             let parents = by_pid.get(&self.all[key].info.parent_pid);
@@ -195,7 +195,7 @@ impl Processes {
 
         let mut tree = Vec::with_capacity(keys.len());
         let mut seen = HashSet::with_capacity(keys.len());
-        // Detrás de las raíces van todos, por si dos son padre uno del otro.
+        // After the roots come all of them, in case two are each other's parent.
         for root in roots.into_iter().chain(keys) {
             let mut stack = vec![(root, 0_u16)];
             while let Some((key, depth)) = stack.pop() {

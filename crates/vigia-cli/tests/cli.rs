@@ -59,7 +59,7 @@ fn summary_of_empty_capture_has_no_times() {
 
 #[test]
 fn summary_of_missing_file_exits_1() {
-    let output = cli().args(["summary", "no-existe.pcap"]).output().unwrap();
+    let output = cli().args(["summary", "missing.pcap"]).output().unwrap();
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.starts_with("error: not_found:"), "{stderr}");
     assert_eq!(output.status.code(), Some(1));
@@ -72,9 +72,9 @@ fn pipe_answers_hello() {
 
 #[test]
 fn pipe_survives_garbage() {
-    // La segunda línea ni siquiera es UTF-8.
+    // The second line is not even UTF-8.
     let lines = pipe(
-        b"esto no es json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":4}\n",
+        b"this is not json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":4}\n",
     );
     assert_eq!(lines.len(), 4);
     for line in &lines[..3] {
@@ -83,7 +83,7 @@ fn pipe_survives_garbage() {
     assert_eq!(lines[3], WELCOME);
 }
 
-/// Contra este equipo: vale con y sin administrador.
+/// Against this machine: works with and without administrator.
 #[test]
 fn monitor_reports_status_and_processes() {
     let args = ["monitor", "--seconds", "2", "--json"];

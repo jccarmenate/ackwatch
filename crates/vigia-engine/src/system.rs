@@ -1,4 +1,4 @@
-//! Lo que el motor necesita del sistema. `vigia-win` lo implementa con Windows.
+//! What the engine needs from the system. `vigia-win` implements it with Windows.
 
 use std::{
     collections::HashMap,
@@ -11,10 +11,10 @@ use vigia_protocol::{BasicReason, Level, Proto, Signature, TcpState};
 
 use crate::firewall::{Attempt, Presence, Rules};
 
-/// Lo que el sistema avisa en el momento.
+/// What the system reports as it happens.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SourceEvent {
-    /// `bytes` es 0 al abrir una conexión: da el dueño antes que el primer dato.
+    /// `bytes` is 0 when a connection opens: it gives the owner before the first data.
     Traffic {
         proto: Proto,
         local: SocketAddr,
@@ -34,74 +34,74 @@ pub enum SourceEvent {
     },
 }
 
-/// Por identificador de adaptador.
+/// By adapter identifier.
 pub type Counters = HashMap<u64, (u64, u64)>;
 pub type EventSink = Arc<dyn Fn(SourceEvent) + Send + Sync>;
 pub type Verifier = Arc<dyn Fn(&str) -> Signature + Send + Sync>;
 
-/// Hasta dónde llega la vigilancia y, si no es completa, por qué.
+/// How far the watch reaches and, if it is not complete, why.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coverage {
     pub level: Level,
     pub reason: Option<BasicReason>,
 }
 
-/// Al soltarla deja de vigilar.
+/// Dropping it stops the watch.
 pub trait SystemSource: Send {
-    /// Empieza a avisar por `sink`, si puede.
+    /// Starts reporting through `sink`, if it can.
     fn start(&mut self, sink: EventSink) -> Coverage;
     fn processes(&mut self) -> io::Result<Vec<ProcessInfo>>;
     fn sockets(&mut self) -> io::Result<Vec<Socket>>;
     fn adapters(&mut self) -> io::Result<Vec<Adapter>>;
-    /// Bytes recibidos y enviados por cada adaptador físico desde que arrancó.
+    /// Bytes received and sent by each physical adapter since it started.
     fn counters(&mut self) -> io::Result<Counters>;
-    /// Servicios en marcha, por PID.
+    /// Running services, by PID.
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>>;
-    /// Un resultado por flujo, en el mismo orden.
+    /// One result per flow, in the same order.
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>>;
     fn lost_events(&self) -> u64;
-    /// Comprueba la firma de un fichero. Es lento: se llama desde otro hilo.
+    /// Checks a file's signature. It is slow: called from another thread.
     fn verifier(&self) -> Verifier;
 }
 
 pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;
 
-/// Lo que se pregunta sin tener la pared: puede tardar.
+/// What is asked without holding the wall: it may take time.
 pub struct WallTools {
     pub verifier: Verifier,
     pub presence: Box<dyn Fn(&str) -> Presence + Send>,
-    /// Que Vigía se abra con el equipo, para poder avisar.
+    /// Have Vigía open with the machine, so it can notify.
     pub autostart: Box<dyn Fn(bool) -> io::Result<()> + Send>,
-    /// Si simplewall tiene filtros puestos.
+    /// Whether simplewall has filters in place.
     pub simplewall: Box<dyn Fn() -> bool + Send>,
 }
 
-/// Los filtros del sistema. Siguen puestos al soltarla y al apagar el equipo.
+/// The system filters. They stay in place when it is dropped and when the machine shuts down.
 pub trait Wall: Send {
-    /// Si hay permiso para cambiarlos.
+    /// Whether there is permission to change them.
     fn available(&self) -> bool;
-    /// Reglas para lo básico del sistema, y si vienen activas de fábrica.
+    /// Rules for the system basics, and whether they come on by default.
     fn windows_rules(&self) -> &'static [(&'static str, bool)];
-    /// Sustituye los filtros anteriores: o todos o ninguno.
+    /// Replaces the previous filters: either all or none.
     fn apply(&mut self, rules: &Rules) -> io::Result<()>;
     fn remove(&mut self) -> io::Result<()>;
-    /// Avisa de cada conexión que bloquean estos filtros, mientras no se suelte.
+    /// Reports each connection these filters block, until it is dropped.
     fn watch(&mut self, sink: AttemptSink) -> io::Result<()>;
-    /// Sin nada guardado, las de fábrica.
+    /// With nothing saved, the defaults.
     fn load(&self) -> io::Result<Rules>;
     fn save(&self, rules: &Rules) -> io::Result<()>;
     fn tools(&self) -> WallTools;
 }
 
-/// Una fila de las tablas de conexiones del sistema.
+/// A row of the system's connection tables.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Socket {
     pub proto: Proto,
     pub local: SocketAddr,
-    /// `None`: espera conexiones, o es UDP.
+    /// `None`: it waits for connections, or is UDP.
     pub remote: Option<SocketAddr>,
     pub state: Option<TcpState>,
-    /// `None`: el sistema ya no sabe de quién es, como en `TIME_WAIT`.
+    /// `None`: the system no longer knows whose it is, as in `TIME_WAIT`.
     pub pid: Option<u32>,
 }
 

@@ -68,7 +68,7 @@ fn tree_is_depth_first() {
 
 #[test]
 fn parent_cycle_does_not_hang() {
-    // El 0 es su propio padre en Windows.
+    // 0 is its own parent on Windows.
     let processes = with(&[info(0, 0, 0), info(5, 9, 6), info(6, 9, 5)]);
     let mut pids: Vec<_> = tree(&processes).into_iter().map(|(pid, _)| pid).collect();
     pids.sort_unstable();
@@ -83,7 +83,7 @@ fn rate_is_mean_of_last_two_samples() {
         processes.traffic(key(1, 1), Scope::Network, true, bytes);
         processes.sample(now);
     }
-    // Aún sin cerrar: no cuenta.
+    // Not closed yet: it does not count.
     processes.traffic(key(1, 1), Scope::Network, true, 50_000);
     processes.sample(3_400);
     let process = processes.get(key(1, 1)).unwrap();
@@ -101,7 +101,7 @@ fn sleep_leaves_a_gap() {
     assert_eq!(up.len(), 60);
     assert_eq!(up[..59], [0; 59]);
     assert_eq!(up[59], 5_000);
-    // Una noche entera no llena la memoria.
+    // A whole night does not fill the memory.
     processes.sample(30_000_000);
     assert_eq!(processes.get(key(1, 1)).unwrap().history().0.len(), 300);
 }
@@ -131,7 +131,7 @@ fn started_twice_fills_gaps() {
         },
         9,
     );
-    // Y saber menos después no borra lo sabido.
+    // And knowing less later does not erase what is known.
     processes.started(info(1, 1, 0), 10);
     let process = processes.get(key(1, 1)).unwrap();
     assert_eq!(
@@ -147,7 +147,7 @@ fn started_twice_fills_gaps() {
 #[test]
 fn reconcile_finds_missed_starts_and_stops() {
     let mut processes = with(&[info(1, 1, 0), info(2, 2, 0)]);
-    // El 3 arrancó mientras se hacía la lista: no está en ella, pero vive.
+    // 3 started while the list was being made: it is not in it, but it is alive.
     processes.started(info(3, 3, 0), 9_900);
     processes.reconcile(vec![info(1, 1, 0), info(4, 4, 0)], 10_000);
     let stopped = |pid: u32| processes.get(key(pid, pid.into())).unwrap().stopped_ms;
@@ -162,7 +162,7 @@ fn dead_process_leaves_the_tree_but_is_remembered() {
     assert_eq!(processes.tree(12_001).len(), 0);
     processes.expire(69_000, |_| false);
     assert!(processes.get(key(1, 1)).is_some());
-    processes.expire(80_000, |_| true); // aún tiene flujos
+    processes.expire(80_000, |_| true); // it still has flows
     assert!(processes.get(key(1, 1)).is_some());
     processes.expire(80_000, |_| false);
     assert!(processes.get(key(1, 1)).is_none());

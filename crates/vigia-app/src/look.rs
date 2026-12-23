@@ -1,4 +1,4 @@
-//! Letras y colores.
+//! Fonts and colors.
 
 use std::{path::Path, sync::Arc};
 
@@ -7,13 +7,13 @@ use eframe::egui::{
     TextStyle, Theme, Ui, Visuals, vec2,
 };
 
-/// La DIN de las señales; viene con Windows. Solo en pestañas y totales.
+/// The DIN of road signs; it comes with Windows. Only in tabs and totals.
 const SIGNS: &str = "signs";
 
 pub fn install(ctx: &Context) {
     let folder = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
     let mut fonts = FontDefinitions::empty();
-    // Si falta alguna, el sistema pone otra en su lugar.
+    // If one is missing, the system puts another in its place.
     let mut add = |file: &str, lower: f32, families: &[FontFamily]| {
         if let Ok(data) = std::fs::read(Path::new(&folder).join("Fonts").join(file)) {
             let data = FontData::from_owned(data).tweak(FontTweak {
@@ -31,7 +31,7 @@ pub fn install(ctx: &Context) {
         }
     };
     let signs = FontFamily::Name(SIGNS.into());
-    // Bahnschrift reserva más hueco debajo que encima.
+    // Bahnschrift leaves more room below than above.
     add("bahnschrift.ttf", 0.13, std::slice::from_ref(&signs));
     add("consola.ttf", 0.0, &[FontFamily::Monospace]);
     add(
@@ -47,7 +47,7 @@ pub fn install(ctx: &Context) {
                 style.text_styles.insert(kind, FontId::proportional(size));
             }
             style.spacing.button_padding = vec2(8.0, 5.0);
-            // Lo que mide un botón: así el texto de al lado queda a su altura.
+            // The height of a button: this way the text beside it lines up.
             style.spacing.interact_size.y = 27.0;
         });
     }
@@ -76,7 +76,7 @@ fn visuals(theme: Theme, colors: &Palette) -> Visuals {
         widget.corner_radius = 3.into();
         widget.expansion = 0.0;
     }
-    // También es lo que se ve al llegar con el tabulador.
+    // It is also what shows when reached with the Tab key.
     visuals.widgets.active.bg_stroke.width = 2.0;
     visuals
 }
@@ -89,7 +89,7 @@ pub fn signs(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).font(signs_font(size))
 }
 
-/// El color significa dirección: azul lo que entra, ámbar lo que sale. No se usa para nada más.
+/// Color means direction: blue comes in, amber goes out. It is used for nothing else.
 pub struct Palette {
     pub base: Color32,
     pub paper: Color32,

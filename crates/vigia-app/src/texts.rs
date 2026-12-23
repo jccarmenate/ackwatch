@@ -1,4 +1,4 @@
-//! Todos los textos, en los dos idiomas. Si falta uno, no compila.
+//! Every text, in both languages. If one is missing, it does not compile.
 
 use serde::{Deserialize, Serialize};
 

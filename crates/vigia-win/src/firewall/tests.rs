@@ -15,7 +15,7 @@ use super::*;
 fn only_a_file_that_is_surely_gone_is_gone() {
     let own = std::env::current_exe().unwrap();
     assert_eq!(presence(own.to_str().unwrap()), Presence::Exists);
-    assert_eq!(presence(r"C:\no\existe.exe"), Presence::Gone);
+    assert_eq!(presence(r"C:\does\not\exist.exe"), Presence::Gone);
     let free = (b'D'..=b'Z')
         .map(|letter| format!(r"{}:\", char::from(letter)))
         .find(|root| !Path::new(root).exists());
@@ -25,14 +25,14 @@ fn only_a_file_that_is_surely_gone_is_gone() {
     assert_eq!(presence("System"), Presence::Unknown);
 }
 
-/// Un programa con permiso en los demás cortafuegos del equipo donde se prueba.
+/// A program allowed in the other firewalls of the machine where it is tested.
 const CURL: &str = r"C:\Program Files\Git\mingw64\bin\curl.exe";
 const OUTSIDE: &str = "http://www.msftconnecttest.com/connecttest.txt";
 
 fn trial(only: Option<&str>) -> WindowsWall {
     let own = u128::from(std::process::id());
     WindowsWall {
-        // Distintas de las buenas, que pueden estar puestas.
+        // Different from the real ones, which may be in place.
         keys: Keys {
             provider: GUID::from_u128((0xe1 << 64) + own),
             sublayer: GUID::from_u128((0xe2 << 64) + own),
@@ -73,17 +73,17 @@ fn rules(decision: Option<Decision>) -> Rules {
 }
 
 #[test]
-#[ignore = "necesita administrador y red"]
+#[ignore = "needs administrator and network"]
 fn live_blocks_tells_and_allows() {
     let mut wall = trial(Some(CURL));
-    assert!(curl(OUTSIDE), "sin filtros tiene que conectar");
+    assert!(curl(OUTSIDE), "without filters it must connect");
     let (tell, told) = mpsc::channel();
     let tell = Mutex::new(tell);
     let sink = move |attempt| drop(tell.lock().unwrap().send(attempt));
     wall.watch(Arc::new(sink)).unwrap();
 
     wall.apply(&rules(None)).unwrap();
-    assert!(!curl(OUTSIDE), "sin permiso no conecta");
+    assert!(!curl(OUTSIDE), "without permission it does not connect");
     let attempt: Attempt = told.recv_timeout(Duration::from_secs(2)).unwrap();
     assert_eq!(attempt.path, CURL);
     assert_eq!((attempt.proto, attempt.inbound), (Some(Proto::Tcp), false));
@@ -91,7 +91,7 @@ fn live_blocks_tells_and_allows() {
     let mut real = "www.msftconnecttest.com:80".to_socket_addrs().unwrap();
     assert!(real.any(|address| address == attempt.remote), "{attempt:?}");
 
-    // Lo de dentro del equipo no se toca.
+    // What stays inside the machine is not touched.
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = server.local_addr().unwrap().port();
     let answer = std::thread::spawn(move || {
@@ -102,15 +102,19 @@ fn live_blocks_tells_and_allows() {
     assert!(curl(&format!("http://127.0.0.1:{port}/")));
     answer.join().unwrap();
 
-    std::thread::sleep(Duration::from_secs(1)); // los avisos llegan con retraso
+    std::thread::sleep(Duration::from_secs(1)); // the reports arrive late
     while told.try_recv().is_ok() {}
     wall.apply(&rules(Some(Decision::Allow))).unwrap();
-    assert!(curl(OUTSIDE), "con permiso conecta");
+    assert!(curl(OUTSIDE), "with permission it connects");
     std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(told.try_recv().ok(), None, "lo permitido no se cuenta");
+    assert_eq!(
+        told.try_recv().ok(),
+        None,
+        "what is allowed is not reported"
+    );
 
     wall.apply(&rules(Some(Decision::Block))).unwrap();
-    assert!(!curl(OUTSIDE), "bloqueado no conecta");
+    assert!(!curl(OUTSIDE), "blocked, it does not connect");
     assert!(told.recv_timeout(Duration::from_secs(2)).is_ok());
 
     wall.watch = None;
@@ -118,13 +122,13 @@ fn live_blocks_tells_and_allows() {
     assert!(!engine.own(wall.keys).unwrap().is_empty());
     wall.remove().unwrap();
     assert!(engine.own(wall.keys).unwrap().is_empty());
-    assert!(curl(OUTSIDE), "al quitarlos todo vuelve");
+    assert!(curl(OUTSIDE), "once removed, everything comes back");
 }
 
 #[test]
-#[ignore = "necesita administrador y red; unos segundos solo se conecta lo que ya estaba abierto"]
+#[ignore = "needs administrator and network; for a few seconds only what was already open connects"]
 fn live_everything_is_blocked_but_what_is_allowed() {
-    // Lo que está abierto sigue conectado: quien prueba no pierde su partida ni su VPN.
+    // What is open stays connected: whoever tests does not lose their game or their VPN.
     let open = Command::new("powershell")
         .args(["-NoProfile", "-Command"])
         .arg("[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Process).Path | sort -Unique")
@@ -147,28 +151,28 @@ fn live_everything_is_blocked_but_what_is_allowed() {
     wall.apply(&rules(None)).unwrap();
     let blocked = !curl(OUTSIDE);
     wall.apply(&rules(Some(Decision::Allow))).unwrap();
-    // Sin lo que Windows recuerda, el nombre se tiene que preguntar de verdad.
+    // Without what Windows remembers, the name really has to be asked for.
     let forgotten = Command::new("ipconfig").arg("/flushdns").output().unwrap();
     let allowed = curl(OUTSIDE);
     wall.remove().unwrap();
     let after = curl(OUTSIDE);
-    // El primer aviso llega cuando sus filtros ya se han cambiado, y no se puede perder.
+    // The first report arrives once its filters have already changed, and it must not be lost.
     std::thread::sleep(Duration::from_secs(2));
     wall.watch = None;
     let mut told: Vec<Attempt> = told.try_iter().collect();
     told.sort_by(|a, b| a.path.cmp(&b.path));
     told.dedup_by(|a, b| a.path == b.path);
     let paths: Vec<_> = told.iter().map(|attempt| &attempt.path).collect();
-    println!("quisieron conectarse: {paths:#?}");
+    println!("tried to connect: {paths:#?}");
     assert!(forgotten.status.success());
-    assert!(blocked, "sin permiso no conecta");
+    assert!(blocked, "without permission it does not connect");
     assert!(told.iter().any(|attempt| attempt.path == CURL));
-    assert!(allowed, "con permiso conecta, y los nombres funcionan");
-    assert!(after, "al quitarlos todo vuelve");
+    assert!(allowed, "with permission it connects, and names work");
+    assert!(after, "once removed, everything comes back");
 }
 
 #[test]
-#[ignore = "necesita administrador"]
+#[ignore = "needs administrator"]
 fn live_a_bad_filter_changes_nothing() {
     let mut wall = trial(Some(CURL));
     wall.apply(&rules(None)).unwrap();
@@ -176,18 +180,18 @@ fn live_a_bad_filter_changes_nothing() {
     let before = engine.own(wall.keys).unwrap();
     let before_told = wall.told.lock().unwrap().clone();
     let mut filters = filters::all(&rules(None), Some(Path::new(CURL))).unwrap();
-    filters.last_mut().unwrap().weight = 200; // Windows admite hasta 15
+    filters.last_mut().unwrap().weight = 200; // Windows accepts up to 15
     let failed = engine.transaction(|| engine.replace(wall.keys, &filters, false, &wall.told));
     assert!(failed.is_err());
     assert_eq!(engine.own(wall.keys).unwrap(), before);
-    // Y se sigue sabiendo cuáles son los que quedan.
+    // And it is still known which ones remain.
     let told = wall.told.lock().unwrap();
     assert!(before_told.is_subset(&told));
 }
 
-/// Los filtros de verdad, que duran y valen para todos, sin llegar a ponerlos.
+/// The real filters, which last and apply to everyone, without actually putting them in place.
 #[test]
-#[ignore = "necesita administrador"]
+#[ignore = "needs administrator"]
 fn live_windows_accepts_every_lasting_filter() {
     let mut wall = trial(None);
     wall.trial = None;
@@ -200,27 +204,27 @@ fn live_windows_accepts_every_lasting_filter() {
     let tried = engine.transaction(|| {
         engine.replace(wall.keys, &filters, true, &wall.told)?;
         let own = engine.own(wall.keys)?.len();
-        Err::<(), _>(io::Error::other(format!("{own} aceptados")))
+        Err::<(), _>(io::Error::other(format!("{own} accepted")))
     });
-    let expected = format!("{} aceptados", filters.len());
+    let expected = format!("{} accepted", filters.len());
     assert_eq!(tried.unwrap_err().to_string(), expected);
     assert!(engine.own(wall.keys).unwrap().is_empty());
 }
 
 #[test]
-#[ignore = "necesita administrador; di en VIGIA_SIMPLEWALL si está puesto"]
+#[ignore = "needs administrator; say in VIGIA_SIMPLEWALL whether it is on: yes or no"]
 fn live_simplewall_is_noticed() {
-    let expected = std::env::var("VIGIA_SIMPLEWALL").unwrap() == "si";
+    let expected = std::env::var("VIGIA_SIMPLEWALL").unwrap() == "yes";
     let names = Engine::open(false).unwrap().providers().unwrap();
     assert_eq!(simplewall(), expected, "{names:?}");
 }
 
 #[test]
-#[ignore = "necesita administrador; deja y quita una tarea y la carpeta del programa"]
+#[ignore = "needs administrator; adds and removes a task and the program folder"]
 fn live_the_task_is_made_and_removed() {
     let folder = install::folder().unwrap();
-    assert!(!folder.exists(), "ya está instalada: no se toca");
-    let task = "Vigía de prueba";
+    assert!(!folder.exists(), "already installed: it is left alone");
+    let task = "Vigía test";
     let made = install::enable(task).and_then(|()| install::save(&rules(None)));
     let read = install::load();
     let acl = Command::new("icacls").arg(&folder).output().unwrap();
@@ -229,7 +233,7 @@ fn live_the_task_is_made_and_removed() {
     made.unwrap();
     removed.unwrap();
     assert_eq!(read.unwrap(), rules(None));
-    // Los usuarios (S-1-5-32-545) solo pueden leer y ejecutar.
+    // Users (S-1-5-32-545) can only read and execute.
     let acl = String::from_utf8_lossy(&acl.stdout);
     let users = acl
         .lines()

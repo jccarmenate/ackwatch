@@ -1,4 +1,4 @@
-//! Contrato compartido con la interfaz: los mismos mensajes los comprueba TypeScript.
+//! Contract between the engine and the interface: the canonical form of each message.
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;

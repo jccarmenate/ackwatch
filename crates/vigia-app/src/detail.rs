@@ -1,4 +1,4 @@
-//! El panel con todo lo que se sabe de un proceso.
+//! The panel with everything known about a process.
 
 use eframe::egui::{
     Align, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role, ScrollArea, Ui,
@@ -24,7 +24,7 @@ const LISTS: [View; 2] = [View::Connections, View::Ports];
 
 pub struct Detail {
     process: ProcessKey,
-    /// Cuando el motor ya no lo conoce, se sigue enseñando lo último que se supo.
+    /// Once the engine no longer knows it, the last thing known is still shown.
     last: Poll<(), Event>,
     ended: bool,
     chart: Chart,
@@ -46,7 +46,7 @@ impl Detail {
         }
     }
 
-    /// `false` si se cierra.
+    /// `false` if it is closed.
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, lang: Lang) -> bool {
         let now = ui.input(|input| input.time);
         let (process, ended) = (self.process, &mut self.ended);
@@ -128,7 +128,7 @@ impl Detail {
                 });
             });
         }
-        // Sin medir, el motor manda ceros: enseñarlos sería mentir.
+        // When not measuring, the engine sends zeros: showing them would be a lie.
         if row.down_bytes.is_some() {
             ui.add_space(8.0);
             self.chart.show(ui, down, up, lang);

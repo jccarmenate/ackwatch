@@ -17,7 +17,7 @@
     {
       "cmd": "export_csv",
       "query": { "view": "ports", "filter": "", "sort": null, "process": null, "offset": 0, "limit": 0 },
-      "path": "C:\\Users\\José\\puertos.csv",
+      "path": "C:\\Users\\José\\ports.csv",
       "separator": ";"
     },
     { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "offset": 0, "limit": 50 },
@@ -34,7 +34,7 @@
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 4" },
-    { "evt": "error", "code": "unavailable", "message": "el monitor no está en marcha" },
+    { "evt": "error", "code": "unavailable", "message": "the monitor is not running" },
     {
       "evt": "monitor_status", "level": "full", "reason": null, "lost_events": 0,
       "down_rate": 1536, "up_rate": 0, "top": { "name": "chrome.exe", "rate": 1536 }, "tunnel": true, "processes": 312, "connections": 88, "ports": 58
@@ -126,7 +126,7 @@
           "signature": { "status": "unknown", "signer": null }
         },
         {
-          "path": "C:\\malo.exe", "name": "malo.exe", "status": "blocked",
+          "path": "C:\\rogue.exe", "name": "rogue.exe", "status": "blocked",
           "remote": { "ip": "2001:db8::1", "port": 80 }, "last_ms": 1766360000000, "attempts": 12,
           "signature": { "status": "unsigned", "signer": null }
         }

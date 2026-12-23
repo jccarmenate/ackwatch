@@ -1,4 +1,4 @@
-//! Bajada y subida por segundo, durante los últimos cinco minutos.
+//! Download and upload per second, over the last five minutes.
 
 use std::collections::VecDeque;
 
@@ -21,7 +21,7 @@ impl History {
         *side += u64::from(bytes);
     }
 
-    /// Cierra `seconds` segundos: lo pendiente cuenta en el último y los demás quedan a cero.
+    /// Closes `seconds` seconds: what is pending counts in the last one and the others stay at zero.
     pub fn close(&mut self, seconds: u64) {
         let gap = usize::try_from(seconds).unwrap_or(SAMPLES).min(SAMPLES) - 1;
         let (down, up) = std::mem::take(&mut self.pending);
@@ -32,7 +32,7 @@ impl History {
         self.samples.drain(..extra);
     }
 
-    /// Media de los dos últimos segundos: ETW entrega a golpes de hasta uno.
+    /// Average of the last two seconds: ETW delivers in bursts of up to one.
     pub fn rates(&self) -> (u64, u64) {
         let last = self.samples.iter().rev().take(2);
         let count = last.len().max(1) as u64;
@@ -42,7 +42,7 @@ impl History {
         (down / count, up / count)
     }
 
-    /// Las muestras que haya, la más antigua primero.
+    /// Whatever samples there are, oldest first.
     pub fn series(&self) -> (Vec<u32>, Vec<u32>) {
         self.samples.iter().copied().unzip()
     }

@@ -1,4 +1,4 @@
-//! Las decisiones del cortafuegos, sin Windows.
+//! The firewall's decisions, without Windows.
 
 use vigia_engine::firewall::{Attempt, Firewall, Presence, Rules};
 use vigia_protocol::{Decision, Proto, Signature, SignatureStatus};
@@ -36,7 +36,7 @@ fn attempt(path: &str) -> Attempt {
     }
 }
 
-/// Un programa visto y con la firma ya mirada.
+/// A program already seen and with its signature checked.
 fn arrive(firewall: &mut Firewall, path: &str, now_ms: u64) {
     if firewall.attempt(attempt(path), now_ms) {
         firewall.verified(path, plain(SignatureStatus::Unsigned));
@@ -70,7 +70,7 @@ fn only_the_same_signed_program_inherits() {
     let discord = signed("Discord Inc.");
     let rules = with(OLD, Decision::Allow, &discord);
     for stranger in [
-        signed("Otro"),
+        signed("Other"),
         plain(SignatureStatus::Valid),
         plain(SignatureStatus::Unsigned),
         plain(SignatureStatus::Invalid),
@@ -79,7 +79,7 @@ fn only_the_same_signed_program_inherits() {
     ] {
         assert_eq!(rules.inherited(NEW, &stranger), None, "{stranger:?}");
     }
-    // Una firma rota que conserva el nombre del fabricante.
+    // A broken signature that keeps the vendor's name.
     let broken = Signature {
         status: SignatureStatus::Invalid,
         ..discord.clone()
@@ -87,7 +87,7 @@ fn only_the_same_signed_program_inherits() {
     assert_eq!(rules.inherited(NEW, &broken), None);
     for path in [
         r"C:\Users\x\AppData\Local\Discord\app-1.0.9171\Update.exe",
-        r"C:\Users\x\AppData\Local\Otro\app-1.0.9171\Discord.exe",
+        r"C:\Users\x\AppData\Local\Other\app-1.0.9171\Discord.exe",
         r"C:\Users\x\AppData\Local\Discord\app-1.0.9171\sub\Discord.exe",
         r"C:\Users\x\AppData\Local\Discord\app-x\Discord.exe",
     ] {
@@ -110,7 +110,7 @@ fn contradictory_versions_ask_again() {
 fn changing_your_mind_does_not_duplicate() {
     let discord = signed("Discord Inc.");
     let mut rules = with(OLD, Decision::Allow, &discord);
-    // Sin firma a mano se conserva la que ya se sabía.
+    // With no signature at hand, the one already known is kept.
     rules.decide(&OLD.to_uppercase(), Decision::Block, None);
     assert_eq!(rules.apps.len(), 1);
     let app = rules.find(OLD).unwrap();
@@ -123,8 +123,11 @@ fn changing_your_mind_does_not_duplicate() {
 #[test]
 fn a_noisy_program_asks_once() {
     let mut firewall = Firewall::default();
-    assert!(firewall.attempt(attempt(OLD), 0), "hay que mirar su firma");
-    assert_eq!(asked(&firewall), None, "aún no se sabe quién lo firma");
+    assert!(
+        firewall.attempt(attempt(OLD), 0),
+        "its signature must be checked"
+    );
+    assert_eq!(asked(&firewall), None, "its signer is not known yet");
     for now in 1..10_000 {
         assert!(!firewall.attempt(attempt(&OLD.to_lowercase()), now));
     }
@@ -147,7 +150,7 @@ fn decided_programs_do_not_ask() {
     assert!(!firewall.attempt(attempt(OLD), 1));
     assert_eq!((asked(&firewall), firewall.waiting()), (None, 0));
     assert_eq!(firewall.attempts(OLD), 2);
-    // Al olvidarlo vuelve a estar pendiente, y pregunta.
+    // Once forgotten it is pending again, and asks.
     firewall.rules.forget(OLD);
     assert_eq!(asked(&firewall), Some((OLD.into(), 0)));
 }
@@ -163,7 +166,7 @@ fn they_ask_in_order_and_later_means_a_quarter_of_an_hour() {
     firewall.decide(r"C:\b.exe", Decision::Allow);
     arrive(&mut firewall, r"C:\a.exe", 9 + LATER_MS);
     assert_eq!(asked(&firewall), None);
-    assert_eq!(firewall.waiting(), 1, "sigue en la lista");
+    assert_eq!(firewall.waiting(), 1, "still in the list");
     arrive(&mut firewall, r"C:\a.exe", 10 + LATER_MS);
     assert_eq!(asked(&firewall), Some((r"C:\a.exe".into(), 0)));
 }
@@ -175,7 +178,7 @@ fn an_updated_program_needs_no_answer() {
     assert!(firewall.attempt(attempt(NEW), 0));
     assert!(
         firewall.verified(NEW, discord),
-        "hay que rehacer los filtros"
+        "the filters must be rebuilt"
     );
     assert_eq!(firewall.rules.find(NEW).unwrap().decision, Decision::Allow);
     assert_eq!((asked(&firewall), firewall.waiting()), (None, 0));
@@ -184,31 +187,35 @@ fn an_updated_program_needs_no_answer() {
 #[test]
 fn only_what_is_gone_for_sure_is_cleaned() {
     let mut firewall = Firewall::default();
-    for path in [r"C:\ido.exe", r"D:\usb.exe", r"C:\esta.exe", "System"] {
+    for path in [r"C:\gone.exe", r"D:\usb.exe", r"C:\here.exe", "System"] {
         firewall.rules.decide(path, Decision::Allow, None);
     }
-    arrive(&mut firewall, r"C:\pendiente.exe", 0);
+    arrive(&mut firewall, r"C:\pending.exe", 0);
     let mut gone = firewall.clean(|path| match path {
-        r"C:\ido.exe" | r"C:\pendiente.exe" => Presence::Gone,
-        r"C:\esta.exe" => Presence::Exists,
+        r"C:\gone.exe" | r"C:\pending.exe" => Presence::Gone,
+        r"C:\here.exe" => Presence::Exists,
         _ => Presence::Unknown,
     });
     gone.sort();
-    assert_eq!(gone, [r"C:\ido.exe", r"C:\pendiente.exe"]);
+    assert_eq!(gone, [r"C:\gone.exe", r"C:\pending.exe"]);
     let left: Vec<_> = firewall.rules.apps.iter().map(|app| &*app.path).collect();
-    assert_eq!(left, [r"D:\usb.exe", r"C:\esta.exe", "System"]);
+    assert_eq!(left, [r"D:\usb.exe", r"C:\here.exe", "System"]);
     assert_eq!((asked(&firewall), firewall.waiting()), (None, 0));
 }
 
 #[test]
 fn a_flood_of_programs_does_not_fill_the_memory() {
     let mut firewall = Firewall::default();
-    firewall.rules.decide(r"C:\mio.exe", Decision::Block, None);
-    arrive(&mut firewall, r"C:\mio.exe", 0);
+    firewall.rules.decide(r"C:\mine.exe", Decision::Block, None);
+    arrive(&mut firewall, r"C:\mine.exe", 0);
     for n in 0..1_500 {
         arrive(&mut firewall, &format!(r"C:\{n}.exe"), n + 1);
     }
     assert_eq!(firewall.waiting(), 1_000);
     assert_eq!(asked(&firewall), Some((r"C:\500.exe".into(), 999)));
-    assert_eq!(firewall.attempts(r"C:\mio.exe"), 1, "lo decidido se queda");
+    assert_eq!(
+        firewall.attempts(r"C:\mine.exe"),
+        1,
+        "what was decided stays"
+    );
 }

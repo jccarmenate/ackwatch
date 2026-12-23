@@ -1,4 +1,4 @@
-//! Lo que las ventanas pequeñas necesitan del escritorio.
+//! What the small windows need from the desktop.
 
 use windows::{
     Win32::{
@@ -20,19 +20,19 @@ use windows::{
     core::BOOL,
 };
 
-/// Izquierda, arriba, derecha y abajo de la pantalla principal sin la barra de tareas, en píxeles.
+/// Left, top, right and bottom of the main screen without the taskbar, in pixels.
 pub fn work_area() -> Option<[i32; 4]> {
     let mut area = RECT::default();
     let none = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0);
-    // SAFETY: Windows escribe un `RECT`.
+    // SAFETY: Windows writes a `RECT`.
     unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), none) }
         .ok()?;
     Some([area.left, area.top, area.right, area.bottom])
 }
 
-/// Si hay un juego, una película o una presentación a pantalla completa.
+/// Whether a game, a movie or a presentation is in full screen.
 pub fn fullscreen() -> bool {
-    // SAFETY: solo escribe el resultado.
+    // SAFETY: it only writes the result.
     let state = unsafe { SHQueryUserNotificationState() };
     let busy = [
         QUNS_BUSY,
@@ -42,25 +42,25 @@ pub fn fullscreen() -> bool {
     state.is_ok_and(|state| busy.contains(&state))
 }
 
-/// El sonido de aviso que tenga puesto el usuario.
+/// The notification sound the user has set.
 pub fn chime() {
-    // SAFETY: no recibe ningún puntero.
+    // SAFETY: it receives no pointer.
     let _ = unsafe { MessageBeep(MB_ICONINFORMATION) };
 }
 
-/// Fuera de la barra de tareas y de Alt+Tab, y sin quitar el foco a nadie: la ventana de este
-/// hilo que se titula así. Hay que repetirlo: la biblioteca de ventanas repone sus estilos.
+/// Out of the taskbar and Alt+Tab, and without taking anyone's focus: this thread's window
+/// with that title. It has to be repeated: the windowing library restores its own styles.
 pub fn keep_in_background(title: &str) {
     let title = LPARAM((&raw const title) as isize);
-    // SAFETY: `title` vive durante la llamada, y `each` lo recibe como lo que es.
+    // SAFETY: `title` lives during the call, and `each` receives it as what it is.
     let _ = unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), title) };
 }
 
 unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
-    // SAFETY: lo pasa `keep_in_background`.
+    // SAFETY: `keep_in_background` passes it.
     let title = unsafe { *(title.0 as *const &str) };
     let mut text = [0; 64];
-    // SAFETY: Windows escribe como mucho lo que cabe; la ventana es de este hilo.
+    // SAFETY: Windows writes at most what fits; the window belongs to this thread.
     unsafe {
         let length = GetWindowTextW(window, &mut text) as usize;
         if String::from_utf16_lossy(&text[..length]) == title {

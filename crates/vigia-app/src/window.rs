@@ -1,4 +1,4 @@
-//! La ventana principal: barra, avisos, vistas y barra de estado.
+//! The main window: toolbar, notices, views and status bar.
 
 use eframe::egui::{
     Align, CentralPanel, ComboBox, Frame, Key, Layout, Margin, Modifiers, Panel, Response, Role,
@@ -29,7 +29,7 @@ const VIEWS: [View; 4] = [
 const STATUS_EVERY: f64 = 0.5;
 pub const MIN_SIZE: [f32; 2] = [1020.0, 600.0];
 
-/// Lo que la ventana pide y no puede hacer ella.
+/// What the window asks for and cannot do itself.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     Export(Query),
@@ -44,7 +44,7 @@ pub struct Window {
     status: Poll<(), Event>,
     detail: Option<Detail>,
     pub message: String,
-    /// Lo que ocupaba la parte derecha de la barra en el fotograma anterior.
+    /// What the right side of the bar took up in the previous frame.
     right: f32,
 }
 
@@ -96,7 +96,7 @@ impl Window {
         let frame = Frame::new().fill(colors.base);
 
         let bar = frame.inner_margin(Margin::symmetric(12, 0));
-        let mut action = Panel::top("barra")
+        let mut action = Panel::top("toolbar")
             .exact_size(48.0)
             .frame(bar)
             .show(ui, |ui| {
@@ -109,7 +109,7 @@ impl Window {
             let notice = Frame::new()
                 .fill(colors.paper)
                 .inner_margin(Margin::symmetric(12, 6));
-            Panel::top("aviso").frame(notice).show(ui, |ui| {
+            Panel::top("notice").frame(notice).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(match reason {
                         BasicReason::NotElevated => t.basic_not_elevated,
@@ -122,7 +122,7 @@ impl Window {
                 });
             });
         }
-        Panel::bottom("estado")
+        Panel::bottom("status")
             .exact_size(28.0)
             .frame(bar)
             .show(ui, |ui| {
@@ -141,14 +141,14 @@ impl Window {
         }
         if let Some(detail) = &mut self.detail {
             let side = Frame::new().fill(colors.paper).inner_margin(12);
-            let panel = Panel::right("detalle").resizable(false).exact_size(440.0);
+            let panel = Panel::right("detail").resizable(false).exact_size(440.0);
             let open = panel
                 .frame(side)
                 .show(ui, |ui| detail.show(ui, &mut *ask, settings.lang))
                 .inner;
             if !open {
                 self.detail = None;
-                self.tables[self.view as usize].take_focus(); // de vuelta a la fila
+                self.tables[self.view as usize].take_focus(); // back to the row
             }
         }
         CentralPanel::default()
@@ -219,7 +219,7 @@ impl Window {
     }
 
     fn search(&mut self, ui: &mut Ui, t: &'static Texts) {
-        let id = ui.scope_id().with("buscar");
+        let id = ui.scope_id().with("search");
         let find = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::F));
         let edit = TextEdit::singleline(&mut self.filter)
             .id(id)
@@ -268,12 +268,12 @@ impl Window {
     }
 }
 
-/// Si enseña cifras que sin administrador faltan.
+/// Whether it shows figures that are missing without administrator.
 fn measures(view: View) -> bool {
     matches!(view, View::Processes | View::Connections)
 }
 
-/// Lo último que se sabe del monitor.
+/// The latest known about the monitor.
 #[derive(Default)]
 pub struct Status {
     pub level: Option<Level>,
@@ -283,7 +283,7 @@ pub struct Status {
     pub up: Option<u64>,
     pub top: Option<TopProcess>,
     pub tunnel: bool,
-    /// De las tres primeras `VIEWS`.
+    /// Of the first three `VIEWS`.
     pub counts: Option<[u32; 3]>,
 }
 
@@ -317,7 +317,7 @@ impl Status {
     }
 }
 
-/// Una pestaña con su número y subrayada si es la actual.
+/// A tab with its number, underlined if it is the current one.
 pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Response {
     let colors = palette(ui);
     let count = count.map(|count| count.to_string()).unwrap_or_default();
@@ -458,7 +458,7 @@ mod tests {
         search.type_text("443");
         harness.run_steps(3);
         assert_eq!(harness.state().fake.last_query().filter, "443");
-        // Con texto, lo selecciona entero: escribir lo sustituye.
+        // If there is text, it selects it all: typing replaces it.
         harness.key_press_modifiers(Modifiers::COMMAND, Key::F);
         harness.run_steps(3);
         harness.get_by_role(Role::TextInput).type_text("dns");
@@ -475,7 +475,7 @@ mod tests {
         assert_eq!(harness.state().actions, [Action::Elevate]);
         click(&mut harness, "Conexiones 88");
         harness.get_by_label_contains("Sin permisos de administrador");
-        // Los puertos se ven enteros sin permisos: no hay nada que avisar.
+        // Ports are fully visible without permissions: there is nothing to warn about.
         click(&mut harness, "Puertos 58");
         assert!(harness.query_by_label_contains("Sin permisos").is_none());
 
@@ -506,7 +506,7 @@ mod tests {
         harness.get_by_label("Subida total 0");
         harness.get_by_label("Vigilancia completa");
         harness.get_by_label("VPN activa");
-        assert!(harness.query_by_label_contains("perdidos").is_none());
+        assert!(harness.query_by_label_contains("lost").is_none());
     }
 
     #[test]
@@ -563,7 +563,7 @@ mod tests {
         click(&mut harness, "Protocolo");
         click(&mut harness, "Exportar a CSV");
         let Some(Action::Export(query)) = harness.state().actions.first() else {
-            panic!("no se ha pedido exportar");
+            panic!("no export was requested");
         };
         assert_eq!((query.view, &*query.filter), (View::Ports, "tcp"));
         assert_eq!(query.sort, harness.state().fake.last_query().sort);
@@ -597,7 +597,7 @@ mod tests {
         harness.get_by_label("Detalle de chrome.exe");
         harness.get_by_label("Cliente DNS");
         assert!(harness.get_by_label("Cerrar").is_focused());
-        // Plegada: puede llevar contraseñas.
+        // Collapsed: it may contain passwords.
         assert!(harness.query_by_label_contains("--type=renderer").is_none());
         click(&mut harness, "Línea de comandos");
         harness.run_steps(30);

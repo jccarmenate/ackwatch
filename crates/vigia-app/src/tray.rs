@@ -1,4 +1,4 @@
-//! El icono junto al reloj y su menú.
+//! The icon by the clock and its menu.
 
 use std::sync::Arc;
 
@@ -26,7 +26,7 @@ const CORNERS: [(&str, Corner); 4] = [
 
 pub struct Tray {
     icon: TrayIcon,
-    /// Con qué ajustes se hizo el menú.
+    /// The settings the menu was made with.
     shown: Settings,
 }
 
@@ -63,7 +63,7 @@ impl Tray {
         })
     }
 
-    /// Pone el menú al día si han cambiado los ajustes.
+    /// Brings the menu up to date if the settings have changed.
     pub fn update(&mut self, settings: Settings) {
         if self.shown != settings
             && let Ok(menu) = menu(&settings)
@@ -115,7 +115,7 @@ mod tests {
 
     use super::*;
 
-    /// Texto, orden y si está marcada, de todas las entradas.
+    /// Text, command and whether it is checked, for every entry.
     fn entries(items: Vec<MenuItemKind>) -> Vec<(String, Option<Act>, bool)> {
         let mut all = Vec::new();
         for item in items {

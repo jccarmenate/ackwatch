@@ -1,4 +1,4 @@
-//! Volver a abrir este programa como administrador.
+//! Opening this program again as administrator.
 
 use std::io;
 
@@ -7,15 +7,15 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-/// Da error si se cancela el aviso de Windows.
+/// It fails if the Windows prompt is cancelled.
 pub fn relaunch(argument: &str) -> io::Result<()> {
     let program = HSTRING::from(std::env::current_exe()?.as_path());
     let argument = HSTRING::from(argument);
     let none = PCWSTR::null();
-    // SAFETY: las cadenas viven durante la llamada.
+    // SAFETY: the strings live during the call.
     let result =
         unsafe { ShellExecuteW(None, w!("runas"), &program, &argument, none, SW_SHOWNORMAL) };
-    // Por herencia de Windows de 16 bits, un valor de 32 o menos es un error.
+    // A 16-bit Windows legacy: a value of 32 or less is an error.
     if result.0 as usize > 32 {
         Ok(())
     } else {

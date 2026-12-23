@@ -1,4 +1,4 @@
-//! El estado del monitor en vivo. Sin hilos ni reloj: todo entra por parámetros.
+//! The state of the live monitor. No threads or clock: everything comes in as parameters.
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -22,24 +22,24 @@ pub struct Monitor {
     coverage: Coverage,
     flows: Flows,
     processes: Processes,
-    /// Última lectura de los adaptadores y cuándo se hizo.
+    /// Last reading of the adapters and when it was taken.
     counters: Option<(Counters, u64)>,
-    /// Bajada y subida por segundo entre las últimas lecturas, la más antigua primero.
+    /// Download and upload per second between the last readings, oldest first.
     totals: VecDeque<(u64, u64)>,
     has_tunnel: bool,
-    /// El túnel avisa de lo que pasa dentro. Los del núcleo no lo hacen.
+    /// The tunnel reports what goes on inside it. Kernel ones do not.
     tunnel_seen: bool,
     lost_events: u64,
-    /// Cuándo se hizo la primera foto: lo que ya estaba en ella no es nuevo.
+    /// When the first snapshot was taken: what was already in it is not new.
     first_processes_ms: Option<u64>,
     first_sockets_ms: Option<u64>,
     signatures: HashMap<String, Signature>,
     pending_paths: HashSet<String>,
-    /// Último flujo consultado por `stats_targets`.
+    /// Last flow looked up by `stats_targets`.
     stats_cursor: u64,
 }
 
-// Lo que el hilo le va dando.
+// What the thread feeds it.
 impl Monitor {
     pub fn new(coverage: Coverage) -> Self {
         Self {
@@ -108,7 +108,7 @@ impl Monitor {
         self.first_sockets_ms.get_or_insert(now_ms);
     }
 
-    /// Hay conexiones de procesos que no se conocen: toca volver a pedir la lista.
+    /// There are connections from unknown processes: time to ask for the list again.
     pub fn has_strangers(&self, sockets: &[Socket]) -> bool {
         let alive = |pid| {
             let key = self.processes.current(pid)?;
@@ -126,7 +126,7 @@ impl Monitor {
         self.flows.set_adapters(adapters);
     }
 
-    /// Sin adaptadores no se sabe la velocidad: repetir la última sería mentir.
+    /// Without adapters the speed is unknown: repeating the last one would be a lie.
     pub fn set_counters(&mut self, counters: Counters, now_ms: u64) {
         if counters.is_empty() {
             self.counters = None;
@@ -136,7 +136,7 @@ impl Monitor {
         let Some((last, last_ms)) = self.counters.replace((counters.clone(), now_ms)) else {
             return;
         };
-        // Adaptador por adaptador: uno que reaparece o se reinicia no es tráfico de ahora.
+        // Adapter by adapter: one that reappears or resets is not traffic from now.
         let mut grown = (0, 0);
         for (id, (down, up)) in counters {
             if let Some(last) = last.get(&id) {
@@ -169,7 +169,7 @@ impl Monitor {
         self.lost_events = lost;
     }
 
-    /// Conexiones a las que toca pedir RTT: por turnos, como mucho `max`.
+    /// Connections due an RTT request: in turns, at most `max`.
     pub fn stats_targets(&mut self, max: usize) -> Vec<(SocketAddr, SocketAddr)> {
         let mut targets: Vec<_> = self
             .flows
@@ -203,12 +203,12 @@ impl Monitor {
         }
     }
 
-    /// Programas cuya firma hay que comprobar. Cada uno se entrega una vez.
+    /// Programs whose signature must be checked. Each is handed out once.
     pub fn take_pending_paths(&mut self) -> Vec<String> {
         self.pending_paths.drain().collect()
     }
 
-    /// Cierra los segundos que hayan pasado y retira lo caducado.
+    /// Closes the seconds that have passed and removes what has expired.
     pub fn tick(&mut self, now_ms: u64) {
         self.processes.sample(now_ms);
         self.flows.expire(now_ms);
@@ -216,7 +216,7 @@ impl Monitor {
         self.processes.expire(now_ms, |key| in_use.contains(&key));
     }
 
-    /// Apunta el programa si el proceso es nuevo: su fichero pudo cambiar desde la última vez.
+    /// Records the program if the process is new: its file may have changed since last time.
     fn note_path(&mut self, info: &ProcessInfo) {
         let key = ProcessKey {
             pid: info.pid,
@@ -229,7 +229,7 @@ impl Monitor {
     }
 }
 
-// Lo que pregunta la interfaz.
+// What the interface asks for.
 impl Monitor {
     pub fn status(&self) -> Event {
         let open_flows = self.flows.iter().filter(|flow| flow.closed_ms.is_none());
@@ -253,14 +253,14 @@ impl Monitor {
         }
     }
 
-    /// Media de las dos últimas lecturas, como la de cada proceso.
+    /// Average of the last two readings, like that of each process.
     fn total(&self, side: impl Fn(&(u64, u64)) -> u64) -> Option<u64> {
         let count = self.totals.len() as u64;
         let sum: u64 = self.totals.iter().map(side).sum();
         sum.checked_div(count)
     }
 
-    /// Con VPN solo cuenta lo de dentro del túnel; si no, ganaría siempre la propia VPN.
+    /// With a VPN only what is inside the tunnel counts; otherwise the VPN itself would always win.
     fn top(&self) -> Option<TopProcess> {
         let mut rates: HashMap<&str, u64> = HashMap::new();
         for process in self.processes.iter() {
@@ -270,7 +270,7 @@ impl Monitor {
             };
             *rates.entry(&process.info.name).or_default() += down + up;
         }
-        // A igualdad, siempre el mismo.
+        // On a tie, always the same one.
         let (name, rate) = rates.into_iter().max_by_key(|&(name, rate)| (rate, name))?;
         (rate > 0).then(|| TopProcess {
             name: name.into(),
@@ -312,7 +312,7 @@ impl Monitor {
         let Some(process) = self.processes.get(key) else {
             return Event::Error {
                 code: ErrorCode::NotFound,
-                message: "el proceso ya no existe".into(),
+                message: "the process no longer exists".into(),
             };
         };
         let (down, up) = process.history();
@@ -325,8 +325,8 @@ impl Monitor {
         }
     }
 
-    /// Todo lo que cumple la consulta, y cuántas filas son. Sin línea de comandos:
-    /// suele llevar contraseñas y el fichero se comparte.
+    /// Everything matching the query, and how many rows there are. No command line:
+    /// it often contains passwords and the file gets shared.
     pub fn csv(&self, query: &Query, separator: char, now_ms: u64) -> Result<(String, u32), Event> {
         Ok(match query.view {
             View::Processes => {
@@ -395,7 +395,7 @@ impl Monitor {
         Ok((table, items))
     }
 
-    /// Sin ETW no se miden bytes: se dice que no se sabe, no que son cero.
+    /// Without ETW bytes are not measured: it says unknown, not zero.
     fn measured(&self, value: u64) -> Option<u64> {
         (self.coverage.level == Level::Full).then_some(value)
     }
@@ -419,11 +419,11 @@ impl Monitor {
     }
 }
 
-/// El cortafuegos no es cosa del monitor.
+/// The firewall is not the monitor's business.
 fn not_here() -> Event {
     Event::Error {
         code: ErrorCode::Unavailable,
-        message: "el cortafuegos no está en marcha".into(),
+        message: "the firewall is not running".into(),
     }
 }
 
@@ -448,7 +448,7 @@ pub(crate) fn endpoint(address: SocketAddr) -> Endpoint {
 struct ProcessTable<'a> {
     monitor: &'a Monitor,
     now_ms: u64,
-    /// Conexiones y puertos abiertos de cada proceso.
+    /// Open connections and ports of each process.
     counts: HashMap<ProcessKey, (u32, u32)>,
 }
 

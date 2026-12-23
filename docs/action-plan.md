@@ -1,0 +1,395 @@
+# VIGÍA — Action plan
+
+2026-11-10 · updated on 2026-12-23
+
+> Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW · "Vigía" is a working name
+
+## Where we are
+
+| Phase | Status | Plan |
+| --- | --- | --- |
+| 0 | Finished ([results](spikes/SUMMARY.md)) | [phase-0-plan.md](plans/phase-0-plan.md) |
+| 1 | Built; a week of real use is missing | [phase-1-plan.md](plans/phase-1-plan.md), [rust-ui-plan.md](plans/rust-ui-plan.md) |
+| 8, firewall only | Built; turning it on and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
+| 2 to 7, 9 and 10 | Not started | Written when each one starts |
+
+## The decision
+
+We are building **Vigía**: a single Windows application that answers the question that today forces you to open three tools: **"which process is talking to whom, through where, and what are they saying to each other?"**
+
+- **TCPView** says which connections each process has, but not how much traffic they move over time or what they contain.
+- **Process Explorer** says what each process is (path, signature, tree, services), but barely looks at the network.
+- **Wireshark** says what is inside each packet, but does not know which process it belongs to.
+
+The product is the **union** of those three views over a single data model: each packet belongs to a flow, each flow to a process, and each process has an identity. On top of that union go the four chosen extensions: history and alerts, GeoIP/ASN/reputation, active diagnostics and per-application blocking.
+
+Three things govern everything that follows.
+
+**The union is the product; parity with Wireshark is not.** Wireshark has more than 3,000 dissectors and a twenty-five year head start. Vigía dissects well the ~15 protocols that explain the great majority of desktop diagnoses and, for the rest, exports a pcapng annotated with each packet's process and opens it in Wireshark. Whenever the temptation of "one more dissector" appears, the default answer is no.
+
+**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Vigía has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap if the user installed it on their own and, if not, pktmon, which comes with Windows and passed test S3.
+
+**Cheap risks come before expensive work.** There are five technical questions that can invalidate parts of the plan. All are answered with throwaway prototypes in the first two weeks (Phase 0), before writing a line of product.
+
+### What this plan is not
+
+It is not a task-by-task implementation plan: that is written **per phase**, just before starting it, when what the previous one taught is already known. This document sets what is built, with which architecture, in which order, by which criterion each phase is considered finished, and what gets cut if the schedule tightens.
+
+## What you have decided and what I am assuming
+
+**Decided by you:**
+
+| Decision | Choice |
+| --- | --- |
+| Purpose | Product to distribute to real users |
+| Stack | All in Rust, nothing web: interface with egui (decided on 2026-12-22; before, Tauri and React) |
+| On-screen speed | Overlay with the speed and the application using the most ([design](rust-ui-design.md)) |
+| Capture and attribution | Npcap (packets) + ETW (which process), without our own driver |
+| Extensions | History and alerts · GeoIP/ASN/reputation · Active diagnostics · Block/cut per app |
+
+**My assumptions, correct them if they do not fit:**
+
+| Assumption | Why it matters |
+| --- | --- |
+| One person, estimates in full-time weeks | If there are more of you or it is part-time, the schedule rescales; the order does not change |
+| Technical target user: developers, system administrators, IT support, advanced users | Sets the interface's density and vocabulary; a general audience would call for another product |
+| Windows 10 22H2 and Windows 11, x64 only at first | ARM64 stays out until after 1.0 |
+| Interface in Spanish and English from the start | A product to distribute needs English; setting up the text catalog on day one is cheap, adding it later is not |
+| Only the local machine is observed | No remote capture, no agents, no hidden mode |
+
+**Product decisions still open** (none blocks Phase 0; all have a deadline in the roadmap):
+
+1. **Final name**, checking trademark and domain. Deadline: before the public beta.
+2. **License and model**: open or closed source, free or paid. It determines which dependencies can be used and which code signing route is available. Deadline: before Phase 5.
+3. **Code signing route**, which depends on the country and on whether there is a legal entity. Deadline: start of Phase 9.
+
+## What the product does
+
+### The two modes
+
+| | Monitor mode | Capture mode |
+| --- | --- | --- |
+| What it sees | Metadata: who talks to whom, how much, through which port | The content of each packet |
+| Source | ETW + IP Helper (Windows components) | Npcap, or the native backend if the spike passes |
+| Cost | Light, meant to be always on | Heavy, turned on on purpose |
+| Requires Npcap | No | Yes, except with the native backend |
+| Privacy | Stores no content | Stores content; indicator always visible |
+
+### Views
+
+| View | What it answers | Inherits from |
+| --- | --- | --- |
+| **Processes** | Process tree with path, command line, digital signature, user, hosted services; for each one: upload/download speed, connections, listening ports, DNS queries | Process Explorer |
+| **Connections** | All TCP/UDP connections live with process, state, ends, domain name, bytes, RTT and retransmissions; arrivals and departures highlighted | TCPView |
+| **Ports** | What is listening, on which address (local only or exposed to the network), whether the firewall allows it, and "why can't I use port X?" | TCPView + new |
+| **Proxies** | System proxy (WinINet), WinHTTP's, environment variables, PAC/WPAD, policies; effective proxy for a given URL; local proxies on loopback; VPN and tunnel adapters | New |
+| **Packets** | List, dissection tree and hexadecimal view, with a process column; follow flow; statistics per conversation and protocol | Wireshark |
+| **History** | Network usage per application and destination over time | New |
+| **Alerts** | New listening port, an app's first connection, destination with a bad reputation, usage spike, proxy or DNS change | New |
+| **Diagnostics** | Ping, traceroute, DNS tests, Wi-Fi quality and an assistant that locates at which hop the connection fails | New |
+
+### What Vigía does and the three tools do not
+
+1. **Filter packets by process**: `proc.name == "chrome.exe" and tls.sni contains "google"`.
+2. **Export pcapng with the process annotated on each packet**, readable in Wireshark.
+3. **Explain a taken port**: owner, HTTP.sys reservations (the "PID 4 listens on 80" case) and ranges excluded by Hyper-V/WSL.
+4. **Show the real exposure**: listening port + bind address + firewall rule = "reachable from the network" or not.
+5. **Resolve the effective proxy** for a specific URL, evaluating PAC/WPAD as Windows would.
+6. **Act from the table**: close a connection or block an application without leaving the view.
+
+### Out of scope for 1.0
+
+- Dissector parity with Wireshark. Way out: "Open in Wireshark".
+- TLS decryption.
+- Our own kernel driver.
+- What Process Explorer does outside the network: handles, DLLs, GPU, dumps.
+- Remote capture, local network scanning, device discovery.
+- Bandwidth limiting per application (requires a driver).
+- Telemetry, user account, any cloud service.
+- macOS, Linux, Windows ARM64.
+
+## Architecture
+
+```
+┌──────────────────── UI · Rust + egui · unprivileged ──────────────────────┐
+│  Processes · Connections · Ports · Proxies · Packets · History · ...      │
+│  virtualized tables · charts · overlay                                    │
+└──────────────────────────────────▲────────────────────────────────────────┘
+                                   │  protocol: commands ↓  batched events ↑
+                                   │  (same process in development · named pipe in production)
+┌──────────────────────────────────┴────────────────────────────────────────┐
+│                       Engine · Rust · privileged                          │
+│                                                                           │
+│  Sources        ETW · IP Helper · capture (Npcap | native | file)         │
+│                 proxy configuration · adapters · firewall · Wi-Fi         │
+│  Core           flow table · process attribution · dissection             │
+│                 filter language · packet store                            │
+│  Enrich         DNS and SNI → domain · GeoIP/ASN · reputation · signature │
+│  Persist        SQLite (history, alerts, settings) · pcapng               │
+│  Act            firewall rules · close connection · active probes         │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+### Five architecture decisions and why
+
+**1. The engine owns the data; the interface only requests windows.** A capture has millions of rows and the connection table changes hundreds of times per second. The interface never receives "everything": it subscribes to a view (sorting, filter, rows *i* to *j*) and the engine sends it grouped differences about 4 times per second. That is what lets the interface stay smooth at any volume.
+
+**2. The engine↔interface boundary is a message protocol from day one.** In development, engine and interface live in the same elevated process. In production, the engine moves to a Windows service and the interface runs unprivileged, talking over a named pipe. If the boundary is a serializable protocol from the start, that change is replacing the transport, not rewriting. The underlying reason: an elevated interface that also parses network traffic is not something that should be distributed.
+
+**3. Every Windows data source is behind a trait with a replay implementation.** Capture has three backends (Npcap, native, pcapng file); ETW and IP Helper have a "recorded" version. That way almost the whole engine is tested without administrator, without Npcap and in CI, where free Npcap cannot be installed silently.
+
+**4. Process attribution is late.** A packet is assigned to its flow instantly by the 5-tuple. The flow gets its process when ETW or the connection table confirm it, whichever comes first: 64 ms at the median and almost half a second at p95 (S2). The interface shows the process as soon as it is resolved. Cases without an owner (ICMP, packets dropped by the firewall, kernel traffic) are shown as such, not made up.
+
+**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, each dissector arrives with its fuzzing target, and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
+
+### Repository structure
+
+| Crate / folder | Responsibility | Depends on |
+| --- | --- | --- |
+| `vigia-protocol` | Command and event types between engine and interface | nothing |
+| `vigia-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
+| `vigia-filter` | Filter language: lexing, syntax, types, evaluation | nothing |
+| `vigia-engine` | Flow table, attribution, enrichment, store, alerts, SQLite. Defines the data source traits | `vigia-protocol`, `vigia-dissect`, `vigia-filter` |
+| `vigia-win` | Everything that touches Windows: ETW, IP Helper, capture, proxy, firewall, Wi-Fi, ICMP. Implements the engine's traits | `windows`, `vigia-engine` |
+| `vigia-cli` | Development tool: the engine without an interface, for tests and spikes | `vigia-engine` |
+| `vigia-app` | Interface with egui: main window, overlay and icon. Builds `vigia.exe`; in development it hosts the engine in the same process | `vigia-protocol`, `vigia-engine`, `vigia-win` |
+| `vigia-service` | Host of the engine as a Windows service (Phase 5) | `vigia-engine` |
+
+### Where each piece of data comes from
+
+Those marked with (S) were confirmed in the Phase 0 spikes.
+
+| Data | Source in Windows |
+| --- | --- |
+| Bytes per process and per connection (S) | ETW `Microsoft-Windows-Kernel-Network` in our own real-time session |
+| Connections and listening ports with PID (S) | `GetExtendedTcpTable` / `GetExtendedUdpTable`. Does not require administrator |
+| RTT and retransmissions per connection | `GetPerTcpConnectionEStats` |
+| Process start and end (so as not to miss short-lived ones) | ETW `Microsoft-Windows-Kernel-Process` |
+| Process identity | `QueryFullProcessImageName`, process token, `WinVerifyTrust`, `EnumServicesStatusEx` |
+| DNS queries per process | ETW `Microsoft-Windows-DNS-Client` |
+| Packets (S) | Npcap (`wpcap.dll` loaded on demand from `System32\Npcap`, which is outside the search path) or, if missing, pktmon's ETW events |
+| System and effective proxy | Internet Settings registry, `WinHttpGetIEProxyConfigForCurrentUser`, `WinHttpGetDefaultProxyConfiguration`, `WinHttpGetProxyForUrl` |
+| Adapters, routes, VPN/tunnels | `GetAdaptersAddresses`, `GetIpForwardTable2` |
+| Firewall rules | COM `INetFwPolicy2` |
+| HTTP.sys reservations | `HttpQueryServiceConfiguration` |
+| Ping and traceroute | `IcmpSendEcho2` / `Icmp6SendEcho2` |
+| Wi-Fi | Native WLAN API |
+| Close connection | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
+
+### External dependencies with conditions
+
+| Dependency | Condition | What we do |
+| --- | --- | --- |
+| **Npcap** | Free for the end user on up to 5 machines; not redistributable; no silent installer | It is not bundled. It is detected; if missing, it is explained and the official download is linked. Monitor mode does not need it |
+| **GeoIP/ASN** | DB-IP Lite: Creative Commons with attribution, monthly update. GeoLite2 has a more restrictive EULA | DB-IP Lite in MMDB format, with attribution in "About". Read its full terms before bundling |
+| **Reputation lists** | Each list has its license; some restrict commercial use | Review them one by one before including them. The lookup is always local: none of the user's IPs leaves the machine |
+| **Code signing** | Azure Artifact Signing (~$10/month) accepts individuals only in the US and Canada, and organizations in the US, Canada, the EU and the United Kingdom | Decide the route at the start of Phase 9: Artifact Signing with an entity, an OV certificate from a CA, or a signing program for open source if the project is (to be verified) |
+
+## Roadmap
+
+Each phase ends with a version that can be used. Estimates are weeks of one full-time person, with a margin of error of ±40%.
+
+| Phase | Delivers | Weeks | Cumulative | Version |
+| --- | --- | --- | --- | --- |
+| 0 | Risk spikes and skeleton | 2 | 2 | — |
+| 1 | Live monitor: processes, connections, ports, usage per app | 5 | 7 | 0.1 |
+| 2 | Proxies and network context | 2 | 9 | 0.2 |
+| 3 | Packet capture and dissection | 6 | 15 | 0.3 |
+| 4 | Unified filter language | 3 | 18 | 0.4 |
+| 5 | Background service, history and alerts | 5 | 23 | 0.5 |
+| 6 | GeoIP, ASN and reputation | 2 | 25 | 0.6 |
+| 7 | Active diagnostics | 3 | 28 | 0.7 |
+| 8 | Block and cut per application | 2 | 30 | 0.8 |
+| 9 | Product: installer, signing, updates, hardening | 4 | 34 | 0.9 beta |
+| 10 | Public beta → 1.0 | 3 | 37 | 1.0 |
+
+**Total: ~37 person-weeks.** First version that already replaces TCPView: week 7. First that covers the four things in the original request (usage per app, proxies, ports, packets): week 15.
+
+### Phase 0 — Risk spikes and skeleton (2 weeks)
+
+Five throwaway prototypes. Each answers a question with a number, and the code is thrown away.
+
+| Spike | Question | Test | Passes if | If it fails |
+| --- | --- | --- | --- | --- |
+| **S1 · Per-process usage** | Does ETW give reliable bytes per process from Rust? | Real-time ETW session that prints bytes/s per PID, compared with Resource Monitor during a download | Difference < 5% | Try the NT Kernel Logger with the TCP/IP network flag; if that fails too, the product loses its basis and is rethought |
+| **S2 · Packet ↔ process** | Can each Npcap packet be joined with its process? | Capture + ETW together with a browser, `curl`, DNS, ping and QUIC | ≥ 95% of packets and ≥ 99% of TCP bytes attributed | Complement with the connection table when a new flow is seen; measure again |
+| **S3 · Capture without Npcap** | Does real-time pktmon work as a native backend? | Consume its events and rebuild complete packets with direction and interface | Complete packets and losses < 1% at 50 Mbit/s | Capture requires Npcap and this is stated clearly; Monitor mode still does not need it |
+| **S4 · Interface under volume** | Can Tauri handle a table of a million rows fed live? | Fake engine that emits 20,000 rows/s in batches to a virtualized table | Scrolling at 60 fps, < 300 MB of memory | Move the batches to binary; if not enough, rethink the native interface |
+| **S5 · Privileges** | How is it elevated in development and how will it be split in production? | Tauri app with an administrator manifest; sketch of a service + named pipe with a round-trip message | Both things work | Adjust the transport design before Phase 1 |
+
+After the spikes, the real skeleton:
+
+- Git repository with the workspace of crates in the table above, empty but compiling.
+- CI in GitHub Actions (Windows): format, clippy without warnings, tests, `cargo-deny` for dependency licenses, frontend lint and types.
+- `vigia-protocol` with the first command/event pair and the file replay backend.
+- Environment check: Rust's MSVC toolchain, Visual Studio Build Tools, Npcap SDK for linking.
+
+**Exit criterion:** the five spikes have a written result (pass / fail + number), the decisions that depended on them are taken, and CI is green.
+
+### Phase 1 — Live monitor (5 weeks) → 0.1
+
+From Phase 0:
+
+- **Do not count the VPN twice.** Traffic appears in each program and again in the tunnel's process. Tunnels must be recognized and left out of the total.
+- **Record process starts** from the beginning: 2 of 30 short-lived processes had already ended when their name was requested.
+- **Keep loopback** (127.0.0.1) apart from network usage.
+- **Without administrator**, the connection table gives processes, connections and ports, but no bytes. The app opens all the same and offers to elevate.
+- **Our own table:** reused fixed-height rows and pages requested one at a time.
+
+- Engine: ETW session for network and processes; flow table; initial snapshot with `GetExtendedTcpTable`/`GetExtendedUdpTable`; process identity cache that outlives the process.
+- **Processes** view: tree, path, command line, signature, user, services inside each `svchost`, upload/download speed with a sparkline.
+- **Connections** view: state, ends, bytes, age; new and closed ones highlighted; RTT and retransmissions.
+- **Ports** view: listening by protocol, bind address, process, and a "local only / exposed" mark.
+- Detail panel of a process: its connections, its ports, its chart.
+- Simple text search in every table; copy and export to CSV.
+- Text catalog in Spanish and English; light and dark theme.
+
+**Exit criterion:** a week using it instead of TCPView without having to open TCPView again. Monitor mode below 2% of CPU when idle and 250 MB of memory on the reference machine; with only the overlay, below 0.5% and 100 MB. S2's attribution is repeated without a VPN.
+
+### Phase 2 — Proxies and network context (2 weeks) → 0.2
+
+- **Proxies** view: the user's WinINet configuration, the machine's WinHTTP, environment variables, PAC/WPAD, policies that force it; everything with its origin.
+- "Which proxy would be used for this URL?", resolved with the Windows API.
+- Detection of local proxies: processes listening on loopback that answer as an HTTP or SOCKS proxy. Probing only 127.0.0.1 and only at the user's request.
+- Active adapters, gateways, DNS servers, default route, VPN and tunnel adapters.
+- Domain names in the connection table, from the DNS queries each process made.
+- Extension of **Ports**: HTTP.sys reservations, excluded ranges, firewall state per port.
+
+**Exit criterion:** on a machine with a configured proxy, with PAC and with an active local proxy, the view shows all three correctly; "why can't I use port X?" gives the right cause in the four test cases (taken by a process, by HTTP.sys, by an excluded range, free).
+
+### Phase 3 — Packet capture and dissection (6 weeks) → 0.3
+
+- Capture backends: Npcap (including loopback) and pktmon when Npcap is absent. Interface selection, BPF capture filter, detection of missing Npcap with an installation guide.
+- pktmon requires administrator and only accepts one capture in the whole system: its state is checked beforehand and someone else's is not stopped. Before integrating it, measure its memory (it announces 704 MB) and test it on Windows 10 22H2.
+- Link type per adapter: Ethernet, IP without a header (VPN), loopback and 802.11 (Wi-Fi with pktmon).
+- Packet store: in memory with a configurable cap, spilling to a temporary file; index by time, flow and process; loss counter always visible.
+- Dissectors: Ethernet, 802.11 + LLC, VLAN, ARP, IPv4, IPv6, ICMP/ICMPv6, TCP, UDP, DNS/mDNS/LLMNR, DHCP, TLS handshake (SNI, ALPN, version), HTTP/1.x, initial QUIC (SNI), NTP, SSDP. Each with tests over real captures and its fuzzing target.
+- TCP tracking: setup time, retransmissions, resets, basic reassembly.
+- **Packets** view: virtualized list with a process column, dissection tree, synchronized hexadecimal, color rules.
+- Follow flow; statistics per conversation, end and protocol.
+- Open and save pcap/pcapng. On saving, each packet's process goes as a comment. "Open in Wireshark".
+- From connection to packets and from packet to process with one click.
+
+**Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng shows the process in Wireshark.
+
+### Phase 4 — Unified filter language (3 weeks) → 0.4
+
+- A single language for packets, connections and history, with a syntax close to Wireshark's so there is no other to learn: `proc.name == "node.exe" and tcp.port in {3000, 5173}`, `ip.dst in 10.0.0.0/8`, `dns.name matches "\.ru$"`.
+- Fields of our own that Wireshark does not have: `proc.*`, `flow.*`, `geo.*`, `rep.*`.
+- Compilation to a typed evaluator; errors with position and suggestion; field autocompletion.
+- Saved filters and color rules based on filters.
+
+**Exit criterion:** filter a million packets in less than 500 ms; every syntax error points at the exact column; the same filter works in the packet and connection views.
+
+### Phase 5 — Background service, history and alerts (5 weeks) → 0.5
+
+Here the engine separates from the interface, because history and alerts require watching with the window closed.
+
+- `vigia-service`: the engine as a Windows service; named pipe transport; control over who can connect (history reveals the destinations of all the machine's users, so access is restricted).
+- Starting access list: SYSTEM, administrators and the user with the `0x12019b` mask. The generic write permission would let any program impersonate the service (S5). Length limit per message.
+- The interface stops running elevated. Tray icon.
+- History in SQLite: per-minute aggregates of application × destination × port, metadata only; configurable retention and size cap; pause.
+- **History** view: usage per app and per destination over time, with zoom and comparison.
+- Alert engine: new listening port, an app's first outbound connection, unsigned binary with traffic, spike over the baseline, change of proxy, DNS or hosts file. Windows notifications; mute per rule.
+
+**Exit criterion:** a week running without memory leaks or uncontrolled database growth; each type of alert fires in its test case and not in the control case; an unprivileged user cannot read the history.
+
+### Phase 6 — GeoIP, ASN and reputation (2 weeks) → 0.6
+
+- Country and organization (ASN) per connection, with a local database.
+- Local reputation lists, with their source and date visible; periodic update.
+- New columns, filters (`geo.country`, `rep.listed`) and alerts: destination in a list, first contact with a country.
+- Map or breakdown of destinations by country and organization.
+- Attributions and third-party notices in "About".
+
+**Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing Vigía's own traffic).
+
+### Phase 7 — Active diagnostics (3 weeks) → 0.7
+
+- Continuous ping and traceroute with loss and latency per hop.
+- DNS tests: resolve against the system's server and against public ones, compare times and answers.
+- Wi-Fi: signal, channel, link speed, neighboring networks on the same channel.
+- Remote port check and inspection of a host's certificate chain (gives away TLS inspection in between).
+- **"Where does it fail?" assistant**: goes through adapter → IP → gateway → DNS → Internet → captive portal → proxy, and points at the first broken link with an explanation.
+
+**Exit criterion:** the assistant correctly locates the fault in six provoked scenarios (cable/Wi-Fi down, no DHCP, unreachable gateway, broken DNS, captive portal, proxy down).
+
+### Phase 8 — Block and cut per application (2 weeks) → 0.8
+
+**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It does the "block an application" part and its panel; the rest of this list is still pending, and the installer will have to remove the filters when uninstalling.
+
+- The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
+- Block an application, a destination or a port by creating rules in Windows Firewall, grouped under the product's name so they can be listed and undone.
+- Close a specific connection (IPv4) and end a process, with confirmation.
+- Panel of rules created by Vigía; undo with one click; when uninstalling, they are offered for deletion.
+
+**Exit criterion:** every action is visible and reversible from the panel; after uninstalling no orphan rule remains; no destructive action runs without confirmation.
+
+### Phase 9 — Product (4 weeks) → 0.9 beta
+
+- Installer (service, clean uninstall) and signed automatic updates.
+- Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
+- Security review of the service and the named pipe; long fuzzing campaign; performance and memory profiling.
+- Accessibility by keyboard and screen reader; review of both translations.
+- User guide, privacy statement, license, third-party notices.
+- Download website and publication on GitHub Releases and winget.
+
+**Exit criterion:** clean install, update and uninstall on freshly installed Windows 10 and 11; signed binaries; zero open critical findings in the security review.
+
+### Phase 10 — Public beta → 1.0 (3 weeks)
+
+- Beta with 20–30 users from the target audience; error channel.
+- Fixing what they find, by priority; no new features.
+- Version 1.0.
+
+**Exit criterion:** two weeks of beta without new critical errors, and at least half of the testers say they would keep using it.
+
+### If the schedule tightens: order of cuts
+
+From first to last to be sacrificed, moving the feature to a 1.x:
+
+1. Phase 8 (block and cut): useful, but Windows Firewall already exists.
+2. Phase 7 except the "where does it fail?" assistant.
+3. Phase 6 (GeoIP and reputation).
+4. Native capture backend.
+
+Never cut: process attribution, dissector fuzzing, the split into a service, code signing.
+
+## Quality
+
+| What | How |
+| --- | --- |
+| Dissectors | Tests with real captures kept in the repo; fuzzing from the day each one is born |
+| Engine | Integration tests replaying pcapng and recorded ETW events: deterministic, without administrator, in CI |
+| Filter language | Property tests: what is printed parses back the same; no input text causes a panic |
+| Interface | Component tests and an end-to-end walkthrough per view |
+| Performance | Benchmarks with a threshold in CI for dissection, filtering and flow table; a regression breaks the build |
+| Live | Manual checklist per version on Windows 10 and 11, with and without Npcap |
+| Supply chain | `cargo-deny` and `cargo-audit` on every change |
+
+## Risks
+
+| Risk | Likelihood | Impact | Response |
+| --- | --- | --- | --- |
+| Packet↔process attribution does not reach the target accuracy | Low | High | S2 attributed 100%, measured once with a VPN and once without it. The Windows table was wrong in 3 of 64 UDP flows: in Phase 3, ETW rules for UDP |
+| pktmon uses too much memory or fails on Windows 10 | Medium | Medium | S3 passed on Windows 11; checked when starting Phase 3. The product works without capture |
+| The interface is slow on modest machines | Low | Medium | On the development one it uses 0.10% of the processor ([measurements](phase-1-measurements.md)); it still has to be tried on a modest one |
+| Drift towards "another Wireshark" | High | High | Closed list of dissectors; "Open in Wireshark" as the way out |
+| A faulty dissector compromises a privileged process | Low | Very high | No `unsafe`, fuzzing, controlled degradation, service with a minimal surface |
+| Antivirus or SmartScreen block the app (capture tools raise suspicion) | High | High | Signing from the first beta; submission for analysis; gradual reputation |
+| No signing route available for your situation | Medium | High | Decision with a date (start of Phase 9) and alternatives already identified |
+| ETW loses events under heavy load | Medium | Medium | Size the buffers; count lost events and show them, never hide them |
+| One person's schedule stretches | High | Medium | Each phase delivers something usable; order of cuts already decided |
+| Misuse to spy on third parties | Low | Medium | Local machine only, visible capture indicator, no hidden mode, restricted access to history |
+
+## Next steps
+
+Finish [Phase 1](plans/phase-1-plan.md): a week using 0.1 instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Then, Phase 2.
+
+## Sources
+
+- Npcap license: <https://raw.githubusercontent.com/nmap/npcap/master/LICENSE> · <https://npcap.com/oem/redist>
+- Azure Artifact Signing, availability: <https://learn.microsoft.com/azure/artifact-signing/quickstart>
+- ETW TcpIp events: <https://learn.microsoft.com/en-ie/Windows/Win32/etw/tcpip>
+- `ferrisetw` crate: <https://docs.rs/ferrisetw>
+- DB-IP Lite: <https://db-ip.com/db/lite.php>

@@ -1,5 +1,5 @@
-//! Vigía en Archivos de programa: desde ahí la abre Windows como administrador, y ahí se guardan
-//! las decisiones. En una carpeta del usuario, cualquier programa suyo podría cambiarlas.
+//! Vigía in Program Files: from there Windows opens it as administrator, and there the decisions
+//! are saved. In a user folder, any program of theirs could change them.
 
 use std::{
     fs, io,
@@ -14,14 +14,14 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use crate::folders;
 
 pub const TASK: &str = "Vigía";
-/// Sin abrir la ventana principal.
+/// Without opening the main window.
 pub const BACKGROUND: &str = "--fondo";
 
 pub fn folder() -> io::Result<PathBuf> {
     Ok(folders::program_files()?.join("Vigía"))
 }
 
-/// Sin nada guardado, las de fábrica. Lo que no se entiende se aparta y da error.
+/// With nothing saved, the defaults. What cannot be understood is set aside and gives an error.
 pub fn load() -> io::Result<Rules> {
     read(&folder()?.join("decisiones.json"))
 }
@@ -44,22 +44,22 @@ fn read(file: &Path) -> io::Result<Rules> {
     })
 }
 
-/// Que nunca quede a medias.
+/// It must never end up half done.
 fn replace(file: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     let new = file.with_extension("nuevo");
     write(&new)?;
     fs::rename(new, file)
 }
 
-/// Copia este programa y hace que Windows lo abra al iniciar sesión, como administrador.
+/// Copies this program and has Windows open it at sign-in, as administrator.
 pub fn enable(task: &str) -> io::Result<()> {
     let folder = folder()?;
     fs::create_dir_all(&folder)?;
     let program = folder.join("vigia.exe");
     let own = std::env::current_exe()?;
-    // Aunque se haya abierto con otras mayúsculas: apartarse a sí mismo la dejaría sin copia.
+    // Even if opened with different capitals: setting itself aside would leave no copy.
     if !same(&own, &program) {
-        // Uno abierto no se puede sustituir, pero sí apartar.
+        // One that is open cannot be replaced, but it can be set aside.
         let old = program.with_extension("viejo");
         let _ = fs::remove_file(&old);
         let _ = fs::rename(&program, &old);
@@ -77,11 +77,11 @@ pub fn enable(task: &str) -> io::Result<()> {
 pub fn disable(task: &str) -> io::Result<()> {
     match schtasks(&["/Query", "/TN", task], None) {
         Ok(()) => schtasks(&["/Delete", "/F", "/TN", task], None),
-        Err(_) => Ok(()), // no estaba
+        Err(_) => Ok(()), // it was not there
     }
 }
 
-/// `false` si alguno no está.
+/// `false` if one is missing.
 fn same(one: &Path, other: &Path) -> bool {
     let real = |path| fs::canonicalize(path).ok();
     real(one).is_some_and(|one| real(other) == Some(one))
@@ -105,7 +105,7 @@ fn schtasks(arguments: &[&str], file: Option<&Path>) -> io::Result<()> {
 fn xml(program: &Path) -> String {
     let program = program.to_string_lossy();
     let program = program.replace('&', "&amp;").replace('<', "&lt;");
-    // S-1-5-32-544: los administradores. Prioridad 5: la normal; de fábrica sería menor.
+    // S-1-5-32-544: the administrators. Priority 5: normal; the default would be lower.
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -146,7 +146,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("Vigia.exe");
         let other = folder.path().join("vigia.EXE");
-        assert!(!same(&file, &other), "aún no está");
+        assert!(!same(&file, &other), "not there yet");
         fs::write(&file, "").unwrap();
         assert!(same(&file, &other));
         assert!(!same(&file, folder.path()));

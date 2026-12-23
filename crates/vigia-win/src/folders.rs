@@ -1,4 +1,4 @@
-//! Carpetas de Windows, preguntadas al sistema: las variables de entorno las cambia cualquiera.
+//! Windows folders, asked from the system: anyone can change the environment variables.
 
 use std::{ffi::OsString, io, os::windows::ffi::OsStringExt, path::PathBuf};
 
@@ -21,7 +21,7 @@ pub fn program_files() -> io::Result<PathBuf> {
 }
 
 fn known(id: &GUID) -> io::Result<PathBuf> {
-    // SAFETY: Windows devuelve una cadena terminada en cero, que se copia antes de soltarla.
+    // SAFETY: Windows returns a zero-terminated string, which is copied before freeing it.
     unsafe {
         let text = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)?;
         let path = OsString::from_wide(text.as_wide());

@@ -1,4 +1,4 @@
-//! Lo que necesita Windows para funcionar en una red. Puertos según la documentación de Microsoft:
+//! What Windows needs to work on a network. Ports according to Microsoft's documentation:
 //! "Service overview and network port requirements for Windows".
 
 use Program::{File, Service, System};
@@ -6,7 +6,7 @@ use Way::{In, Lan, Out};
 
 pub struct Rule {
     pub id: &'static str,
-    /// Si viene activa.
+    /// Whether it comes on.
     pub on: bool,
     pub parts: &'static [Part],
 }
@@ -15,25 +15,25 @@ pub struct Part {
     pub program: Program,
     pub way: Way,
     pub protocol: Option<u8>,
-    /// Vacío: todos.
+    /// Empty: all of them.
     pub ports: &'static [(u16, u16)],
 }
 
 pub enum Program {
     System,
-    /// Uno de los servicios que comparten `svchost.exe`.
+    /// One of the services that share `svchost.exe`.
     Service(&'static str),
-    /// En la carpeta del sistema.
+    /// In the system folder.
     File(&'static str),
 }
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Way {
-    /// Hacia ese puerto de otro equipo.
+    /// Towards that port on another machine.
     Out,
-    /// A ese puerto de este equipo.
+    /// To that port on this machine.
     In,
-    /// En los dos sentidos y con el puerto en cualquiera de los lados: anuncios en la red local.
+    /// Both ways and with the port on either side: announcements on the local network.
     Lan,
 }
 
@@ -78,7 +78,7 @@ pub static RULES: [Rule; 21] = [
         true,
         &[
             part(System, Lan, IGMP, &[]),
-            // Lo mismo en IPv6; el "puerto" es el tipo de mensaje.
+            // The same in IPv6; the "port" is the message type.
             part(System, Lan, ICMP_V6, &[(130, 132), (143, 143)]),
         ],
     ),
@@ -134,7 +134,7 @@ pub static RULES: [Rule; 21] = [
         true,
         &[
             part(Service("NlaSvc"), Out, TCP, WEB),
-            // Desde Windows 11 lo comprueba este otro.
+            // Since Windows 11 this other one checks it.
             part(Service("netprofm"), Out, TCP, WEB),
         ],
     ),
@@ -211,7 +211,7 @@ pub static RULES: [Rule; 21] = [
     ),
 ];
 
-/// Con la forma que espera el motor.
+/// In the form the engine expects.
 pub static DEFAULTS: [(&str, bool); RULES.len()] = {
     let mut defaults = [("", false); RULES.len()];
     let mut n = 0;

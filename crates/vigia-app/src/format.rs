@@ -1,4 +1,4 @@
-//! Cifras para leer. Lo que no se sabe es `—`, nunca 0.
+//! Figures to read. What is not known is `—`, never 0.
 
 use crate::texts::Lang;
 
@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(after(60), "1 min");
         assert_eq!(after(3_600), "1 h");
         assert_eq!(after(86_400), "1 d");
-        // El reloj de la ventana puede ir un poco por detrás del del motor.
+        // The window's clock may run slightly behind the engine's.
         assert_eq!(age(2_000, 1_000), "0 s");
     }
 }

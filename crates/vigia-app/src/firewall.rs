@@ -1,4 +1,4 @@
-//! La pestaña del cortafuegos.
+//! The firewall tab.
 
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Frame, Layout, Margin, Panel, RichText, ScrollArea, Ui,
@@ -19,13 +19,13 @@ const EVERY: f64 = 0.5;
 
 pub struct Firewall {
     status: Poll<(), FirewallStatus>,
-    /// Se ha pulsado "Desactivar" y falta confirmarlo.
+    /// "Turn off" was pressed and is still to be confirmed.
     leaving: bool,
-    /// Se ven las reglas de Windows.
+    /// The Windows rules are showing.
     rules: bool,
 }
 
-/// La orden y, si no se pudo, por qué.
+/// The command and, if it could not be done, why.
 pub fn command(ask: Ask, command: FirewallCommand) -> Result<FirewallStatus, String> {
     match ask(Command::Firewall(command)).into_iter().next() {
         Some(Event::Firewall(status)) => Ok(*status),
@@ -54,7 +54,7 @@ impl Firewall {
         self.status.refresh((), now, |()| status(ask));
     }
 
-    /// Cuántos programas esperan respuesta, si está encendido.
+    /// How many programs are waiting for an answer, if it is on.
     pub fn waiting(&self) -> Option<u32> {
         let on = self.status.value().filter(|status| status.on);
         on.map(|status| status.waiting)
@@ -78,12 +78,12 @@ impl Firewall {
         let mut action = None;
 
         for (n, text) in notices(&status, t).into_iter().enumerate() {
-            Panel::top(format!("aviso del cortafuegos {n}"))
+            Panel::top(format!("firewall notice {n}"))
                 .frame(strip)
                 .show(ui, |ui| ui.label(text));
         }
         if !status.available {
-            Panel::top("administrador").frame(strip).show(ui, |ui| {
+            Panel::top("administrator").frame(strip).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(t.fw_need_admin);
                     if ui.button(t.relaunch).clicked() {
@@ -93,12 +93,12 @@ impl Firewall {
             });
         }
         if status.on {
-            Panel::top("órdenes").frame(strip).show(ui, |ui| {
+            Panel::top("commands").frame(strip).show(ui, |ui| {
                 ui.horizontal(|ui| self.orders(ui, &status, table, t, &mut orders));
             });
             if self.rules {
                 let side = paper.inner_margin(12);
-                let panel = Panel::right("reglas").resizable(false).exact_size(340.0);
+                let panel = Panel::right("rules").resizable(false).exact_size(340.0);
                 panel.frame(side).show(ui, |ui| {
                     rules(ui, &status, t, &mut orders);
                 });
@@ -130,7 +130,7 @@ impl Firewall {
                 *message = t.fw_failed.replace("{why}", &why);
                 break;
             }
-            self.status = Poll::new(EVERY); // que se vea en el próximo fotograma
+            self.status = Poll::new(EVERY); // so it shows in the next frame
         }
         if self.status.value().is_none() {
             self.refresh(ui.input(|input| input.time), ask);
@@ -261,7 +261,7 @@ mod tests {
         lang: Lang,
     }
 
-    /// El estado canónico encendido, con algún cambio.
+    /// The canonical state turned on, with some change.
     fn answering(change: impl FnOnce(&mut FirewallStatus)) -> Fake {
         let mut events = canonical().into_iter();
         let mut event = events.find(|event| matches!(event, Event::Firewall(_)));
@@ -356,16 +356,20 @@ mod tests {
     fn the_buttons_apply_to_every_chosen_row() {
         let mut harness = stage(answering(|_| {}));
         click(&mut harness, "Permitir");
-        assert_eq!(orders(&harness), [], "sin nada elegido no hacen nada");
+        assert_eq!(
+            orders(&harness),
+            [],
+            "with nothing selected they do nothing"
+        );
         harness
             .get_by_label_contains("Discord.exe Pendiente")
             .click();
         harness.run_steps(4);
         harness
-            .get_by_label_contains("malo.exe Bloqueado")
+            .get_by_label_contains("rogue.exe Bloqueado")
             .click_modifiers(Modifiers::COMMAND);
         harness.run_steps(4);
-        let paths = [r"C:\Discord\Discord.exe", r"C:\malo.exe"];
+        let paths = [r"C:\Discord\Discord.exe", r"C:\rogue.exe"];
         for (button, decision) in [("Permitir", Decision::Allow), ("Bloquear", Decision::Block)] {
             harness.state_mut().fake.asked.clear();
             click(&mut harness, button);

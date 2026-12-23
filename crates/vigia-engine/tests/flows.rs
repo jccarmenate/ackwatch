@@ -116,7 +116,7 @@ fn tunnel_adapter_sets_scope() {
             tunnel: false,
         },
     ]);
-    // También los que se vieron antes de conocer el adaptador.
+    // Also those seen before the adapter was known.
     assert_eq!(only(&flows).scope, Scope::Tunnel);
     assert_eq!(tcp(&mut flows, vpn, REMOTE, true, 1, 0), Scope::Tunnel);
     assert_eq!(tcp(&mut flows, LOCAL, REMOTE, true, 1, 0), Scope::Network);
@@ -126,7 +126,7 @@ fn tunnel_adapter_sets_scope() {
 fn time_wait_keeps_owner() {
     let mut flows = Flows::default();
     flows.reconcile(&established(Some(7), TcpState::Established), owner_of, 0);
-    // ETW avisa del cierre, pero Windows la mantiene en la tabla.
+    // ETW reports the close, but Windows keeps it in the table.
     flows.close(addr(LOCAL), addr(REMOTE), 400);
     assert_eq!(only(&flows).closed_ms, Some(400));
     flows.reconcile(&established(None, TcpState::TimeWait), owner_of, 500);
@@ -184,7 +184,7 @@ fn udp_expires_when_idle() {
 #[test]
 fn flow_flood_is_bounded() {
     let mut flows = Flows::default();
-    // Antigua y callada, pero es una conexión abierta: no paga la avalancha.
+    // Old and quiet, but it is an open connection: it does not pay for the flood.
     flows.reconcile(&established(Some(7), TcpState::Established), owner_of, 0);
     let remote = |n: u32| SocketAddr::new(std::net::Ipv4Addr::from(0x0b00_0000 + n).into(), 6881);
     for n in 0..100_000 {
@@ -216,7 +216,7 @@ fn ports_come_from_listeners() {
             Some(4),
         ),
         socket(Proto::Udp, "0.0.0.0:5353", None, None, Some(7)),
-        // Dos programas pueden compartir un puerto UDP.
+        // Two programs can share a UDP port.
         socket(Proto::Udp, "0.0.0.0:5353", None, None, Some(8)),
     ];
     flows.reconcile(&sockets, owner_of, 0);

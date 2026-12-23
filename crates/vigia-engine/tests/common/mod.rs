@@ -1,5 +1,5 @@
-//! Capturas sintéticas en memoria, escritas a mano para no depender del lector.
-#![allow(dead_code)] // cada binario de pruebas usa solo una parte
+//! Synthetic in-memory captures, written by hand so as not to depend on the reader.
+#![allow(dead_code)] // each test binary uses only a part
 
 pub const THREE: &[(u64, usize)] = &[(1_000_000, 60), (1_000_500, 1514), (2_250_000, 42)];
 
@@ -9,7 +9,7 @@ fn put(out: &mut Vec<u8>, words: &[u32]) {
     }
 }
 
-/// pcap clásico, Ethernet, microsegundos. Cada paquete es (ts_us, longitud).
+/// Classic pcap, Ethernet, microseconds. Each packet is (ts_us, length).
 pub fn pcap_bytes(packets: &[(u64, usize)]) -> Vec<u8> {
     let mut out = Vec::new();
     put(&mut out, &[0xa1b2_c3d4, 0x0004_0002, 0, 0, 65_535, 1]);
@@ -21,12 +21,12 @@ pub fn pcap_bytes(packets: &[(u64, usize)]) -> Vec<u8> {
     out
 }
 
-/// pcapng con una interfaz Ethernet y la resolución por defecto (microsegundos).
+/// pcapng with one Ethernet interface and the default resolution (microseconds).
 pub fn pcapng_bytes(packets: &[(u64, usize)]) -> Vec<u8> {
     pcapng(packets, &[])
 }
 
-/// Igual, pero la interfaz declara `if_tsresol`; los tiempos van en esas unidades.
+/// Same, but the interface declares `if_tsresol`; times are in those units.
 pub fn pcapng_bytes_tsresol(packets: &[(u64, usize)], tsresol: u8) -> Vec<u8> {
     pcapng(packets, &[0x0001_0009, tsresol.into(), 0])
 }

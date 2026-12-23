@@ -1,8 +1,8 @@
-//! Las filas de cada vista.
+//! The rows of each view.
 
 use serde::{Deserialize, Serialize};
 
-/// El PID solo no identifica: Windows los reutiliza.
+/// The PID alone does not identify: Windows reuses them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ProcessKey {
     pub pid: u32,
@@ -25,7 +25,7 @@ pub struct ProcessRow {
     pub up_bytes: Option<u64>,
     pub connections: u32,
     pub ports: u32,
-    /// Bajada y subida sumadas, una muestra por segundo.
+    /// Download and upload added together, one sample per second.
     pub spark: Vec<u32>,
 }
 
@@ -63,7 +63,7 @@ pub struct FirewallRow {
     pub path: String,
     pub name: String,
     pub status: AppStatus,
-    /// Su último intento bloqueado. `None`: ninguno desde que se abrió Vigía.
+    /// Its last blocked attempt. `None`: none since Vigía was opened.
     pub remote: Option<Endpoint>,
     pub last_ms: Option<u64>,
     pub attempts: u64,
@@ -126,9 +126,9 @@ pub enum Scope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Exposure {
-    /// Solo acepta conexiones de este equipo.
+    /// It only accepts connections from this machine.
     Local,
-    /// Escucha en la red; el firewall puede estar bloqueándolo.
+    /// It listens on the network; the firewall may be blocking it.
     Exposed,
 }
 

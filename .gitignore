@@ -1,7 +1,7 @@
 target/
 .superpowers/
 
-# Capturas y trazas: nunca al repo, salvo fixtures de prueba
+# Captures and traces: never in the repo, except test fixtures
 *.etl
 *.pcap
 *.pcapng

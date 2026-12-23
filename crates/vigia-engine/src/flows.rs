@@ -1,4 +1,4 @@
-//! Tabla de flujos: quién habla con quién y cuánto.
+//! Flow table: who talks to whom and how much.
 
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
@@ -9,11 +9,11 @@ use vigia_protocol::{ProcessKey, Proto, Scope, TcpState};
 
 use crate::system::{Adapter, Socket, TcpStats};
 
-/// Lo cerrado sigue a la vista este tiempo, para que se vea irse.
+/// What is closed stays in view this long, so it can be seen leaving.
 pub const CLOSED_VISIBLE_MS: u64 = 2_000;
 pub const MAX_FLOWS: usize = 65_536;
 const UDP_IDLE_MS: u64 = 30_000;
-/// Margen antes de cerrar un TCP que no está en la tabla: ETW puede ir por delante.
+/// Grace before closing a TCP connection missing from the table: ETW may be ahead.
 const TABLE_LAG_MS: u64 = 1_000;
 
 type Key = (Proto, SocketAddr, SocketAddr);
@@ -28,7 +28,7 @@ pub struct Flow {
     pub tcp_state: Option<TcpState>,
     pub scope: Scope,
     pub first_seen_ms: u64,
-    /// Último tráfico. Estar en la tabla del sistema no cuenta.
+    /// Last traffic. Being in the system table does not count.
     pub last_seen_ms: u64,
     pub closed_ms: Option<u64>,
     pub down_bytes: u64,
@@ -36,7 +36,7 @@ pub struct Flow {
     pub stats: Option<TcpStats>,
 }
 
-/// Un puerto que espera: TCP en escucha o socket UDP abierto.
+/// A port that waits: listening TCP or an open UDP socket.
 #[derive(Debug, Clone)]
 pub struct Listener {
     pub proto: Proto,
@@ -55,8 +55,8 @@ pub struct Flows {
 }
 
 impl Flows {
-    /// Apunta tráfico. `bytes` es 0 al abrir una conexión.
-    #[allow(clippy::too_many_arguments)] // son los campos del evento
+    /// Records traffic. `bytes` is 0 when a connection opens.
+    #[allow(clippy::too_many_arguments)] // they are the event's fields
     pub fn traffic(
         &mut self,
         proto: Proto,
@@ -70,7 +70,7 @@ impl Flows {
         let flow = self.entry(proto, local, remote, now_ms);
         flow.last_seen_ms = now_ms;
         if proto == Proto::Udp {
-            flow.closed_ms = None; // solo estaba callado
+            flow.closed_ms = None; // it was only quiet
         }
         flow.owner = owner.or(flow.owner);
         if received {
@@ -88,7 +88,7 @@ impl Flows {
         }
     }
 
-    /// Contrasta con la tabla del sistema: añade lo que falta y cierra lo que ya no está.
+    /// Compares with the system table: adds what is missing and closes what is gone.
     pub fn reconcile(
         &mut self,
         sockets: &[Socket],
@@ -209,8 +209,8 @@ impl Flows {
         }
     }
 
-    /// Quita de golpe un 10 %, para no recorrer la tabla en cada alta de una avalancha.
-    /// Primero lo cerrado, luego UDP y, dentro de cada grupo, lo más antiguo.
+    /// Removes 10% in one go, so a flood does not walk the table on every addition.
+    /// Closed ones first, then UDP and, within each group, the oldest.
     fn make_room(&mut self) {
         let mut ranked: Vec<_> = self
             .flows
@@ -236,7 +236,7 @@ fn canonical(addr: SocketAddr) -> SocketAddr {
 }
 
 fn scope(tunnels: &HashSet<IpAddr>, local: SocketAddr, remote: SocketAddr) -> Scope {
-    // Hablar con la propia dirección tampoco sale del equipo.
+    // Talking to one's own address does not leave the machine either.
     if remote.ip().is_loopback() || remote.ip() == local.ip() {
         Scope::Loopback
     } else if tunnels.contains(&local.ip()) {

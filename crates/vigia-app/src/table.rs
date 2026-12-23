@@ -1,4 +1,4 @@
-//! La tabla de todas las vistas: solo pide y pinta las filas que se ven.
+//! The table for every view: it only requests and paints the rows in view.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -23,29 +23,29 @@ pub const EVERY: f64 = 0.25;
 const ROW: f32 = 24.0;
 const HEAD: f32 = 28.0;
 const PAD: f32 = 8.0;
-/// Filas de más por cada lado.
+/// Extra rows on each side.
 const EXTRA: usize = 20;
 const STEP: usize = 10;
 
-/// Con quién habla la ventana.
+/// Who the window talks to.
 pub type Ask<'a> = &'a mut dyn FnMut(Command) -> Vec<Event>;
 
 pub struct Table {
     view: View,
-    /// Dentro del detalle: solo lo de este proceso.
+    /// Inside the detail: only what belongs to this process.
     process: Option<ProcessKey>,
     pub sort: Option<Sort>,
     poll: Poll<(Query, Lang), Page>,
     top: f32,
     height: f32,
     scroll_to: Option<f32>,
-    /// Las filas elegidas y, por si dejan de verse, su texto.
+    /// The selected rows and, in case they go out of view, their text.
     selected: Vec<(String, String)>,
     active: Option<Active>,
     focus: bool,
 }
 
-/// Fila con el foco. `id` falta mientras no se haya cargado.
+/// Row with the focus. `id` is missing until it has been loaded.
 struct Active {
     index: usize,
     id: Option<String>,
@@ -72,21 +72,21 @@ impl Table {
         }
     }
 
-    /// Las claves de las filas elegidas.
+    /// The keys of the selected rows.
     pub fn selected(&self) -> impl Iterator<Item = &str> {
         self.selected.iter().map(|(id, _)| &**id)
     }
 
-    /// En el próximo fotograma recibe el teclado.
+    /// It gets the keyboard on the next frame.
     pub fn take_focus(&mut self) {
         self.focus = true;
     }
 
-    /// Devuelve el proceso de la fila que se ha abierto.
+    /// Returns the process of the row that was opened.
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, filter: &str, lang: Lang) -> Option<ProcessKey> {
         let id = ui
             .scope_id()
-            .with(("tabla", self.view as u8, self.process.is_some()));
+            .with(("table", self.view as u8, self.process.is_some()));
         self.refresh(ui, ask, filter, lang);
         if std::mem::take(&mut self.focus) {
             ui.memory_mut(|memory| memory.request_focus(id));
@@ -118,7 +118,7 @@ impl Table {
     }
 
     fn refresh(&mut self, ui: &Ui, ask: Ask, filter: &str, lang: Lang) {
-        // A saltos de 10 filas, para no preguntar en cada fotograma del desplazamiento.
+        // In steps of 10 rows, so as not to ask on every frame of the scroll.
         let top = self.scroll_to.unwrap_or(self.top);
         let offset = ((top / ROW) as usize / STEP * STEP).saturating_sub(EXTRA);
         let limit = (self.height / ROW).ceil() as usize + 2 * EXTRA + STEP;
@@ -141,7 +141,7 @@ impl Table {
         });
         ui.request_repaint_after_secs(EVERY as f32);
 
-        // La fila con el foco se reconoce por su clave: al reordenarse cambia de número.
+        // The focused row is recognized by its key: its number changes when reordered.
         let (Some(active), Some(page)) = (&mut self.active, self.poll.value()) else {
             return;
         };
@@ -211,7 +211,7 @@ impl Table {
         if ui.input(|input| input.events.contains(&egui::Event::Copy)) && !self.selected.is_empty()
         {
             let page = self.poll.value()?;
-            // De las que siguen cargadas, lo último que se sabe; del resto, lo que había al elegirlas.
+            // For those still loaded, the latest known; for the rest, what was there when selected.
             let latest = |(id, old): &(String, String)| {
                 let line = page.lines.iter().find(|line| line.id == *id);
                 line.map_or_else(|| old.clone(), copied)
@@ -263,7 +263,7 @@ impl Table {
         let mut touched = None;
         let mut opened = None;
         if let Some(page) = self.poll.value() {
-            let ui = &mut ui.new_child(UiBuilder::new().id_salt("filas"));
+            let ui = &mut ui.new_child(UiBuilder::new().id_salt("rows"));
             ui.set_clip_rect(ui.clip_rect().intersect(body));
             for (slot, line) in page.lines.iter().enumerate() {
                 let index = page.offset + slot;
@@ -274,7 +274,7 @@ impl Table {
                 }
                 let selected = self.selected.iter().any(|(id, _)| *id == line.id);
                 let active = self.active.as_ref().is_some_and(|row| row.index == index);
-                // Sin tabulador: se llega con las flechas.
+                // No Tab key: it is reached with the arrows.
                 let row = ui.interact(rect, id.with(slot), Sense::CLICK);
                 row.widget_info(|| {
                     WidgetInfo::selected(Role::Row, true, selected, spoken(line, lang))
@@ -336,7 +336,7 @@ impl Table {
         ui.painter().hline(head.x_range(), head.bottom(), below);
         for (n, (def, &(start, end))) in defs.iter().zip(&edges).enumerate() {
             let rect = Rect::from_x_y_ranges(start..=end, head.y_range());
-            self.header(ui, id.with(("columna", n)), rect, def, colors, lang);
+            self.header(ui, id.with(("column", n)), rect, def, colors, lang);
         }
 
         if self.poll.value().is_some() && total == 0 {
@@ -423,7 +423,7 @@ fn state_mark(state: RowState, lang: Lang) -> Option<&'static str> {
     }
 }
 
-/// La fila entera, como la oye quien no la ve.
+/// The whole row, as heard by someone who cannot see it.
 fn spoken(line: &Line, lang: Lang) -> String {
     let mut parts: Vec<_> = line.cells.iter().map(Cell::plain).collect();
     parts.insert(1, state_mark(line.state, lang).unwrap_or_default().into());
@@ -435,7 +435,7 @@ pub fn font(size: f32) -> FontId {
     FontId::proportional(size)
 }
 
-/// Devuelve si el texto no cabía.
+/// Returns whether the text did not fit.
 fn paint_cell(
     ui: &Ui,
     rect: Rect,
@@ -496,14 +496,14 @@ fn paint_cell(
     elided
 }
 
-/// Sin ejes ni texto: la velocidad ya está escrita al lado.
+/// No axes or text: the speed is already written beside it.
 fn spark(ui: &Ui, rect: Rect, values: &[u32], colors: &Palette) {
     let max = values.iter().copied().max().unwrap_or(0);
     if max == 0 {
         return;
     }
     let rect = rect.shrink2(vec2(0.0, 4.0));
-    // Un valor por segundo; el último es ahora.
+    // One value per second; the last one is now.
     let points = values.iter().rev().enumerate().map(|(ago, value)| {
         let x = rect.right() - ago as f32 / 59.0 * rect.width();
         pos2(
@@ -661,12 +661,12 @@ mod tests {
         assert_eq!(chosen(&harness), ["18-1"]);
         press(&mut harness, Key::End);
         assert_eq!(chosen(&harness), ["999-1"]);
-        harness.get_by_label_contains("proceso999");
+        harness.get_by_label_contains("process999");
         press(&mut harness, Key::PageUp);
         assert_eq!(chosen(&harness), ["981-1"]);
         press(&mut harness, Key::Home);
         assert_eq!(chosen(&harness), ["0-1"]);
-        harness.get_by_label_contains("proceso0 ");
+        harness.get_by_label_contains("process0 ");
     }
 
     #[test]
@@ -679,7 +679,7 @@ mod tests {
 
         let mut harness = many();
         for _ in 0..2 {
-            harness.get_by_label_contains("proceso3 ").click();
+            harness.get_by_label_contains("process3 ").click();
         }
         harness.run_steps(3);
         assert_eq!(harness.state().opened, Some(key(3)));
@@ -688,9 +688,9 @@ mod tests {
     #[test]
     fn copies_the_chosen_rows() {
         let mut harness = many();
-        harness.get_by_label_contains("proceso1 ").click();
+        harness.get_by_label_contains("process1 ").click();
         harness.run_steps(2);
-        let other = harness.get_by_label_contains("proceso4 ");
+        let other = harness.get_by_label_contains("process4 ");
         other.click_modifiers(Modifiers::COMMAND);
         harness.run_steps(2);
         harness.event(Input::Copy);
@@ -702,7 +702,7 @@ mod tests {
         });
         let line = |pid| {
             format!(
-                "proceso{pid}\t{pid}\t1,5 KB/s\t200 B/s\t\t1 MB\t2 KB\t12\t1\tVálida, Google LLC\tPC\\juan"
+                "process{pid}\t{pid}\t1,5 KB/s\t200 B/s\t\t1 MB\t2 KB\t12\t1\tVálida, Google LLC\tPC\\juan"
             )
         };
         assert_eq!(text, Some(&format!("{}\n{}", line(1), line(4))));
@@ -720,7 +720,7 @@ mod tests {
         harness.state_mut().table.take_focus();
         harness.run_steps(2);
         press(&mut harness, Key::ArrowDown);
-        assert_eq!(chosen(&harness), ["0-1"], "el siguiente, en el orden nuevo");
+        assert_eq!(chosen(&harness), ["0-1"], "the next one, in the new order");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Contra el Windows de verdad. Pasan con y sin administrador.
+//! Against the real Windows. They pass with and without administrator.
 
 use std::{
     collections::HashSet,
@@ -69,7 +69,7 @@ fn adapters_include_the_loopback_address() {
 
 #[test]
 fn a_second_copy_opens_the_first() {
-    let name = format!("vigia-prueba-{}", std::process::id());
+    let name = format!("vigia-test-{}", std::process::id());
     let first = single::claim(&name).unwrap().unwrap();
     let (tell, asked) = std::sync::mpsc::channel();
     first.on_open(move || tell.send(()).unwrap());
@@ -88,9 +88,9 @@ fn the_work_area_is_a_screen() {
     assert!(right - left >= 640 && bottom - top >= 400);
 }
 
-/// Mientras corre hay que descargar 3 MB, y nada más grande.
+/// While it runs, 3 MB must be downloaded, and nothing larger.
 #[test]
-#[ignore = "descargando"]
+#[ignore = "while downloading"]
 fn counters_grow_with_a_download() {
     let total = || -> u64 {
         let counters = adapters::counters().unwrap();
@@ -99,7 +99,7 @@ fn counters_grow_with_a_download() {
     let before = total();
     std::thread::sleep(std::time::Duration::from_secs(20));
     let grown = total() - before;
-    // Una sola vez aunque haya VPN.
+    // Only once even with a VPN.
     assert!((3_000_000..5_500_000).contains(&grown), "{grown}");
 
     let start = std::time::Instant::now();
@@ -107,7 +107,7 @@ fn counters_grow_with_a_download() {
     println!("counters(): {:?}, {grown} bytes", start.elapsed() / 20);
 }
 
-/// Cuánto cuesta leer las tablas: se hace dos veces por segundo.
+/// How much reading the tables costs: it is done twice a second.
 #[test]
 #[ignore = "release"]
 fn sockets_cost() {
@@ -117,7 +117,7 @@ fn sockets_cost() {
     }
     let rows = tables::sockets().unwrap().len();
     println!(
-        "sockets(): {:?} de media, {rows} filas",
+        "sockets(): {:?} on average, {rows} rows",
         start.elapsed() / 100
     );
     let tunnels = adapters::adapters()
@@ -125,7 +125,7 @@ fn sockets_cost() {
         .into_iter()
         .filter(|a| a.tunnel)
         .count();
-    println!("túneles activos: {tunnels}");
+    println!("active tunnels: {tunnels}");
 }
 
 #[test]
@@ -166,10 +166,10 @@ fn unreadable_processes_are_kept() {
             "{process:?}"
         );
     }
-    // Ni siquiera un administrador puede leer la ruta de estos.
+    // Not even an administrator can read the path of these.
     assert!(all.iter().any(|p| p.path.is_none()));
     println!(
-        "{} procesos, {} sin ruta",
+        "{} processes, {} without a path",
         all.len(),
         all.iter().filter(|p| p.path.is_none()).count()
     );
@@ -190,7 +190,7 @@ fn assert_signed_by_microsoft(path: &str) {
     assert!(signature.signer.unwrap().contains("Microsoft"));
 }
 
-/// No lleva la firma dentro: está en un catálogo de Windows.
+/// It does not carry the signature inside: it is in a Windows catalog.
 #[test]
 fn catalog_signature_is_valid() {
     assert_signed_by_microsoft(r"C:\Windows\System32\cmd.exe");
@@ -203,7 +203,7 @@ fn embedded_signature_is_valid() {
 
 fn verify_copy(from: &std::path::Path, change: impl FnOnce(&mut Vec<u8>)) -> Signature {
     let folder = tempfile::tempdir().unwrap();
-    let copy = folder.path().join("copia.exe");
+    let copy = folder.path().join("copy.exe");
     let mut bytes = std::fs::read(from).unwrap();
     change(&mut bytes);
     std::fs::write(&copy, bytes).unwrap();
@@ -226,7 +226,7 @@ fn tampered_file_is_not_valid() {
 
 #[test]
 fn missing_file_is_unknown() {
-    let signature = signature::verify(r"C:\no\existe.exe");
+    let signature = signature::verify(r"C:\does\not\exist.exe");
     assert_eq!(signature.status, SignatureStatus::Unknown);
 }
 
@@ -236,7 +236,7 @@ fn identity_cost() {
     let time = |name: &str, times: u32, work: &dyn Fn()| {
         let start = std::time::Instant::now();
         (0..times).for_each(|_| work());
-        println!("{name}: {:?} de media", start.elapsed() / times);
+        println!("{name}: {:?} on average", start.elapsed() / times);
     };
     time("process::all()", 20, &|| drop(process::all().unwrap()));
     time("services::by_pid()", 20, &|| {
@@ -250,7 +250,7 @@ fn identity_cost() {
     });
 }
 
-/// Las aplicaciones de la Store llevan la firma en un catálogo dentro de su paquete.
+/// Store applications carry the signature in a catalog inside their package.
 #[test]
 fn store_apps_are_signed() {
     let mut paths: Vec<_> = process::all()
@@ -262,11 +262,11 @@ fn store_apps_are_signed() {
     for path in &paths {
         let signature = signature::verify(path);
         assert_eq!(signature.status, SignatureStatus::Valid, "{path}");
-        // La Store firma algunas con un identificador en lugar de un nombre: no dice nada.
+        // The Store signs some with an identifier instead of a name: it says nothing.
         let signer = signature.signer.unwrap_or_default();
         assert_ne!(signer.matches('-').count(), 4, "{path}: {signer}");
     }
-    println!("{} aplicaciones de la Store", paths.len());
+    println!("{} Store applications", paths.len());
 }
 
 #[test]

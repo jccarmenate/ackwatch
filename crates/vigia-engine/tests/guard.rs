@@ -1,4 +1,4 @@
-//! El cortafuegos en marcha, con un Windows de mentira.
+//! The running firewall, with a fake Windows.
 
 use std::{
     io,
@@ -20,7 +20,7 @@ const OLD: &str = r"C:\Discord\app-1.0.1\Discord.exe";
 const NEW: &str = r"C:\Discord\app-1.0.2\Discord.exe";
 const HOUR: Duration = Duration::from_secs(3_600);
 
-/// Lo que ha pasado en el Windows de mentira.
+/// What has happened in the fake Windows.
 #[derive(Default)]
 struct World {
     saved: Rules,
@@ -28,7 +28,7 @@ struct World {
     not_admin: bool,
     apply_fails: bool,
     save_fails: bool,
-    /// Los filtros puestos; `None`: ninguno.
+    /// The filters in place; `None`: none.
     applied: Option<Rules>,
     applies: u32,
     autostart: Option<bool>,
@@ -42,7 +42,7 @@ struct FakeWall(Arc<Mutex<World>>);
 
 fn or_fail(fails: bool) -> io::Result<()> {
     match fails {
-        true => Err(io::Error::other("no quiere")),
+        true => Err(io::Error::other("refused")),
         false => Ok(()),
     }
 }
@@ -164,7 +164,7 @@ fn rows(guard: &Guard, query: &Query) -> Vec<FirewallRow> {
 }
 
 fn attempt(wall: &FakeWall, path: &str) {
-    let sink = wall.0.lock().unwrap().sink.clone().expect("sin vigilar");
+    let sink = wall.0.lock().unwrap().sink.clone().expect("not watching");
     sink(Attempt {
         path: path.into(),
         remote: "162.159.135.232:443".parse().unwrap(),
@@ -176,13 +176,13 @@ fn attempt(wall: &FakeWall, path: &str) {
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !done() {
-        assert!(Instant::now() < deadline, "no llega: {what}");
+        assert!(Instant::now() < deadline, "never happened: {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
 
 fn watching(wall: &FakeWall) {
-    wait("vigilar", || wall.0.lock().unwrap().sink.is_some());
+    wait("watch", || wall.0.lock().unwrap().sink.is_some());
 }
 
 #[test]
@@ -206,9 +206,9 @@ fn nothing_is_blocked_until_you_turn_it_on() {
         assert!(world.applied.as_ref().unwrap().on && world.saved.on);
     }
     let autostart = |wanted| wall.0.lock().unwrap().autostart == Some(wanted);
-    wait("arranque", || autostart(true));
+    wait("autostart", || autostart(true));
     assert!(!status(guard.command(FirewallCommand::Disable)).on);
-    wait("sin arranque", || autostart(false));
+    wait("no autostart", || autostart(false));
     let world = wall.0.lock().unwrap();
     assert_eq!((&world.applied, world.saved.on), (&None, false));
 }
@@ -221,7 +221,7 @@ fn failing_to_start_with_windows_is_said_but_it_still_blocks() {
     });
     let guard = Guard::start(Box::new(wall.clone()), HOUR);
     let problem = Some(FirewallProblem::Autostart);
-    wait("problema", || status(guard.status()).problem == problem);
+    wait("problem", || status(guard.status()).problem == problem);
     assert!(status(guard.status()).on && wall.0.lock().unwrap().applied.is_some());
 }
 
@@ -231,7 +231,7 @@ fn a_blocked_program_asks_and_the_answer_is_applied_and_kept() {
     let guard = Guard::start(Box::new(wall.clone()), HOUR);
     watching(&wall);
     attempt(&wall, NEW);
-    wait("aviso", || status(guard.status()).notice.is_some());
+    wait("notice", || status(guard.status()).notice.is_some());
     assert_eq!(rows(&guard, &query())[0].status, AppStatus::Pending);
     let after = status(guard.command(decide(NEW, Decision::Allow)));
     assert_eq!((after.notice, after.waiting), (None, 0));
@@ -249,12 +249,12 @@ fn an_updated_program_keeps_working_and_the_old_one_is_forgotten() {
     let guard = Guard::start(Box::new(wall.clone()), Duration::from_millis(300));
     watching(&wall);
     attempt(&wall, NEW);
-    wait("herencia", || {
+    wait("inheritance", || {
         wall.0.lock().unwrap().saved.find(NEW).is_some()
     });
     assert_eq!(status(guard.status()).notice, None);
     wall.0.lock().unwrap().gone.push(OLD.into());
-    wait("limpieza", || {
+    wait("cleanup", || {
         wall.0.lock().unwrap().saved.find(OLD).is_none()
     });
     let world = wall.0.lock().unwrap();
@@ -277,14 +277,14 @@ fn it_cleans_before_blocking_again() {
 
 #[test]
 fn what_cannot_be_applied_is_not_kept() {
-    for broken in ["filtros", "disco"] {
+    for broken in ["filters", "disk"] {
         let wall = world(|world| world.saved = allowed(&[OLD]));
         let guard = Guard::start(Box::new(wall.clone()), HOUR);
         watching(&wall);
         {
             let mut world = wall.0.lock().unwrap();
             match broken {
-                "filtros" => world.apply_fails = true,
+                "filters" => world.apply_fails = true,
                 _ => world.save_fails = true,
             }
         }
@@ -329,7 +329,7 @@ fn without_admin_it_only_looks() {
     assert_eq!((world.applies, &world.saved), (0, &allowed(&[OLD])));
 }
 
-/// Decir "apagado" con los filtros puestos dejaría sin red y sin explicación.
+/// Saying "off" with the filters in place would leave no network and no explanation.
 #[test]
 fn without_decisions_nothing_stays_blocked() {
     let wall = world(|world| {
@@ -337,7 +337,7 @@ fn without_decisions_nothing_stays_blocked() {
         world.applied = Some(allowed(&[OLD]));
     });
     let guard = Guard::start(Box::new(wall.clone()), HOUR);
-    wait("quitar", || wall.0.lock().unwrap().applied.is_none());
+    wait("remove", || wall.0.lock().unwrap().applied.is_none());
     assert!(!status(guard.status()).on);
 }
 
@@ -360,7 +360,7 @@ fn windows_rules_can_be_changed_one_by_one() {
     assert!(status(guard.command(change("windows_update", true))).windows[1].on);
     assert!(wall.0.lock().unwrap().saved.windows["windows_update"]);
     assert_eq!(
-        refused(guard.command(change("nada", true))),
+        refused(guard.command(change("nothing", true))),
         ErrorCode::BadRequest
     );
 }
@@ -368,17 +368,17 @@ fn windows_rules_can_be_changed_one_by_one() {
 #[test]
 fn programs_are_listed_pending_first_and_can_be_searched() {
     let wall = world(|world| {
-        world.saved = allowed(&[r"C:\zeta.exe", r"C:\alfa.exe"]);
-        world.saved.decide(r"C:\malo.exe", Decision::Block, None);
+        world.saved = allowed(&[r"C:\zeta.exe", r"C:\alpha.exe"]);
+        world.saved.decide(r"C:\rogue.exe", Decision::Block, None);
     });
     let guard = Guard::start(Box::new(wall.clone()), HOUR);
     watching(&wall);
     attempt(&wall, NEW);
-    attempt(&wall, r"C:\malo.exe");
-    wait("intento", || {
+    attempt(&wall, r"C:\rogue.exe");
+    wait("attempt", || {
         rows(&guard, &query())
             .iter()
-            .any(|row| row.name == "malo.exe" && row.attempts == 1)
+            .any(|row| row.name == "rogue.exe" && row.attempts == 1)
     });
     let names = |query: &Query| -> Vec<_> {
         rows(&guard, query)
@@ -388,7 +388,7 @@ fn programs_are_listed_pending_first_and_can_be_searched() {
     };
     assert_eq!(
         names(&query()),
-        ["Discord.exe", "alfa.exe", "malo.exe", "zeta.exe"]
+        ["Discord.exe", "alpha.exe", "rogue.exe", "zeta.exe"]
     );
     let mut by_attempts = query();
     by_attempts.sort = Some(Sort {
@@ -397,7 +397,7 @@ fn programs_are_listed_pending_first_and_can_be_searched() {
     });
     assert_eq!(
         names(&by_attempts),
-        ["Discord.exe", "malo.exe", "alfa.exe", "zeta.exe"]
+        ["Discord.exe", "rogue.exe", "alpha.exe", "zeta.exe"]
     );
     let mut searched = query();
     searched.filter = "discord.exe 162.159".into();
@@ -405,7 +405,7 @@ fn programs_are_listed_pending_first_and_can_be_searched() {
     let (csv, count) = guard.csv(&query(), ';').unwrap();
     assert_eq!(count, 4);
     assert!(
-        csv.contains("malo.exe;blocked;162.159.135.232:443;1;"),
+        csv.contains("rogue.exe;blocked;162.159.135.232:443;1;"),
         "{csv}"
     );
 }

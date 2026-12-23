@@ -1,4 +1,4 @@
-//! Los servicios en marcha: es lo que distingue un `svchost.exe` de otro.
+//! The running services: they are what tells one `svchost.exe` from another.
 
 use std::{collections::HashMap, io};
 
@@ -13,9 +13,9 @@ use windows::{
     core::{Owned, PCWSTR},
 };
 
-/// Nombres visibles de los servicios de cada proceso, en orden alfabético.
+/// Display names of each process's services, in alphabetical order.
 pub fn by_pid() -> io::Result<HashMap<u32, Vec<String>>> {
-    // SAFETY: el handle es nuestro y se cierra al soltarlo.
+    // SAFETY: the handle is ours and is closed when dropped.
     let manager = unsafe {
         Owned::new(OpenSCManagerW(
             PCWSTR::null(),
@@ -24,13 +24,13 @@ pub fn by_pid() -> io::Result<HashMap<u32, Vec<String>>> {
         )?)
     };
     let mut services = HashMap::<u32, Vec<String>>::new();
-    // 256 KB es lo máximo que admite cada llamada. De u64 por la alineación.
+    // 256 KB is the most each call accepts. As u64 for alignment.
     let mut buffer = vec![0_u64; 32 * 1024];
     let mut resume = 0;
     loop {
         let (mut needed, mut count) = (0, 0);
-        // SAFETY: `buffer` visto como bytes, y `count` filas escritas por Windows al principio;
-        // sus textos apuntan dentro del mismo búfer.
+        // SAFETY: `buffer` seen as bytes, and `count` rows written by Windows at the start;
+        // their texts point inside the same buffer.
         let (result, rows) = unsafe {
             let bytes =
                 std::slice::from_raw_parts_mut(buffer.as_mut_ptr().cast::<u8>(), buffer.len() * 8);
@@ -54,7 +54,7 @@ pub fn by_pid() -> io::Result<HashMap<u32, Vec<String>>> {
         }
         for row in rows {
             let pid = row.ServiceStatusProcess.dwProcessId;
-            // SAFETY: el nombre está en `buffer`, terminado en cero.
+            // SAFETY: the name is in `buffer`, zero-terminated.
             let name = unsafe { row.lpDisplayName.to_string() }.unwrap_or_default();
             if pid != 0 && !name.is_empty() {
                 services.entry(pid).or_default().push(name);

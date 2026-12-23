@@ -74,7 +74,7 @@ fn open_empty_capture_has_null_timestamps() {
 #[test]
 fn open_missing_file_is_not_found() {
     let dir = tempfile::tempdir().unwrap();
-    let events = open(&dir.path().join("no-existe.pcap"));
+    let events = open(&dir.path().join("missing.pcap"));
     assert_eq!(events.len(), 1);
     assert_error(&events[0], ErrorCode::NotFound);
 }
@@ -99,9 +99,9 @@ fn open_truncated_capture_reports_summary_then_truncated() {
 #[test]
 fn open_path_with_spaces_and_accents() {
     let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().join("Mis capturas ñ");
+    let folder = dir.path().join("My captures ñ");
     fs::create_dir(&folder).unwrap();
-    let path = folder.join("captura de José.pcap");
+    let path = folder.join("José's capture.pcap");
     fs::write(&path, pcap_bytes(THREE)).unwrap();
     assert_eq!(open(&path), [three_summary()]);
 }

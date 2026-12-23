@@ -1,4 +1,4 @@
-//! El cortafuegos en marcha: une las decisiones con los filtros del sistema.
+//! The running firewall: joins the decisions with the system filters.
 
 use std::{
     io,
@@ -18,16 +18,16 @@ use crate::{
     view,
 };
 
-/// Cada cuánto se buscan programas que ya no existen.
+/// How often programs that no longer exist are looked for.
 pub const CLEAN_EVERY: Duration = Duration::from_secs(3_600);
-/// Por cada limpieza se mira tantas veces si simplewall sigue ahí.
+/// For each cleanup, how many times to check whether simplewall is still there.
 const TICKS: u32 = 60;
-/// Avisos de Windows en espera. Si se llena se pierden: el programa volverá a intentarlo.
+/// Windows notices waiting. If it fills up they are lost: the program will try again.
 const QUEUE: usize = 10_000;
 
 enum News {
     Attempt(Attempt),
-    /// Se ha activado o desactivado.
+    /// It was turned on or off.
     Switched(bool),
     Stop,
 }
@@ -132,10 +132,7 @@ impl Shared {
     fn command(&mut self, command: FirewallCommand, now_ms: u64) -> Event {
         let refuse = |code, message: String| Event::Error { code, message };
         if !self.wall.available() {
-            return refuse(
-                ErrorCode::Unavailable,
-                "hace falta ser administrador".into(),
-            );
+            return refuse(ErrorCode::Unavailable, "administrator is required".into());
         }
         let done = match command {
             FirewallCommand::Enable => self.switch(true),
@@ -157,7 +154,7 @@ impl Shared {
                     .iter()
                     .any(|(known, _)| *known == id)
                 {
-                    return refuse(ErrorCode::BadRequest, format!("no hay ninguna regla {id}"));
+                    return refuse(ErrorCode::BadRequest, format!("there is no rule {id}"));
                 }
                 self.change(|firewall| {
                     firewall.rules.windows.insert(id, on);
@@ -182,7 +179,7 @@ impl Shared {
         Ok(())
     }
 
-    /// O queda aplicado y guardado, o todo sigue como estaba.
+    /// Either it ends up applied and saved, or everything stays as it was.
     fn change(&mut self, edit: impl FnOnce(&mut Firewall)) -> io::Result<()> {
         let before = self.firewall.rules.clone();
         edit(&mut self.firewall);
@@ -229,7 +226,7 @@ fn run(
     lock(shared).simplewall = (tools.simplewall)();
     {
         let mut shared = lock(shared);
-        // Sin decisiones se empieza apagado: que no siga bloqueando lo que pusieron.
+        // Without decisions it starts off: it must not keep blocking what they had set.
         if shared.problem == Some(FirewallProblem::Damaged) && shared.wall.available() {
             let _ = shared.wall.remove();
         }
@@ -238,18 +235,18 @@ fn run(
         tidy(shared, tools);
         {
             let mut shared = lock(shared);
-            // Siguen puestos desde la última vez, pero esta versión puede traer otros.
+            // They are still in place since last time, but this version may bring others.
             if shared.put().is_err() {
                 shared.problem = Some(FirewallProblem::Filters);
             }
             shared.watch();
         }
-        // También ahora: la copia que abre Windows puede ser de una versión anterior.
+        // Now too: the copy that Windows opens may be from an earlier version.
         autostart(shared, tools, true);
     }
     let mut next = Instant::now() + tick;
     for turn in 1_u32.. {
-        // Aunque no paren de llegar intentos.
+        // Even if attempts never stop arriving.
         while let left = next.saturating_duration_since(Instant::now())
             && !left.is_zero()
         {
@@ -272,14 +269,14 @@ fn run(
     }
 }
 
-/// Copiar el programa tarda: sin el cerrojo.
+/// Copying the program takes time: without the lock.
 fn autostart(shared: &Mutex<Shared>, tools: &WallTools, on: bool) {
     if (tools.autostart)(on).is_err() {
         lock(shared).problem = Some(FirewallProblem::Autostart);
     }
 }
 
-/// La firma tarda: se mira sin el cerrojo.
+/// The signature takes time: it is checked without the lock.
 fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: Clock) {
     let path = attempt.path.clone();
     if !lock(shared).firewall.attempt(attempt, clock.now_ms()) {
@@ -295,7 +292,7 @@ fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: C
     }
 }
 
-/// Fuera los programas que ya no existen. El disco puede tardar: se mira sin el cerrojo.
+/// Out go the programs that no longer exist. The disk may be slow: checked without the lock.
 fn tidy(shared: &Mutex<Shared>, tools: &WallTools) {
     let paths = {
         let shared = lock(shared);

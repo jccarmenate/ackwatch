@@ -1,0 +1,64 @@
+# Release checklist
+
+What the automated tests do not cover. Done with `target\release\vigia.exe`, not with the development build.
+
+## Opening and closing
+
+- [ ] Double click: opens without asking for permissions, with the basic mode notice, the total speed, and "—" in each program's bytes and speeds, never 0.
+- [ ] "Restart as administrator" and **cancel** the Windows prompt: the window stays the same.
+- [ ] Repeat and **accept**: a single window remains, without the notice and with speeds.
+- [ ] With one open, open another, with and without administrator: the first comes to the front and the second leaves.
+- [ ] With one open without administrator, open another with it: only the one that measures remains.
+- [ ] Close with the overlay in view: the overlay and the icon stay. Close with it hidden: the program ends.
+- [ ] After closing the elevated one, `logman query -ets` (as administrator) does not show `vigia-monitor`.
+- [ ] Kill it from Task Manager and open it again: it measures again.
+
+## Overlay and icon
+
+- [ ] It shows above the others, semi-transparent, and a click on it reaches the window underneath.
+- [ ] It does not appear in the taskbar or in Alt+Tab.
+- [ ] During a download, the second line names the program that is downloading. With a VPN too, and not the VPN.
+- [ ] Click on the icon: opens Vigía in front. Menu: corners, show or hide, quit.
+- [ ] With two screens at different scales, and when the scale changes, it stays in its corner of the main one.
+- [ ] When Windows Explorer restarts, the icon comes back.
+
+## Firewall
+
+Turning it on cuts the network for anything without permission: save your work first, and allow the VPN before anything else.
+
+- [ ] Without administrator, the tab explains it and does not let you turn it on.
+- [ ] Turn it on: `curl.exe` brings up the notice and does not connect. Allow: it connects. Names are resolved.
+- [ ] The notice does not take the focus from what is being typed, does not cover the overlay and does not appear with a full-screen game.
+- [ ] Block, allow and forget several rows at once from the tab.
+- [ ] Restart Windows: Vigía opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
+- [ ] Close Vigía completely: what is blocked stays blocked.
+- [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
+- [ ] Unplug a USB drive with an allowed program: it stays in the list.
+- [ ] Alongside simplewall: the tab says so, and a program needs permission in both.
+- [ ] Open a newer version as administrator: the copy in `Program Files\Vigía` is updated.
+- [ ] `vigia.exe --desactivar-cortafuegos`: the whole network comes back, and no "Vigía" task remains in Task Scheduler.
+- [ ] Turn it off from the tab: the same.
+
+## Data
+
+- [ ] Download a file of known size with `curl.exe`: the bytes received match, within 1%.
+- [ ] A browser's connections match those of `netstat -ano`.
+- [ ] Connect the VPN: "VPN on" appears and the total is not doubled. Disconnect it: it disappears.
+- [ ] Suspend the machine for a few minutes and resume: the chart shows a gap, not a spike.
+- [ ] An IPv6 connection shows its RTT.
+
+## Use
+
+- [ ] Keyboard only: change view, sort, search (Ctrl+F), move through the rows, open the detail with Enter and close it with Escape.
+- [ ] The four views, the detail and the notice in light and dark, in Spanish and English.
+- [ ] At 150% scale and with the window at its minimum (1020 × 600), nothing is cut off without a scroll bar.
+- [ ] Export with a search active and open the CSV in Excel with a double click: accents and columns are right.
+
+## Performance
+
+With the release version, as administrator and with Processes open: `.\tools\measure.ps1`.
+
+- [ ] Idle: less than 2% of the processor and 250 MB of private memory.
+- [ ] Closed, with only the overlay: less than 0.5% and 100 MB.
+- [ ] 60 s download: the status bar shows no lost events.
+- [ ] Between minutes 5 and 30 it grows less than 10 MB.

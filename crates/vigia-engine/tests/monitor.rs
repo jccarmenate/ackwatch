@@ -32,7 +32,7 @@ fn info(pid: u32, name: &str, parent_pid: u32) -> ProcessInfo {
         parent_pid,
         name: name.into(),
         path: Some(format!(r"C:\{name}")),
-        command_line: Some("--password=secreto".into()),
+        command_line: Some("--password=secret".into()),
         user: Some(r"PC\ana".into()),
     }
 }
@@ -44,7 +44,7 @@ fn key(pid: u32) -> ProcessKey {
     }
 }
 
-/// Chrome (10) es hijo de explorer (1); el túnel (20) y el sistema (4) van aparte.
+/// Chrome (10) is a child of explorer (1); the tunnel (20) and the system (4) are separate.
 fn monitor_with(coverage: Coverage) -> Monitor {
     let mut monitor = Monitor::new(coverage);
     let processes = vec![
@@ -133,10 +133,14 @@ fn top(monitor: &Monitor) -> Option<(String, u64)> {
 fn totals_come_from_the_adapters_even_in_basic_mode() {
     let mut monitor = monitor_with(BASIC);
     monitor.set_counters(Counters::from([(1, (5_000, 700)), (2, (0, 0))]), 1_000);
-    assert_eq!(totals(&monitor), (None, None), "con una lectura no se sabe");
+    assert_eq!(
+        totals(&monitor),
+        (None, None),
+        "one reading is not enough to know"
+    );
     monitor.set_counters(Counters::from([(1, (7_000, 900)), (2, (400, 0))]), 2_000);
     assert_eq!(totals(&monitor), (Some(2_400), Some(200)));
-    // Media de las dos últimas, como las de cada programa.
+    // Average of the last two, like those of each program.
     monitor.set_counters(Counters::from([(1, (7_000, 900)), (2, (400, 0))]), 4_000);
     assert_eq!(totals(&monitor), (Some(1_200), Some(100)));
     monitor.set_counters(Counters::from([(1, (7_000, 900)), (2, (400, 0))]), 5_000);
@@ -161,7 +165,7 @@ fn restarted_or_new_counters_are_not_a_peak() {
     monitor.set_counters(Counters::from([(1, (huge, huge))]), 1_000);
     monitor.set_counters(Counters::from([(1, (10, 10))]), 2_000);
     assert_eq!(totals(&monitor), (Some(0), Some(0)));
-    // Vuelve la wifi, con todo lo que ya llevaba contado.
+    // The Wi-Fi comes back, with everything it had already counted.
     monitor.set_counters(Counters::from([(1, (10, 10)), (2, (huge, huge))]), 3_000);
     assert_eq!(totals(&monitor), (Some(0), Some(0)));
 }
@@ -170,7 +174,7 @@ fn restarted_or_new_counters_are_not_a_peak() {
 fn the_top_application_adds_all_its_processes() {
     let mut monitor = monitor_with(FULL);
     monitor.set_adapters(&[]);
-    assert_eq!(top(&monitor), None, "sin tráfico");
+    assert_eq!(top(&monitor), None, "no traffic");
     monitor.apply(
         SourceEvent::ProcessStarted(info(11, "chrome.exe", 1)),
         1_000,
@@ -192,7 +196,7 @@ fn the_vpn_itself_is_never_the_top_application() {
     monitor.apply(traffic(20, WIFI, "203.0.113.1:1194", 1_050), 1_500);
     monitor.tick(2_000);
     assert_eq!(top(&monitor), Some(("chrome.exe".into(), 1_000)));
-    // En una pausa, lo que manda la VPN para seguir viva tampoco cuenta.
+    // During a pause, what the VPN sends to stay alive does not count either.
     monitor.apply(traffic(20, WIFI, "203.0.113.1:1194", 50), 3_500);
     monitor.tick(4_000);
     assert_eq!(top(&monitor), None);
@@ -331,7 +335,7 @@ fn basic_level_has_null_bytes() {
 #[test]
 fn existing_items_are_not_new() {
     let mut monitor = monitor_with(FULL);
-    monitor.apply(SourceEvent::ProcessStarted(info(30, "nuevo.exe", 1)), 5_000);
+    monitor.apply(SourceEvent::ProcessStarted(info(30, "new.exe", 1)), 5_000);
     let states = |now| {
         let rows = processes(&monitor, &query(View::Processes), now);
         rows.into_iter()
@@ -407,7 +411,7 @@ fn detail_has_history_and_command_line() {
         (process.connections, loopback_bytes, down),
         (2, Some(5), vec![70])
     );
-    assert_eq!(command_line.as_deref(), Some("--password=secreto"));
+    assert_eq!(command_line.as_deref(), Some("--password=secret"));
     let missing = monitor.detail(key(99), 2_000);
     assert!(matches!(
         missing,
@@ -430,7 +434,7 @@ fn csv_is_safe_to_open() {
     assert!(csv.starts_with("\u{feff}name,pid,"));
     assert!(csv.contains("\r\n\"'=cmd,\"\"x\"\"\",30,"));
     assert!(csv.ends_with("\r\n") && !csv.replace("\r\n", "").contains('\n'));
-    assert!(!csv.contains("secreto"));
+    assert!(!csv.contains("secret"));
 }
 
 #[test]
@@ -496,7 +500,7 @@ fn signature_is_checked_when_a_program_starts() {
         signer: Some("Google LLC".into()),
     };
     monitor.set_signature(r"C:\chrome.exe", valid.clone());
-    // El fichero pudo cambiar desde la última vez: se vuelve a mirar, sin perder lo sabido.
+    // The file may have changed since last time: it is checked again, without losing what is known.
     monitor.apply(
         SourceEvent::ProcessStarted(info(40, "chrome.exe", 1)),
         2_000,
@@ -506,7 +510,7 @@ fn signature_is_checked_when_a_program_starts() {
     assert_eq!((rows[0].key.pid, &rows[0].signature), (40, &valid));
 }
 
-/// Un sistema de mentira con un solo proceso.
+/// A fake system with a single process.
 struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>);
 
 impl SystemSource for FakeSystem {
@@ -517,7 +521,7 @@ impl SystemSource for FakeSystem {
         Ok(vec![info(10, "chrome.exe", 0)])
     }
     fn sockets(&mut self) -> io::Result<Vec<Socket>> {
-        Err(io::Error::other("no hay"))
+        Err(io::Error::other("there is none"))
     }
     fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
         Ok(vec![])
@@ -578,7 +582,7 @@ fn runner_feeds_and_stops() {
 #[test]
 fn export_writes_the_file() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("José y puertos.csv");
+    let path = dir.path().join("José and ports.csv");
     let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
     let export = |path: &std::path::Path| Command::ExportCsv {
         query: query(View::Processes),
@@ -595,7 +599,7 @@ fn export_writes_the_file() {
             .unwrap()
             .contains("chrome.exe;10;")
     );
-    let events = engine.handle(export(&dir.path().join("no existe").join("a.csv")));
+    let events = engine.handle(export(&dir.path().join("missing").join("a.csv")));
     assert!(matches!(
         events[..],
         [Event::Error {

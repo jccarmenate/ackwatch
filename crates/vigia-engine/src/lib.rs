@@ -1,4 +1,4 @@
-//! El motor: dueño de los datos. No conoce ninguna API de Windows.
+//! The engine: owner of the data. It knows no Windows API.
 
 pub mod firewall;
 pub mod flows;
@@ -34,7 +34,7 @@ impl Engine {
         Self::default()
     }
 
-    /// Con el monitor en marcha. Al soltar el motor, se para.
+    /// With the monitor running. Dropping the engine stops it.
     pub fn with_monitor(source: Box<dyn SystemSource>) -> Self {
         Self {
             runner: Some(Runner::start(source)),
@@ -57,7 +57,7 @@ impl Engine {
             }],
             Command::Hello { protocol } => vec![Event::Error {
                 code: ErrorCode::ProtocolMismatch,
-                message: format!("protocolo {protocol}, se esperaba {PROTOCOL_VERSION}"),
+                message: format!("protocol {protocol}, expected {PROTOCOL_VERSION}"),
             }],
             Command::OpenCapture { path } => match PcapFileSource::open(Path::new(&path)) {
                 Ok(source) => summarize(source),
@@ -93,7 +93,7 @@ impl Engine {
     }
 
     fn export(&self, query: &Query, path: &str, separator: char) -> Vec<Event> {
-        // El disco puede tardar: se escribe con el monitor ya libre.
+        // The disk may be slow: it is written once the monitor is free.
         let csv = match (&self.runner, &self.guard) {
             (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
             (Some(runner), _) => runner.ask(|monitor, now| monitor.csv(query, separator, now)),
@@ -112,11 +112,11 @@ impl Engine {
 fn unavailable() -> Event {
     Event::Error {
         code: ErrorCode::Unavailable,
-        message: "no está en marcha".into(),
+        message: "not running".into(),
     }
 }
 
-/// Si la captura se corta, devuelve el resumen de lo leído seguido del error.
+/// If the capture is cut short, returns the summary of what was read followed by the error.
 fn summarize(mut source: impl PacketSource) -> Vec<Event> {
     let (mut packets, mut bytes) = (0, 0);
     let (mut first_ts_us, mut last_ts_us) = (None, None);
@@ -125,7 +125,7 @@ fn summarize(mut source: impl PacketSource) -> Vec<Event> {
             Ok(Some(packet)) => {
                 packets += 1;
                 bytes += u64::from(packet.orig_len);
-                // Los paquetes pueden venir desordenados.
+                // Packets may come out of order.
                 first_ts_us =
                     Some(first_ts_us.map_or(packet.ts_us, |ts: u64| ts.min(packet.ts_us)));
                 last_ts_us = last_ts_us.max(Some(packet.ts_us));
@@ -147,14 +147,14 @@ fn error_event(error: SourceError) -> Event {
     let (code, message) = match error {
         SourceError::BadFormat => (
             ErrorCode::BadFormat,
-            "no es una captura válida o usa un formato no admitido".into(),
+            "not a valid capture, or it uses an unsupported format".into(),
         ),
         SourceError::Truncated => (
             ErrorCode::Truncated,
-            "la captura está cortada antes del final".into(),
+            "the capture is cut short before the end".into(),
         ),
         SourceError::Io(error) if error.kind() == ErrorKind::NotFound => {
-            (ErrorCode::NotFound, "el fichero no existe".into())
+            (ErrorCode::NotFound, "the file does not exist".into())
         }
         SourceError::Io(error) => (ErrorCode::Io, error.to_string()),
     };

@@ -1,0 +1,111 @@
+# Firewall · design
+
+Status: approved by the user (2026-12-23). Items marked with † were decided later, while writing it.
+
+## What and why
+
+Requested by the user: a firewall similar to simplewall; knowing what is trying to connect; that it cleans up
+by itself only when a program no longer exists (it was updated); and everything else as simplewall comes by default.
+Our reading: the point is to drop simplewall and have it all in Vigía.
+
+On the user's machine, simplewall 3.8.5 stores 470 programs and 237 no longer exist: 44 entries for `claude.exe`
+(3 exist) and 22 for Discord (1 exists). Of those 237, 173 are still allowed: whoever takes over that path would
+have a connection.
+
+It brings Phase 8 forward and changes its basis: the plan used Windows Firewall, which does not ask about outbound
+traffic.
+
+## What will be seen
+
+### Notice
+
+```
+Discord.exe wants to connect
+Discord Inc. (valid signature)
+162.159.135.232:443 · TCP · outbound
+[Allow]  [Block]  [Later]
+```
+
+- Above the other windows, without taking the focus. One at a time, with how many are waiting.
+- With no answer in 60 s it goes away and the program stays blocked and pending. "Later" does the same at once.
+- With a full-screen game or presentation it does not appear; the attempt stays in the list.
+- One notice per program, not per connection. A pending one notifies again after 15 minutes †.
+- Allow and Block apply to inbound and outbound, and to any destination. Block does not notify again.
+
+### Firewall tab
+
+- Off: what it does and a "Turn on" button. Without administrator, the button asks for it.
+- On: table of programs with status (pending, allowed, blocked), last destination, attempts, last time,
+  signature and path. Pending ones first. Buttons to allow, block and forget the selection. The same filter,
+  sorting, keyboard and copy as in the other tables.
+- Windows rules: a list with checkboxes, with the same defaults as simplewall.
+- "Turn off" removes all the filters and the automatic start. It does not touch other programs' filters.
+- If simplewall has filters in place, a notice: with both, a program needs permission in each.
+
+## Rules
+
+| By default, like simplewall | |
+| --- | --- |
+| Inbound and outbound | blocked, except what is allowed |
+| Connections inside the machine | allowed |
+| While Windows starts and with Vigía closed | blocked all the same |
+| Closed ports | do not answer (stealth mode) |
+| DNS, DHCP, IGMP, LLMNR, mDNS, NetBIOS, time, SSDP, UPnP, WS-Discovery, Internet indicator, certificates, local security (`lsass`), KMS | allowed |
+| Windows Update, Microsoft account, network printers, RDP, SMB, SNMP, IPsec | blocked, with a checkbox |
+| Windows telemetry | blocked ahead of any permission |
+
+The telemetry list is WindowsSpyBlocker's `data/firewall/spy.txt` (MIT, 167 addresses), with its license notice.
+No code or files are copied from simplewall (GPL-3).
+
+**Cleanup.** On opening and every hour, programs whose file no longer exists are removed, with their filters. Only if
+Windows says "does not exist": if the drive is missing or there is no permission to look, nothing is touched.
+
+**Updates.** A new program inherits the decision, allowed or blocked †, of another one if these match:
+
+- the file name;
+- the folder, ignoring numbers: `app-1.0.9170` and `app-1.0.9171` are the same;
+- the signer, with a valid signature in both. The old one's signer is saved when deciding, because later it is gone.
+
+Otherwise, it asks. Without a signature nothing is ever inherited. The new version's first attempt fails, because it is
+checked when seen blocked; the next one goes through.
+
+## Alternatives
+
+| Approach | For | Against |
+| --- | --- | --- |
+| **Windows filters (WFP)** (chosen) | Blocks and reports what was blocked; it is what simplewall uses; no driver to install | Each filter has to be programmed |
+| Windows Firewall | Little code | Does not report outbound traffic; on this machine it is off |
+| Our own driver | Could hold the connection until answered | Microsoft signature and risk of a blue screen; ruled out from the start |
+
+## How
+
+- **Engine** (`vigia-engine`): decisions, inheritance, cleanup and notice queue, with nothing from Windows.
+- **`vigia-win`**: filters, block reports, automatic start and full screen.
+- **Filters in their own group.** They are added and removed in a single operation: all or nothing. A block from another
+  firewall still rules, and so does ours.
+- **Automatic start †.** When turned on, `vigia.exe` is copied to `Program Files\Vigía` and a Windows task opens it at
+  sign-in, as administrator and without a window, only with the overlay and the icon. The copy is mandatory: an elevated
+  task pointing to a user folder would give administrator to any program that changes the file. For the same reason, the
+  decisions are saved there and not in the user's folder.
+- **Emergency exit †.** `vigia.exe --desactivar-cortafuegos` removes everything without opening the window.
+
+## Known limits
+
+- The connection cannot be held until you answer: the first attempt fails and the program has to retry.
+- The notice says `svchost.exe`, not which service inside it: Windows does not tell.
+- Allowing a program applies to that path: if it is replaced by another in the same place, it is still allowed. Like
+  simplewall.
+- If Vigía is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
+
+## Done when
+
+- Each rule above has its automated test or its line in the release checklist.
+- With test filters on this machine: a program that is not allowed does not connect and the notice appears; once allowed,
+  it connects; after turning off, no Vigía filter remains.
+- A program without administrator can change neither the decisions nor the file that starts by itself.
+- The memory and processor limits of Phase 1 are still met.
+
+## Out of scope
+
+Rules by IP or port, temporary permissions, logging to a file, importing simplewall's decisions and asking about each
+`svchost.exe` service.

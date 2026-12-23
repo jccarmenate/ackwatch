@@ -1,4 +1,4 @@
-//! Contratos de las fuentes de datos. `vigia-win` implementa las de Windows.
+//! Contracts of the data sources. `vigia-win` implements the Windows ones.
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LinkType {
@@ -9,7 +9,7 @@ pub enum LinkType {
 
 pub struct RawPacket {
     pub ts_us: u64,
-    /// Longitud en la red; `data` puede ser más corta si la captura tenía límite.
+    /// Length on the wire; `data` may be shorter if the capture had a limit.
     pub orig_len: u32,
     pub data: Vec<u8>,
 }
@@ -23,6 +23,6 @@ pub enum SourceError {
 
 pub trait PacketSource {
     fn link_type(&self) -> LinkType;
-    /// `Ok(None)` es el final. Tras un error no se debe seguir leyendo.
+    /// `Ok(None)` is the end. After an error, reading must not continue.
     fn next_packet(&mut self) -> Result<Option<RawPacket>, SourceError>;
 }

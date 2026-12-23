@@ -1,11 +1,11 @@
-//! Qué ventanas hay: abrir, cerrar y salir.
+//! Which windows there are: open, close and quit.
 
 use crate::{settings::Settings, tray::Act};
 
 pub struct Desk {
-    /// Si está abierta la ventana principal.
+    /// Whether the main window is open.
     pub open: bool,
-    /// Hay que ponerla delante de las demás.
+    /// It has to be brought in front of the others.
     pub front: bool,
     pub quit: bool,
 }
@@ -31,7 +31,7 @@ impl Desk {
         }
     }
 
-    /// Han cerrado la principal. Sin nada más que hacer, o sin icono desde el que volver, se termina.
+    /// The main window was closed. With nothing else to do, or no icon to come back from, it ends.
     pub fn closed(&mut self, busy: bool, tray: bool) {
         self.open = false;
         self.quit |= !(busy && tray);

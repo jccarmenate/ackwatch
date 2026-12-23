@@ -1,4 +1,4 @@
-//! Herramienta de desarrollo: el motor sin interfaz.
+//! Development tool: the engine without the interface.
 
 use std::{
     io::{self, BufRead, Write},
@@ -10,8 +10,8 @@ use vigia_engine::Engine;
 use vigia_protocol::{Command, ErrorCode, Event, ProcessRow, Query, View};
 use vigia_win::WindowsSource;
 
-const USAGE: &str = "uso:
-  vigia-cli summary <ruta>
+const USAGE: &str = "usage:
+  vigia-cli summary <path>
   vigia-cli pipe
   vigia-cli monitor [--seconds N] [--json]";
 
@@ -42,8 +42,8 @@ fn monitor_options(options: &[&str]) -> Option<(u64, bool)> {
     }
 }
 
-/// Cada segundo, el estado y los 10 procesos con más tráfico. Con `--json`, los eventos
-/// tal cual, incluidas las conexiones.
+/// Every second, the status and the 10 processes with the most traffic. With `--json`, the events
+/// as they are, connections included.
 fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
     let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));
     let mut stdout = io::stdout().lock();
@@ -121,11 +121,11 @@ fn seconds(ts_us: Option<u64>) -> String {
     })
 }
 
-/// Un comando JSON por línea en la entrada, un evento JSON por línea en la salida.
+/// One JSON command per input line, one JSON event per output line.
 fn pipe() -> io::Result<ExitCode> {
     let mut engine = Engine::new();
     let mut stdout = io::stdout().lock();
-    // Por bytes y no por texto: una línea que no sea UTF-8 no debe cerrar el canal.
+    // By bytes and not by text: a line that is not UTF-8 must not close the channel.
     for line in io::stdin().lock().split(b'\n') {
         let events = match serde_json::from_slice(&line?) {
             Ok(cmd) => engine.handle(cmd),

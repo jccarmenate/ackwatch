@@ -1,4 +1,4 @@
-//! Qué columnas tiene cada vista y qué pone en cada celda.
+//! Which columns each view has and what goes in each cell.
 
 use vigia_protocol::{
     AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, PortRow, ProcessKey,
@@ -23,18 +23,18 @@ pub enum Tone {
 pub struct Cell {
     pub text: String,
     pub tone: Tone,
-    /// Sangría del árbol.
+    /// Tree indent.
     pub indent: f32,
-    /// En pequeño, detrás.
+    /// In small type, after it.
     pub note: String,
-    /// En un recuadro, detrás.
+    /// In a box, after it.
     pub mark: Option<&'static str>,
     pub help: Option<&'static str>,
     pub spark: Option<Vec<u32>>,
 }
 
 impl Cell {
-    /// Lo que se copia y lo que oye quien no ve la tabla.
+    /// What is copied and what someone who cannot see the table hears.
     pub fn plain(&self) -> String {
         let parts = [&self.text, &self.note, self.mark.unwrap_or_default()];
         let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
@@ -65,7 +65,7 @@ pub struct Page {
 }
 
 pub struct ColumnDef {
-    /// Sin él no se puede ordenar.
+    /// Without it, it cannot be sorted.
     pub id: Option<Column>,
     pub label: fn(&'static Texts) -> &'static str,
     pub width: f32,
@@ -132,7 +132,7 @@ static FIREWALL: [ColumnDef; 7] = [
     column(Some(Column::Path), |t| t.path, 400.0, false),
 ];
 
-/// Dentro del detalle de un proceso (`nested`) sobran las columnas que dicen cuál es.
+/// Inside a process's detail (`nested`) the columns that say which one it is are not needed.
 pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
     match (view, nested) {
         (View::Processes, _) => &PROCESSES,
@@ -144,7 +144,7 @@ pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
     }
 }
 
-/// La columna que se queda con el ancho que sobra.
+/// The column that takes the leftover width.
 pub fn growing(view: View, nested: bool) -> usize {
     match (view, nested) {
         (View::Ports, false) => 4,
@@ -153,7 +153,7 @@ pub fn growing(view: View, nested: bool) -> usize {
     }
 }
 
-/// `None` si no son filas.
+/// `None` if they are not rows.
 pub fn page(event: Event, nested: bool, lang: Lang, now_ms: u64) -> Option<Page> {
     let (total, offset, lines) = match event {
         Event::ProcessRows {
@@ -335,7 +335,7 @@ pub fn endpoint(end: &Endpoint) -> String {
     }
 }
 
-/// Como lo escribe `netstat`, sin traducir: es lo que se busca.
+/// As `netstat` writes it, untranslated: that is what people search for.
 fn netstat(state: TcpState) -> String {
     let mut text = String::new();
     for letter in format!("{state:?}").chars() {

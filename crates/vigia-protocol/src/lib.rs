@@ -1,6 +1,6 @@
-//! Comandos y eventos entre el motor y la interfaz.
+//! Commands and events between the engine and the interface.
 //!
-//! Lo que no se sabe viaja como `null`, nunca como 0. Los `_rate` son bytes por segundo.
+//! What is not known travels as `null`, never as 0. The `_rate` fields are bytes per second.
 
 mod rows;
 
@@ -24,18 +24,18 @@ pub enum Command {
     ProcessDetail {
         process: ProcessKey,
     },
-    /// Exporta todo lo que cumple la consulta: ignora `offset` y `limit`.
+    /// Exports everything matching the query: ignores `offset` and `limit`.
     ExportCsv {
         query: Query,
         path: String,
-        /// El de la región de quien exporta: con otro, Excel lo abre en una sola columna.
+        /// The one of the exporter's region: with another, Excel opens it in a single column.
         separator: char,
     },
     FirewallStatus,
     Firewall(FirewallCommand),
 }
 
-/// Contestan con el estado en que queda, o con un error y todo como estaba.
+/// They answer with the resulting state, or with an error and everything as it was.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum FirewallCommand {
@@ -45,15 +45,15 @@ pub enum FirewallCommand {
         path: String,
         decision: Decision,
     },
-    /// Que no avise durante un rato.
+    /// Not to notify for a while.
     Later {
         path: String,
     },
-    /// Como si nunca se hubiera contestado.
+    /// As if it had never been answered.
     Forget {
         path: String,
     },
-    /// Una de las reglas de Windows.
+    /// One of the Windows rules.
     Windows {
         id: String,
         on: bool,
@@ -65,7 +65,7 @@ pub struct Query {
     pub view: View,
     pub filter: String,
     pub sort: Option<Sort>,
-    /// Limita conexiones y puertos a un proceso.
+    /// Limits connections and ports to one process.
     pub process: Option<ProcessKey>,
     pub offset: u32,
     pub limit: u32,
@@ -115,7 +115,7 @@ pub enum Column {
     Path,
 }
 
-// Los u64 viajan como números JSON: exactos mientras no pasen de 2^53.
+// u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "evt", rename_all = "snake_case")]
 pub enum Event {
@@ -133,10 +133,10 @@ pub enum Event {
         level: Level,
         reason: Option<BasicReason>,
         lost_events: u64,
-        /// Lo que pasa por los adaptadores físicos: se sabe también sin administrador.
+        /// What goes through the physical adapters: also known without administrator.
         down_rate: Option<u64>,
         up_rate: Option<u64>,
-        /// La aplicación que más usa la red ahora. `None`: ninguna, o no se mide.
+        /// The application using the network the most now. `None`: none, or not measured.
         top: Option<TopProcess>,
         tunnel: bool,
         processes: u32,
@@ -168,7 +168,7 @@ pub enum Event {
         process: Box<ProcessRow>,
         command_line: Option<String>,
         loopback_bytes: Option<u64>,
-        /// Una muestra por segundo, la más antigua primero.
+        /// One sample per second, oldest first.
         down: Vec<u32>,
         up: Vec<u32>,
     },
@@ -181,7 +181,7 @@ pub enum Event {
     },
 }
 
-/// Lo que se puede hacer con un programa que quiere conectarse.
+/// What can be done with a program that wants to connect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Decision {
@@ -192,12 +192,12 @@ pub enum Decision {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FirewallStatus {
     pub on: bool,
-    /// Se puede cambiar: hace falta ser administrador.
+    /// It can be changed: being administrator is required.
     pub available: bool,
-    /// simplewall tiene filtros puestos: un programa necesita permiso en los dos.
+    /// simplewall has filters in place: a program needs permission in both.
     pub simplewall: bool,
     pub windows: Vec<WindowsRule>,
-    /// Programas sin decisión.
+    /// Programs without a decision.
     pub waiting: u32,
     pub notice: Option<Notice>,
     pub problem: Option<FirewallProblem>,
@@ -209,38 +209,38 @@ pub struct WindowsRule {
     pub on: bool,
 }
 
-/// Lo que no funciona aunque el cortafuegos siga como estaba.
+/// What does not work even though the firewall stays as it was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FirewallProblem {
-    /// No se pudo leer lo guardado.
+    /// What was saved could not be read.
     Damaged,
-    /// No se pudieron poner los filtros.
+    /// The filters could not be put in place.
     Filters,
-    /// Bloquea, pero no se sabe qué.
+    /// It blocks, but it is not known what.
     Watch,
-    /// No arrancará con Windows.
+    /// It will not start with Windows.
     Autostart,
 }
 
-/// Un programa bloqueado que espera respuesta.
+/// A blocked program waiting for an answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Notice {
     pub path: String,
     pub name: String,
     pub signature: Signature,
     pub remote: Endpoint,
-    /// `None`: ni TCP ni UDP, como un ping.
+    /// `None`: neither TCP nor UDP, like a ping.
     pub proto: Option<Proto>,
     pub inbound: bool,
-    /// Cuántos esperan detrás.
+    /// How many are waiting behind it.
     pub more: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TopProcess {
     pub name: String,
-    /// Bajada más subida.
+    /// Download plus upload.
     pub rate: u64,
 }
 
@@ -248,7 +248,7 @@ pub struct TopProcess {
 #[serde(rename_all = "snake_case")]
 pub enum Level {
     Full,
-    /// Sin ETW: procesos, conexiones y puertos, pero no bytes.
+    /// Without ETW: processes, connections and ports, but no bytes.
     Basic,
 }
 
@@ -269,6 +269,6 @@ pub enum ErrorCode {
     BadFormat,
     Truncated,
     Io,
-    /// El monitor no está en marcha.
+    /// The monitor is not running.
     Unavailable,
 }

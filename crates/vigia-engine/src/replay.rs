@@ -1,4 +1,4 @@
-//! Reproducción de capturas guardadas (pcap y pcapng).
+//! Playback of saved captures (pcap and pcapng).
 
 use std::{
     fs::File,
@@ -48,7 +48,7 @@ impl<R: Read> PcapFileSource<R> {
 
         let (reader, link) = if is_pcapng {
             let mut reader = PcapNgReader::new(reader)?;
-            // La interfaz va siempre antes que el primer paquete.
+            // The interface always comes before the first packet.
             while reader.interfaces().is_empty() {
                 reader.next_block().ok_or(SourceError::BadFormat)??;
             }
@@ -87,7 +87,7 @@ fn next_pcap<R: Read>(reader: &mut PcapReader<R>) -> Result<Option<RawPacket>, S
         TsResolution::MicroSecond => 1,
         TsResolution::NanoSecond => 1000,
     };
-    // Lectura "raw": la validada rechaza los paquetes más largos que el snaplen.
+    // "Raw" read: the validated one rejects packets longer than the snaplen.
     let Some(packet) = reader.next_raw_packet().transpose()? else {
         return Ok(None);
     };
@@ -102,12 +102,12 @@ fn next_pcapng<R: Read>(reader: &mut PcapNgReader<R>) -> Result<Option<RawPacket
     while let Some(block) = reader.next_block().transpose()? {
         let packet = match block {
             Block::EnhancedPacket(packet) => packet,
-            // shortcut: formatos de paquete obsoletos, se avisa en vez de omitirlos;
-            // implementarlos si aparece una captura real que los use.
+            // shortcut: obsolete packet formats, reported instead of skipped;
+            // implement them if a real capture that uses them turns up.
             Block::SimplePacket(_) | Block::Packet(_) => return Err(SourceError::BadFormat),
             _ => continue,
         };
-        // pcap-file 2 guarda aquí los ticks sin convertir, sea cual sea la resolución.
+        // pcap-file 2 keeps the unconverted ticks here, whatever the resolution.
         let ticks = packet.timestamp.as_nanos();
         let (interface_id, orig_len) = (packet.interface_id, packet.original_len);
         let data = packet.data.into_owned();
@@ -130,7 +130,7 @@ fn next_pcapng<R: Read>(reader: &mut PcapNgReader<R>) -> Result<Option<RawPacket
     Ok(None)
 }
 
-/// `if_tsresol`: 10^-n, o 2^-n si el bit alto está activo.
+/// `if_tsresol`: 10^-n, or 2^-n if the high bit is set.
 fn ticks_to_us(ticks: u128, tsresol: u8) -> Option<u64> {
     let base: u128 = if tsresol & 0x80 == 0 { 10 } else { 2 };
     let ticks_per_sec = base.checked_pow((tsresol & 0x7f).into())?;

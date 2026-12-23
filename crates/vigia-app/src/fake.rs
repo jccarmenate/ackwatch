@@ -1,16 +1,16 @@
-//! Un motor de mentira para las pruebas: responde con los mensajes canónicos del protocolo.
+//! A fake engine for the tests: it answers with the protocol's canonical messages.
 
 use vigia_protocol::{Command, ErrorCode, Event, ProcessKey, View};
 
 #[derive(Default)]
 pub struct Fake {
     pub asked: Vec<Command>,
-    /// Lo que se dice en lugar del mensaje canónico.
+    /// What is said instead of the canonical message.
     pub answers: Vec<Event>,
-    /// Con un número, `proceso0`, `proceso1`… en vez de los procesos canónicos.
+    /// With a number, `process0`, `process1`… instead of the canonical processes.
     pub many: Option<u32>,
     pub unknown_process: bool,
-    /// Lo que contesta a cualquier orden del cortafuegos.
+    /// What it answers to any firewall command.
     pub refusal: Option<Event>,
 }
 
@@ -62,7 +62,7 @@ impl Fake {
                 let shown = pids.into_iter().skip(query.offset as usize);
                 let rows = shown.take(query.limit as usize).map(|pid| {
                     let mut row = rows[0].clone();
-                    (row.key, row.name) = (key(pid), format!("proceso{pid}"));
+                    (row.key, row.name) = (key(pid), format!("process{pid}"));
                     row
                 });
                 Event::ProcessRows {

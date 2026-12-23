@@ -1,4 +1,4 @@
-//! Una sola copia en marcha por sesión: la segunda pide a la primera que se abra y se va.
+//! A single running copy per session: the second asks the first to open and leaves.
 
 use std::{io, thread};
 
@@ -25,27 +25,27 @@ use windows::{
     core::{HSTRING, PCWSTR, w},
 };
 
-/// Esta es la copia que manda.
+/// This is the copy in charge.
 pub struct Claim {
     event: HANDLE,
-    /// Con administrador no hay quien la sustituya.
+    /// With administrator, nobody can replace it.
     elevated: bool,
     name: String,
 }
 
-// SAFETY: un evento se puede usar desde cualquier hilo.
+// SAFETY: an event can be used from any thread.
 unsafe impl Send for Claim {}
 
-/// `None` si ya hay otra, a la que se ha pedido que se abra. Una copia con administrador no se
-/// aparta ante una sin él, que no puede medir: es la otra la que debe irse (`replaced`).
+/// `None` if there is already another, which has been asked to open. A copy with administrator does
+/// not step aside for one without, which cannot measure: the other one must leave (`replaced`).
 pub fn claim(name: &str) -> io::Result<Option<Claim>> {
-    // SAFETY: no recibe nada.
+    // SAFETY: it receives nothing.
     let elevated = unsafe { IsUserAnAdmin() }.as_bool();
     let own = event_name(name, elevated);
     if ask_to_open(&event_name(name, true)) || ask_to_open(&own) {
         return Ok(None);
     }
-    // Si la otra se ha adelantado justo ahora, ya se abre ella sola.
+    // If the other one got ahead just now, it opens by itself.
     let event = match create(&own) {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(None),
         event => event?,
@@ -58,33 +58,33 @@ pub fn claim(name: &str) -> io::Result<Option<Claim>> {
 }
 
 impl Claim {
-    /// Avisa cada vez que alguien vuelve a abrir el programa.
+    /// Reports each time someone opens the program again.
     pub fn on_open(&self, tell: impl Fn() + Send + 'static) {
         let event = self.event.0 as usize;
         thread::spawn(move || {
-            // SAFETY: el evento no se cierra hasta que acaba el proceso.
+            // SAFETY: the event is not closed until the process ends.
             while unsafe { WaitForSingleObject(HANDLE(event as _), INFINITE) } == WAIT_OBJECT_0 {
                 tell();
             }
         });
     }
 
-    /// Ha arrancado una copia con administrador: esta sobra.
+    /// A copy with administrator has started: this one is not needed.
     pub fn replaced(&self) -> bool {
         !self.elevated && open(&event_name(&self.name, true)).is_some_and(close)
     }
 }
 
 fn event_name(name: &str, elevated: bool) -> HSTRING {
-    let level = if elevated { "administrador" } else { "normal" };
+    let level = if elevated { "administrator" } else { "normal" };
     HSTRING::from(format!(r"Local\{name}-{level}"))
 }
 
 fn create(name: &HSTRING) -> io::Result<HANDLE> {
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
-    // Quien ha iniciado sesión puede señalarlo aunque lo cree una copia con administrador.
+    // Whoever is signed in can signal it even if a copy with administrator creates it.
     let rules = w!("D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100002;;;IU)S:(ML;;NW;;;ME)");
-    // SAFETY: Windows reserva el descriptor, que se libera al final.
+    // SAFETY: Windows allocates the descriptor, which is freed at the end.
     unsafe {
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
             rules,
@@ -100,7 +100,7 @@ fn create(name: &HSTRING) -> io::Result<HANDLE> {
         let event = CreateEventW(Some(&security), false, false, name);
         let code = GetLastError();
         LocalFree(Some(HLOCAL(descriptor.0)));
-        // Sin permiso también existe: es la forma en que lo dice a quien no lo creó.
+        // Without permission it also exists: that is how it tells those who did not create it.
         if code == ERROR_ALREADY_EXISTS || code == ERROR_ACCESS_DENIED {
             let _ = event.is_ok_and(close);
             return Err(io::ErrorKind::AlreadyExists.into());
@@ -110,12 +110,12 @@ fn create(name: &HSTRING) -> io::Result<HANDLE> {
 }
 
 fn open(name: &HSTRING) -> Option<HANDLE> {
-    // SAFETY: el nombre vive durante la llamada.
+    // SAFETY: the name lives during the call.
     unsafe { OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(name.as_ptr())) }.ok()
 }
 
 fn close(event: HANDLE) -> bool {
-    // SAFETY: lo ha abierto `open` y nadie más lo usa.
+    // SAFETY: `open` opened it and nobody else uses it.
     unsafe { CloseHandle(event) }.is_ok()
 }
 
@@ -123,7 +123,7 @@ fn ask_to_open(name: &HSTRING) -> bool {
     let Some(event) = open(name) else {
         return false;
     };
-    // SAFETY: `event` está abierto. La otra copia necesita permiso para ponerse delante.
+    // SAFETY: `event` is open. The other copy needs permission to come to the front.
     unsafe {
         let _ = AllowSetForegroundWindow(ASFW_ANY);
         let _ = SetEvent(event);

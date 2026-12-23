@@ -1,4 +1,4 @@
-//! Las tablas de conexiones TCP y UDP.
+//! The TCP and UDP connection tables.
 
 use std::{
     ffi::c_void,
@@ -59,12 +59,12 @@ fn udp(local: SocketAddr, pid: u32) -> Socket {
     }
 }
 
-/// Windows pone 0 cuando la conexión ya no es de nadie.
+/// Windows puts 0 when the connection no longer belongs to anyone.
 fn owner(pid: u32) -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
-/// Los valores de `MIB_TCP_STATE`.
+/// The values of `MIB_TCP_STATE`.
 fn tcp_state(state: u32) -> Option<TcpState> {
     Some(match state {
         1 | 12 => TcpState::Closed,
@@ -90,13 +90,13 @@ fn v6(ip: [u8; 16], port: u32) -> SocketAddr {
     SocketAddr::new(Ipv6Addr::from(ip).into(), host_port(port))
 }
 
-/// El puerto viene en orden de red en los 16 bits bajos; los altos pueden traer basura.
+/// The port comes in network order in the low 16 bits; the high ones may carry garbage.
 fn host_port(port: u32) -> u16 {
     u16::from_be(port as u16)
 }
 
 fn tcp_rows<Row: Copy>(family: u16) -> io::Result<Vec<Row>> {
-    // SAFETY: `rows` da un búfer de `size` bytes y la clase pedida devuelve filas `Row`.
+    // SAFETY: `rows` gives a buffer of `size` bytes and the requested class returns `Row` rows.
     rows(|table, size| unsafe {
         GetExtendedTcpTable(
             table,
@@ -110,17 +110,17 @@ fn tcp_rows<Row: Copy>(family: u16) -> io::Result<Vec<Row>> {
 }
 
 fn udp_rows<Row: Copy>(family: u16) -> io::Result<Vec<Row>> {
-    // SAFETY: igual que en `tcp_rows`.
+    // SAFETY: same as in `tcp_rows`.
     rows(|table, size| unsafe {
         GetExtendedUdpTable(table, size, false, family.into(), UDP_TABLE_OWNER_PID, 0)
     })
 }
 
-/// Las cuatro tablas son un contador u32 seguido de las filas, alineadas a 4 bytes.
+/// The four tables are a u32 counter followed by the rows, aligned to 4 bytes.
 fn rows<Row: Copy>(fetch: impl Fn(Option<*mut c_void>, *mut u32) -> u32) -> io::Result<Vec<Row>> {
     const { assert!(align_of::<Row>() == 4) };
     let mut buffer = vec![0_u32; 16 * 1024];
-    // La tabla puede crecer entre que se pregunta el tamaño y se lee.
+    // The table may grow between asking for the size and reading it.
     for _ in 0..5 {
         let mut size = (buffer.len() * 4) as u32;
         let code = fetch(Some(buffer.as_mut_ptr().cast()), &mut size);
@@ -134,12 +134,12 @@ fn rows<Row: Copy>(fetch: impl Fn(Option<*mut c_void>, *mut u32) -> u32) -> io::
         let count = buffer[0] as usize;
         let room = (buffer.len() - 1) * 4 / size_of::<Row>();
         if count > room {
-            return Err(io::Error::other("la tabla de conexiones no cuadra"));
+            return Err(io::Error::other("the connection table does not add up"));
         }
-        // SAFETY: `count` filas caben en el búfer, están alineadas y Windows las ha escrito.
+        // SAFETY: `count` rows fit in the buffer, are aligned and were written by Windows.
         let rows =
             unsafe { std::slice::from_raw_parts(buffer.as_ptr().add(1).cast::<Row>(), count) };
         return Ok(rows.to_vec());
     }
-    Err(io::Error::other("la tabla de conexiones no deja de crecer"))
+    Err(io::Error::other("the connection table keeps growing"))
 }

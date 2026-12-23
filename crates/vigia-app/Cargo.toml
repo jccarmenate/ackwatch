@@ -3,10 +3,10 @@ name = "vigia"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Vigía: quién usa la red en este equipo"
+description = "Vigía: who is using the network on this machine"
 
 [dependencies]
-# Sin `default_fonts`: sus fuentes llevan otras licencias. Se usan las de Windows.
+# Without `default_fonts`: its fonts carry other licenses. The Windows ones are used.
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow", "persistence", "system_fonts"] }
 rfd = { version = "0.18", default-features = false }
 serde = { version = "1", features = ["derive"] }

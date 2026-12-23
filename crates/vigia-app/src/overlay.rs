@@ -1,4 +1,4 @@
-//! La ventana flotante: velocidad y aplicación que más consume.
+//! The overlay: speed and the application using the most.
 
 use eframe::egui::{
     Align, Color32, Frame, Label, Layout, Margin, Pos2, RichText, Role, Ui, Vec2, WidgetInfo, pos2,
@@ -15,20 +15,20 @@ use crate::{
     window::Status,
 };
 
-/// Distancia a los bordes de la pantalla, en puntos.
+/// Distance to the screen edges, in points.
 const MARGIN: f32 = 12.0;
 pub const WIDTH: f32 = 260.0;
 
-/// Crece para el aviso, que ocupa dos líneas.
+/// It grows for the notice, which takes two lines.
 pub fn size(status: &Status) -> Vec2 {
     let help = status.reason == Some(BasicReason::NotElevated);
     vec2(WIDTH, if help { 80.0 } else { 64.0 })
 }
 
-/// Hueco entre dos ventanas pequeñas.
+/// Gap between two small windows.
 const GAP: f32 = 8.0;
 
-/// Junto a otra ventana que está en la misma esquina, hacia el centro de la pantalla.
+/// Next to another window in the same corner, towards the center of the screen.
 pub fn beside(at: Pos2, other: Vec2, corner: Corner) -> Pos2 {
     let step = vec2(0.0, other.y + GAP);
     match corner {
@@ -37,7 +37,7 @@ pub fn beside(at: Pos2, other: Vec2, corner: Corner) -> Pos2 {
     }
 }
 
-/// Dónde va, en puntos. `area`, en píxeles: izquierda, arriba, derecha y abajo.
+/// Where it goes, in points. `area`, in pixels: left, top, right and bottom.
 pub fn place(area: [i32; 4], scale: f32, size: Vec2, corner: Corner) -> Pos2 {
     let [left, top, right, bottom] = area.map(|edge| edge as f32 / scale);
     let (right, bottom) = (right - size.x - MARGIN, bottom - size.y - MARGIN);
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn a_long_name_is_cut_and_leaves_room_for_the_figure() {
-        let long = "un-nombre-de-programa-larguísimo-que-no-cabe-en-ninguna-parte.exe";
+        let long = "a-very-long-program-name-that-does-not-fit-anywhere-at-all.exe";
         let harness = stage(measuring(long));
         let name = harness.get_by_label(long).rect();
         let figure = harness.get_by_label("11,8 MB/s").rect();
@@ -169,7 +169,7 @@ mod tests {
             ..Status::default()
         });
         harness.get_by_label("Bajada total 0");
-        assert!(harness.query_by_label_contains("administrador").is_none());
+        assert!(harness.query_by_label_contains("administrator").is_none());
     }
 
     #[test]
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn stays_inside_the_corner_of_any_screen() {
         let size = vec2(260.0, 64.0);
-        // Barra de tareas abajo, al 150 %.
+        // Taskbar at the bottom, at 150%.
         let area = [0, 0, 2560, 1528];
         for (corner, x, y) in [
             (Corner::TopLeft, 12.0, 12.0),
@@ -205,7 +205,7 @@ mod tests {
         ] {
             assert_eq!(place(area, 1.5, size, corner), pos2(x, y));
         }
-        // Barra a la izquierda y arriba, al 100 %.
+        // Taskbar on the left and at the top, at 100%.
         let area = [60, 40, 1920, 1080];
         assert_eq!(place(area, 1.0, size, Corner::TopLeft), pos2(72.0, 52.0));
     }

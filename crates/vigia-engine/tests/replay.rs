@@ -32,7 +32,7 @@ fn pcapng_honours_the_declared_time_resolution() {
     let nanos = pcapng_bytes_tsresol(&[(1_700_000_000_123_456_789, 60)], 9);
     assert_eq!(read_all(&nanos)[0].ts_us, 1_700_000_000_123_456);
 
-    let binary = pcapng_bytes_tsresol(&[(3 << 9, 60)], 0x80 | 10); // 1,5 s en 2^-10
+    let binary = pcapng_bytes_tsresol(&[(3 << 9, 60)], 0x80 | 10); // 1.5 s in 2^-10
     assert_eq!(read_all(&binary)[0].ts_us, 1_500_000);
 }
 
@@ -63,7 +63,7 @@ fn truncated_file_is_an_error_not_a_panic() {
 
 #[test]
 fn non_capture_bytes_are_bad_format() {
-    for bytes in [&b"hola mundo"[..], b""] {
+    for bytes in [&b"hello world"[..], b""] {
         assert!(matches!(
             PcapFileSource::from_reader(bytes),
             Err(SourceError::BadFormat)

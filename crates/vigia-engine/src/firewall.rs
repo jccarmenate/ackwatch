@@ -1,4 +1,4 @@
-//! Qué programas pueden conectarse. Decide sin conocer Windows ni el reloj.
+//! Which programs can connect. It decides without knowing Windows or the clock.
 
 use std::{
     cmp::Reverse,
@@ -21,21 +21,21 @@ use crate::{
 pub struct App {
     pub path: String,
     pub decision: Decision,
-    /// Quién lo firmaba al decidir: cuando se actualice, este fichero ya no estará.
+    /// Who signed it when the decision was made: once it updates, this file will be gone.
     pub signer: Option<String>,
 }
 
-/// Lo que se guarda.
+/// What is saved.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rules {
     pub on: bool,
     pub apps: Vec<App>,
-    /// Reglas de Windows cambiadas por el usuario; las demás, como vienen de fábrica.
+    /// Windows rules changed by the user; the others, as they come by default.
     pub windows: BTreeMap<String, bool>,
 }
 
-/// Una conexión que se ha bloqueado.
+/// A connection that was blocked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Attempt {
     pub path: String,
@@ -48,23 +48,23 @@ pub struct Attempt {
 pub enum Presence {
     Exists,
     Gone,
-    /// Falta la unidad o no se deja mirar.
+    /// The drive is missing or cannot be read.
     Unknown,
 }
 
-/// Más pendientes que estos no los mira nadie: se olvida el que lleva más tiempo sin intentarlo.
+/// Nobody looks through more pending programs than this: the one idle the longest is forgotten.
 const MAX_WAITING: usize = 1_000;
-/// Lo que calla "Más tarde".
+/// How long "Later" keeps quiet.
 const LATER_MS: u64 = 15 * 60_000;
 
-/// Un programa que se ha intentado conectar.
+/// A program that tried to connect.
 struct Seen {
     last: Attempt,
-    /// `None`: aún se está mirando.
+    /// `None`: still being checked.
     signature: Option<Signature>,
     attempts: u64,
     last_ms: u64,
-    /// Por orden de llegada.
+    /// In order of arrival.
     order: u64,
     asks: bool,
     quiet_until_ms: u64,
@@ -73,7 +73,7 @@ struct Seen {
 #[derive(Default)]
 pub struct Firewall {
     pub rules: Rules,
-    /// Por ruta en minúsculas.
+    /// By lowercase path.
     seen: HashMap<String, Seen>,
     arrived: u64,
 }
@@ -86,7 +86,7 @@ pub fn file_name(path: &str) -> &str {
     path.rsplit('\\').next().unwrap_or(path)
 }
 
-/// La ruta con cada número cambiado por `#`: igual en todas las versiones de un programa.
+/// The path with each number replaced by `#`: the same in every version of a program.
 fn shape(path: &str) -> String {
     let mut shape = String::new();
     for letter in key(path).chars() {
@@ -110,7 +110,7 @@ impl Rules {
         self.apps.iter().find(|app| key(&app.path) == path)
     }
 
-    /// Sin `signature` se conserva el firmante que ya se supiera.
+    /// Without `signature`, the signer already known is kept.
     pub fn decide(&mut self, path: &str, decision: Decision, signature: Option<&Signature>) {
         let signer = match signature {
             Some(signature) => valid_signer(signature).map(String::from),
@@ -129,7 +129,7 @@ impl Rules {
         self.apps.retain(|app| key(&app.path) != path);
     }
 
-    /// La decisión sobre otra versión del mismo programa, si no hay dudas.
+    /// The decision about another version of the same program, if there is no doubt.
     pub fn inherited(&self, path: &str, signature: &Signature) -> Option<Decision> {
         let signer = valid_signer(signature)?;
         let shape_of_new = shape(path);
@@ -149,7 +149,7 @@ impl Firewall {
         }
     }
 
-    /// `true` la primera vez que se ve: hay que mirar su firma y contarlo con `verified`.
+    /// `true` the first time it is seen: its signature must be checked and reported with `verified`.
     pub fn attempt(&mut self, attempt: Attempt, now_ms: u64) -> bool {
         let key = key(&attempt.path);
         if let Some(seen) = self.seen.get_mut(&key) {
@@ -184,7 +184,7 @@ impl Firewall {
         true
     }
 
-    /// Ya se sabe quién lo firma. `true` si hereda la decisión: hay que rehacer los filtros.
+    /// Its signer is now known. `true` if it inherits the decision: the filters must be rebuilt.
     pub fn verified(&mut self, path: &str, signature: Signature) -> bool {
         let inherited = match self.rules.find(path) {
             Some(_) => None,
@@ -205,7 +205,7 @@ impl Firewall {
         self.seen.iter().filter(pending)
     }
 
-    /// El aviso que toca enseñar.
+    /// The notice to show next.
     pub fn notice(&self) -> Option<Notice> {
         let mut asking: Vec<_> = self.pending().map(|(_, seen)| seen).collect();
         asking.retain(|seen| seen.asks && seen.signature.is_some());
@@ -221,7 +221,7 @@ impl Firewall {
         })
     }
 
-    /// Cuántos programas no tienen decisión, avisen o no.
+    /// How many programs have no decision, whether they notify or not.
     pub fn waiting(&self) -> u32 {
         self.pending().count() as u32
     }
@@ -230,7 +230,7 @@ impl Firewall {
         self.seen.get(&key(path)).map_or(0, |seen| seen.attempts)
     }
 
-    /// No vuelve a avisar hasta que lo intente pasado un rato.
+    /// It does not notify again until it tries once a while has passed.
     pub fn later(&mut self, path: &str, now_ms: u64) {
         if let Some(seen) = self.seen.get_mut(&key(path)) {
             seen.asks = false;
@@ -244,14 +244,14 @@ impl Firewall {
         self.rules.decide(path, decision, signature);
     }
 
-    /// Todos los programas de los que se guarda algo.
+    /// Every program something is saved about.
     pub fn paths(&self) -> Vec<String> {
         let decided = self.rules.apps.iter().map(|app| app.path.clone());
         let pending = self.pending().map(|(_, seen)| seen.last.path.clone());
         decided.chain(pending).collect()
     }
 
-    /// Olvida los programas que ya no existen. Devuelve cuáles.
+    /// Forgets the programs that no longer exist. Returns which ones.
     pub fn clean(&mut self, presence: impl Fn(&str) -> Presence) -> Vec<String> {
         let mut gone = self.paths();
         gone.retain(|path| presence(path) == Presence::Gone);
@@ -264,7 +264,7 @@ impl Firewall {
 }
 
 impl Firewall {
-    /// Sin orden pedido, primero los pendientes, y de ellos los últimos.
+    /// With no order requested, pending ones first, and the latest of those first.
     pub(crate) fn select(&self, query: &Query) -> Result<Vec<FirewallRow>, Event> {
         let decided = self.rules.apps.iter().map(|app| {
             let status = match app.decision {
@@ -292,7 +292,7 @@ impl Firewall {
 }
 
 fn row(path: &str, status: AppStatus, signer: Option<&String>, seen: Option<&Seen>) -> FirewallRow {
-    // La firma de ahora si se ha mirado; si no, la que tenía al decidir.
+    // The current signature if it has been checked; otherwise, the one it had at decision time.
     let (known, signer) = match (seen, signer) {
         (Some(_), _) => (SignatureStatus::Pending, None),
         (None, Some(signer)) => (SignatureStatus::Valid, Some(signer.clone())),
@@ -350,7 +350,7 @@ impl view::Table for AppTable {
         format!("{}\n{signer}\n{remote}", row.path)
     }
 
-    /// Ya vienen por nombre, y al ordenar no se mueven los iguales.
+    /// They already come by name, and sorting does not move equal ones.
     fn tie(&self, _: &FirewallRow) -> u64 {
         0
     }

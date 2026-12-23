@@ -1,4 +1,4 @@
-//! Todo lo que toca Windows. Implementa los traits de fuentes de `vigia-engine`.
+//! Everything that touches Windows. Implements the source traits of `vigia-engine`.
 
 use std::{collections::HashMap, io, net::SocketAddr, sync::Arc};
 
@@ -24,10 +24,10 @@ pub mod tcp_stats;
 use etw::EtwSession;
 use windows::Win32::Globalization::{GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_SLIST};
 
-/// El separador de listas de la región del usuario, el que espera Excel en un CSV.
+/// The list separator of the user's region, the one Excel expects in a CSV.
 pub fn list_separator() -> char {
     let mut text = [0; 8];
-    // SAFETY: escribe como mucho lo que mide el búfer.
+    // SAFETY: it writes at most the size of the buffer.
     let len = unsafe { GetLocaleInfoEx(None, LOCALE_SLIST, Some(&mut text)) };
     let first = text.first().filter(|_| len > 1);
     first
@@ -35,17 +35,17 @@ pub fn list_separator() -> char {
         .unwrap_or(',')
 }
 
-/// Si Windows está en español, de cualquier país.
+/// Whether Windows is in Spanish, from any country.
 pub fn speaks_spanish() -> bool {
-    // SAFETY: no recibe nada. Los 10 bits bajos son el idioma y el resto, el país.
+    // SAFETY: it receives nothing. The low 10 bits are the language and the rest, the country.
     unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x0a }
 }
 
-/// Este equipo.
+/// This machine.
 #[derive(Default)]
 pub struct WindowsSource {
     etw: Option<EtwSession>,
-    /// Lo ya leído de cada proceso, por PID e inicio: no cambia, y leerlo cuesta.
+    /// What was already read about each process, by PID and start: it does not change, and reading it is costly.
     known: HashMap<(u32, u64), ProcessInfo>,
 }
 

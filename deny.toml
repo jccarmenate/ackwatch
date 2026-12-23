@@ -1,5 +1,5 @@
-# Política de dependencias. La lista de licencias solo se amplía después de
-# leer la licencia nueva: el modelo de licencia del producto sigue abierto.
+# Dependency policy. The license list only grows after reading
+# the new license: the product's license model is still open.
 
 [advisories]
 yanked = "deny"

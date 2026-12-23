@@ -1,4 +1,4 @@
-//! Lo que se recuerda de una vez para otra.
+//! What is remembered from one time to the next.
 
 use eframe::{Storage, egui::ThemePreference};
 use serde::{Deserialize, Serialize};
@@ -12,7 +12,7 @@ const KEY: &str = "ajustes";
 pub struct Settings {
     pub lang: Lang,
     pub theme: ThemePreference,
-    /// Si se ve la ventana flotante, y dónde.
+    /// Whether the overlay shows, and where.
     pub overlay: bool,
     pub corner: Corner,
 }
@@ -40,7 +40,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Si no hay nada guardado, o no se entiende, los de fábrica.
+    /// If nothing is saved, or it cannot be understood, the defaults.
     pub fn load(storage: Option<&dyn Storage>) -> Self {
         storage
             .and_then(|storage| eframe::get_value(storage, KEY))
@@ -91,9 +91,9 @@ mod tests {
     fn falls_back_to_the_defaults() {
         let mut storage = Memory::default();
         assert_eq!(Settings::load(Some(&storage)), Settings::default());
-        storage.set_string(KEY, "esto no es nada".into());
+        storage.set_string(KEY, "this is nothing".into());
         assert_eq!(Settings::load(Some(&storage)), Settings::default());
-        // Guardado por una versión con menos ajustes.
+        // Saved by a version with fewer settings.
         storage.set_string(KEY, "(lang:En)".into());
         assert_eq!(Settings::load(Some(&storage)).lang, Lang::En);
     }

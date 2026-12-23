@@ -1,4 +1,4 @@
-//! Umbrales de rendimiento. Solo tienen sentido optimizados:
+//! Performance thresholds. They only make sense optimized:
 //! `cargo test --release -p vigia-engine --test perf -- --ignored`
 
 use std::{
@@ -24,8 +24,8 @@ fn a_million_events_and_a_hundred_queries() {
         pid,
         started_ms: 1,
         parent_pid: pid / 4,
-        name: format!("programa-{pid}.exe"),
-        path: Some(format!(r"C:\Program Files\programa-{pid}.exe")),
+        name: format!("program-{pid}.exe"),
+        path: Some(format!(r"C:\Program Files\program-{pid}.exe")),
         command_line: None,
         user: None,
     };
@@ -48,7 +48,7 @@ fn a_million_events_and_a_hundred_queries() {
 
     let query = |view, column| Query {
         view,
-        filter: "programa".into(),
+        filter: "program".into(),
         sort: Some(Sort { column, desc: true }),
         process: None,
         offset: 0,
@@ -69,8 +69,8 @@ fn a_million_events_and_a_hundred_queries() {
     }
     let queries = start.elapsed();
 
-    println!("eventos {events:?}, consultas {queries:?}");
-    // Cuatro veces lo medido el 2026-12-22 en un Core Ultra 9 185H: 88 y 565 ms.
+    println!("events {events:?}, queries {queries:?}");
+    // Four times what was measured on 2026-12-22 on a Core Ultra 9 185H: 88 and 565 ms.
     assert!(events < Duration::from_millis(360));
     assert!(queries < Duration::from_millis(2_300));
 }

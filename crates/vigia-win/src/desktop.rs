@@ -1,13 +1,20 @@
-//! Lo que la ventana flotante necesita del escritorio.
+//! Lo que las ventanas pequeñas necesitan del escritorio.
 
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, RECT},
-        System::Threading::GetCurrentThreadId,
-        UI::WindowsAndMessaging::{
-            EnumThreadWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextW, SPI_GETWORKAREA,
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW, SystemParametersInfoW,
-            WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        System::{Diagnostics::Debug::MessageBeep, Threading::GetCurrentThreadId},
+        UI::{
+            Shell::{
+                QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+                SHQueryUserNotificationState,
+            },
+            WindowsAndMessaging::{
+                EnumThreadWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextW,
+                MB_ICONINFORMATION, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+                SetWindowLongPtrW, SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+                WS_EX_TOOLWINDOW,
+            },
         },
     },
     core::BOOL,
@@ -21,6 +28,24 @@ pub fn work_area() -> Option<[i32; 4]> {
     unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), none) }
         .ok()?;
     Some([area.left, area.top, area.right, area.bottom])
+}
+
+/// Si hay un juego, una película o una presentación a pantalla completa.
+pub fn fullscreen() -> bool {
+    // SAFETY: solo escribe el resultado.
+    let state = unsafe { SHQueryUserNotificationState() };
+    let busy = [
+        QUNS_BUSY,
+        QUNS_RUNNING_D3D_FULL_SCREEN,
+        QUNS_PRESENTATION_MODE,
+    ];
+    state.is_ok_and(|state| busy.contains(&state))
+}
+
+/// El sonido de aviso que tenga puesto el usuario.
+pub fn chime() {
+    // SAFETY: no recibe ningún puntero.
+    let _ = unsafe { MessageBeep(MB_ICONINFORMATION) };
 }
 
 /// Fuera de la barra de tareas y de Alt+Tab, y sin quitar el foco a nadie: la ventana de este

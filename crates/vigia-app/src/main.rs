@@ -72,7 +72,7 @@ impl App {
         let lang = self.settings.lang;
         match self.window.show(ui, ask, &mut self.settings) {
             // Si se cancela el aviso de Windows, todo sigue igual.
-            Some(Action::Elevate) if vigia_win::elevation::relaunch().is_ok() => {
+            Some(Action::Elevate) if vigia_win::elevation::relaunch("").is_ok() => {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
             }

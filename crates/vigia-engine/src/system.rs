@@ -70,6 +70,8 @@ pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;
 pub struct WallTools {
     pub verifier: Verifier,
     pub presence: Box<dyn Fn(&str) -> Presence + Send>,
+    /// Que Vigía se abra con el equipo, para poder avisar.
+    pub autostart: Box<dyn Fn(bool) -> io::Result<()> + Send>,
     /// Si simplewall tiene filtros puestos.
     pub simplewall: Box<dyn Fn() -> bool + Send>,
 }
@@ -85,8 +87,6 @@ pub trait Wall: Send {
     fn remove(&mut self) -> io::Result<()>;
     /// Avisa de cada conexión que bloquean estos filtros, mientras no se suelte.
     fn watch(&mut self, sink: AttemptSink) -> io::Result<()>;
-    /// Que Vigía se abra con el equipo, para poder avisar.
-    fn autostart(&mut self, on: bool) -> io::Result<()>;
     /// Sin nada guardado, las de fábrica.
     fn load(&self) -> io::Result<Rules>;
     fn save(&self, rules: &Rules) -> io::Result<()>;

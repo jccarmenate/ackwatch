@@ -113,13 +113,6 @@ impl Wall for WindowsWall {
         Ok(())
     }
 
-    fn autostart(&mut self, on: bool) -> io::Result<()> {
-        match on {
-            true => install::enable(install::TASK),
-            false => install::disable(install::TASK),
-        }
-    }
-
     fn load(&self) -> io::Result<Rules> {
         install::load()
     }
@@ -132,9 +125,22 @@ impl Wall for WindowsWall {
         WallTools {
             verifier: Arc::new(signature::verify),
             presence: Box::new(presence),
+            autostart: Box::new(|on| match on {
+                true => install::enable(install::TASK),
+                false => install::disable(install::TASK),
+            }),
             simplewall: Box::new(simplewall),
         }
     }
+}
+
+/// La salida de emergencia: lo quita todo sin abrir ninguna ventana.
+pub fn turn_off() -> io::Result<()> {
+    let mut wall = WindowsWall::new();
+    wall.remove()?;
+    install::disable(install::TASK)?;
+    let rules = install::load()?;
+    install::save(&Rules { on: false, ..rules })
 }
 
 /// Si el programa sigue en su sitio. Ante la duda, no se sabe.

@@ -32,6 +32,7 @@ struct World {
     applied: Option<Rules>,
     applies: u32,
     autostart: Option<bool>,
+    autostart_fails: bool,
     sink: Option<AttemptSink>,
     gone: Vec<String>,
 }
@@ -68,10 +69,6 @@ impl Wall for FakeWall {
         self.0.lock().unwrap().sink = Some(sink);
         Ok(())
     }
-    fn autostart(&mut self, on: bool) -> io::Result<()> {
-        self.0.lock().unwrap().autostart = Some(on);
-        Ok(())
-    }
     fn load(&self) -> io::Result<Rules> {
         let world = self.0.lock().unwrap();
         or_fail(world.damaged)?;
@@ -84,8 +81,13 @@ impl Wall for FakeWall {
         Ok(())
     }
     fn tools(&self) -> WallTools {
-        let world = self.0.clone();
+        let (world, other) = (self.0.clone(), self.0.clone());
         WallTools {
+            autostart: Box::new(move |on| {
+                let mut world = other.lock().unwrap();
+                world.autostart = Some(on);
+                or_fail(world.autostart_fails)
+            }),
             verifier: Arc::new(|_| signature()),
             presence: Box::new(move |path| {
                 match world.lock().unwrap().gone.iter().any(|gone| gone == path) {
@@ -202,12 +204,25 @@ fn nothing_is_blocked_until_you_turn_it_on() {
     {
         let world = wall.0.lock().unwrap();
         assert!(world.applied.as_ref().unwrap().on && world.saved.on);
-        assert_eq!(world.autostart, Some(true));
     }
+    let autostart = |wanted| wall.0.lock().unwrap().autostart == Some(wanted);
+    wait("arranque", || autostart(true));
     assert!(!status(guard.command(FirewallCommand::Disable)).on);
+    wait("sin arranque", || autostart(false));
     let world = wall.0.lock().unwrap();
     assert_eq!((&world.applied, world.saved.on), (&None, false));
-    assert_eq!(world.autostart, Some(false));
+}
+
+#[test]
+fn failing_to_start_with_windows_is_said_but_it_still_blocks() {
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.autostart_fails = true;
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    let problem = Some(FirewallProblem::Autostart);
+    wait("problema", || status(guard.status()).problem == problem);
+    assert!(status(guard.status()).on && wall.0.lock().unwrap().applied.is_some());
 }
 
 #[test]

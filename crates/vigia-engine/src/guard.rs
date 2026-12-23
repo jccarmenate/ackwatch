@@ -27,7 +27,8 @@ const QUEUE: usize = 10_000;
 
 enum News {
     Attempt(Attempt),
-    Tidy,
+    /// Se ha activado o desactivado.
+    Switched(bool),
     Stop,
 }
 
@@ -174,9 +175,8 @@ impl Shared {
         self.problem = None;
         if on {
             self.watch();
-            let _ = self.news.try_send(News::Tidy);
         }
-        if self.wall.autostart(on).is_err() {
+        if self.news.try_send(News::Switched(on)).is_err() {
             self.problem = Some(FirewallProblem::Autostart);
         }
         Ok(())
@@ -229,12 +229,16 @@ fn run(
     lock(shared).simplewall = (tools.simplewall)();
     if lock(shared).working() {
         tidy(shared, tools);
-        let mut shared = lock(shared);
-        // Siguen puestos desde la última vez, pero esta versión puede traer otros.
-        if shared.put().is_err() {
-            shared.problem = Some(FirewallProblem::Filters);
+        {
+            let mut shared = lock(shared);
+            // Siguen puestos desde la última vez, pero esta versión puede traer otros.
+            if shared.put().is_err() {
+                shared.problem = Some(FirewallProblem::Filters);
+            }
+            shared.watch();
         }
-        shared.watch();
+        // También ahora: la copia que abre Windows puede ser de una versión anterior.
+        autostart(shared, tools, true);
     }
     let mut next = Instant::now() + tick;
     for turn in 1_u32.. {
@@ -244,7 +248,10 @@ fn run(
         {
             match inbox.recv_timeout(left) {
                 Ok(News::Attempt(attempt)) => look_at(shared, tools, attempt, clock),
-                Ok(News::Tidy) => tidy(shared, tools),
+                Ok(News::Switched(on)) => {
+                    autostart(shared, tools, on);
+                    tidy(shared, tools);
+                }
                 Ok(News::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
@@ -255,6 +262,13 @@ fn run(
         if turn.is_multiple_of(TICKS) {
             tidy(shared, tools);
         }
+    }
+}
+
+/// Copiar el programa tarda: sin el cerrojo.
+fn autostart(shared: &Mutex<Shared>, tools: &WallTools, on: bool) {
+    if (tools.autostart)(on).is_err() {
+        lock(shared).problem = Some(FirewallProblem::Autostart);
     }
 }
 

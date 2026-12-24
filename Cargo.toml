@@ -6,3 +6,10 @@ members = ["crates/*"]
 version = "0.2.6"
 edition = "2024"
 publish = false
+
+# Full debuginfo made target/ grow by tens of GB; backtraces keep file and line.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

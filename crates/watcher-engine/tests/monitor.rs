@@ -874,16 +874,16 @@ fn monitor_commands_without_monitor() {
 fn the_last_minute_of_the_whole_machine() {
     let mut monitor = monitor_with(FULL);
     let history = |monitor: &Monitor| match monitor.status() {
-        Event::MonitorStatus { down, up, .. } => (down, up),
+        Event::MonitorStatus { minute, .. } => minute,
         other => panic!("{other:?}"),
     };
     for second in 0..70_u64 {
         let read = HashMap::from([(1, (second * 1_000, second * 10))]);
         monitor.set_counters(read, second * 1_000);
     }
-    assert_eq!(history(&monitor), (vec![1_000; 60], vec![10; 60]));
+    assert_eq!(history(&monitor), vec![(1_000, 10); 60]);
     monitor.set_counters(Counters::default(), 70_000);
-    assert_eq!(history(&monitor), (vec![], vec![]), "unknown, not zero");
+    assert_eq!(history(&monitor), vec![], "unknown, not zero");
 }
 
 #[test]

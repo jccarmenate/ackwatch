@@ -43,11 +43,11 @@
     { "evt": "error", "code": "unavailable", "message": "the monitor is not running" },
     {
       "evt": "monitor_status", "level": "full", "reason": null, "lost_events": 0,
-      "down_rate": 1536, "up_rate": 0, "down": [0, 1024, 2048], "up": [0, 0, 0], "top": { "name": "chrome.exe", "rate": 1536 }, "tunnel": true, "processes": 312, "connections": 88, "ports": 58
+      "down_rate": 1536, "up_rate": 0, "minute": [[0, 0], [1024, 0], [2048, 0]], "top": { "name": "chrome.exe", "rate": 1536 }, "tunnel": true, "processes": 312, "connections": 88, "ports": 58
     },
     {
       "evt": "monitor_status", "level": "basic", "reason": "not_elevated", "lost_events": 0,
-      "down_rate": null, "up_rate": null, "down": [], "up": [], "top": null, "tunnel": false, "processes": 312, "connections": 88, "ports": 58
+      "down_rate": null, "up_rate": null, "minute": [], "top": null, "tunnel": false, "processes": 312, "connections": 88, "ports": 58
     },
     {
       "evt": "process_rows",

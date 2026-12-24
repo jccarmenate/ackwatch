@@ -158,9 +158,8 @@ pub enum Event {
         /// What goes through the physical adapters: also known without administrator.
         down_rate: Option<u64>,
         up_rate: Option<u64>,
-        /// The last minute, one sample per second, oldest first.
-        down: Vec<u32>,
-        up: Vec<u32>,
+        /// Download and upload in the last minute, one sample per second, oldest first.
+        minute: Vec<(u32, u32)>,
         /// The application using the network the most now. `None`: none, or not measured.
         top: Option<TopProcess>,
         tunnel: bool,

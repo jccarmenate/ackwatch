@@ -307,15 +307,14 @@ impl Monitor {
         let alive = self.processes.iter().filter(|p| p.stopped_ms.is_none());
         let clamp = |bytes: u64| u32::try_from(bytes).unwrap_or(u32::MAX);
         let history = self.totals.iter();
-        let (down, up) = history.map(|&(down, up)| (clamp(down), clamp(up))).unzip();
+        let minute = history.map(|&(down, up)| (clamp(down), clamp(up)));
         Event::MonitorStatus {
             level: self.coverage.level,
             reason: self.coverage.reason,
             lost_events: self.lost_events,
             down_rate: self.total(|(down, _)| *down),
             up_rate: self.total(|(_, up)| *up),
-            down,
-            up,
+            minute: minute.collect(),
             top: self.top(),
             tunnel: self.has_tunnel,
             processes: alive.count() as u32,

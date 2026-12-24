@@ -15,7 +15,7 @@ use crate::{
     poll::Poll,
     table::{Ask, Table, font},
     texts::Lang,
-    views::signature,
+    views::{signature, title},
     window::{tab, view_name},
 };
 
@@ -60,6 +60,17 @@ impl Detail {
         }
     }
 
+    /// Another process, without taking the keyboard from the row that was chosen.
+    pub fn follow(&mut self, process: ProcessKey) {
+        if self.process != process {
+            *self = Self {
+                list: self.list,
+                focus: false,
+                ..Self::new(process)
+            };
+        }
+    }
+
     /// `false` if it is closed.
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, lang: Lang) -> bool {
         let now = ui.input(|input| input.time);
@@ -80,6 +91,7 @@ impl Detail {
             return false;
         };
         let (t, colors) = (lang.t(), palette(ui));
+        let (name, _) = title(&row.name, &row.services);
         let popup = Popup::is_any_open(ui.ctx());
         let mut open =
             popup || !ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
@@ -95,14 +107,14 @@ impl Detail {
                     ui.strong(t.ended);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let mut title = LayoutJob::default();
+                    let mut heading = LayoutJob::default();
                     let style = TextFormat::simple(signs_font(18.0), colors.ink);
-                    title.append(&row.name, 0.0, style);
+                    heading.append(&name, 0.0, style);
                     let style = TextFormat::simple(font(13.0), colors.quiet);
-                    title.append(&row.key.pid.to_string(), 8.0, style);
-                    let title = ui.add(Label::new(title).truncate());
-                    title.widget_info(|| {
-                        let label = t.details.replace("{name}", &row.name);
+                    heading.append(&row.key.pid.to_string(), 8.0, style);
+                    let heading = ui.add(Label::new(heading).truncate());
+                    heading.widget_info(|| {
+                        let label = t.details.replace("{name}", &name);
                         WidgetInfo::labeled(Role::Heading, true, label)
                     });
                 });
@@ -150,7 +162,9 @@ impl Detail {
                 }
             });
         });
-        self.tables[self.list].show(ui, ask, "", lang);
+        let table = &mut self.tables[self.list];
+        table.measured = row.down_bytes.is_some();
+        table.show(ui, ask, "", lang);
         open
     }
 }

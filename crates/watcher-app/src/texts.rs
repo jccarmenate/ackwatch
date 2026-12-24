@@ -241,12 +241,6 @@ texts! {
     export_failed:
         "No se pudo guardar el fichero. Comprueba que la carpeta exista y que no esté abierto en otro programa.",
         "The file could not be saved. Check that the folder exists and that no other program has the file open.";
-    name:
-        "Nombre",
-        "Name";
-    process:
-        "Proceso",
-        "Process";
     pid:
         "PID",
         "PID";
@@ -332,8 +326,8 @@ texts! {
         "Solo este equipo",
         "This computer only";
     exposure_exposed:
-        "Red",
-        "Network";
+        "Visible desde la red",
+        "Visible from the network";
     exposure_exposed_help:
         "Escucha en la red. El firewall puede estar bloqueándolo: The Watcher todavía no lo comprueba.",
         "Listens on the network. The firewall may be blocking it: The Watcher does not check that yet.";
@@ -454,18 +448,87 @@ texts! {
     network:
         "Red",
         "Network";
-    host:
-        "Dominio",
-        "Domain";
     host_guess_help:
         "Un nombre que Windows recuerda para esta dirección. Varios sitios pueden compartirla: puede que este programa pidiera otro.",
         "A name Windows remembers for this address. Several sites can share it: this program may have asked for another.";
-    only_network:
-        "Solo los que usan la red",
-        "Only those using the network";
-    only_network_help:
-        "Oculta los procesos sin conexiones, puertos ni tráfico. Los que abrieron a otros que sí usan la red se siguen viendo.",
-        "Hides processes without connections, ports or traffic. Those that started others that do use the network are still shown.";
+    list_network:
+        "Los que usan la red",
+        "Using the network";
+    list_network_help:
+        "Con conexiones, puertos o tráfico",
+        "With connections, ports or traffic";
+    list_all:
+        "Todos",
+        "All";
+    list_tree:
+        "Árbol",
+        "Tree";
+    list_tree_help:
+        "Todos, cada uno debajo del que lo abrió",
+        "All of them, each under the one that started it";
+    reach_internet:
+        "Internet",
+        "Internet";
+    reach_lan:
+        "Red local",
+        "Local network";
+    reach_machine:
+        "Este equipo",
+        "This computer";
+    reach_all:
+        "Todas",
+        "All";
+    no_match_reach:
+        "Nada coincide con «{filter}» aquí. Prueba en «Todas».",
+        "Nothing matches “{filter}” here. Try “All”.";
+    tcp_listening:
+        "Escuchando",
+        "Listening";
+    tcp_opening:
+        "Abriéndose",
+        "Opening";
+    tcp_open:
+        "Abierta",
+        "Open";
+    tcp_closing:
+        "Cerrándose",
+        "Closing";
+    tcp_left:
+        "La cerró el otro lado",
+        "Other side closed";
+    tcp_closed:
+        "Cerrada",
+        "Closed";
+    settings:
+        "Ajustes",
+        "Settings";
+    menu_details:
+        "Ver detalles",
+        "See details";
+    menu_connections:
+        "Ver sus conexiones",
+        "See its connections";
+    menu_folder:
+        "Abrir su carpeta",
+        "Open its folder";
+    menu_folder_failed:
+        "No se pudo abrir la carpeta",
+        "The folder could not be opened";
+    menu_copy:
+        "Copiar",
+        "Copy";
+    menu_block:
+        "Bloquear en el cortafuegos",
+        "Block in the firewall";
+    menu_block_off:
+        "Para bloquear, activa antes el cortafuegos en su pestaña",
+        "To block, turn the firewall on first, in its tab";
+    menu_blocked:
+        "{name} queda bloqueado en el cortafuegos",
+        "{name} is now blocked in the firewall";
+    minute_label:
+        "Bajada y subida del último minuto. Máximo: {max}",
+        "Down and up over the last minute. Peak: {max}";
     empty_network:
         "Ningún proceso usa la red ahora mismo",
         "No process is using the network right now";

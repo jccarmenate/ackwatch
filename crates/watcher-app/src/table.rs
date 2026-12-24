@@ -3,26 +3,31 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use eframe::egui::{
-    self, Align2, EventFilter, FontId, Id, Key, Modifiers, Rect, Role, ScrollArea, Sense, Shape,
-    Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
+    self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
+    PopupKind, Pos2, Rect, Role, ScrollArea, Sense, SetOpenCommand, Stroke, StrokeKind, Ui,
+    UiBuilder, WidgetInfo,
     accesskit::SortDirection,
+    containers::menu::menu_style,
     pos2,
     text::{LayoutJob, TextFormat, TextWrapping},
     vec2,
 };
-use watcher_protocol::{Command, Event, ProcessKey, Query, RowState, Sort, View};
+use watcher_protocol::{Column, Command, Event, ProcessKey, Query, Reach, RowState, Sort, View};
 
 use crate::{
+    icons,
     look::{Palette, palette},
     poll::Poll,
+    settings::List,
     texts::Lang,
-    views::{Cell, ColumnDef, Line, Page, Tone, columns, growing, page},
+    views::{Cell, ColumnDef, Line, Page, Shape, Tone, page},
 };
 
 pub const EVERY: f64 = 0.25;
 const ROW: f32 = 24.0;
 const HEAD: f32 = 28.0;
 const PAD: f32 = 8.0;
+const ICON: f32 = 16.0;
 /// Extra rows on each side.
 const EXTRA: usize = 20;
 const STEP: usize = 10;
@@ -30,20 +35,47 @@ const STEP: usize = 10;
 /// Who the window talks to.
 pub type Ask<'a> = &'a mut dyn FnMut(Command) -> Vec<Event>;
 
+/// What was done with a row.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Chosen {
+    /// Its details were asked for.
+    Open(ProcessKey),
+    /// It is now the selected one.
+    Follow(ProcessKey),
+    Connections {
+        name: String,
+        pid: u32,
+    },
+    Folder(String),
+    Block {
+        path: String,
+        name: String,
+    },
+}
+
 pub struct Table {
     view: View,
     /// Inside the detail: only what belongs to this process.
     process: Option<ProcessKey>,
     pub sort: Option<Sort>,
-    /// Only the processes that use the network.
-    pub only_network: bool,
-    poll: Poll<(Query, Lang), Page>,
+    pub list: List,
+    /// Among the connections, only those that lead there.
+    pub reach: Option<Reach>,
+    /// Traffic is measured.
+    pub measured: bool,
+    /// The firewall is on.
+    pub can_block: bool,
+    poll: Poll<(Query, Shape, Lang), Page>,
     top: f32,
     height: f32,
     scroll_to: Option<f32>,
     /// The selected rows and, in case they go out of view, their text.
     selected: Vec<(String, String)>,
     active: Option<Active>,
+    /// The last one said to be selected.
+    followed: Option<String>,
+    /// The row whose menu is open, and where. By then the row may be somewhere else.
+    menu: Option<(Line, Pos2)>,
     focus: bool,
 }
 
@@ -51,6 +83,7 @@ pub struct Table {
 struct Active {
     index: usize,
     id: Option<String>,
+    process: Option<ProcessKey>,
 }
 
 fn copied(line: &Line) -> String {
@@ -64,14 +97,61 @@ impl Table {
             view,
             process,
             sort: None,
-            only_network: false,
+            list: List::All,
+            reach: (view == View::Connections && process.is_none()).then_some(Reach::Internet),
+            measured: true,
+            can_block: false,
             poll: Poll::new(EVERY),
             top: 0.0,
             height: 0.0,
             scroll_to: None,
             selected: Vec::new(),
             active: None,
+            followed: None,
+            menu: None,
             focus: false,
+        }
+    }
+
+    fn shape(&self) -> Shape {
+        Shape {
+            view: self.view,
+            nested: self.process.is_some(),
+            measured: self.measured,
+        }
+    }
+
+    /// The chosen one or, failing that, what matters first.
+    fn order(&self) -> Option<Sort> {
+        let shown = |sort: &Sort| {
+            let columns = self.shape().columns();
+            columns.iter().any(|column| column.id == sort.column)
+        };
+        let usual = match self.view {
+            _ if self.process.is_some() => None,
+            View::Processes if self.list == List::Tree => None,
+            // By the speed of the moment the rows would not stop jumping.
+            View::Processes if self.measured => Some((Column::Recent, true)),
+            View::Processes => Some((Column::Connections, true)),
+            View::Connections => Some((Column::Name, false)),
+            // What can be reached from the network, first.
+            View::Ports => Some((Column::Exposure, false)),
+            View::Firewall | View::Network => None,
+        };
+        let usual = usual.map(|(column, desc)| Sort { column, desc });
+        self.sort.filter(shown).or(usual)
+    }
+
+    pub fn query(&self, filter: &str, offset: u32, limit: u32) -> Query {
+        Query {
+            view: self.view,
+            filter: filter.into(),
+            sort: self.order(),
+            process: self.process,
+            active: self.view == View::Processes && self.list == List::Network,
+            reach: self.reach,
+            offset,
+            limit,
         }
     }
 
@@ -85,8 +165,7 @@ impl Table {
         self.focus = true;
     }
 
-    /// Returns the process of the row that was opened.
-    pub fn show(&mut self, ui: &mut Ui, ask: Ask, filter: &str, lang: Lang) -> Option<ProcessKey> {
+    pub fn show(&mut self, ui: &mut Ui, ask: Ask, filter: &str, lang: Lang) -> Option<Chosen> {
         let id = ui
             .scope_id()
             .with(("table", self.view as u8, self.process.is_some()));
@@ -95,7 +174,7 @@ impl Table {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
         let focused = ui.memory(|memory| memory.has_focus(id));
-        let mut opened = None;
+        let (mut opened, mut menu_key) = (None, false);
         if focused {
             let filter = EventFilter {
                 vertical_arrows: true,
@@ -103,6 +182,10 @@ impl Table {
             };
             ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
             opened = self.keyboard(ui);
+            menu_key = ui.input_mut(|input| {
+                input.consume_key(Modifiers::NONE, Key::Menu)
+                    || input.consume_key(Modifiers::SHIFT, Key::F10)
+            });
         }
 
         let mut area = ScrollArea::both().id_salt(id).auto_shrink(false);
@@ -112,12 +195,109 @@ impl Table {
         let colors = palette(ui);
         let frame = ui.available_rect_before_wrap();
         ui.painter().rect_filled(frame, 0.0, colors.paper);
+        let before = self.menu.take();
         let clicked = area.show_viewport(ui, |ui, visible| {
             self.top = visible.top();
             self.height = visible.height();
-            self.contents(ui, visible, id, focused, filter, lang)
+            self.contents(ui, visible, id, focused, menu_key, filter, lang)
         });
-        opened.or(clicked.inner)
+        let new_menu = self.menu.is_some();
+        self.menu = self.menu.take().or(before);
+        let chosen = self.menu(ui, id, new_menu, menu_key, lang);
+        let opened = opened.or(clicked.inner).map(Chosen::Open);
+        chosen.or(opened).or(self.follow())
+    }
+
+    /// Whether the selected row has changed.
+    fn follow(&mut self) -> Option<Chosen> {
+        let active = self.active.as_ref()?;
+        if active.id.is_none() || active.id == self.followed {
+            return None;
+        }
+        self.followed = active.id.clone();
+        active.process.map(Chosen::Follow)
+    }
+
+    fn menu(&mut self, ui: &mut Ui, id: Id, new: bool, by_key: bool, lang: Lang) -> Option<Chosen> {
+        let (line, at) = self.menu.clone()?;
+        let popup = Popup::new(
+            id.with(("menu", &line.id)),
+            ui.ctx().clone(),
+            at,
+            ui.layer_id(),
+        );
+        let popup = popup
+            .kind(PopupKind::Menu)
+            .layout(Layout::top_down_justified(Align::Min))
+            .style(menu_style)
+            .open_memory(new.then_some(SetOpenCommand::Bool(true)));
+        let t = lang.t();
+        let mut chosen = None;
+        let mut copy = false;
+        let mut first = new && by_key;
+        let mut item = |ui: &mut Ui, text: &str, enabled: bool| {
+            let item = ui.add_enabled(enabled, Button::new(text));
+            if std::mem::take(&mut first) {
+                item.request_focus();
+            }
+            item
+        };
+        let shown = popup.show(|ui| {
+            // Inside a process's detail, the rest is already there.
+            let own = self.process.is_none();
+            if let (true, Some(process)) = (own, line.process) {
+                if item(ui, t.menu_details, true).clicked() {
+                    chosen = Some(Chosen::Open(process));
+                }
+                if let Some(name) = &line.name
+                    && item(ui, t.menu_connections, true).clicked()
+                {
+                    chosen = Some(Chosen::Connections {
+                        name: name.clone(),
+                        pid: process.pid,
+                    });
+                }
+            }
+            let path = line.path.as_ref().filter(|_| own);
+            if let Some(path) = path
+                && item(ui, t.menu_folder, true).clicked()
+            {
+                chosen = Some(Chosen::Folder(path.clone()));
+            }
+            copy = item(ui, t.menu_copy, true).clicked();
+            // The firewall's tab has its own buttons.
+            if let Some(path) = path.filter(|_| self.view != View::Firewall) {
+                let block = item(ui, t.menu_block, self.can_block);
+                if block.on_disabled_hover_text(t.menu_block_off).clicked() {
+                    chosen = Some(Chosen::Block {
+                        path: path.clone(),
+                        name: line.name.clone().unwrap_or_default(),
+                    });
+                }
+            }
+        });
+        if copy {
+            self.copy(ui);
+        }
+        if shown.is_none() {
+            self.menu = None;
+        }
+        // Back to the row, unless something else is about to take the keyboard.
+        self.focus |= shown.is_none() || copy;
+        chosen
+    }
+
+    fn copy(&self, ui: &Ui) {
+        let Some(page) = self.poll.value() else {
+            return;
+        };
+        // For those still loaded, the latest known; for the rest, what was there when selected.
+        let latest = |(id, old): &(String, String)| {
+            let line = page.lines.iter().find(|line| line.id == *id);
+            line.map_or_else(|| old.clone(), copied)
+        };
+        let lines: Vec<_> = self.selected.iter().map(latest).collect();
+        ui.copy_text(lines.join("\n"));
     }
 
     fn refresh(&mut self, ui: &Ui, ask: Ask, filter: &str, lang: Lang) {
@@ -125,24 +305,15 @@ impl Table {
         let top = self.scroll_to.unwrap_or(self.top);
         let offset = ((top / ROW) as usize / STEP * STEP).saturating_sub(EXTRA);
         let limit = (self.height / ROW).ceil() as usize + 2 * EXTRA + STEP;
-        let query = Query {
-            view: self.view,
-            filter: filter.into(),
-            sort: self.sort,
-            process: self.process,
-            active: self.only_network,
-            reach: None,
-            offset: offset as u32,
-            limit: limit as u32,
-        };
+        let query = self.query(filter, offset as u32, limit as u32);
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |now| now.as_millis() as u64);
-        let nested = self.process.is_some();
         let now = ui.input(|input| input.time);
-        self.poll.refresh((query, lang), now, |(query, lang)| {
+        let key = (query, self.shape(), lang);
+        self.poll.refresh(key, now, |(query, shape, lang)| {
             let event = ask(Command::Query(query.clone())).into_iter().next()?;
-            page(event, nested, *lang, now_ms)
+            page(event, *shape, *lang, now_ms)
         });
         ui.request_repaint_after_secs(EVERY as f32);
 
@@ -156,17 +327,19 @@ impl Table {
             }
         } else if let Some(line) = line_at(page, active.index) {
             active.id = Some(line.id.clone());
+            active.process = line.process;
             self.selected = vec![(line.id.clone(), copied(line))];
         }
     }
 
     fn select(&mut self, index: usize, add: bool) {
         let line = self.poll.value().and_then(|page| line_at(page, index));
-        let line = line.map(|line| (line.id.clone(), copied(line)));
         self.active = Some(Active {
             index,
-            id: line.as_ref().map(|(id, _)| id.clone()),
+            id: line.map(|line| line.id.clone()),
+            process: line.and_then(|line| line.process),
         });
+        let line = line.map(|line| (line.id.clone(), copied(line)));
         if !add {
             self.selected.clear();
         }
@@ -215,44 +388,39 @@ impl Table {
         }
         if ui.input(|input| input.events.contains(&egui::Event::Copy)) && !self.selected.is_empty()
         {
-            let page = self.poll.value()?;
-            // For those still loaded, the latest known; for the rest, what was there when selected.
-            let latest = |(id, old): &(String, String)| {
-                let line = page.lines.iter().find(|line| line.id == *id);
-                line.map_or_else(|| old.clone(), copied)
-            };
-            let lines: Vec<_> = self.selected.iter().map(latest).collect();
-            ui.copy_text(lines.join("\n"));
+            self.copy(ui);
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter)) {
-            return line_at(self.poll.value()?, self.active.as_ref()?.index)?.process;
+            return self.active.as_ref()?.process;
         }
         None
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn contents(
         &mut self,
         ui: &mut Ui,
         visible: Rect,
         id: Id,
         focused: bool,
+        menu_key: bool,
         filter: &str,
         lang: Lang,
     ) -> Option<ProcessKey> {
         let colors = palette(ui);
-        let defs = columns(self.view, self.process.is_some());
+        let defs = self.shape().columns();
         let total = self.poll.value().map_or(0, |page| page.total);
         let fixed: f32 = defs.iter().map(|def| def.width).sum();
         let width = fixed.max(visible.width());
         ui.set_min_size(vec2(width, total as f32 * ROW + HEAD));
         let origin = ui.max_rect().min;
-        let grow = growing(self.view, self.process.is_some());
+        let grows = self.shape().grows();
         let mut left = origin.x;
-        let edges: Vec<_> = (0..)
-            .zip(defs)
-            .map(|(n, def)| {
+        let edges: Vec<_> = defs
+            .iter()
+            .map(|def| {
                 let start = left;
-                left += def.width + if n == grow { width - fixed } else { 0.0 };
+                left += def.width + if def.id == grows { width - fixed } else { 0.0 };
                 (start, left)
             })
             .collect();
@@ -266,7 +434,8 @@ impl Table {
         let (head, body) = seen.split_top_bottom_at_y(seen.top() + HEAD);
 
         let mut touched = None;
-        let mut opened = None;
+        let mut double = None;
+        let mut menu = None;
         if let Some(page) = self.poll.value() {
             let ui = &mut ui.new_child(UiBuilder::new().id_salt("rows"));
             ui.set_clip_rect(ui.clip_rect().intersect(body));
@@ -319,8 +488,16 @@ impl Table {
                         hint = cell.help.map(String::from).or(cut.then(|| cell.plain()));
                     }
                 }
+                let below = pos2(seen.left() + PAD, rect.bottom());
+                let asked = match row.secondary_clicked() {
+                    true => row.interact_pointer_pos(),
+                    false => (active && menu_key).then_some(below),
+                };
+                if let Some(at) = asked {
+                    menu = Some((index, selected, line.clone(), at));
+                }
                 if row.double_clicked() {
-                    opened = line.process;
+                    double = Some(line.process);
                 } else if row.clicked() {
                     touched = Some((index, ui.input(|input| input.modifiers.command)));
                 }
@@ -332,7 +509,16 @@ impl Table {
         if let Some((index, add)) = touched {
             self.select(index, add);
         }
-        if touched.is_some() || opened.is_some() || back.clicked() {
+        if let Some((index, selected, line, at)) = menu {
+            if !selected {
+                self.select(index, false);
+            }
+            self.menu = Some((line, at));
+        }
+        // The row of the first click: by the second one there may be another in its place.
+        let active = self.active.as_ref();
+        let opened = double.and_then(|below| active.map_or(below, |active| active.process));
+        if touched.is_some() || double.is_some() || back.clicked() {
             back.request_focus();
         }
 
@@ -346,11 +532,13 @@ impl Table {
 
         if self.poll.value().is_some() && total == 0 {
             let t = lang.t();
+            let network = self.view == View::Processes && self.list == List::Network;
             let text = match filter.trim() {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
-                "" if self.only_network => t.empty_network.into(),
+                "" if network => t.empty_network.into(),
                 "" => t.empty.to_string(),
-                _ if self.only_network => t.no_match_network.replace("{filter}", filter),
+                _ if network => t.no_match_network.replace("{filter}", filter),
+                _ if self.reach.is_some() => t.no_match_reach.replace("{filter}", filter),
                 _ => t.no_match.replace("{filter}", filter),
             };
             let place = UiBuilder::new().max_rect(body.shrink(24.0));
@@ -369,13 +557,8 @@ impl Table {
         lang: Lang,
     ) {
         let label = (def.label)(lang.t());
-        let sort = self.sort.filter(|sort| Some(sort.column) == def.id);
-        let sense = if def.id.is_some() {
-            Sense::click()
-        } else {
-            Sense::hover()
-        };
-        let head = ui.interact(rect, id, sense);
+        let sort = self.order().filter(|sort| sort.column == def.id);
+        let head = ui.interact(rect, id, Sense::click());
         head.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, true, label));
         if let Some(sort) = sort {
             let direction = match sort.desc {
@@ -385,7 +568,12 @@ impl Table {
             ui.ctx()
                 .accesskit_node_builder(id, |node| node.set_sort_direction(direction));
         }
-        if let (true, Some(column)) = (head.clicked(), def.id) {
+        if head.clicked() {
+            let column = def.id;
+            // A sorted tree is no longer one.
+            if self.list == List::Tree {
+                self.list = List::All;
+            }
             self.sort = match sort {
                 // Text, from A to Z; figures, the largest first.
                 None => Some(Sort {
@@ -400,7 +588,7 @@ impl Table {
             };
         }
 
-        let strong = sort.is_some() || head.hovered() && def.id.is_some() || head.has_focus();
+        let strong = sort.is_some() || head.hovered() || head.has_focus();
         let ink = if strong { colors.ink } else { colors.quiet };
         let galley = ui.painter().layout_no_wrap(label.into(), font(13.0), ink);
         let arrow = if sort.is_some() { 12.0 } else { 0.0 };
@@ -416,7 +604,7 @@ impl Table {
             let corners = [(-4.0, -2.0), (4.0, -2.0), (0.0, 2.5)];
             let points = corners.map(|(x, y)| tip + vec2(x, y * way)).to_vec();
             ui.painter()
-                .add(Shape::convex_polygon(points, ink, Stroke::NONE));
+                .add(egui::Shape::convex_polygon(points, ink, Stroke::NONE));
         }
         if head.has_focus() {
             let ring = Stroke::new(2.0, colors.down);
@@ -465,6 +653,20 @@ fn paint_cell(
         .map(|mark| painter.layout_no_wrap(mark.into(), font(11.0), colors.ink))
         .collect();
     let taken: f32 = marks.iter().map(|mark| mark.size().x + 18.0).sum();
+    let mut indent = cell.indent;
+    if let Some(path) = &cell.icon {
+        let middle = pos2(rect.left() + indent + ICON / 2.0, rect.center().y);
+        let square = Rect::from_center_size(middle, vec2(ICON, ICON));
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        match icons::of(ui.ctx(), path) {
+            Some(icon) => painter.image(icon, square, whole, Color32::WHITE),
+            None => {
+                let line = Stroke::new(1.0, colors.line);
+                painter.rect_stroke(square.shrink(2.0), 2.0, line, StrokeKind::Inside)
+            }
+        };
+        indent += ICON + 6.0;
+    }
     let ink = match cell.tone {
         Tone::Normal => colors.ink,
         Tone::Quiet => colors.quiet,
@@ -481,7 +683,7 @@ fn paint_cell(
         );
     }
     job.wrap = TextWrapping {
-        max_width: (rect.width() - cell.indent - taken).max(0.0),
+        max_width: (rect.width() - indent - taken).max(0.0),
         max_rows: 1,
         break_anywhere: true,
         ..TextWrapping::default()
@@ -491,10 +693,11 @@ fn paint_cell(
     let left = if end {
         rect.right() - size.x
     } else {
-        rect.left() + cell.indent
+        rect.left() + indent
     };
     painter.galley(pos2(left, rect.center().y - size.y / 2.0), galley, ink);
-    let mut left = left + size.x + 8.0;
+    let gap = if size.x > 0.0 { 8.0 } else { 0.0 };
+    let mut left = left + size.x + gap;
     for mark in marks {
         let size = mark.size();
         let frame =
@@ -523,7 +726,7 @@ fn spark(ui: &Ui, rect: Rect, values: &[u32], colors: &Palette) {
         )
     });
     let line = Stroke::new(1.5, colors.quiet);
-    ui.painter().add(Shape::line(points.collect(), line));
+    ui.painter().add(egui::Shape::line(points.collect(), line));
 }
 
 fn line_at(page: &Page, index: usize) -> Option<&Line> {
@@ -532,9 +735,8 @@ fn line_at(page: &Page, index: usize) -> Option<&Line> {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Event as Input, Modifiers, OutputCommand};
+    use eframe::egui::{Event as Input, Modifiers, OutputCommand, PointerButton};
     use egui_kittest::{Harness, kittest::Queryable};
-    use watcher_protocol::Column;
 
     use super::*;
     use crate::fake::{Fake, key};
@@ -543,7 +745,7 @@ mod tests {
         table: Table,
         fake: Fake,
         filter: String,
-        opened: Option<ProcessKey>,
+        chosen: Vec<Chosen>,
     }
 
     fn stage(view: View, fake: Fake) -> Harness<'static, Stage> {
@@ -551,7 +753,7 @@ mod tests {
             table: Table::new(view, None),
             fake,
             filter: String::new(),
-            opened: None,
+            chosen: Vec::new(),
         };
         let mut harness = Harness::builder()
             .with_size([1300.0, 500.0])
@@ -564,10 +766,10 @@ mod tests {
                         table,
                         fake,
                         filter,
-                        opened,
+                        chosen,
                     } = stage;
                     let row = table.show(ui, &mut |command| fake.ask(command), filter, Lang::Es);
-                    *opened = opened.or(row);
+                    chosen.extend(row);
                 },
                 state,
             );
@@ -602,14 +804,18 @@ mod tests {
             (
                 View::Processes,
                 "Último minuto",
-                "chrome.exe 4242 1,5 KB/s 200 B/s 1 MB 2 KB 12 1 Válida, Google LLC PC\\juan",
+                "chrome.exe 1,5 KB/s 200 B/s 12 1 1 MB 2 KB 4242 Válida, Google LLC PC\\juan",
             ),
             (
                 View::Connections,
                 "Retransm.",
-                "chrome.exe TCP 10.8.0.2:50000 VPN 93.184.216.34:443 example.com ESTABLISHED",
+                "chrome.exe example.com 93.184.216.34:443 Abierta 1 MB 2 KB",
             ),
-            (View::Ports, "Alcance", "445 TCP 0.0.0.0, :: Red System 4"),
+            (
+                View::Ports,
+                "Alcance",
+                "445 TCP Visible desde la red System 0.0.0.0, :: 4",
+            ),
             (
                 View::Firewall,
                 "Intentos",
@@ -630,11 +836,11 @@ mod tests {
     #[test]
     fn marks_new_rows_and_never_shows_zero_for_unknown() {
         let harness = stage(View::Processes, Fake::default());
-        harness.get_by_label_contains("System nuevo 4 — — — — 0 6 — —");
+        harness.get_by_label_contains("System nuevo — — 0 6 — — 4 — —");
     }
 
     #[test]
-    fn a_header_sorts_down_then_up_then_not() {
+    fn a_header_sorts_down_then_up_then_as_usual() {
         let mut harness = stage(View::Processes, Fake::default());
         let mut sorts = Vec::new();
         for _ in 0..3 {
@@ -643,20 +849,76 @@ mod tests {
             let sort = harness.state().fake.last_query().sort;
             sorts.push(sort.map(|sort| (sort.column, sort.desc)));
         }
+        let usual = (Column::Recent, true);
         let column = Column::DownRate;
-        assert_eq!(sorts, [Some((column, true)), Some((column, false)), None]);
+        let expected = [(column, true), (column, false), usual];
+        assert_eq!(sorts, expected.map(Some));
         // Text starts at A.
-        harness.get_by_label("Nombre").click();
+        harness.get_by_label("Programa").click();
         harness.run_steps(3);
         let sort = harness.state().fake.last_query().sort.unwrap();
         assert_eq!((sort.column, sort.desc), (Column::Name, false));
         for _ in 0..2 {
-            harness.get_by_label("Nombre").click();
+            harness.get_by_label("Programa").click();
             harness.run_steps(3);
         }
+        // The usual one also turns around.
         harness.get_by_label("Último minuto").click();
         harness.run_steps(3);
+        let sort = harness.state().fake.last_query().sort.unwrap();
+        assert_eq!((sort.column, sort.desc), (Column::Recent, false));
+    }
+
+    #[test]
+    fn what_matters_goes_first() {
+        let mut table = Table::new(View::Processes, None);
+        let usual = |table: &Table| table.order().map(|sort| (sort.column, sort.desc));
+        assert_eq!(usual(&table), Some((Column::Recent, true)));
+        table.sort = Some(Sort {
+            column: Column::DownRate,
+            desc: true,
+        });
+        table.measured = false;
+        let connections = Some((Column::Connections, true));
+        assert_eq!(usual(&table), connections, "its column is no longer there");
+        (table.sort, table.list) = (None, List::Tree);
+        assert_eq!(usual(&table), None);
+        let table = Table::new(View::Connections, None);
+        assert_eq!(usual(&table), Some((Column::Name, false)));
+        assert_eq!(table.reach, Some(Reach::Internet));
+        let table = Table::new(View::Ports, None);
+        assert_eq!(usual(&table), Some((Column::Exposure, false)));
+        let own = Table::new(View::Connections, Some(key(1)));
+        assert_eq!((usual(&own), own.reach), (None, None));
+    }
+
+    #[test]
+    fn without_measuring_there_are_no_empty_columns() {
+        for view in [View::Processes, View::Connections] {
+            let mut harness = stage(view, Fake::default());
+            harness.get_by_label("Recibido");
+            harness.state_mut().table.measured = false;
+            harness.run_steps(3);
+            for column in ["Bajada", "Subida", "Último minuto", "Recibido", "Enviado"] {
+                assert!(harness.query_by_label(column).is_none(), "{column}");
+            }
+        }
+        let mut harness = stage(View::Processes, Fake::default());
+        harness.state_mut().table.measured = false;
+        harness.run_steps(3);
+        harness.get_by_label("chrome.exe 12 1 4242 Válida, Google LLC PC\\juan");
+    }
+
+    #[test]
+    fn a_header_ends_the_tree() {
+        let mut harness = stage(View::Processes, Fake::default());
+        harness.state_mut().table.list = List::Tree;
+        harness.run_steps(3);
         assert_eq!(harness.state().fake.last_query().sort, None);
+        harness.get_by_label("Subida").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().table.list, List::All);
+        assert!(harness.state().fake.last_query().sort.is_some());
     }
 
     #[test]
@@ -693,16 +955,153 @@ mod tests {
     fn enter_and_double_click_open() {
         let mut harness = many();
         press(&mut harness, Key::ArrowDown);
-        assert_eq!(harness.state().opened, None);
+        assert_eq!(harness.state().chosen, [Chosen::Follow(key(0))]);
         press(&mut harness, Key::Enter);
-        assert_eq!(harness.state().opened, Some(key(0)));
+        assert_eq!(harness.state().chosen[1..], [Chosen::Open(key(0))]);
 
         let mut harness = many();
         for _ in 0..2 {
             harness.get_by_label_contains("process3 ").click();
         }
         harness.run_steps(3);
-        assert_eq!(harness.state().opened, Some(key(3)));
+        let chosen = [Chosen::Follow(key(3)), Chosen::Open(key(3))];
+        assert_eq!(harness.state().chosen, chosen);
+    }
+
+    #[test]
+    fn a_double_click_opens_the_row_of_the_first_one() {
+        let mut harness = many();
+        let at = harness.get_by_label_contains("process3 ").rect().center();
+        let click = |harness: &mut Harness<Stage>| {
+            for pressed in [true, false] {
+                harness.event(Input::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                });
+                harness.step();
+            }
+        };
+        harness.event(Input::PointerMoved(at));
+        click(&mut harness);
+        // Between the two, the order changes and another row takes its place.
+        harness.state_mut().table.sort = Some(Sort {
+            column: Column::Pid,
+            desc: true,
+        });
+        harness.step();
+        assert!(harness.query_by_label_contains("process3 ").is_none());
+        click(&mut harness);
+        assert_eq!(harness.state().chosen.last(), Some(&Chosen::Open(key(3))));
+    }
+
+    fn menu(harness: &mut Harness<Stage>, row: &str) {
+        harness.get_by_label_contains(row).click_secondary();
+        harness.run_steps(4);
+    }
+
+    fn pick(harness: &mut Harness<Stage>, item: &str) -> Option<Chosen> {
+        harness.state_mut().chosen.clear();
+        harness.get_by_label(item).click();
+        harness.run_steps(4);
+        assert!(harness.query_by_label(item).is_none(), "it closes");
+        harness.state().chosen.first().cloned()
+    }
+
+    #[test]
+    fn the_right_click_acts_on_its_row() {
+        let mut harness = many();
+        harness.state_mut().table.can_block = true;
+        let path = r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string();
+        let name = "process5".to_string();
+        for (item, expected) in [
+            ("Ver detalles", Chosen::Open(key(5))),
+            (
+                "Ver sus conexiones",
+                Chosen::Connections {
+                    name: name.clone(),
+                    pid: 5,
+                },
+            ),
+            ("Abrir su carpeta", Chosen::Folder(path.clone())),
+            ("Bloquear en el cortafuegos", Chosen::Block { path, name }),
+        ] {
+            menu(&mut harness, "process5 ");
+            assert_eq!(chosen(&harness), ["5-1"]);
+            // The rows go on moving underneath.
+            harness.state_mut().fake.many = Some(3);
+            harness.run_steps(20);
+            assert_eq!(pick(&mut harness, item), Some(expected));
+            harness.state_mut().fake.many = Some(1_000);
+            harness.run_steps(20);
+        }
+    }
+
+    #[test]
+    fn the_menu_opens_with_the_keyboard_and_gives_it_back() {
+        for (modifiers, key) in [(Modifiers::NONE, Key::Menu), (Modifiers::SHIFT, Key::F10)] {
+            let mut harness = many();
+            press(&mut harness, Key::ArrowDown);
+            harness.key_press_modifiers(modifiers, key);
+            harness.run_steps(4);
+            assert!(harness.get_by_label("Ver detalles").is_focused());
+            harness.key_press(Key::Escape);
+            harness.run_steps(4);
+            assert!(harness.query_by_label("Ver detalles").is_none());
+            press(&mut harness, Key::ArrowDown);
+            assert_eq!(chosen(&harness), ["1-1"]);
+        }
+    }
+
+    #[test]
+    fn the_menu_offers_only_what_can_be_done() {
+        let mut harness = many();
+        menu(&mut harness, "process5 ");
+        harness.get_by_label("Bloquear en el cortafuegos").click();
+        harness.run_steps(4);
+        let blocks = |chosen: &Chosen| matches!(chosen, Chosen::Block { .. });
+        assert!(!harness.state().chosen.iter().any(blocks), "it is off");
+
+        // The system has no file to open or block.
+        let mut harness = stage(View::Processes, Fake::default());
+        menu(&mut harness, "System ");
+        harness.get_by_label("Ver detalles");
+        assert!(harness.query_by_label("Abrir su carpeta").is_none());
+
+        let mut harness = stage(View::Firewall, Fake::default());
+        menu(&mut harness, "curl.exe ");
+        harness.get_by_label("Abrir su carpeta");
+        assert!(harness.query_by_label("Ver detalles").is_none());
+        assert!(
+            harness
+                .query_by_label("Bloquear en el cortafuegos")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn the_menu_copies_every_selected_row() {
+        let mut harness = many();
+        harness.get_by_label_contains("process1 ").click();
+        harness.run_steps(2);
+        let other = harness.get_by_label_contains("process4 ");
+        other.click_modifiers(Modifiers::COMMAND);
+        harness.run_steps(2);
+        menu(&mut harness, "process4 ");
+        harness.get_by_label("Copiar").click();
+        let mut text = None;
+        for _ in 0..4 {
+            harness.step();
+            let commands = &harness.output().platform_output.commands;
+            text = text.or(commands.iter().find_map(|command| match command {
+                OutputCommand::CopyText(text) => Some(text.clone()),
+                _ => None,
+            }));
+        }
+        let text = text.unwrap();
+        let names: Vec<_> = text.lines().map(|line| line.split('\t').next()).collect();
+        assert_eq!(names, [Some("process1"), Some("process4")]);
     }
 
     #[test]
@@ -722,7 +1121,7 @@ mod tests {
         });
         let line = |pid| {
             format!(
-                "process{pid}\t{pid}\t1,5 KB/s\t200 B/s\t\t1 MB\t2 KB\t12\t1\tVálida, Google LLC\tPC\\juan"
+                "process{pid}\t1,5 KB/s\t200 B/s\t\t12\t1\t1 MB\t2 KB\t{pid}\tVálida, Google LLC\tPC\\juan"
             )
         };
         assert_eq!(text, Some(&format!("{}\n{}", line(1), line(4))));
@@ -754,8 +1153,10 @@ mod tests {
         harness.state_mut().filter = "zzz".into();
         harness.run_steps(3);
         harness.get_by_label("Nada coincide con «zzz»");
-        harness.state_mut().table.only_network = true;
+        harness.state_mut().table.list = List::Network;
         harness.run_steps(3);
         harness.get_by_label("Nada coincide con «zzz» entre los que usan la red");
+        let table = Table::new(View::Connections, None);
+        assert!(table.reach.is_some(), "then it says to look in the rest");
     }
 }

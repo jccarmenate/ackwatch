@@ -1,6 +1,6 @@
 //! A fake engine for the tests: it answers with the protocol's canonical messages.
 
-use watcher_protocol::{Command, ErrorCode, Event, ProcessKey, View};
+use watcher_protocol::{Column, Command, ErrorCode, Event, ProcessKey, View};
 
 #[derive(Default)]
 pub struct Fake {
@@ -61,7 +61,10 @@ impl Fake {
         vec![match (self.many, &command, event) {
             (Some(count), Command::Query(query), Event::ProcessRows { rows, .. }) => {
                 let mut pids: Vec<_> = (0..count).collect();
-                if query.sort.is_some_and(|sort| sort.desc) {
+                // By use, as it comes: which one is first is up to the engine.
+                let reversed =
+                    |sort: watcher_protocol::Sort| sort.desc && sort.column != Column::Recent;
+                if query.sort.is_some_and(reversed) {
                     pids.reverse();
                 }
                 let shown = pids.into_iter().skip(query.offset as usize);

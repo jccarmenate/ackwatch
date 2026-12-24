@@ -1,8 +1,9 @@
-//! Download and upload over the last five minutes.
+//! Download and upload over time: the last five minutes of a process and the last one of the
+//! whole machine.
 
 use eframe::egui::{
-    Align, EventFilter, Key, Layout, Modifiers, Role, Sense, Shape, Stroke, StrokeKind, Ui,
-    WidgetInfo, pos2, vec2,
+    Align, Color32, EventFilter, Key, Layout, Modifiers, Painter, Rect, Role, Sense, Shape, Stroke,
+    StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 
 use crate::{
@@ -12,6 +13,71 @@ use crate::{
 };
 
 const SECONDS: usize = 300;
+const MINUTE: usize = 60;
+
+/// One value per second, the latest first and on the right edge.
+fn trace(
+    painter: &Painter,
+    rect: Rect,
+    values: impl Iterator<Item = u32>,
+    (seconds, max): (usize, u32),
+    color: Color32,
+) {
+    // A little air so the line is not clipped at the maximum or at zero.
+    let (top, bottom) = (rect.top() + 2.0, rect.bottom() - 2.0);
+    let points = values.take(seconds).enumerate().map(|(ago, value)| {
+        let x = rect.right() - ago as f32 / (seconds - 1) as f32 * rect.width();
+        let height = value as f32 / max.max(1) as f32;
+        pos2(x, bottom - height * (bottom - top))
+    });
+    painter.add(Shape::line(points.collect(), Stroke::new(2.0, color)));
+}
+
+/// The header's: what happened at each instant, on hover.
+pub fn minute(ui: &mut Ui, values: &[(u32, u32)], lang: Lang) {
+    let (t, colors) = (lang.t(), palette(ui));
+    let Some(max) = values.iter().map(|&(down, up)| down.max(up)).max() else {
+        return;
+    };
+    let peak = rate(Some(max.into()), lang);
+    ui.allocate_ui(vec2(110.0, 20.0), |ui| {
+        ui.set_min_width(110.0);
+        ui.colored_label(colors.quiet, t.peak.replace("{max}", &peak));
+    });
+    let size = vec2(ui.available_width(), ui.available_height() - 12.0);
+    let (rect, plot) = ui.allocate_exact_size(size, Sense::hover());
+    plot.widget_info(|| {
+        let label = t.minute_label.replace("{max}", &peak);
+        WidgetInfo::labeled(Role::Image, true, label)
+    });
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, colors.paper);
+    let latest = || values.iter().rev().copied();
+    let scale = (MINUTE, max);
+    trace(painter, rect, latest().map(|(_, up)| up), scale, colors.up);
+    trace(
+        painter,
+        rect,
+        latest().map(|(down, _)| down),
+        scale,
+        colors.down,
+    );
+    let Some(pos) = plot.hover_pos() else {
+        return;
+    };
+    let last = (MINUTE - 1) as f32;
+    let ago = ((rect.right() - pos.x) / rect.width() * last).round() as usize;
+    if let Some((down, up)) = latest().nth(ago) {
+        let x = rect.right() - ago as f32 / last * rect.width();
+        painter.vline(x, rect.y_range(), Stroke::new(1.0, colors.ink));
+        let when = match ago {
+            0 => t.now.into(),
+            _ => t.ago.replace("{time}", &age(0, ago as u64 * 1_000)),
+        };
+        let (down, up) = (rate(Some(down.into()), lang), rate(Some(up.into()), lang));
+        plot.on_hover_text_at_pointer(format!("{when}: ↓ {down}  ↑ {up}"));
+    }
+}
 
 #[derive(Default)]
 pub struct Chart {
@@ -79,15 +145,9 @@ impl Chart {
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, colors.base);
         let x = |ago: usize| rect.right() - ago as f32 / last * rect.width();
-        // A little air so the line is not clipped at the maximum or at zero.
-        let (top, bottom) = (rect.top() + 2.0, rect.bottom() - 2.0);
         for (values, color) in [(up, colors.up), (down, colors.down)] {
-            let points = values.iter().rev().take(SECONDS).enumerate();
-            let points = points.map(|(ago, value)| {
-                let height = *value as f32 / max.max(1) as f32;
-                pos2(x(ago), bottom - height * (bottom - top))
-            });
-            painter.add(Shape::line(points.collect(), Stroke::new(2.0, color)));
+            let latest = values.iter().rev().copied();
+            trace(painter, rect, latest, (SECONDS, max), color);
         }
         if self.ago > 0 {
             let cross = Stroke::new(1.0, colors.ink);

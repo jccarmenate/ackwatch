@@ -8,6 +8,7 @@ mod detail;
 mod fake;
 mod firewall;
 mod format;
+mod icons;
 mod look;
 mod network;
 mod notice;
@@ -110,6 +111,9 @@ impl App {
             Some(Action::Export(query)) if self.saving.is_none() => {
                 let name = view_name(query.view, lang.t()).to_lowercase();
                 self.saving = Some((query, pick_file(name, frame, ui.ctx().clone())));
+            }
+            Some(Action::Folder(path)) if desktop::show_in_folder(&path).is_err() => {
+                self.window.message = lang.t().menu_folder_failed.into();
             }
             _ => {}
         }

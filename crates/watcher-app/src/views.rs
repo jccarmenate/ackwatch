@@ -2,7 +2,7 @@
 
 use watcher_protocol::{
     AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, PortRow, ProcessKey,
-    ProcessRow, RowState, Scope, Signature, SignatureStatus, TcpState, View,
+    ProcessRow, RowState, Scope, Signature, SignatureStatus, TcpState, View, goes_by_services,
 };
 
 use crate::{
@@ -21,6 +21,8 @@ pub enum Tone {
 
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
+    /// The program whose icon goes in front. Empty: it is not known which one it is.
+    pub icon: Option<String>,
     pub text: String,
     pub tone: Tone,
     /// Tree indent.
@@ -51,9 +53,13 @@ impl<T: Into<String>> From<T> for Cell {
     }
 }
 
+#[derive(Clone)]
 pub struct Line {
     pub id: String,
     pub process: Option<ProcessKey>,
+    /// The program's file name, and where it is.
+    pub name: Option<String>,
+    pub path: Option<String>,
     pub state: RowState,
     pub cells: Vec<Cell>,
 }
@@ -65,15 +71,22 @@ pub struct Page {
 }
 
 pub struct ColumnDef {
-    /// Without it, it cannot be sorted.
-    pub id: Option<Column>,
+    pub id: Column,
     pub label: fn(&'static Texts) -> &'static str,
     pub width: f32,
     pub end: bool,
 }
 
+impl ColumnDef {
+    /// Whether it is empty when traffic is not measured.
+    fn measured(&self) -> bool {
+        use Column::{DownBytes, DownRate, Recent, UpBytes, UpRate};
+        [DownRate, UpRate, Recent, DownBytes, UpBytes].contains(&self.id)
+    }
+}
+
 const fn column(
-    id: Option<Column>,
+    id: Column,
     label: fn(&'static Texts) -> &'static str,
     width: f32,
     end: bool,
@@ -87,79 +100,97 @@ const fn column(
 }
 
 static PROCESSES: [ColumnDef; 11] = [
-    column(Some(Column::Name), |t| t.name, 240.0, false),
-    column(Some(Column::Pid), |t| t.pid, 64.0, true),
-    column(Some(Column::DownRate), |t| t.down_rate, 90.0, true),
-    column(Some(Column::UpRate), |t| t.up_rate, 90.0, true),
-    column(None, |t| t.spark, 100.0, false),
-    column(Some(Column::DownBytes), |t| t.down_bytes, 84.0, true),
-    column(Some(Column::UpBytes), |t| t.up_bytes, 84.0, true),
-    column(Some(Column::Connections), |t| t.connections, 90.0, true),
-    column(Some(Column::Ports), |t| t.ports, 70.0, true),
-    column(Some(Column::Signature), |t| t.signature, 200.0, false),
-    column(Some(Column::User), |t| t.user, 150.0, false),
+    column(Column::Name, |t| t.program, 260.0, false),
+    column(Column::DownRate, |t| t.down_rate, 90.0, true),
+    column(Column::UpRate, |t| t.up_rate, 90.0, true),
+    column(Column::Recent, |t| t.spark, 120.0, true),
+    column(Column::Connections, |t| t.connections, 100.0, true),
+    column(Column::Ports, |t| t.ports, 76.0, true),
+    column(Column::DownBytes, |t| t.down_bytes, 84.0, true),
+    column(Column::UpBytes, |t| t.up_bytes, 84.0, true),
+    column(Column::Pid, |t| t.pid, 64.0, true),
+    column(Column::Signature, |t| t.signature, 200.0, false),
+    column(Column::User, |t| t.user, 150.0, false),
 ];
 
-static CONNECTIONS: [ColumnDef; 11] = [
-    column(Some(Column::Name), |t| t.process, 160.0, false),
-    column(Some(Column::Proto), |t| t.proto, 72.0, false),
-    column(Some(Column::Local), |t| t.local, 190.0, false),
-    column(Some(Column::Remote), |t| t.remote, 170.0, false),
-    column(Some(Column::Host), |t| t.host, 200.0, false),
-    column(Some(Column::State), |t| t.state, 110.0, false),
-    column(Some(Column::DownBytes), |t| t.down_bytes, 80.0, true),
-    column(Some(Column::UpBytes), |t| t.up_bytes, 80.0, true),
-    column(Some(Column::Rtt), |t| t.rtt, 60.0, true),
-    column(Some(Column::Retransmits), |t| t.retransmits, 76.0, true),
-    column(Some(Column::Age), |t| t.age, 82.0, true),
+static CONNECTIONS: [ColumnDef; 10] = [
+    column(Column::Name, |t| t.program, 200.0, false),
+    // It also carries the address, but it sorts by the domain.
+    column(Column::Host, |t| t.remote, 320.0, false),
+    column(Column::State, |t| t.state, 140.0, false),
+    column(Column::DownBytes, |t| t.down_bytes, 80.0, true),
+    column(Column::UpBytes, |t| t.up_bytes, 80.0, true),
+    column(Column::Age, |t| t.age, 86.0, true),
+    column(Column::Rtt, |t| t.rtt, 60.0, true),
+    column(Column::Retransmits, |t| t.retransmits, 80.0, true),
+    column(Column::Proto, |t| t.proto, 76.0, false),
+    column(Column::Local, |t| t.local, 190.0, false),
 ];
 
 static PORTS: [ColumnDef; 6] = [
-    column(Some(Column::Port), |t| t.port, 110.0, false),
-    column(Some(Column::Proto), |t| t.proto, 90.0, false),
-    column(Some(Column::Address), |t| t.address, 260.0, false),
-    column(Some(Column::Exposure), |t| t.exposure, 160.0, false),
-    column(Some(Column::Name), |t| t.process, 260.0, false),
-    column(Some(Column::Pid), |t| t.pid, 80.0, true),
+    column(Column::Port, |t| t.port, 80.0, false),
+    column(Column::Proto, |t| t.proto, 80.0, false),
+    column(Column::Exposure, |t| t.exposure, 180.0, false),
+    column(Column::Name, |t| t.program, 300.0, false),
+    column(Column::Address, |t| t.address, 280.0, false),
+    column(Column::Pid, |t| t.pid, 80.0, true),
 ];
 
 static FIREWALL: [ColumnDef; 7] = [
-    column(Some(Column::Name), |t| t.program, 200.0, false),
-    column(Some(Column::Status), |t| t.state, 110.0, false),
-    column(Some(Column::Remote), |t| t.remote, 220.0, false),
-    column(Some(Column::Attempts), |t| t.attempts, 90.0, true),
-    column(Some(Column::LastSeen), |t| t.last_seen, 110.0, true),
-    column(Some(Column::Signature), |t| t.signature, 220.0, false),
-    column(Some(Column::Path), |t| t.path, 400.0, false),
+    column(Column::Name, |t| t.program, 200.0, false),
+    column(Column::Status, |t| t.state, 110.0, false),
+    column(Column::Remote, |t| t.remote, 220.0, false),
+    column(Column::Attempts, |t| t.attempts, 90.0, true),
+    column(Column::LastSeen, |t| t.last_seen, 110.0, true),
+    column(Column::Signature, |t| t.signature, 220.0, false),
+    column(Column::Path, |t| t.path, 400.0, false),
 ];
 
-/// Inside a process's detail (`nested`) the columns that say which one it is are not needed.
-pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
-    match (view, nested) {
-        (View::Processes, _) => &PROCESSES,
-        (View::Connections, false) => &CONNECTIONS,
-        (View::Connections, true) => &CONNECTIONS[1..],
-        (View::Ports, false) => &PORTS,
-        (View::Ports, true) => &PORTS[..4],
-        (View::Firewall, _) => &FIREWALL,
-        (View::Network, _) => &[],
-    }
+/// What decides which columns are shown.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    pub view: View,
+    /// Inside a process's detail: those that say which one it is are not needed.
+    pub nested: bool,
+    /// Traffic is measured: otherwise some would be empty.
+    pub measured: bool,
 }
 
-/// The column that takes the leftover width.
-pub fn growing(view: View, nested: bool) -> usize {
-    match (view, nested) {
-        (View::Connections, false) => 4,
-        (View::Connections, true) => 3,
-        (View::Ports, false) => 4,
-        (View::Firewall, _) => 6,
-        _ => 0,
+impl Shape {
+    fn all(self) -> &'static [ColumnDef] {
+        match self.view {
+            View::Processes => &PROCESSES,
+            View::Connections => &CONNECTIONS,
+            View::Ports => &PORTS,
+            View::Firewall => &FIREWALL,
+            View::Network => &[],
+        }
+    }
+
+    fn shows(self, column: &ColumnDef) -> bool {
+        let who = matches!(column.id, Column::Name | Column::Pid);
+        !(self.nested && who) && (self.measured || !column.measured())
+    }
+
+    pub fn columns(self) -> Vec<&'static ColumnDef> {
+        let columns = self.all().iter();
+        columns.filter(|column| self.shows(column)).collect()
+    }
+
+    /// The column that takes the leftover width.
+    pub fn grows(self) -> Column {
+        match self.view {
+            View::Connections => Column::Host,
+            View::Ports if self.nested => Column::Address,
+            View::Firewall => Column::Path,
+            _ => Column::Name,
+        }
     }
 }
 
 /// `None` if they are not rows.
-pub fn page(event: Event, nested: bool, lang: Lang, now_ms: u64) -> Option<Page> {
-    let (total, offset, lines) = match event {
+pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page> {
+    let (total, offset, mut lines) = match event {
         Event::ProcessRows {
             total,
             offset,
@@ -170,14 +201,14 @@ pub fn page(event: Event, nested: bool, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => {
-            let line = |row| connection(row, nested, lang, now_ms);
+            let line = |row| connection(row, lang, now_ms);
             (total, offset, lines(rows, line))
         }
         Event::PortRows {
             total,
             offset,
             rows,
-        } => (total, offset, lines(rows, |row| port(row, nested, lang))),
+        } => (total, offset, lines(rows, |row| port(row, lang))),
         Event::FirewallRows {
             total,
             offset,
@@ -185,6 +216,11 @@ pub fn page(event: Event, nested: bool, lang: Lang, now_ms: u64) -> Option<Page>
         } => (total, offset, lines(rows, |row| app(row, lang, now_ms))),
         _ => return None,
     };
+    for line in &mut lines {
+        let mut columns = shape.all().iter();
+        line.cells
+            .retain(|_| columns.next().is_some_and(|column| shape.shows(column)));
+    }
     Some(Page {
         total: total as usize,
         offset: offset as usize,
@@ -214,38 +250,50 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
     Line {
         id: key_id(Some(row.key)),
         process: Some(row.key),
+        name: Some(row.name.clone()),
+        path: row.path.clone(),
         state: row.state,
         cells: vec![
             Cell {
                 indent: f32::from(row.depth) * 14.0,
-                ..name(Some(row.name), &row.services)
+                ..program(Some(&row.name), &row.services, &row.path)
             },
-            row.key.pid.to_string().into(),
             speed(row.down_rate, Tone::Down),
             speed(row.up_rate, Tone::Up),
             Cell {
                 spark: Some(row.spark),
                 ..Cell::default()
             },
-            bytes(row.down_bytes, lang).into(),
-            bytes(row.up_bytes, lang).into(),
             row.connections.to_string().into(),
             row.ports.to_string().into(),
+            bytes(row.down_bytes, lang).into(),
+            bytes(row.up_bytes, lang).into(),
+            row.key.pid.to_string().into(),
             signature(&row.signature, lang).into(),
             row.user.unwrap_or(UNKNOWN.into()).into(),
         ],
     }
 }
 
-/// `svchost.exe` says nothing: its services do.
-fn name(name: Option<String>, services: &[String]) -> Cell {
-    Cell {
-        note: services.join(", "),
-        ..name.unwrap_or(UNKNOWN.into()).into()
+/// What it is called, and what goes after it in small type.
+pub fn title(name: &str, services: &[String]) -> (String, String) {
+    let hosted = services.join(", ");
+    match goes_by_services(name, services) {
+        true => (hosted, name.into()),
+        false => (name.into(), hosted),
     }
 }
 
-fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line {
+fn program(name: Option<&str>, services: &[String], path: &Option<String>) -> Cell {
+    let (text, note) = title(name.unwrap_or(UNKNOWN), services);
+    Cell {
+        icon: Some(path.clone().unwrap_or_default()),
+        note,
+        ..text.into()
+    }
+}
+
+fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
     let t = lang.t();
     let (mark, help) = match row.scope {
         Scope::Network => (None, None),
@@ -253,77 +301,81 @@ fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line
         Scope::Loopback => (Some(t.scope_loopback), Some(t.scope_loopback_help)),
     };
     let rtt = |us: u32| format!("{} ms", number(f64::from(us) / 1_000.0, 0, lang));
-    let mut cells = vec![
-        name(row.process_name, &row.services),
+    let address = endpoint(&row.remote);
+    let remote = match row.host {
+        Some(host) => Cell {
+            tone: if host.guess {
+                Tone::Quiet
+            } else {
+                Tone::Normal
+            },
+            note: address,
+            help: host.guess.then_some(t.host_guess_help),
+            ..host.name.into()
+        },
+        None => address.into(),
+    };
+    let state = row.tcp_state.map(|state| tcp_state(state, t));
+    let cells = vec![
+        program(row.process_name.as_deref(), &row.services, &row.path),
+        remote,
+        state.unwrap_or(UNKNOWN.into()),
+        bytes(row.down_bytes, lang).into(),
+        bytes(row.up_bytes, lang).into(),
+        row.since_ms
+            .map_or(UNKNOWN.into(), |since| age(since, now_ms))
+            .into(),
+        row.rtt_us.map_or(UNKNOWN.into(), rtt).into(),
+        row.retransmits
+            .map_or(UNKNOWN.into(), |count| count.to_string())
+            .into(),
         format!("{:?}", row.proto).to_uppercase().into(),
         Cell {
             mark,
             help,
             ..endpoint(&row.local).into()
         },
-        endpoint(&row.remote).into(),
-        row.host.map_or(UNKNOWN.into(), |host| Cell {
-            tone: if host.guess {
-                Tone::Quiet
-            } else {
-                Tone::Normal
-            },
-            help: host.guess.then_some(t.host_guess_help),
-            ..host.name.into()
-        }),
-        row.tcp_state.map_or(UNKNOWN.into(), netstat).into(),
-        bytes(row.down_bytes, lang).into(),
-        bytes(row.up_bytes, lang).into(),
-        row.rtt_us.map_or(UNKNOWN.into(), rtt).into(),
-        row.retransmits
-            .map_or(UNKNOWN.into(), |count| count.to_string())
-            .into(),
-        row.since_ms
-            .map_or(UNKNOWN.into(), |since| age(since, now_ms))
-            .into(),
     ];
-    if nested {
-        cells.remove(0);
-    }
     Line {
         id: row.id.to_string(),
         process: row.process,
+        name: row.process_name,
+        path: row.path,
         state: row.state,
         cells,
     }
 }
 
-fn port(row: PortRow, nested: bool, lang: Lang) -> Line {
+fn port(row: PortRow, lang: Lang) -> Line {
     let t = lang.t();
     let exposure = match row.exposure {
-        Exposure::Local => t.exposure_local.into(),
+        Exposure::Local => Cell {
+            tone: Tone::Quiet,
+            ..t.exposure_local.into()
+        },
+        // In a box, so it stands out: it is what matters here.
         Exposure::Exposed => Cell {
+            mark: Some(t.exposure_exposed),
             help: Some(t.exposure_exposed_help),
-            ..t.exposure_exposed.into()
+            ..Cell::default()
         },
     };
     let owner = key_id(row.process);
-    let mut cells = vec![
+    let cells = vec![
         row.port.to_string().into(),
         format!("{:?}", row.proto).to_uppercase().into(),
-        row.addresses.join(", ").into(),
         exposure,
-        name(row.process_name, &row.services),
+        program(row.process_name.as_deref(), &row.services, &row.path),
+        row.addresses.join(", ").into(),
         row.process
             .map_or(UNKNOWN.into(), |key| key.pid.to_string())
             .into(),
     ];
-    if nested {
-        cells.truncate(4);
-    }
     Line {
-        id: format!(
-            "{:?},{},{},{owner}",
-            row.proto,
-            row.addresses.join(","),
-            row.port
-        ),
+        id: format!("{:?},{},{owner}", row.proto, row.port),
         process: row.process,
+        name: row.process_name,
+        path: row.path,
         state: row.state,
         cells,
     }
@@ -338,9 +390,10 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
     };
     let remote = row.remote.as_ref();
     let last = row.last_ms.map(|last| age(last, now_ms));
+    let path = Some(row.path.clone());
     Line {
         cells: vec![
-            row.name.into(),
+            program(Some(&row.name), &[], &path),
             status.into(),
             remote.map_or(UNKNOWN.into(), endpoint).into(),
             row.attempts.to_string().into(),
@@ -350,6 +403,8 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         ],
         id: row.path,
         process: None,
+        name: Some(row.name),
+        path,
         state: RowState::Normal,
     }
 }
@@ -362,16 +417,25 @@ pub fn endpoint(end: &Endpoint) -> String {
     }
 }
 
-/// As `netstat` writes it, untranslated: that is what people search for.
-fn netstat(state: TcpState) -> String {
-    let mut text = String::new();
-    for letter in format!("{state:?}").chars() {
-        if letter.is_ascii_uppercase() && !text.is_empty() {
-            text.push('_');
-        }
-        text.push(letter.to_ascii_uppercase());
+/// In plain words. As `netstat` writes it, in the help: that is what people search for.
+fn tcp_state(state: TcpState, t: &'static Texts) -> Cell {
+    let (text, netstat) = match state {
+        TcpState::Listen => (t.tcp_listening, "LISTEN"),
+        TcpState::SynSent => (t.tcp_opening, "SYN_SENT"),
+        TcpState::SynReceived => (t.tcp_opening, "SYN_RECEIVED"),
+        TcpState::Established => (t.tcp_open, "ESTABLISHED"),
+        TcpState::FinWait1 => (t.tcp_closing, "FIN_WAIT_1"),
+        TcpState::FinWait2 => (t.tcp_closing, "FIN_WAIT_2"),
+        TcpState::Closing => (t.tcp_closing, "CLOSING"),
+        TcpState::LastAck => (t.tcp_closing, "LAST_ACK"),
+        TcpState::CloseWait => (t.tcp_left, "CLOSE_WAIT"),
+        TcpState::TimeWait => (t.tcp_closed, "TIME_WAIT"),
+        TcpState::Closed => (t.tcp_closed, "CLOSED"),
+    };
+    Cell {
+        help: Some(netstat),
+        ..text.into()
     }
-    text
 }
 
 pub fn signature(signature: &Signature, lang: Lang) -> String {
@@ -383,5 +447,65 @@ pub fn signature(signature: &Signature, lang: Lang) -> String {
         (SignatureStatus::Unsigned, _) => t.sig_unsigned.into(),
         (SignatureStatus::Invalid, _) => t.sig_invalid.into(),
         (SignatureStatus::Pending, _) => t.sig_pending.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_of_services_goes_by_them() {
+        let services = ["Windows Update".to_string(), "DNS Client".to_string()];
+        let shown = |name, services| title(name, services);
+        let hosted = ("Windows Update, DNS Client".into(), "svchost.exe".into());
+        assert_eq!(shown("svchost.exe", &services), hosted);
+        let own = ("lsass.exe".into(), "Windows Update".into());
+        assert_eq!(shown("lsass.exe", &services[..1]), own);
+        let bare = ("svchost.exe".into(), String::new());
+        assert_eq!(shown("svchost.exe", &[]), bare);
+    }
+
+    #[test]
+    fn states_are_words_and_keep_the_known_name() {
+        for (lang, word) in [(Lang::Es, "Abierta"), (Lang::En, "Open")] {
+            let cell = tcp_state(TcpState::Established, lang.t());
+            assert_eq!((&*cell.text, cell.help), (word, Some("ESTABLISHED")));
+        }
+    }
+
+    #[test]
+    fn hidden_columns_leave_no_cell() {
+        for view in [
+            View::Processes,
+            View::Connections,
+            View::Ports,
+            View::Firewall,
+        ] {
+            for (nested, measured) in [(false, true), (false, false), (true, true), (true, false)] {
+                let query = watcher_protocol::Query {
+                    view,
+                    filter: String::new(),
+                    sort: None,
+                    process: None,
+                    active: false,
+                    reach: None,
+                    offset: 0,
+                    limit: 10,
+                };
+                let shape = Shape {
+                    view,
+                    nested,
+                    measured,
+                };
+                let mut fake = crate::fake::Fake::default();
+                let event = fake.ask(watcher_protocol::Command::Query(query)).remove(0);
+                let page = page(event, shape, Lang::Es, 0).unwrap();
+                assert!(!page.lines.is_empty());
+                for line in &page.lines {
+                    assert_eq!(line.cells.len(), shape.columns().len(), "{shape:?}");
+                }
+            }
+        }
     }
 }

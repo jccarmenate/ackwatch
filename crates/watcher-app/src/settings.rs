@@ -15,8 +15,17 @@ pub struct Settings {
     /// Whether the overlay shows, and where.
     pub overlay: bool,
     pub corner: Corner,
-    /// Of the processes, only those that use the network.
-    pub only_network: bool,
+    pub list: List,
+}
+
+/// Which processes are shown, and how.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum List {
+    /// Those that use the network.
+    Network,
+    All,
+    /// All, each one under the one that started it.
+    Tree,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -37,7 +46,7 @@ impl Default for Settings {
             theme: ThemePreference::System,
             overlay: true,
             corner: Corner::BottomRight,
-            only_network: true,
+            list: List::Network,
         }
     }
 }
@@ -85,7 +94,7 @@ mod tests {
             theme: ThemePreference::Dark,
             overlay: false,
             corner: Corner::TopLeft,
-            only_network: false,
+            list: List::Tree,
         };
         settings.save(&mut storage);
         assert_eq!(Settings::load(Some(&storage)), settings);

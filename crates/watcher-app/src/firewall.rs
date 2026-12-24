@@ -10,7 +10,7 @@ use watcher_protocol::{
 use crate::{
     look::palette,
     poll::Poll,
-    table::{Ask, Table},
+    table::{Ask, Chosen, Table},
     texts::{Lang, Texts},
     window::Action,
 };
@@ -52,6 +52,12 @@ impl Firewall {
 
     pub fn refresh(&mut self, now: f64, ask: Ask) {
         self.status.refresh((), now, |()| status(ask));
+    }
+
+    /// It blocks, and can be told what.
+    pub fn active(&self) -> bool {
+        let status = self.status.value();
+        status.is_some_and(|status| status.on && status.available)
     }
 
     /// How many programs are waiting for an answer, if it is on.
@@ -106,7 +112,9 @@ impl Firewall {
         }
         CentralPanel::default().frame(paper).show(ui, |ui| {
             if status.on {
-                table.show(ui, &mut *ask, filter, lang);
+                if let Some(Chosen::Folder(path)) = table.show(ui, &mut *ask, filter, lang) {
+                    action = Some(Action::Folder(path));
+                }
                 return;
             }
             Frame::new().inner_margin(32).show(ui, |ui| {

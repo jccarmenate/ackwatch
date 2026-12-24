@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.9 — unreleased
+## 0.2.9 — 2026-12-24
 
 - **Packets**, a new tab: what goes in and out through an adapter, or from this computer to itself, each packet with its program. Choosing one shows what it says, field by field, and the bytes of each field. It needs [Npcap](https://npcap.com/#download), which is installed separately, but not administrator.
 - It reads Ethernet, VLAN, ARP, IPv4, IPv6, ICMP, TCP, UDP, DNS, DHCP, NTP, HTTP and the open part of TLS and QUIC. The search also looks at what each packet says.

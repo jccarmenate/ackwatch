@@ -48,6 +48,10 @@ pub enum Chosen {
         name: String,
         pid: u32,
     },
+    Packets {
+        name: String,
+        pid: u32,
+    },
     Folder(String),
     Decide {
         path: String,
@@ -91,6 +95,9 @@ pub struct Table {
     top: f32,
     height: f32,
     scroll_to: Option<f32>,
+    /// Among the packets: whether it is at the end, and whether it stays there as they come.
+    at_end: bool,
+    following: bool,
     /// The selected rows and, in case they go out of view, their text.
     selected: Vec<(String, String)>,
     active: Option<Active>,
@@ -128,6 +135,8 @@ impl Table {
             top: 0.0,
             height: 0.0,
             scroll_to: None,
+            at_end: false,
+            following: view == View::Packets,
             selected: Vec::new(),
             active: None,
             followed: None,
@@ -160,7 +169,7 @@ impl Table {
             // What can be reached from the network, first.
             View::Ports => Some((Column::Exposure, false)),
             View::Usage => Some((Column::Total, true)),
-            View::Firewall | View::Network => None,
+            View::Packets | View::Firewall | View::Network => None,
         };
         let usual = usual.map(|(column, desc)| Sort { column, desc });
         self.sort.filter(shown).or(usual)
@@ -220,6 +229,9 @@ impl Table {
         }
 
         let mut area = ScrollArea::both().id_salt(id).auto_shrink(false);
+        // While it is pressed, the row stays under the pointer.
+        let pressed = ui.input(|input| input.pointer.any_down() || input.pointer.any_released());
+        area = area.stick_to_bottom(self.following && !pressed);
         if let Some(top) = self.scroll_to.take() {
             area = area.vertical_scroll_offset(top);
         }
@@ -230,12 +242,21 @@ impl Table {
         let clicked = area.show_viewport(ui, |ui, visible| {
             self.top = visible.top();
             self.height = visible.height();
+            let total = self.poll.value().map_or(0, |page| page.total);
+            let end = visible.bottom() >= total as f32 * ROW + HEAD - 1.0;
+            self.following |= end && !self.at_end && self.view == View::Packets;
+            self.at_end = end;
             self.contents(ui, visible, id, focused, menu_key, filter, lang)
         });
+        self.top = clicked.state.clamped_offset().y; // it may have moved to the end
         let new_menu = self.menu.is_some();
         self.menu = self.menu.take().or(before);
         let chosen = self.menu(ui, id, new_menu, menu_key, lang);
-        let opened = opened.or(clicked.inner).map(Chosen::Open);
+        // What a packet says is already in view: its program is only asked for in the menu.
+        let opened = opened
+            .or(clicked.inner)
+            .filter(|_| self.view != View::Packets);
+        let opened = opened.map(Chosen::Open);
         chosen.or(opened).or(self.follow())
     }
 
@@ -284,6 +305,15 @@ impl Table {
                     && item(ui, t.menu_connections, true).clicked()
                 {
                     chosen = Some(Chosen::Connections {
+                        name: name.clone(),
+                        pid: process.pid,
+                    });
+                }
+                if let Some(name) = &line.name
+                    && self.view != View::Packets
+                    && item(ui, t.menu_packets, true).clicked()
+                {
+                    chosen = Some(Chosen::Packets {
                         name: name.clone(),
                         pid: process.pid,
                     });
@@ -381,6 +411,7 @@ impl Table {
     }
 
     fn select(&mut self, index: usize, add: bool) {
+        self.following = false; // so it does not get away
         let line = self.poll.value().and_then(|page| line_at(page, index));
         self.active = Some(Active {
             index,
@@ -584,6 +615,7 @@ impl Table {
             let text = match filter.trim() {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
                 "" if self.view == View::Usage => t.empty_usage.into(),
+                "" if self.view == View::Packets => t.empty_packets.into(),
                 "" if network => t.empty_network.into(),
                 "" => t.empty.to_string(),
                 _ if network => t.no_match_network.replace("{filter}", filter),
@@ -617,7 +649,8 @@ impl Table {
             ui.ctx()
                 .accesskit_node_builder(id, |node| node.set_sort_direction(direction));
         }
-        if head.clicked() {
+        // The packets go as they arrived.
+        if head.clicked() && self.view != View::Packets {
             let column = def.id;
             // A sorted tree is no longer one.
             if self.list == List::Tree {
@@ -886,6 +919,17 @@ mod tests {
                 "445 TCP Visible desde la red System 0.0.0.0, :: 4",
             ),
             (
+                View::Packets,
+                "Contenido",
+                "0,000000 chrome.exe Sale 192.168.1.10:50000 192.168.1.1:53 DNS 71 B A example.com",
+            ),
+            (
+                View::Packets,
+                "Sentido",
+                "1,250300 PID 77 Entra 1.2.3.4:443 192.168.1.10:50001 TCP 60 B",
+            ),
+            (View::Packets, "Segundos", "2,000000 — — — — — 60 B"),
+            (
                 View::Usage,
                 "Últimos 30 días",
                 "chrome.exe 50 MB 3 GB 2,9 GB 102 MB 3 GB de 2 GB 30 días agotada",
@@ -946,6 +990,76 @@ mod tests {
         harness.run_steps(3);
         let sort = harness.state().fake.last_query().sort.unwrap();
         assert_eq!((sort.column, sort.desc), (Column::Recent, false));
+    }
+
+    #[test]
+    fn the_list_of_packets_follows_the_new_ones() {
+        let fake = Fake {
+            many: Some(100),
+            ..Fake::default()
+        };
+        let mut harness = stage(View::Packets, fake);
+        let grow = |harness: &mut Harness<Stage>, count| {
+            harness.state_mut().fake.many = Some(count);
+            harness.run_steps(20);
+        };
+        harness.get_by_label_contains("packet 100.");
+        grow(&mut harness, 1_000);
+        harness.get_by_label_contains("packet 1000.");
+        // Choosing one keeps it in place.
+        harness.get_by_label_contains("packet 998.").click();
+        harness.run_steps(3);
+        grow(&mut harness, 2_000);
+        harness.get_by_label_contains("packet 998.");
+        assert_eq!(chosen(&harness), ["998"]);
+        assert!(harness.query_by_label_contains("packet 2000.").is_none());
+        // Going to the end follows them again.
+        press(&mut harness, Key::End);
+        grow(&mut harness, 3_000);
+        harness.get_by_label_contains("packet 3000.");
+        harness.get_by_label("Programa").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().fake.last_query().sort, None);
+    }
+
+    #[test]
+    fn the_list_does_not_move_under_a_click() {
+        let fake = Fake {
+            many: Some(100),
+            ..Fake::default()
+        };
+        let mut harness = stage(View::Packets, fake);
+        let at = harness.get_by_label_contains("packet 95.").rect().center();
+        let button = |pressed| Input::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        harness.event(Input::PointerMoved(at));
+        harness.event(button(true));
+        harness.state_mut().fake.many = Some(200);
+        harness.run_steps(20);
+        harness.event(button(false));
+        harness.run_steps(3);
+        assert_eq!(chosen(&harness), ["95"]);
+
+        // Nor if the new ones come in the very same frame, whichever it is.
+        for wait in 0..13 {
+            let fake = Fake {
+                many: Some(100),
+                ..Fake::default()
+            };
+            let mut harness = stage(View::Packets, fake);
+            harness.run_steps(wait);
+            harness.state_mut().fake.many = Some(200);
+            harness.event(Input::PointerMoved(at));
+            harness.event(button(true));
+            harness.event(button(false));
+            harness.run_steps(40);
+            let id = chosen(&harness).remove(0);
+            harness.get_by_label_contains(&format!("packet {id}."));
+        }
     }
 
     #[test]

@@ -1,9 +1,9 @@
 //! Which columns each view has and what goes in each cell.
 
 use controller_protocol::{
-    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, Hours, Period,
-    PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope, Signature, SignatureStatus, TcpState,
-    UsageRow, View, goes_by_services,
+    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, Hours, PacketRow,
+    Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope, Signature, SignatureStatus,
+    TcpState, UsageRow, View, goes_by_services,
 };
 
 use crate::{
@@ -152,6 +152,18 @@ static PORTS: [ColumnDef; 6] = [
 ];
 
 // They fit in the narrowest window.
+static PACKETS: [ColumnDef; 8] = [
+    column(Column::Time, |t| t.time, 96.0, true),
+    column(Column::Name, |t| t.program, 170.0, false),
+    column(Column::Direction, |t| t.direction, 70.0, false),
+    column(Column::Source, |t| t.source, 170.0, false),
+    column(Column::Destination, |t| t.destination, 170.0, false),
+    column(Column::Proto, |t| t.proto, 80.0, false),
+    column(Column::Bytes, |t| t.size, 74.0, true),
+    column(Column::Info, |t| t.contents, 200.0, false),
+];
+
+// They fit in the narrowest window.
 static USAGE: [ColumnDef; 6] = [
     column(Column::Name, |t| t.program, 240.0, false),
     column(Column::Today, |t| t.today, 90.0, true),
@@ -188,6 +200,7 @@ impl Shape {
             View::Processes => &PROCESSES,
             View::Connections => &CONNECTIONS,
             View::Ports => &PORTS,
+            View::Packets => &PACKETS,
             View::Usage => &USAGE,
             View::Firewall => &FIREWALL,
             View::Network => &[],
@@ -210,6 +223,7 @@ impl Shape {
             View::Connections => Column::Host,
             View::Ports if self.nested => Column::Address,
             View::Firewall => Column::Path,
+            View::Packets => Column::Info,
             _ => Column::Name,
         }
     }
@@ -236,6 +250,11 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => (total, offset, lines(rows, |row| port(row, lang))),
+        Event::PacketRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| packet(row, lang))),
         Event::UsageRows {
             total,
             offset,
@@ -380,6 +399,51 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         ignored: false,
         hours: None,
         state: row.state,
+        cells,
+    }
+}
+
+fn packet(row: PacketRow, lang: Lang) -> Line {
+    let t = lang.t();
+    // Every digit: they are compared with each other.
+    let time = format!("{}.{:06}", row.at_us / 1_000_000, row.at_us % 1_000_000);
+    let known = row.process_name.as_deref();
+    let pid = row.pid.map(|pid| format!("PID {pid}"));
+    let direction = match row.inbound {
+        Some(true) => Cell {
+            tone: Tone::Down,
+            ..t.packet_in.into()
+        },
+        Some(false) => Cell {
+            tone: Tone::Up,
+            ..t.packet_out.into()
+        },
+        None => UNKNOWN.into(),
+    };
+    let or_unknown = |text: Option<String>| Cell::from(text.unwrap_or(UNKNOWN.into()));
+    let cells = vec![
+        match lang {
+            Lang::Es => time.replace('.', ","),
+            Lang::En => time,
+        }
+        .into(),
+        program(known.or(pid.as_deref()), &row.services, &row.path),
+        direction,
+        or_unknown(row.source),
+        or_unknown(row.destination),
+        or_unknown(Some(row.protocol).filter(|name| !name.is_empty())),
+        bytes(Some(row.bytes.into()), lang).into(),
+        row.info.into(),
+    ];
+    Line {
+        id: row.id.to_string(),
+        process: row.process,
+        name: row.process_name,
+        path: row.path,
+        quota: None,
+        ignored: false,
+        hours: None,
+        state: RowState::Normal,
         cells,
     }
 }
@@ -609,6 +673,7 @@ mod tests {
             View::Processes,
             View::Connections,
             View::Ports,
+            View::Packets,
             View::Usage,
             View::Firewall,
         ] {

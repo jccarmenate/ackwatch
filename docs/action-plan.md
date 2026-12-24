@@ -271,6 +271,10 @@ From Phase 0:
 - Open and save pcap/pcapng. On saving, each packet's process goes as a comment. "Open in Wireshark".
 - From connection to packets and from packet to process with one click.
 
+**Where it is:** 0.2.9 brings capturing with Npcap, the dissectors of the list except 802.11 and the SNI of QUIC, the store in memory, the view, saving with the process, and going from a process or a connection to its packets and back. Measured on 2026-12-24 without administrator: 90,000 packets at 101 Mbit/s over loopback, none lost and all with their process; 3,047 real packets, from a VPN, Wi-Fi and loopback, read the same as tshark (length, addresses, ports and SNI); reading 300,000 packets takes 1 s and searching them, 6 ms.
+
+**What is left:** pktmon when Npcap is absent, the capture filter, opening files, the temporary file on disk, TCP tracking and reassembly, following a flow, statistics, 802.11, the SNI of QUIC, color rules, from byte to field in the hexadecimal, "Open in Wireshark" and fuzzing with cargo-fuzz (today a test mutates packets).
+
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng shows the process in Wireshark.
 
 ### Phase 4 — Unified filter language (3 weeks) → 0.4
@@ -385,7 +389,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, Phase 3.
+Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
 
 ## Sources
 

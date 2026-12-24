@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.9 — unreleased
+
+- **Packets**, a new tab: what goes in and out through an adapter, or from this computer to itself, each packet with its program. Choosing one shows what it says, field by field, and the bytes of each field. It needs [Npcap](https://npcap.com/#download), which is installed separately, but not administrator.
+- It reads Ethernet, VLAN, ARP, IPv4, IPv6, ICMP, TCP, UDP, DNS, DHCP, NTP, HTTP and the open part of TLS and QUIC. The search also looks at what each packet says.
+- **Save…** writes them to a file that Wireshark opens, with the program of each packet as a comment.
+- *See its packets*, in the menu of a process or a connection.
+- The smallest window is 1140 points wide, so that the seven tabs fit.
+
 ## 0.2.8 — 2026-12-24
 
 - **Allow for 1 hour**: a third answer for a program that wants to connect, in the notice, in Firewall and in the side panel. It wins over its quota and its hours, and then everything goes back to how it was.

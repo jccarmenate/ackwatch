@@ -26,6 +26,7 @@ pub mod firewall;
 mod folders;
 pub mod icons;
 pub mod install;
+pub mod npcap;
 pub mod probe;
 pub mod process;
 pub mod proxies;

@@ -72,12 +72,21 @@ As administrator, with the firewall on:
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
 
+## Packets
+
+- [ ] Without Npcap, the tab says what is missing and opens npcap.com. After installing it, going back is enough.
+- [ ] Capture while opening a page: its DNS query and its *Client hello* appear with the browser's name. With a VPN on, in the VPN's adapter.
+- [ ] Capture on Wi-Fi without a VPN, and *This computer to itself* with a local server.
+- [ ] Save and open it in Wireshark: the same packets, with the program in the comments. The fields of a DNS and a TLS one say the same in both.
+- [ ] A large download while capturing: the window stays smooth and nothing is said to be missed.
+- [ ] Turn off the adapter while capturing: it stops and says why. Close the window while capturing: on opening it again it is not capturing, and what was captured is still there.
+
 ## Use
 
 - [ ] Keyboard only: change view, sort, search (Ctrl+F), move through the rows, open the menu with Shift+F10, the detail with Enter and close it with Escape.
 - [ ] As administrator, during a download, its program goes first in Processes; blocking it from the menu with the firewall on cuts it.
-- [ ] The five views, the detail and the notice in light and dark, in Spanish and English.
-- [ ] At 150% scale and with the window at its minimum (1020 × 600), nothing is cut off without a scroll bar.
+- [ ] Every view, the detail and the notice in light and dark, in Spanish and English.
+- [ ] At 150% scale and with the window at its minimum (1140 × 600), nothing is cut off without a scroll bar.
 - [ ] Export with a search active and open the CSV in Excel with a double click: accents and columns are right.
 
 ## Performance

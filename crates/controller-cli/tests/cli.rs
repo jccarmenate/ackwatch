@@ -33,7 +33,7 @@ fn pipe(input: &[u8]) -> Vec<String> {
 }
 
 const WELCOME: &str = concat!(
-    r#"{"evt":"welcome","protocol":9,"engine_version":""#,
+    r#"{"evt":"welcome","protocol":10,"engine_version":""#,
     env!("CARGO_PKG_VERSION"),
     r#""}"#
 );
@@ -67,14 +67,14 @@ fn summary_of_missing_file_exits_1() {
 
 #[test]
 fn pipe_answers_hello() {
-    assert_eq!(pipe(b"{\"cmd\":\"hello\",\"protocol\":9}\n"), [WELCOME]);
+    assert_eq!(pipe(b"{\"cmd\":\"hello\",\"protocol\":10}\n"), [WELCOME]);
 }
 
 #[test]
 fn pipe_survives_garbage() {
     // The second line is not even UTF-8.
     let lines = pipe(
-        b"this is not json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":9}\n",
+        b"this is not json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":10}\n",
     );
     assert_eq!(lines.len(), 4);
     for line in &lines[..3] {

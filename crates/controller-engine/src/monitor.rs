@@ -6,10 +6,10 @@ use std::{
 };
 
 use controller_protocol::{
-    AdapterRow, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy,
-    NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
-    ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature, SignatureStatus,
-    TcpState, TopProcess, UsageRow, View, can_be_cut,
+    AdapterRow, CaptureAdapter, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level,
+    LocalProxy, NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol,
+    ProxyScan, ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature,
+    SignatureStatus, TcpState, TopProcess, UsageRow, View, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -18,6 +18,7 @@ const MINUTE: usize = 60;
 use crate::{
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
     names::Names,
+    packets::{Ends, Program},
     processes::{Process, Processes},
     system::{Adapter, Counters, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
     usage::Usage,
@@ -37,6 +38,9 @@ pub struct Monitor {
     /// Download and upload per second in the last minute, oldest first.
     totals: VecDeque<(u64, u64)>,
     has_tunnel: bool,
+    /// The addresses of this machine.
+    addresses: HashSet<IpAddr>,
+    capture_adapters: Vec<CaptureAdapter>,
     /// The tunnel reports what goes on inside it. Kernel ones do not.
     tunnel_seen: bool,
     lost_events: u64,
@@ -63,6 +67,8 @@ impl Monitor {
             counters: None,
             totals: VecDeque::new(),
             has_tunnel: false,
+            addresses: HashSet::new(),
+            capture_adapters: Vec::new(),
             tunnel_seen: false,
             lost_events: 0,
             first_processes_ms: None,
@@ -166,6 +172,63 @@ impl Monitor {
         };
         let rows = adapters.iter().filter(real).map(row);
         self.network.adapters = Some(rows.collect());
+        let addresses = adapters.iter().flat_map(|adapter| &adapter.addresses);
+        self.addresses = addresses.copied().collect();
+        let captured = adapters.iter().map(|adapter| CaptureAdapter {
+            id: adapter.id.clone(),
+            name: real(&adapter).then(|| adapter.name.clone()),
+            default_route: adapter.default_route,
+        });
+        self.capture_adapters = captured.collect();
+    }
+
+    pub fn addresses(&self) -> &HashSet<IpAddr> {
+        &self.addresses
+    }
+
+    pub fn capture_adapters(&self) -> &[CaptureAdapter] {
+        &self.capture_adapters
+    }
+
+    /// Whose traffic it is, by PID. For UDP, `sockets` only says who has the port: what was
+    /// seen going through goes first.
+    pub fn owner(&self, (proto, local, remote): Ends, sockets: &[Socket]) -> Option<u32> {
+        if let Some(owner) = self.flows.owner(proto, local, remote) {
+            return Some(owner.pid);
+        }
+        let mut sockets = sockets.iter().filter(|socket| socket.proto == proto);
+        let exact = |socket: &&Socket| socket.local == local && socket.remote == Some(remote);
+        if let Some(socket) = sockets.clone().find(exact) {
+            return socket.pid;
+        }
+        let waits =
+            |socket: &&Socket| socket.remote.is_none() && socket.local.port() == local.port();
+        let mut only = |on: &dyn Fn(IpAddr) -> bool| {
+            let there = |socket: &&Socket| waits(socket) && on(socket.local.ip());
+            let mut pids = sockets
+                .by_ref()
+                .clone()
+                .filter(there)
+                .filter_map(|socket| socket.pid);
+            let pid = pids.next()?;
+            pids.all(|other| other == pid).then_some(pid)
+        };
+        // Several programs may listen to what is sent to everyone: then it is not known.
+        let everyone = match local.ip() {
+            IpAddr::V4(ip) => ip.is_multicast() || ip.is_broadcast() || ip.octets()[3] == 255,
+            IpAddr::V6(ip) => ip.is_multicast(),
+        };
+        only(&|ip| ip == local.ip()).or_else(|| only(&|ip| everyone || ip.is_unspecified()))
+    }
+
+    pub fn program(&self, pid: u32) -> Option<Program> {
+        let process = self.processes.get(self.processes.current(pid)?)?;
+        Some(Program {
+            key: process.key,
+            name: process.info.name.clone(),
+            path: process.info.path.clone(),
+            services: process.services.clone(),
+        })
     }
 
     /// Without adapters the speed is unknown: repeating the last one would be a lie.
@@ -514,7 +577,7 @@ impl Monitor {
                     }
                 })
             }
-            View::Firewall | View::Network => Err(not_here(query.view)),
+            View::Packets | View::Firewall | View::Network => Err(not_here(query.view)),
         };
         event.unwrap_or_else(|error| error)
     }
@@ -557,7 +620,9 @@ impl Monitor {
                 let csv = view::csv(&UsageTable, &items, separator);
                 (csv, items.len() as u32)
             }
-            View::Firewall | View::Network => return Err(not_here(query.view)),
+            View::Packets | View::Firewall | View::Network => {
+                return Err(not_here(query.view));
+            }
         })
     }
 
@@ -700,7 +765,7 @@ impl Monitor {
     }
 }
 
-/// The firewall is not the monitor's business, and the network has no rows.
+/// Neither the firewall nor the packets are the monitor's business, and the network has no rows.
 fn not_here(view: View) -> Event {
     match view {
         View::Network => Event::Error {
@@ -709,7 +774,7 @@ fn not_here(view: View) -> Event {
         },
         _ => Event::Error {
             code: ErrorCode::Unavailable,
-            message: "the firewall is not running".into(),
+            message: "not running".into(),
         },
     }
 }

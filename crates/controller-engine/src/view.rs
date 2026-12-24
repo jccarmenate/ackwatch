@@ -5,7 +5,7 @@ use std::{cmp::Ordering, net::SocketAddr};
 use controller_protocol::{Column, ErrorCode, Event, Query};
 use serde::Serialize;
 
-const MAX_PAGE: usize = 500;
+pub const MAX_PAGE: usize = 500;
 
 /// A cell's value, for sorting and for exporting.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]

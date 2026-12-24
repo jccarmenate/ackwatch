@@ -7,13 +7,16 @@ use std::{
 };
 
 use controller_engine::Engine;
-use controller_protocol::{Command, ErrorCode, Event, ProcessRow, Query, View};
+use controller_protocol::{
+    CaptureAdapter, CaptureCommand, Command, ErrorCode, Event, ProcessRow, Query, View,
+};
 use controller_win::WindowsSource;
 
 const USAGE: &str = "usage:
   controller-cli summary <path>
   controller-cli pipe
-  controller-cli monitor [--seconds N] [--json]";
+  controller-cli monitor [--seconds N] [--json]
+  controller-cli capture <seconds> <path.pcapng> [adapter | loopback]";
 
 fn main() -> io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,6 +26,10 @@ fn main() -> io::Result<ExitCode> {
         ["monitor", ref options @ ..] => match monitor_options(options) {
             Some((seconds, json)) => monitor(seconds, json),
             None => usage(),
+        },
+        ["capture", seconds, path, ref rest @ ..] if rest.len() < 2 => match seconds.parse() {
+            Ok(seconds) => capture(seconds, path, rest.first().copied()),
+            Err(_) => usage(),
         },
         _ => usage(),
     }
@@ -86,6 +93,38 @@ fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
             }
         }
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Captures from the named adapter or, without a name, from the one that leads to the Internet,
+/// and saves it.
+fn capture(seconds: u64, path: &str, name: Option<&str>) -> io::Result<ExitCode> {
+    let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));
+    std::thread::sleep(Duration::from_secs(1)); // the adapters and the programs
+    let mut status = |command| match engine.handle(command).pop() {
+        Some(Event::Capture(status)) => status,
+        other => panic!("{other:?}"),
+    };
+    let mut adapters = status(Command::CaptureStatus).adapters.into_iter();
+    let wanted = |adapter: &CaptureAdapter| match name {
+        Some("loopback") => adapter.name.is_none(),
+        Some(name) => adapter.name.as_deref() == Some(name),
+        None => adapter.default_route,
+    };
+    let Some(adapter) = adapters.find(wanted) else {
+        eprintln!("error: there is no such adapter");
+        return Ok(ExitCode::FAILURE);
+    };
+    println!("{adapter:?}");
+    let adapter = adapter.id;
+    status(Command::Capture(CaptureCommand::Start { adapter }));
+    std::thread::sleep(Duration::from_secs(seconds));
+    println!("{:?}", status(Command::CaptureStatus));
+    status(Command::Capture(CaptureCommand::Stop));
+    println!(
+        "{:?}",
+        engine.handle(Command::SaveCapture { path: path.into() })
+    );
     Ok(ExitCode::SUCCESS)
 }
 

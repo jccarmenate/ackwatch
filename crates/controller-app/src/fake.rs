@@ -10,6 +10,8 @@ pub struct Fake {
     /// With a number, `process0`, `process1`… instead of the canonical processes.
     pub many: Option<u32>,
     pub unknown_process: bool,
+    /// What it answers when asked for a packet.
+    pub no_packet: Option<Event>,
     /// What it answers to any firewall command and to any quota.
     pub refusal: Option<Event>,
 }
@@ -33,6 +35,9 @@ impl Fake {
                 message: String::new(),
             }];
         }
+        if let (Command::Packet { .. }, Some(gone)) = (&command, &self.no_packet) {
+            return vec![gone.clone()];
+        }
         if let (
             Command::Firewall(_) | Command::SetQuota { .. } | Command::Ignore { .. },
             Some(refusal),
@@ -54,6 +59,9 @@ impl Fake {
                 matches!(event, Event::Network(_))
             }
             Command::PortCheck { .. } => matches!(event, Event::PortCheck { .. }),
+            Command::CaptureStatus | Command::Capture(_) => matches!(event, Event::Capture(_)),
+            Command::Packet { .. } => matches!(event, Event::Packet { .. }),
+            Command::SaveCapture { .. } => matches!(event, Event::Exported { .. }),
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),
             Command::ExportCsv { .. } => matches!(event, Event::Exported { .. }),
@@ -61,6 +69,7 @@ impl Fake {
                 View::Processes => matches!(event, Event::ProcessRows { .. }),
                 View::Connections => matches!(event, Event::ConnectionRows { .. }),
                 View::Ports => matches!(event, Event::PortRows { .. }),
+                View::Packets => matches!(event, Event::PacketRows { .. }),
                 View::Usage => matches!(event, Event::UsageRows { .. }),
                 View::Firewall => matches!(event, Event::FirewallRows { .. }),
                 View::Network => false,
@@ -85,6 +94,19 @@ impl Fake {
                     row
                 });
                 Event::ProcessRows {
+                    total: count,
+                    offset: query.offset,
+                    rows: rows.collect(),
+                }
+            }
+            (Some(count), Command::Query(query), Event::PacketRows { rows, .. }) => {
+                let shown = (1..=u64::from(count)).skip(query.offset as usize);
+                let rows = shown.take(query.limit as usize).map(|id| {
+                    let mut row = rows[0].clone();
+                    (row.id, row.info) = (id, format!("packet {id}."));
+                    row
+                });
+                Event::PacketRows {
                     total: count,
                     offset: query.offset,
                     rows: rows.collect(),

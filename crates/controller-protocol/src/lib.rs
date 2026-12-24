@@ -3,14 +3,16 @@
 //! What is not known travels as `null`, never as 0. The `_rate` fields are bytes per second.
 
 mod network;
+mod packets;
 mod rows;
 
 use serde::{Deserialize, Serialize};
 
 pub use network::*;
+pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 9;
+pub const PROTOCOL_VERSION: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -19,6 +21,16 @@ pub enum Command {
         protocol: u32,
     },
     OpenCapture {
+        path: String,
+    },
+    CaptureStatus,
+    Capture(CaptureCommand),
+    /// What a packet says, and its bytes.
+    Packet {
+        id: u64,
+    },
+    /// Saves every packet, in pcapng.
+    SaveCapture {
         path: String,
     },
     MonitorStatus,
@@ -127,6 +139,8 @@ pub enum View {
     Processes,
     Connections,
     Ports,
+    /// Always as they arrived: they are not sorted.
+    Packets,
     /// What each application has used, also those that are not running.
     Usage,
     Firewall,
@@ -170,6 +184,12 @@ pub enum Column {
     /// The same, in the last 30 days.
     Total,
     Quota,
+    Time,
+    Direction,
+    Source,
+    Destination,
+    Bytes,
+    Info,
 }
 
 // u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.
@@ -185,6 +205,18 @@ pub enum Event {
         bytes: u64,
         first_ts_us: Option<u64>,
         last_ts_us: Option<u64>,
+    },
+    Capture(CaptureStatus),
+    PacketRows {
+        total: u32,
+        offset: u32,
+        rows: Vec<PacketRow>,
+    },
+    Packet {
+        id: u64,
+        data: Vec<u8>,
+        /// From the outermost one.
+        layers: Vec<PacketLayer>,
     },
     MonitorStatus {
         level: Level,

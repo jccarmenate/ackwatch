@@ -14,6 +14,7 @@ mod look;
 mod network;
 mod notice;
 mod overlay;
+mod packets;
 mod poll;
 mod quota;
 mod settings;
@@ -33,7 +34,7 @@ use std::{
 };
 
 use controller_engine::Engine;
-use controller_protocol::{Command, Event, FirewallStatus, Query, QuotaNotice};
+use controller_protocol::{CaptureCommand, Command, Event, FirewallStatus, Query, QuotaNotice};
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
@@ -87,7 +88,12 @@ struct App {
     answers: (Sender<Command>, Receiver<Command>),
     started: Instant,
     /// What is being saved, while the file is being chosen.
-    saving: Option<(Query, Receiver<Option<PathBuf>>)>,
+    saving: Option<(Save, Receiver<Option<PathBuf>>)>,
+}
+
+enum Save {
+    Rows(Query),
+    Packets,
 }
 
 struct Overlay {
@@ -114,23 +120,38 @@ impl App {
             }
             Some(Action::Export(query)) if self.saving.is_none() => {
                 let name = view_name(query.view, lang.t()).to_lowercase();
-                self.saving = Some((query, pick_file(name, frame, ui.ctx().clone())));
+                let file = pick_file(name, "csv", frame, ui.ctx().clone());
+                self.saving = Some((Save::Rows(query), file));
+            }
+            Some(Action::SavePackets) if self.saving.is_none() => {
+                let name = lang.t().packets.to_lowercase();
+                let file = pick_file(name, "pcapng", frame, ui.ctx().clone());
+                self.saving = Some((Save::Packets, file));
+            }
+            Some(Action::Site(address)) => {
+                // If it does not open, the address is on the button.
+                let _ = desktop::open_site(&address);
             }
             Some(Action::Folder(path)) if desktop::show_in_folder(&path).is_err() => {
                 self.window.message = lang.t().menu_folder_failed.into();
             }
             _ => {}
         }
-        let Some((query, answer)) = &self.saving else {
+        let Some((what, answer)) = &self.saving else {
             return;
         };
         match answer.try_recv() {
             Err(TryRecvError::Empty) => return,
             Ok(Some(path)) => {
                 let path = path.to_string_lossy().into_owned();
-                let separator = controller_win::list_separator();
-                self.window
-                    .export(ask, query.clone(), path, separator, lang);
+                match what {
+                    Save::Rows(query) => {
+                        let separator = controller_win::list_separator();
+                        self.window
+                            .export(ask, query.clone(), path, separator, lang);
+                    }
+                    Save::Packets => self.window.save_packets(ask, path, lang),
+                }
             }
             Ok(None) | Err(TryRecvError::Disconnected) => {}
         }
@@ -285,6 +306,8 @@ impl eframe::App for App {
             let busy = self.settings.overlay || guarding || watching;
             self.desk.closed(busy, self.tray.is_some());
             if !self.desk.quit {
+                // It is never captured without it being in view.
+                let _ = self.engine.handle(Command::Capture(CaptureCommand::Stop));
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(ViewportCommand::Visible(false));
             }
@@ -344,11 +367,16 @@ fn current(scale: &Scale, ui: &Ui) -> f32 {
 }
 
 /// On its own thread, so everything else keeps up while choosing.
-fn pick_file(name: String, parent: &eframe::Frame, ctx: Context) -> Receiver<Option<PathBuf>> {
+fn pick_file(
+    name: String,
+    kind: &str,
+    parent: &eframe::Frame,
+    ctx: Context,
+) -> Receiver<Option<PathBuf>> {
     let (tell, answer) = channel();
     let dialog = rfd::FileDialog::new()
-        .add_filter("CSV", &["csv"])
-        .set_file_name(format!("net-controller-{name}.csv"))
+        .add_filter(kind.to_uppercase(), &[kind])
+        .set_file_name(format!("net-controller-{name}.{kind}"))
         .set_parent(parent);
     std::thread::spawn(move || {
         let _ = tell.send(dialog.save_file());

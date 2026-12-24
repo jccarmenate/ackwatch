@@ -53,12 +53,20 @@ pub fn fullscreen() -> bool {
 
 /// Opens the file's folder with it selected.
 pub fn show_in_folder(path: &str) -> io::Result<()> {
-    // By its full path: looking it up could find another one with the same name.
-    let windows = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
-    let explorer = PathBuf::from(windows).join("explorer.exe");
     // It does not understand the usual quoting. A path cannot contain quotes.
     let argument = format!("/select,\"{path}\"");
-    Command::new(explorer).raw_arg(argument).spawn().map(drop)
+    explorer().raw_arg(argument).spawn().map(drop)
+}
+
+/// In the browser, and without the permissions this program may have.
+pub fn open_site(address: &str) -> io::Result<()> {
+    explorer().arg(address).spawn().map(drop)
+}
+
+/// By its full path: looking it up could find another one with the same name.
+fn explorer() -> Command {
+    let windows = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
+    Command::new(PathBuf::from(windows).join("explorer.exe"))
 }
 
 /// The notification sound the user has set.

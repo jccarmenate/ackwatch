@@ -568,6 +568,9 @@ texts! {
     menu_connections:
         "Ver sus conexiones",
         "See its connections";
+    menu_packets:
+        "Ver sus paquetes",
+        "See its packets";
     menu_folder:
         "Abrir su carpeta",
         "Open its folder";
@@ -847,4 +850,100 @@ texts! {
     scan_none:
         "Ningún programa de este equipo responde como proxy",
         "No program on this computer answers as a proxy";
+    packets:
+        "Paquetes",
+        "Packets";
+    time:
+        "Segundos",
+        "Seconds";
+    direction:
+        "Sentido",
+        "Direction";
+    packet_in:
+        "Entra",
+        "In";
+    packet_out:
+        "Sale",
+        "Out";
+    source:
+        "Origen",
+        "Source";
+    destination:
+        "Destino",
+        "Destination";
+    size:
+        "Tamaño",
+        "Size";
+    contents:
+        "Contenido",
+        "Contents";
+    empty_packets:
+        "Elige por dónde escuchar y pulsa Capturar. Lo que pase aparecerá aquí, cada paquete con su programa.",
+        "Choose where to listen and press Capture. What goes through will appear here, each packet with its program.";
+    packet_none:
+        "Elige un paquete de la lista para ver qué dice.",
+        "Choose a packet from the list to see what it says.";
+    packet_gone:
+        "Este paquete ya no se guarda: hizo falta sitio para los nuevos.",
+        "This packet is no longer kept: room was needed for the new ones.";
+    capture_missing:
+        "Para ver los paquetes hace falta Npcap, un programa gratuito que Net Controller no puede incluir. Instálalo y vuelve aquí.",
+        "Seeing packets requires Npcap, a free program that Net Controller cannot include. Install it and come back here.";
+    capture_site:
+        "Abrir npcap.com",
+        "Open npcap.com";
+    capture_url:
+        "https://npcap.com/#download",
+        "https://npcap.com/#download";
+    capture_adapter:
+        "Por dónde escuchar",
+        "Where to listen";
+    capture_machine:
+        "Este equipo consigo mismo",
+        "This computer to itself";
+    capture_way_out:
+        "salida a Internet",
+        "way out to the Internet";
+    capture_start:
+        "Capturar",
+        "Capture";
+    capture_stop:
+        "Detener",
+        "Stop";
+    capture_help:
+        "Guarda en memoria lo que envían y reciben los programas, también su contenido, hasta que lo vacíes o cierres Net Controller.",
+        "Keeps in memory what programs send and receive, their contents too, until you clear it or close Net Controller.";
+    capture_clear:
+        "Vaciar",
+        "Clear";
+    capture_save:
+        "Guardar…",
+        "Save…";
+    capture_save_help:
+        "Todos los paquetes, con el programa de cada uno, en un archivo que abre Wireshark. Incluye su contenido.",
+        "Every packet, with the program of each one, in a file that Wireshark opens. It includes their contents.";
+    capture_saved:
+        "Guardados {rows} paquetes",
+        "{rows} packets saved";
+    capture_count:
+        "{count} paquetes",
+        "{count} packets";
+    capture_missed:
+        "{count} perdidos",
+        "{count} missed";
+    capture_missed_help:
+        "Llegaron más deprisa de lo que se podían leer: no están en la lista.",
+        "They came faster than they could be read: they are not in the list.";
+    capture_discarded:
+        "{count} antiguos descartados",
+        "{count} old ones discarded";
+    capture_discarded_help:
+        "Se guardan los últimos 300.000 paquetes o 256 MB. Los más antiguos dejan sitio a los nuevos.",
+        "The last 300,000 packets or 256 MB are kept. The oldest make room for the new ones.";
+    capture_failed:
+        "No se pudo capturar: {why}",
+        "It could not capture: {why}";
+    capture_on:
+        "Capturando paquetes",
+        "Capturing packets";
 }

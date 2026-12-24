@@ -54,9 +54,9 @@ impl Clock {
 }
 
 pub struct Runner {
-    monitor: Arc<Mutex<Monitor>>,
+    pub(crate) monitor: Arc<Mutex<Monitor>>,
     clock: Clock,
-    probe: Arc<dyn Probe>,
+    pub(crate) probe: Arc<dyn Probe>,
     scanning: Arc<AtomicBool>,
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,

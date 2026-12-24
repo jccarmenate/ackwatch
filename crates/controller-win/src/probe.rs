@@ -6,7 +6,10 @@ use std::{
     time::Duration,
 };
 
-use controller_engine::system::Probe;
+use controller_engine::{
+    source::PacketSource,
+    system::{Probe, Socket},
+};
 use controller_protocol::{Proto, ProxyProtocol};
 use windows::{
     Foundation::Uri,
@@ -22,6 +25,8 @@ use windows::{
     },
     core::HSTRING,
 };
+
+use crate::{npcap, tables};
 
 /// How long a program of this same machine is given to answer.
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -60,6 +65,18 @@ impl Probe for WindowsProbe {
 
     fn reserved_urls(&self) -> Vec<String> {
         reserved_urls()
+    }
+
+    fn sockets(&self) -> io::Result<Vec<Socket>> {
+        tables::sockets()
+    }
+
+    fn can_capture(&self) -> bool {
+        npcap::installed()
+    }
+
+    fn capture(&self, adapter: &str) -> io::Result<Box<dyn PacketSource>> {
+        Ok(Box::new(npcap::Capture::open(adapter)?))
     }
 }
 

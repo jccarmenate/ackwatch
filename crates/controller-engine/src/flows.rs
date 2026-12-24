@@ -136,6 +136,11 @@ impl Flows {
         self.listeners.extend(new);
     }
 
+    pub fn owner(&self, proto: Proto, local: SocketAddr, remote: SocketAddr) -> Option<ProcessKey> {
+        let key = (proto, canonical(local), canonical(remote));
+        self.flows.get(&key)?.owner
+    }
+
     pub fn set_stats(&mut self, local: SocketAddr, remote: SocketAddr, stats: Option<TcpStats>) {
         let key = (Proto::Tcp, canonical(local), canonical(remote));
         if let Some(flow) = self.flows.get_mut(&key) {

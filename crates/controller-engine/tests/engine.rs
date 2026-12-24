@@ -38,9 +38,9 @@ fn assert_error(event: &Event, expected: ErrorCode) {
 #[test]
 fn hello_with_matching_protocol_is_welcomed() {
     assert_eq!(
-        Engine::new().handle(Command::Hello { protocol: 9 }),
+        Engine::new().handle(Command::Hello { protocol: 10 }),
         [Event::Welcome {
-            protocol: 9,
+            protocol: 10,
             engine_version: env!("CARGO_PKG_VERSION").into()
         }]
     );

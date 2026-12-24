@@ -2,11 +2,13 @@
 //! `cargo test --release -p controller-engine --test perf -- --ignored`
 
 use std::{
-    net::{Ipv4Addr, SocketAddr},
+    collections::HashSet,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     time::{Duration, Instant},
 };
 
-use controller_engine::{monitor::Monitor, system::*};
+use controller_dissect::{RAW_IP, dissect};
+use controller_engine::{monitor::Monitor, packets::Packets, source::RawPacket, system::*};
 use controller_protocol::*;
 
 const PROCESSES: u32 = 300;
@@ -75,4 +77,63 @@ fn a_million_events_and_a_hundred_queries() {
     // Four times what was measured on 2026-12-22 on a Core Ultra 9 185H: 88 and 565 ms.
     assert!(events < Duration::from_millis(360));
     assert!(queries < Duration::from_millis(2_300));
+}
+
+/// 300,000 packets of 830 bytes are 20 seconds at 100 Mbit/s: reading them must leave time for
+/// everything else, and searching must not be noticed in the window.
+#[test]
+#[ignore = "release"]
+fn a_full_memory_of_packets() {
+    const PACKETS: u32 = 300_000;
+    let ours = HashSet::from([IpAddr::from([192, 168, 1, 10])]);
+    let mut packets = Packets::default();
+    let start = Instant::now();
+    for n in 0..PACKETS {
+        // IPv4 and TCP, from one of 1,000 connections, with encrypted data.
+        let mut data = vec![
+            0x45, 0, 3, 62, 0, 0, 0, 0, 64, 6, 0, 0, 192, 168, 1, 10, 1, 2, 3, 4,
+        ];
+        data.extend((50_000 + n as u16 % 1_000).to_be_bytes());
+        data.extend([1, 187, 0, 0, 0, 5, 0, 0, 0, 9, 0x50, 0x10, 1, 0, 0, 0, 0, 0]);
+        data.extend([23, 3, 3, 3, 17]);
+        data.resize(830, 7);
+        let read = dissect(RAW_IP, &data);
+        let raw = RawPacket {
+            ts_us: n.into(),
+            orig_len: 830,
+            data,
+        };
+        packets.add(raw, RAW_IP, read, &ours);
+    }
+    let read = start.elapsed();
+
+    let mut query = Query {
+        view: View::Packets,
+        filter: "tls 50999".into(),
+        sort: None,
+        process: None,
+        active: false,
+        reach: None,
+        offset: 0,
+        limit: 50,
+    };
+    let start = Instant::now();
+    for _ in 0..10 {
+        assert!(matches!(
+            packets.query(&query),
+            Event::PacketRows { total: 1.., .. }
+        ));
+    }
+    let searches = start.elapsed() / 10;
+    query.filter.clear();
+    let start = Instant::now();
+    let Event::PacketRows { total, .. } = packets.query(&query) else {
+        panic!()
+    };
+    println!(
+        "{total} packets: read in {read:?}, search {searches:?}, list {:?}",
+        start.elapsed()
+    );
+    assert!(read < Duration::from_secs(4), "{read:?}");
+    assert!(searches < Duration::from_millis(100), "{searches:?}");
 }

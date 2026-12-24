@@ -42,10 +42,17 @@
     { "cmd": "set_quota", "name": "chrome.exe", "quota": { "bytes": 2147483648, "period": "month", "block": true } },
     { "cmd": "set_quota", "name": "chrome.exe", "quota": null },
     { "cmd": "quota_seen", "name": "chrome.exe" },
-    { "cmd": "ignore", "name": "lightway.exe", "on": true }
+    { "cmd": "ignore", "name": "lightway.exe", "on": true },
+    { "cmd": "capture_status" },
+    { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}" },
+    { "cmd": "capture", "do": "stop" },
+    { "cmd": "capture", "do": "clear" },
+    { "cmd": "packet", "id": 7 },
+    { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng" },
+    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "offset": 0, "limit": 50 }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 9, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 10, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
@@ -218,6 +225,44 @@
       "lookup": { "url": "https://example.com/", "answer": null }, "scan": null
     },
     { "evt": "port_check", "port": 8080, "tcp": { "taken": ["fiddler.exe"] }, "udp": "free", "reserved": ["http://+:8080/app/"] },
-    { "evt": "port_check", "port": 50000, "tcp": "excluded", "udp": "free", "reserved": [] }
+    { "evt": "port_check", "port": 50000, "tcp": "excluded", "udp": "free", "reserved": [] },
+    {
+      "evt": "capture", "available": true, "running": true, "adapter": "\\Device\\NPF_{A1}",
+      "adapters": [
+        { "id": "\\Device\\NPF_{A1}", "name": "Wi-Fi", "default_route": true },
+        { "id": "\\Device\\NPF_Loopback", "name": null, "default_route": false }
+      ],
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null
+    },
+    {
+      "evt": "packet_rows", "total": 3, "offset": 0,
+      "rows": [
+        {
+          "id": 7, "at_us": 0, "process": { "pid": 4242, "started_ms": 1766360000000 }, "pid": 4242,
+          "process_name": "chrome.exe", "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [],
+          "inbound": false, "protocol": "DNS", "source": "192.168.1.10:50000", "destination": "192.168.1.1:53",
+          "bytes": 71, "info": "A example.com"
+        },
+        {
+          "id": 8, "at_us": 1250300, "process": null, "pid": 77, "process_name": null, "path": null, "services": [],
+          "inbound": true, "protocol": "TCP", "source": "1.2.3.4:443", "destination": "192.168.1.10:50001",
+          "bytes": 60, "info": "ACK seq=5 ack=9 win=4096 len=0"
+        },
+        {
+          "id": 9, "at_us": 2000000, "process": null, "pid": null, "process_name": null, "path": null, "services": [],
+          "inbound": null, "protocol": "", "source": null, "destination": null, "bytes": 60, "info": ""
+        }
+      ]
+    },
+    {
+      "evt": "packet", "id": 7, "data": [18, 52, 65, 66, 0],
+      "layers": [
+        {
+          "name": "UDP", "start": 0, "end": 2,
+          "fields": [{ "name": "Destination port", "value": "53", "start": 0, "end": 2 }]
+        },
+        { "name": "Data", "start": 2, "end": 5, "fields": [] }
+      ]
+    }
   ]
 }

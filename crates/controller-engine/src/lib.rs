@@ -1,11 +1,13 @@
 //! The engine: owner of the data. It knows no Windows API.
 
+mod capture;
 pub mod firewall;
 pub mod flows;
 pub mod guard;
 mod history;
 pub mod monitor;
 mod names;
+pub mod packets;
 pub mod processes;
 pub mod replay;
 mod runner;
@@ -18,6 +20,7 @@ use std::{io::ErrorKind, path::Path};
 
 use controller_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION, Query, View};
 
+use capture::Capture;
 use guard::{CLEAN_EVERY, Guard};
 use monitor::Monitor;
 use replay::PcapFileSource;
@@ -29,6 +32,7 @@ use system::{SystemSource, Wall};
 pub struct Engine {
     runner: Option<Runner>,
     guard: Option<Guard>,
+    capture: Capture,
 }
 
 impl Engine {
@@ -40,7 +44,7 @@ impl Engine {
     pub fn with_monitor(source: Box<dyn SystemSource>) -> Self {
         Self {
             runner: Some(Runner::start(source)),
-            guard: None,
+            ..Self::default()
         }
     }
 
@@ -65,6 +69,24 @@ impl Engine {
                 Ok(source) => summarize(source),
                 Err(error) => vec![error_event(error)],
             },
+            Command::CaptureStatus => self.run(|runner| self.capture.status(runner)),
+            Command::Capture(command) => {
+                let Some(runner) = &self.runner else {
+                    return vec![unavailable()];
+                };
+                self.capture.command(command, runner);
+                vec![self.capture.status(runner)]
+            }
+            Command::Packet { id } => vec![self.capture.packets().packet(id)],
+            Command::SaveCapture { path } => {
+                vec![match self.capture.packets().save(Path::new(&path)) {
+                    Ok(rows) => Event::Exported { rows },
+                    Err(error) => error_event(SourceError::Io(error)),
+                }]
+            }
+            Command::Query(query) if query.view == View::Packets => {
+                vec![self.capture.packets().query(&query)]
+            }
             Command::MonitorStatus => self.ask(|monitor, _| monitor.status()),
             Command::Network => self.ask(|monitor, _| monitor.network()),
             Command::ProxyFor { url } => self.run(|runner| {
@@ -137,6 +159,7 @@ impl Engine {
         // The disk may be slow: it is written once the monitor is free.
         let csv = match (&self.runner, &self.guard) {
             (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
+            _ if query.view == View::Packets => Ok(self.capture.packets().csv(query, separator)),
             (Some(runner), _) => runner.ask(|monitor, now| monitor.csv(query, separator, now)),
             _ => Err(unavailable()),
         };

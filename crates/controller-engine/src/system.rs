@@ -13,6 +13,7 @@ use controller_protocol::{
 
 use crate::{
     firewall::{Attempt, Presence, Rules},
+    source::PacketSource,
     usage::Usage,
 };
 
@@ -94,6 +95,11 @@ pub trait Probe: Send + Sync {
     fn listen(&self, proto: Proto, port: u16) -> io::Result<()>;
     /// The web addresses Windows reserves (HTTP.sys).
     fn reserved_urls(&self) -> Vec<String>;
+    fn sockets(&self) -> io::Result<Vec<Socket>>;
+    /// Whether there is something to capture packets with.
+    fn can_capture(&self) -> bool;
+    /// Listens to everything that goes through an adapter, by its `id`.
+    fn capture(&self, adapter: &str) -> io::Result<Box<dyn PacketSource>>;
 }
 
 pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;
@@ -143,6 +149,8 @@ pub struct Socket {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Adapter {
+    /// The one it is captured by.
+    pub id: String,
     pub name: String,
     pub description: String,
     pub addresses: Vec<IpAddr>,

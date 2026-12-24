@@ -7,7 +7,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-use controller_engine::{Engine, monitor::Monitor, system::*, usage::Usage};
+use controller_engine::{
+    Engine,
+    monitor::Monitor,
+    source::{LinkType, PacketSource, RawPacket, SourceError},
+    system::*,
+    usage::Usage,
+};
 use controller_protocol::*;
 
 const FULL: Coverage = Coverage {
@@ -883,7 +889,13 @@ impl SystemSource for FakeSystem {
         Ok(vec![listening(8080), listening(9000)])
     }
     fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
-        Ok(vec![])
+        Ok(vec![Adapter {
+            id: "wifi".into(),
+            name: "Wi-Fi".into(),
+            addresses: vec![addr(WIFI).ip()],
+            default_route: true,
+            ..Adapter::default()
+        }])
     }
     fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
         Ok(vec![])
@@ -951,6 +963,49 @@ impl Probe for FakeProbe {
         ["http://+:8080/app/", "https://[::]:443/", "http://*:80/"]
             .map(String::from)
             .to_vec()
+    }
+    fn sockets(&self) -> io::Result<Vec<Socket>> {
+        Ok(vec![Socket {
+            proto: Proto::Udp,
+            local: addr("0.0.0.0:5000"),
+            remote: None,
+            state: None,
+            pid: Some(10),
+            opened_ms: None,
+        }])
+    }
+    fn can_capture(&self) -> bool {
+        true
+    }
+    fn capture(&self, adapter: &str) -> io::Result<Box<dyn PacketSource>> {
+        match adapter {
+            "wifi" => Ok(Box::new(FakeWire(0))),
+            _ => Err(io::Error::other("no such adapter")),
+        }
+    }
+}
+
+/// A UDP packet from this machine every few milliseconds. One is lost for each that comes.
+struct FakeWire(u64);
+
+impl PacketSource for FakeWire {
+    fn link_type(&self) -> LinkType {
+        LinkType::RawIp
+    }
+    fn next_packet(&mut self) -> Result<Option<RawPacket>, SourceError> {
+        std::thread::sleep(Duration::from_millis(2));
+        self.0 += 1;
+        let mut data = vec![0x45, 0, 0, 30, 0, 0, 0, 0, 64, 17, 0, 0];
+        data.extend([192, 168, 1, 10, 1, 2, 3, 4]); // WIFI
+        data.extend([0x13, 0x88, 0x17, 0x70, 0, 10, 0, 0, b'h', b'i']);
+        Ok(Some(RawPacket {
+            ts_us: self.0,
+            orig_len: 30,
+            data,
+        }))
+    }
+    fn missed(&self) -> u64 {
+        self.0
     }
 }
 
@@ -1043,6 +1098,117 @@ fn says_why_a_port_cannot_be_used() {
         };
         assert_eq!(engine.handle(Command::PortCheck { port }), [expected]);
     }
+}
+
+fn capture(engine: &mut Engine, command: CaptureCommand) -> CaptureStatus {
+    match engine.handle(Command::Capture(command)).remove(0) {
+        Event::Capture(status) => status,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn captures_packets_and_says_whose_they_are() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let adapters = vec![CaptureAdapter {
+        id: "wifi".into(),
+        name: Some("Wi-Fi".into()),
+        default_route: true,
+    }];
+    wait_for(&mut engine, &Command::CaptureStatus, |event| {
+        let ready = CaptureStatus {
+            available: true,
+            adapters: adapters.clone(),
+            ..CaptureStatus::default()
+        };
+        *event == Event::Capture(ready)
+    });
+    let start = |adapter: &str| CaptureCommand::Start {
+        adapter: adapter.into(),
+    };
+    assert!(capture(&mut engine, start("wifi")).running);
+    let packets = Command::Query(query(View::Packets));
+    wait_for(&mut engine, &packets, |event| {
+        matches!(event, Event::PacketRows { rows, .. } if rows.first().is_some_and(|row| {
+            row.process == Some(key(10)) && row.process_name.as_deref() == Some("chrome.exe")
+        }))
+    });
+
+    let stopped = capture(&mut engine, CaptureCommand::Stop);
+    assert!(!stopped.running && stopped.packets > 0 && stopped.problem.is_none());
+    assert_eq!(stopped.missed, u64::from(stopped.packets));
+    assert_eq!(stopped.adapter.as_deref(), Some("wifi"));
+    std::thread::sleep(Duration::from_millis(80));
+    let later = capture(&mut engine, CaptureCommand::Stop);
+    assert_eq!(later.packets, stopped.packets);
+
+    // It goes on after what there was.
+    capture(&mut engine, start("wifi"));
+    wait_for(
+        &mut engine,
+        &Command::CaptureStatus,
+        |event| matches!(event, Event::Capture(status) if status.packets > stopped.packets),
+    );
+    capture(&mut engine, CaptureCommand::Stop);
+    let empty = capture(&mut engine, CaptureCommand::Clear);
+    assert_eq!((empty.packets, empty.missed), (0, 0));
+
+    capture(&mut engine, start("gone"));
+    wait_for(
+        &mut engine,
+        &Command::CaptureStatus,
+        |event| matches!(event, Event::Capture(status) if !status.running && status.problem.as_deref() == Some("no such adapter")),
+    );
+}
+
+#[test]
+fn finds_the_owner_of_the_traffic() {
+    let mut monitor = monitor_with(FULL);
+    let socket = |proto, local: &str, remote: Option<&str>, pid| Socket {
+        proto,
+        local: addr(local),
+        remote: remote.map(addr),
+        state: None,
+        pid: Some(pid),
+        opened_ms: None,
+    };
+    let sockets = [
+        socket(Proto::Tcp, WIFI, Some(WEB), 10),
+        socket(Proto::Udp, "0.0.0.0:5000", None, 4),
+        socket(Proto::Udp, "192.168.1.10:5000", None, 20),
+        socket(Proto::Udp, "0.0.0.0:5353", None, 10),
+        socket(Proto::Udp, "[::]:5353", None, 4),
+        socket(Proto::Udp, "[::]:6000", None, 1),
+    ];
+    let owner = |monitor: &Monitor, proto, local: &str| {
+        monitor.owner((proto, addr(local), addr(WEB)), &sockets)
+    };
+    for (proto, local, pid) in [
+        (Proto::Tcp, WIFI, Some(10)),
+        (Proto::Tcp, "192.168.1.10:50001", None),
+        // The one that says the address goes before the one that takes any.
+        (Proto::Udp, "192.168.1.10:5000", Some(20)),
+        (Proto::Udp, VPN, None),
+        (Proto::Udp, "10.8.0.2:5000", Some(4)),
+        (Proto::Udp, "10.8.0.2:6000", Some(1)),
+        // Two listen to what is sent to everyone.
+        (Proto::Udp, "224.0.0.251:5353", None),
+    ] {
+        assert_eq!(owner(&monitor, proto, local), pid, "{proto:?} {local}");
+    }
+    // What was seen going through goes before who has the port.
+    let event = SourceEvent::Traffic {
+        proto: Proto::Udp,
+        local: addr("10.8.0.2:5000"),
+        remote: addr(WEB),
+        pid: 10,
+        received: false,
+        bytes: 1,
+    };
+    monitor.apply(event, 1_000);
+    assert_eq!(owner(&monitor, Proto::Udp, "10.8.0.2:5000"), Some(10));
+    assert_eq!(monitor.program(10).unwrap().name, "chrome.exe");
+    assert!(monitor.program(999).is_none());
 }
 
 #[test]

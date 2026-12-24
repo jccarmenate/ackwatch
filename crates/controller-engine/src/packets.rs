@@ -1,0 +1,457 @@
+//! The captured packets, in memory. No threads or clock: everything comes in as parameters.
+
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    fs::File,
+    io::{self, BufWriter, Write},
+    net::{IpAddr, SocketAddr},
+    path::Path,
+    time::Duration,
+};
+
+use controller_dissect::{Packet, Ports, dissect};
+use controller_protocol::{
+    CaptureStatus, Column, ErrorCode, Event, PacketField, PacketLayer, PacketRow, ProcessKey,
+    Proto, Query,
+};
+use pcap_file::{
+    DataLink, PcapError,
+    pcapng::{
+        PcapNgWriter,
+        blocks::{
+            enhanced_packet::{EnhancedPacketBlock, EnhancedPacketOption},
+            interface_description::InterfaceDescriptionBlock,
+        },
+    },
+};
+
+use crate::{
+    source::RawPacket,
+    view::{self, Cell, Table},
+};
+
+/// More than this, and the list could not be scrolled precisely.
+const MAX_PACKETS: usize = 300_000;
+/// shortcut: at 100 Mbit/s it is some 20 seconds, move the oldest to disk when more are needed.
+const MAX_BYTES: usize = 256 << 20;
+/// What each one takes besides its data, roughly.
+const OVERHEAD: usize = 300;
+/// After such a silence, the same ports may belong to someone else.
+const IDLE_US: u64 = 60_000_000;
+/// How long the owner of new traffic is looked for.
+const SEARCH_US: u64 = 5_000_000;
+
+/// Local and remote.
+pub type Ends = (Proto, SocketAddr, SocketAddr);
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub key: ProcessKey,
+    pub name: String,
+    pub path: Option<String>,
+    pub services: Vec<String>,
+}
+
+pub struct Packets {
+    room: (usize, usize),
+    kept: VecDeque<Kept>,
+    bytes: usize,
+    next_id: u64,
+    first_us: Option<u64>,
+    discarded: u64,
+    flows: HashMap<u32, Flow>,
+    /// The latest one between those ends.
+    current: HashMap<Ends, u32>,
+    next_flow: u32,
+    /// Without a known program, for now.
+    pending: Vec<u32>,
+}
+
+struct Kept {
+    id: u64,
+    ts_us: u64,
+    link: u32,
+    orig_len: u32,
+    data: Vec<u8>,
+    flow: Option<u32>,
+    inbound: Option<bool>,
+    protocol: &'static str,
+    source: Option<IpAddr>,
+    destination: Option<IpAddr>,
+    ports: Option<Ports>,
+    info: String,
+    /// What can be searched, in lowercase.
+    text: Box<str>,
+}
+
+struct Flow {
+    ends: Ends,
+    pid: Option<u32>,
+    program: Option<Program>,
+    /// What can be searched of its program, in lowercase.
+    text: String,
+    packets: u32,
+    first_us: u64,
+    last_us: u64,
+}
+
+impl Default for Packets {
+    fn default() -> Self {
+        Self::with_room(MAX_PACKETS, MAX_BYTES)
+    }
+}
+
+impl Packets {
+    pub fn with_room(packets: usize, bytes: usize) -> Self {
+        Self {
+            room: (packets, bytes),
+            kept: VecDeque::new(),
+            bytes: 0,
+            next_id: 1,
+            first_us: None,
+            discarded: 0,
+            flows: HashMap::new(),
+            current: HashMap::new(),
+            next_flow: 0,
+            pending: Vec::new(),
+        }
+    }
+
+    /// The numbers go on: a packet that was on screen is not taken for another.
+    pub fn clear(&mut self) {
+        *self = Self {
+            next_id: self.next_id,
+            next_flow: self.next_flow,
+            ..Self::with_room(self.room.0, self.room.1)
+        };
+    }
+
+    /// `ours` are the addresses of this machine.
+    pub fn add(&mut self, raw: RawPacket, link: u32, packet: Packet, ours: &HashSet<IpAddr>) {
+        let inbound = packet.source.map(|source| !ours.contains(&source));
+        let flow = self.flow(&packet, inbound, raw.ts_us);
+        self.first_us.get_or_insert(raw.ts_us);
+        let mut kept = Kept {
+            id: self.next_id,
+            ts_us: raw.ts_us,
+            link,
+            orig_len: raw.orig_len,
+            data: raw.data,
+            flow,
+            inbound,
+            protocol: packet.protocol,
+            source: packet.source,
+            destination: packet.destination,
+            ports: packet.ports,
+            info: packet.info,
+            text: Box::default(),
+        };
+        let ends = [kept.source(), kept.destination()].map(Option::unwrap_or_default);
+        let text = [kept.protocol, &ends[0], &ends[1], &kept.info].join("\n");
+        kept.text = text.to_lowercase().into();
+        self.next_id += 1;
+        self.bytes += kept.data.len() + OVERHEAD;
+        self.kept.push_back(kept);
+        while self.kept.len() > self.room.0 || self.bytes > self.room.1 {
+            self.discard();
+        }
+    }
+
+    fn flow(&mut self, packet: &Packet, inbound: Option<bool>, now_us: u64) -> Option<u32> {
+        let (ports, inbound) = (packet.ports?, inbound?);
+        let proto = if ports.tcp { Proto::Tcp } else { Proto::Udp };
+        let from = SocketAddr::new(packet.source?, ports.source);
+        let to = SocketAddr::new(packet.destination?, ports.destination);
+        let ends = match inbound {
+            true => (proto, to, from),
+            false => (proto, from, to),
+        };
+        let current = self.current.get(&ends).copied().filter(|id| {
+            let flow = self.flows.get(id);
+            let quiet = |flow: &Flow| now_us.saturating_sub(flow.last_us) > IDLE_US;
+            !packet.opens && flow.is_some_and(|flow| !quiet(flow))
+        });
+        let id = current.unwrap_or_else(|| {
+            let id = self.next_flow;
+            self.next_flow = id.wrapping_add(1);
+            self.current.insert(ends, id);
+            self.pending.push(id);
+            id
+        });
+        let flow = self.flows.entry(id).or_insert_with(|| Flow {
+            ends,
+            pid: None,
+            program: None,
+            text: String::new(),
+            packets: 0,
+            first_us: now_us,
+            last_us: now_us,
+        });
+        flow.packets += 1;
+        flow.last_us = now_us;
+        Some(id)
+    }
+
+    fn discard(&mut self) {
+        let Some(old) = self.kept.pop_front() else {
+            return;
+        };
+        self.discarded += 1;
+        self.bytes -= old.data.len() + OVERHEAD;
+        let Some((id, flow)) = old.flow.and_then(|id| Some((id, self.flows.get_mut(&id)?))) else {
+            return;
+        };
+        flow.packets -= 1;
+        if flow.packets == 0 {
+            let ends = flow.ends;
+            self.flows.remove(&id);
+            if self.current.get(&ends) == Some(&id) {
+                self.current.remove(&ends);
+            }
+        }
+    }
+
+    /// Whose program is not known, and its PID if that is.
+    pub fn pending(&mut self) -> Vec<(u32, Ends, Option<u32>)> {
+        let now_us = self.kept.back().map_or(0, |packet| packet.ts_us);
+        let flows = &self.flows;
+        self.pending.retain(|id| {
+            let flow = flows.get(id);
+            flow.is_some_and(|flow| {
+                let fresh = now_us.saturating_sub(flow.first_us) <= SEARCH_US;
+                flow.program.is_none() && fresh
+            })
+        });
+        let known = |id: &u32| Some((*id, flows.get(id)?.ends, flows.get(id)?.pid));
+        self.pending.iter().filter_map(known).collect()
+    }
+
+    pub fn belongs(&mut self, flow: u32, pid: u32, program: Option<Program>) {
+        let Some(flow) = self.flows.get_mut(&flow) else {
+            return;
+        };
+        let mut text = pid.to_string();
+        if let Some(Program { name, services, .. }) = &program {
+            text = format!("{text}\n{name}\n{}", services.join("\n")).to_lowercase();
+        }
+        (flow.pid, flow.program, flow.text) = (Some(pid), program, text);
+    }
+
+    /// What is known of it here. The rest is up to who listens.
+    pub fn status(&self) -> CaptureStatus {
+        CaptureStatus {
+            packets: self.kept.len() as u32,
+            discarded: self.discarded,
+            ..CaptureStatus::default()
+        }
+    }
+
+    /// Always as they arrived: `sort` is not looked at.
+    pub fn query(&self, query: &Query) -> Event {
+        let (from, limit) = (query.offset as usize, query.limit as usize);
+        let limit = limit.min(view::MAX_PAGE);
+        let (total, rows) = match words(query) {
+            words if words.is_empty() => {
+                let shown = self.kept.iter().skip(from).take(limit);
+                (self.kept.len(), shown.map(|kept| self.row(kept)).collect())
+            }
+            words => {
+                let (mut total, mut rows) = (0, Vec::new());
+                for kept in self.matching(&words) {
+                    if total >= from && rows.len() < limit {
+                        rows.push(self.row(kept));
+                    }
+                    total += 1;
+                }
+                (total, rows)
+            }
+        };
+        Event::PacketRows {
+            total: total as u32,
+            offset: query.offset,
+            rows,
+        }
+    }
+
+    fn matching(&self, words: &[String]) -> impl Iterator<Item = &Kept> {
+        self.kept.iter().filter(move |kept| {
+            let found = |word: &String| {
+                let owner = || kept.flow.and_then(|flow| self.flows.get(&flow));
+                kept.text.contains(word) || owner().is_some_and(|flow| flow.text.contains(word))
+            };
+            words.iter().all(found)
+        })
+    }
+
+    pub fn csv(&self, query: &Query, separator: char) -> (String, u32) {
+        let items: Vec<_> = self.matching(&words(query)).collect();
+        (
+            view::csv(&PacketTable(self), &items, separator),
+            items.len() as u32,
+        )
+    }
+
+    fn row(&self, kept: &Kept) -> PacketRow {
+        let flow = kept.flow.and_then(|flow| self.flows.get(&flow));
+        let program = flow.and_then(|flow| flow.program.as_ref());
+        PacketRow {
+            id: kept.id,
+            at_us: self.at_us(kept),
+            process: program.map(|program| program.key),
+            pid: flow.and_then(|flow| flow.pid),
+            process_name: program.map(|program| program.name.clone()),
+            path: program.and_then(|program| program.path.clone()),
+            services: program.map_or(vec![], |program| program.services.clone()),
+            inbound: kept.inbound,
+            protocol: kept.protocol.into(),
+            source: kept.source(),
+            destination: kept.destination(),
+            bytes: kept.orig_len,
+            info: kept.info.clone(),
+        }
+    }
+
+    /// They may come slightly out of order.
+    fn at_us(&self, kept: &Kept) -> u64 {
+        kept.ts_us.saturating_sub(self.first_us.unwrap_or(0))
+    }
+
+    pub fn packet(&self, id: u64) -> Event {
+        let first = self.kept.front().map_or(0, |kept| kept.id);
+        let at = id.checked_sub(first).map(|at| at as usize);
+        let Some(kept) = at.and_then(|at| self.kept.get(at)) else {
+            return Event::Error {
+                code: ErrorCode::NotFound,
+                message: "the packet is no longer kept".into(),
+            };
+        };
+        let layers = dissect(kept.link, &kept.data).layers.into_iter();
+        Event::Packet {
+            id,
+            data: kept.data.clone(),
+            layers: layers
+                .map(|layer| PacketLayer {
+                    name: layer.name.into(),
+                    start: layer.at.start as u32,
+                    end: layer.at.end as u32,
+                    fields: layer
+                        .fields
+                        .into_iter()
+                        .map(|field| PacketField {
+                            name: field.name.into(),
+                            value: field.value,
+                            start: field.at.start as u32,
+                            end: field.at.end as u32,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+
+    /// In pcapng, with the program of each packet in its comment. How many there were.
+    pub fn save(&self, path: &Path) -> io::Result<u32> {
+        let failed = |error: PcapError| match error {
+            PcapError::IoError(error) => error,
+            error => io::Error::other(error),
+        };
+        let mut writer = PcapNgWriter::new(BufWriter::new(File::create(path)?)).map_err(failed)?;
+        let mut links: Vec<u32> = Vec::new();
+        for kept in &self.kept {
+            let known = links.iter().position(|link| *link == kept.link);
+            let interface = known.unwrap_or(links.len());
+            if known.is_none() {
+                links.push(kept.link);
+                let block = InterfaceDescriptionBlock::new(DataLink::from(kept.link), 0);
+                writer.write_pcapng_block(block).map_err(failed)?;
+            }
+            let flow = kept.flow.and_then(|flow| self.flows.get(&flow));
+            let owner = flow.and_then(|flow| Some((flow.pid?, flow.program.as_ref())));
+            let comment = owner.map(|(pid, program)| match program {
+                Some(program) => format!("{} ({pid})", program.name),
+                None => format!("PID {pid}"),
+            });
+            let block = EnhancedPacketBlock {
+                interface_id: interface as u32,
+                // pcap-file 2 writes the nanoseconds as if they were the file's microseconds.
+                timestamp: Duration::from_nanos(kept.ts_us),
+                original_len: kept.orig_len,
+                data: (&kept.data).into(),
+                options: comment
+                    .map(|comment| EnhancedPacketOption::Comment(comment.into()))
+                    .into_iter()
+                    .collect(),
+            };
+            writer.write_pcapng_block(block).map_err(failed)?;
+        }
+        writer.into_inner().flush()?;
+        Ok(self.kept.len() as u32)
+    }
+}
+
+impl Kept {
+    fn source(&self) -> Option<String> {
+        end(self.source, self.ports.map(|ports| ports.source))
+    }
+
+    fn destination(&self) -> Option<String> {
+        end(self.destination, self.ports.map(|ports| ports.destination))
+    }
+}
+
+fn end(address: Option<IpAddr>, port: Option<u16>) -> Option<String> {
+    let address = address?;
+    Some(match port {
+        Some(port) => SocketAddr::new(address, port).to_string(),
+        None => address.to_string(),
+    })
+}
+
+fn words(query: &Query) -> Vec<String> {
+    let words = query.filter.split_whitespace();
+    words.map(str::to_lowercase).collect()
+}
+
+struct PacketTable<'a>(&'a Packets);
+
+impl<'a> Table for PacketTable<'a> {
+    type Item = &'a Kept;
+    const COLUMNS: &'static [Column] = &[
+        Column::Time,
+        Column::Name,
+        Column::Pid,
+        Column::Direction,
+        Column::Source,
+        Column::Destination,
+        Column::Proto,
+        Column::Bytes,
+        Column::Info,
+    ];
+
+    fn cell(&self, kept: &Self::Item, column: Column) -> Option<Cell> {
+        let flow = kept.flow.and_then(|flow| self.0.flows.get(&flow));
+        Some(match column {
+            Column::Time => {
+                let at = self.0.at_us(kept);
+                Cell::Text(format!("{}.{:06}", at / 1_000_000, at % 1_000_000))
+            }
+            Column::Name => Cell::text(&flow?.program.as_ref()?.name),
+            Column::Pid => Cell::Number(flow?.pid?.into()),
+            Column::Direction => Cell::text(if kept.inbound? { "in" } else { "out" }),
+            Column::Source => Cell::Text(kept.source()?),
+            Column::Destination => Cell::Text(kept.destination()?),
+            Column::Proto => Cell::text(kept.protocol),
+            Column::Bytes => Cell::Number(kept.orig_len.into()),
+            Column::Info => Cell::text(&kept.info),
+            _ => return None,
+        })
+    }
+
+    fn haystack(&self, kept: &Self::Item) -> String {
+        kept.text.to_string()
+    }
+
+    fn tie(&self, kept: &Self::Item) -> u64 {
+        kept.id
+    }
+}

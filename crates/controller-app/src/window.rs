@@ -20,6 +20,7 @@ use crate::{
     look::{palette, signs},
     network::Network,
     overlay,
+    packets::Packets,
     poll::Poll,
     quota::{Answer, Dialog},
     settings::{List, Settings},
@@ -28,10 +29,11 @@ use crate::{
     views::period,
 };
 
-const VIEWS: [View; 6] = [
+const VIEWS: [View; 7] = [
     View::Processes,
     View::Connections,
     View::Ports,
+    View::Packets,
     View::Usage,
     View::Firewall,
     View::Network,
@@ -39,7 +41,7 @@ const VIEWS: [View; 6] = [
 const STATUS_EVERY: f64 = 0.5;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
-pub const MIN_SIZE: [f32; 2] = [1050.0, 600.0];
+pub const MIN_SIZE: [f32; 2] = [1140.0, 600.0];
 
 /// What the window asks for and cannot do itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,13 +50,17 @@ pub enum Action {
     Elevate,
     /// Opening the folder of this program.
     Folder(String),
+    /// Opening this address in the browser.
+    Site(String),
+    SavePackets,
 }
 
 pub struct Window {
     view: View,
     /// One per view; the network's is not used.
-    tables: [Table; 6],
+    tables: [Table; 7],
     firewall: Firewall,
+    packets: Packets,
     network: Network,
     port: Poll<u16, Event>,
     filter: String,
@@ -72,6 +78,7 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::Processes => t.processes,
         View::Connections => t.connections,
         View::Ports => t.ports,
+        View::Packets => t.packets,
         View::Usage => t.usage,
         View::Firewall => t.firewall,
         View::Network => t.network,
@@ -84,6 +91,7 @@ impl Window {
             view: View::Processes,
             tables: VIEWS.map(|view| Table::new(view, None)),
             firewall: Firewall::new(),
+            packets: Packets::new(),
             network: Network::new(),
             port: Poll::new(PORT_EVERY),
             filter: String::new(),
@@ -110,6 +118,16 @@ impl Window {
         };
     }
 
+    pub fn save_packets(&mut self, ask: Ask, path: String, lang: Lang) {
+        self.message = match ask(Command::SaveCapture { path }).first() {
+            Some(Event::Exported { rows }) => {
+                let rows = rows.to_string();
+                lang.t().capture_saved.replace("{rows}", &rows)
+            }
+            _ => lang.t().export_failed.into(),
+        };
+    }
+
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
         ui.ctx().set_theme(settings.theme);
         let now = ui.input(|input| input.time);
@@ -117,6 +135,7 @@ impl Window {
             .refresh((), now, |()| ask(Command::MonitorStatus).into_iter().next());
         let status = Status::of(self.status.value());
         self.firewall.refresh(now, &mut *ask);
+        self.packets.refresh(now, &mut *ask);
         let colors = palette(ui);
         let frame = Frame::new().fill(colors.base);
 
@@ -175,7 +194,8 @@ impl Window {
         table.can_block = self.firewall.active();
         table.can_limit = status.level == Some(Level::Full);
         // An application may be many processes, or none by now.
-        let side = (self.view != View::Usage).then(|| {
+        let side = !matches!(self.view, View::Usage | View::Packets);
+        let side = side.then(|| {
             Panel::right("side")
                 .resizable(true)
                 .default_size(400.0)
@@ -186,6 +206,24 @@ impl Window {
         });
         let table = &mut self.tables[self.view as usize];
         let mut asked = None;
+        if self.view == View::Packets {
+            let row = Frame::new().fill(colors.paper);
+            let row = row.inner_margin(Margin::symmetric(12, 6));
+            let strip = Panel::top("capture").frame(row).show(ui, |ui| {
+                let bar = |ui: &mut Ui| self.packets.bar(ui, &mut *ask, settings.lang);
+                ui.horizontal(bar).inner
+            });
+            action = action.or(strip.inner);
+            let id = table.selected().last().and_then(|id| id.parse().ok());
+            Panel::bottom("packet")
+                .resizable(true)
+                .default_size(240.0)
+                .size_range(120.0..=480.0)
+                .frame(Frame::new().fill(colors.paper))
+                .show(ui, |ui| {
+                    self.packets.content(ui, &mut *ask, id, settings.lang);
+                });
+        }
         if self.view == View::Usage {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
@@ -245,11 +283,17 @@ impl Window {
             Some(Chosen::Quota { name, quota }) => {
                 self.quota = Some(Dialog::new(name, quota, settings.lang));
             }
-            Some(Chosen::Open(process)) => self.detail = Some(Detail::new(process, true)),
+            Some(Chosen::Open(process)) => {
+                if self.view == View::Packets {
+                    self.go(View::Processes);
+                }
+                self.detail = Some(Detail::new(process, true));
+            }
             Some(Chosen::Close) => {
                 self.detail = None;
                 self.tables[self.view as usize].take_focus(); // back to the row
             }
+            Some(Chosen::Follow(_)) if self.view == View::Packets => {}
             Some(Chosen::Follow(process)) => {
                 self.detail
                     .get_or_insert_with(|| Detail::new(process, false))
@@ -261,6 +305,10 @@ impl Window {
                 // shortcut: the PID also matches as part of a port or of a longer PID, until the
                 // search understands fields.
                 self.filter = format!("{name} {pid}");
+            }
+            Some(Chosen::Packets { name, pid }) => {
+                self.go(View::Packets);
+                self.filter = format!("{name} {pid}"); // same shortcut
             }
             Some(Chosen::Folder(path)) => action = Some(Action::Folder(path)),
             Some(Chosen::Decide {
@@ -379,7 +427,7 @@ impl Window {
         for view in VIEWS {
             let count = match view {
                 View::Firewall => self.firewall.waiting(),
-                View::Usage | View::Network => None,
+                View::Packets | View::Usage | View::Network => None,
                 _ => status.counts.map(|counts| counts[view as usize]),
             };
             if tab(ui, view_name(view, t), count, view == self.view).clicked() {
@@ -452,6 +500,9 @@ impl Window {
                 .replace("{count}", &status.lost_events.to_string());
             ui.colored_label(quiet, text)
                 .on_hover_text(t.lost_events_help);
+        }
+        if self.packets.running() {
+            ui.strong(t.capture_on);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let told = ui.add(Label::new(&self.message).truncate());
@@ -654,7 +705,7 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{ErrorCode, RowState};
+    use controller_protocol::{CaptureCommand, CaptureStatus, ErrorCode, RowState};
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
@@ -770,6 +821,98 @@ mod tests {
                 .query_by_label("Reiniciar como administrador")
                 .is_none()
         );
+    }
+
+    fn capture(change: impl Fn(&mut CaptureStatus)) -> Fake {
+        let status = canonical().into_iter().find_map(|event| match event {
+            Event::Capture(status) => Some(status),
+            _ => None,
+        });
+        let mut status = status.unwrap();
+        change(&mut status);
+        Fake {
+            answers: vec![Event::Capture(status)],
+            ..Fake::default()
+        }
+    }
+
+    #[test]
+    fn captures_and_shows_what_a_packet_says() {
+        let mut harness = stage(capture(|status| status.running = false));
+        click(&mut harness, "Paquetes");
+        assert!(harness.query_by_label("Capturando paquetes").is_none());
+        harness.get_by_label_contains("Elige un paquete");
+        click(&mut harness, "Capturar");
+        let start = Command::Capture(CaptureCommand::Start {
+            adapter: r"\Device\NPF_{A1}".into(),
+        });
+        assert!(harness.state().fake.asked.contains(&start));
+
+        harness.get_by_label_contains("DNS 71 B").click();
+        harness.run_steps(4);
+        let asked = &harness.state().fake.asked;
+        assert!(asked.contains(&Command::Packet { id: 7 }));
+        let line = "0000  12 34 41 42 00                                    ·4AB·";
+        assert!(harness.query_all_by_value(line).next().is_some());
+        click(&mut harness, "Puerto de destino: 53");
+        let packets = &harness.state().window.packets;
+        assert_eq!(packets.picked(), Some(0..2));
+
+        click(&mut harness, "Guardar…");
+        assert_eq!(harness.state().actions, [Action::SavePackets]);
+
+        // Clearing leaves nothing of it.
+        let gone = Event::Error {
+            code: ErrorCode::NotFound,
+            message: String::new(),
+        };
+        harness.state_mut().fake.no_packet = Some(gone);
+        click(&mut harness, "Vaciar");
+        harness.get_by_label_contains("ya no se guarda");
+        // Its program, in its own tab.
+        harness.get_by_label_contains("DNS 71 B").click_secondary();
+        harness.run_steps(4);
+        click(&mut harness, "Ver detalles");
+        assert_eq!(harness.state().window.view, View::Processes);
+        assert!(harness.state().window.detail.is_some());
+    }
+
+    #[test]
+    fn it_is_always_in_view_that_it_is_capturing() {
+        let mut harness = stage(Fake::default());
+        harness.get_by_label("Capturando paquetes");
+        click(&mut harness, "Paquetes");
+        harness.get_by_label("Capturando paquetes");
+        click(&mut harness, "Detener");
+        let stop = Command::Capture(CaptureCommand::Stop);
+        assert!(harness.state().fake.asked.contains(&stop));
+    }
+
+    #[test]
+    fn without_npcap_it_says_where_to_get_it() {
+        let mut harness = stage(capture(|status| {
+            status.available = false;
+            status.running = false;
+        }));
+        click(&mut harness, "Paquetes");
+        harness.get_by_label_contains("hace falta Npcap");
+        assert!(harness.query_by_label("Capturar").is_none());
+        click(&mut harness, "Abrir npcap.com");
+        let site = Action::Site("https://npcap.com/#download".into());
+        assert_eq!(harness.state().actions, [site]);
+    }
+
+    #[test]
+    fn the_packets_of_a_program() {
+        let mut harness = stage(Fake::default());
+        harness
+            .get_by_label_contains("chrome.exe 1,5")
+            .click_secondary();
+        harness.run_steps(4);
+        click(&mut harness, "Ver sus paquetes");
+        let query = harness.state().fake.last_query();
+        assert_eq!(query.view, View::Packets);
+        assert_eq!(query.filter, "chrome.exe 4242");
     }
 
     #[test]

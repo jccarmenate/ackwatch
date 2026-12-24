@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.8, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.9, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -12,7 +12,9 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Closing** the main window leaves the overlay and the icon running. With the overlay hidden, the program ends, unless the firewall is on or there are quotas to count: then it stays in the icon so it can notify.
 - **Processes** puts first what used the network the most in the last minute. The buttons above show all of them, or the tree of who started whom.
 - **Connections** starts with those to the Internet; the buttons above show the local network, this computer or all.
-- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its folder, copy, and block in the firewall if it is on.
+- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and block in the firewall if it is on.
+- **Packets** captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. It needs [Npcap](https://npcap.com/#download), not administrator. Choose where to listen and press *Capture*; the list follows the new ones until you choose one. Below, what it says field by field; pressing a field marks its bytes. The search also looks at what each packet says: `dns example`, `chrome 443`.
+- **What is captured** stays in memory, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it. **Save…** writes all of them to a file that Wireshark opens, with each program as a comment: it includes the contents, so be careful who you give it to.
 - **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **Usage** adds up what each application has used today and in the last 30 days, also with its processes closed. It only counts while Net Controller is open as administrator, not what the programs did before or without it. Traffic that never leaves the machine is not included. Applications are told apart by file name, so an updated one is still the same.
@@ -55,7 +57,9 @@ Before turning it on:
 - Ports does not say whether the Windows firewall blocks each one. Proxies set inside a program, such as Firefox's, are not read.
 - On closing, only what each application has used per day, its quota and whether it is counted are kept, without where it connected, in `Program Files\Net Controller\usage.json`. Every user of the machine can read it. The full history arrives in Phase 5.
 - The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
-- It does not see the contents of packets, and nothing leaves the machine. The one exception is asking which proxy an address would use: if the network gives instructions (PAC), Windows may download them.
+- In Packets, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted, connections are not put back together, and saved captures cannot be opened: that is what Wireshark is for.
+- With a VPN on, its adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
+- Nothing leaves the machine. The one exception is asking which proxy an address would use: if the network gives instructions (PAC), Windows may download them.
 
 ## Build
 
@@ -84,9 +88,7 @@ Windows 10 22H2 or Windows 11, x64.
 
    To check: `rustc -vV` inside the repo shows `host: x86_64-pc-windows-msvc`.
 
-3. **Npcap SDK**, only for capturing packets (the retired spikes and, later, Phase 3). Download "Npcap SDK" from <https://npcap.com/#download>, extract it to `C:\npcap-sdk` and run `setx NPCAP_SDK_DIR C:\npcap-sdk`. The variable exists in terminals opened afterwards.
-
-Npcap (the runtime) is neither included nor redistributed with Net Controller. Whoever wants to capture packets installs it on their own from npcap.com.
+Npcap is neither included nor redistributed with Net Controller. Whoever wants to capture packets installs it on their own from npcap.com. Building does not need its SDK: the library is loaded when a capture starts.
 
 ## Administrator terminal
 
@@ -101,7 +103,8 @@ ETW, pktmon and services need an elevated terminal. Npcap does not, unless it wa
 | `crates/controller-win` | Everything that talks to Windows, including the firewall filters |
 | `crates/controller-protocol` | The messages between engine and interface |
 | `crates/controller-cli` | The engine without an interface, for development |
-| `crates/controller-dissect`, `crates/controller-filter` | Empty: their place is reserved for phases 3 and 4 |
+| `crates/controller-dissect` | Reads what a packet says. No `unsafe` and nothing else but bytes |
+| `crates/controller-filter` | Empty: its place is reserved for phase 4 |
 | `tools/measure.ps1` | Measures Net Controller's processor and memory use |
 
 | Document | What for |

@@ -5,6 +5,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
+use crate::npcap;
 use controller_engine::system::{Adapter, Counters};
 use windows::Win32::{
     Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR},
@@ -12,7 +13,7 @@ use windows::Win32::{
         IpHelper::{
             FreeMibTable, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
             GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, GetBestInterfaceEx, GetIfTable2,
-            IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
+            IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
         },
         Ndis::IfOperStatusUp,
     },
@@ -97,7 +98,10 @@ unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
         dns.retain(|address| !is_filler(*address));
         // SAFETY: Windows fills in the whole union.
         let index = unsafe { adapter.Anonymous1.Anonymous.IfIndex };
+        // SAFETY: it is a string that ends in zero, in the same buffer.
+        let guid = unsafe { adapter.AdapterName.to_string() }.unwrap_or_default();
         adapters.push(Adapter {
+            id: npcap::device(&guid, adapter.IfType == IF_TYPE_SOFTWARE_LOOPBACK),
             name: unsafe { adapter.FriendlyName.to_string() }.unwrap_or_default(),
             addresses: ips!(adapter.FirstUnicastAddress),
             gateways: ips!(adapter.FirstGatewayAddress),

@@ -1,12 +1,5 @@
 //! The overlay: speed and the application using the most.
 
-use eframe::egui::{
-    Align, Color32, Frame, Label, Layout, Margin, Pos2, RichText, Role, Ui, Vec2, WidgetInfo, pos2,
-    text::{LayoutJob, TextFormat},
-    vec2,
-};
-use watcher_protocol::BasicReason;
-
 use crate::{
     format::rate,
     look::{DARK, signs_font},
@@ -14,15 +7,23 @@ use crate::{
     texts::Lang,
     window::Status,
 };
+use eframe::egui::{
+    Align, Color32, Frame, Label, Layout, Margin, Pos2, RichText, Role, Ui, Vec2, WidgetInfo, pos2,
+    text::{LayoutJob, TextFormat},
+    vec2,
+};
 
 /// Distance to the screen edges, in points.
 const MARGIN: f32 = 12.0;
-pub const WIDTH: f32 = 260.0;
+const PADDING: Margin = Margin::symmetric(10, 0);
+/// Fixed, so that nothing moves as the figures change.
+const SPEED: f32 = 84.0;
+const NAME: f32 = 110.0;
 
-/// It grows for the notice, which takes two lines.
+/// Without the traffic of each program there is no name to keep room for.
 pub fn size(status: &Status) -> Vec2 {
-    let help = status.reason == Some(BasicReason::NotElevated);
-    vec2(WIDTH, if help { 80.0 } else { 64.0 })
+    let name = if status.reason.is_none() { NAME } else { 0.0 };
+    vec2(2.0 * SPEED + name + PADDING.sum().x, 28.0)
 }
 
 /// Gap between two small windows.
@@ -53,44 +54,36 @@ pub fn place(area: [i32; 4], scale: f32, size: Vec2, corner: Corner) -> Pos2 {
 pub fn show(ui: &mut Ui, status: &Status, lang: Lang) {
     let t = lang.t();
     let back = Frame::new()
-        .fill(Color32::from_black_alpha(215))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(12, 8));
+        .fill(Color32::from_black_alpha(190))
+        .corner_radius(6)
+        .inner_margin(PADDING);
     back.show(ui, |ui| {
         ui.set_min_size(ui.available_size());
-        ui.spacing_mut().interact_size.y = 0.0;
-        ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
-        ui.columns(2, |sides| {
-            for (n, arrow, name, value, color) in [
-                (0, "↓", t.total_down, status.down, DARK.down),
-                (1, "↑", t.total_up, status.up, DARK.up),
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.horizontal_centered(|ui| {
+            for (arrow, name, value, color) in [
+                ("↓", t.total_down, status.down, DARK.down),
+                ("↑", t.total_up, status.up, DARK.up),
             ] {
                 let value = rate(value, lang);
                 let mut text = LayoutJob::default();
-                let style = |color| TextFormat::simple(signs_font(17.0), color);
+                let style = |color| TextFormat::simple(signs_font(13.0), color);
                 text.append(arrow, 0.0, style(color));
-                text.append(&value, 6.0, style(Color32::WHITE));
-                let label = sides[n].label(text);
-                label.widget_info(|| {
-                    WidgetInfo::labeled(Role::Label, true, format!("{name} {value}"))
-                });
-            }
-        });
-        if let Some(top) = &status.top {
-            ui.horizontal(|ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.colored_label(Color32::WHITE, rate(Some(top.rate), lang));
-                    ui.add_space(8.0);
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        let name = RichText::new(&top.name).color(DARK.ink);
-                        ui.add(Label::new(name).truncate());
+                text.append(&value, 4.0, style(Color32::WHITE));
+                let room = vec2(SPEED, ui.available_height());
+                ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_min_width(SPEED);
+                    let label = ui.label(text);
+                    label.widget_info(|| {
+                        WidgetInfo::labeled(Role::Label, true, format!("{name} {value}"))
                     });
                 });
-            });
-        } else if status.reason == Some(BasicReason::NotElevated) {
-            let help = RichText::new(t.overlay_elevate).size(12.0).color(DARK.ink);
-            ui.add(Label::new(help).wrap());
-        }
+            }
+            if let Some(top) = &status.top {
+                let name = RichText::new(&top.name).size(12.0).color(DARK.quiet);
+                ui.add(Label::new(name).truncate());
+            }
+        });
     });
 }
 
@@ -98,7 +91,7 @@ pub fn show(ui: &mut Ui, status: &Status, lang: Lang) {
 mod tests {
     use eframe::egui::Rect;
     use egui_kittest::{Harness, kittest::Queryable};
-    use watcher_protocol::TopProcess;
+    use watcher_protocol::{BasicReason, TopProcess};
 
     use super::*;
 
@@ -127,7 +120,7 @@ mod tests {
     #[test]
     fn two_small_windows_never_overlap() {
         let area = [0, 0, 1920, 1040];
-        let (first, second) = (vec2(WIDTH, 64.0), crate::notice::SIZE);
+        let (first, second) = (size(&Status::default()), crate::notice::SIZE);
         for corner in [
             Corner::TopLeft,
             Corner::TopRight,
@@ -143,49 +136,57 @@ mod tests {
     }
 
     #[test]
-    fn tells_the_speed_and_who_uses_most() {
+    fn tells_the_speed_and_who_uses_most_in_one_line() {
         let harness = stage(measuring("chrome.exe"));
-        harness.get_by_label("Bajada total 12,4 MB/s");
-        harness.get_by_label("Subida total 310 KB/s");
-        harness.get_by_label("chrome.exe");
-        harness.get_by_label("11,8 MB/s");
+        let down = harness.get_by_label("Bajada total 12,4 MB/s").rect();
+        let up = harness.get_by_label("Subida total 310 KB/s").rect();
+        let name = harness.get_by_label("chrome.exe").rect();
+        assert!(down.right() < up.left() && up.right() < name.left());
+        for rect in [up, name] {
+            assert!((rect.center().y - down.center().y).abs() < 2.0, "{rect}");
+        }
+        assert!(harness.query_by_label_contains("11,8").is_none());
     }
 
     #[test]
-    fn a_long_name_is_cut_and_leaves_room_for_the_figure() {
+    fn a_long_name_is_cut() {
         let long = "a-very-long-program-name-that-does-not-fit-anywhere-at-all.exe";
-        let harness = stage(measuring(long));
-        let name = harness.get_by_label(long).rect();
-        let figure = harness.get_by_label("11,8 MB/s").rect();
-        assert!(name.right() <= figure.left(), "{name} {figure}");
-        assert!(figure.right() <= WIDTH, "{figure}");
+        let status = measuring(long);
+        let room = size(&status);
+        let name = stage(status).get_by_label(long).rect();
+        assert!(name.right() <= room.x, "{name} {room}");
     }
 
     #[test]
-    fn says_nothing_more_without_traffic() {
-        let harness = stage(Status {
-            down: Some(0),
-            up: Some(0),
-            ..Status::default()
-        });
-        harness.get_by_label("Bajada total 0");
-        assert!(harness.query_by_label_contains("administrator").is_none());
+    fn the_longest_figure_fits_and_moves_nothing() {
+        let up = |down| {
+            let harness = stage(Status {
+                down: Some(down),
+                up: Some(0),
+                ..Status::default()
+            });
+            let down = harness.get_by_label_contains("Bajada total").rect();
+            let up = harness.get_by_label("Subida total 0").rect();
+            assert!(down.right() < up.left(), "{down} {up}");
+            up
+        };
+        assert_eq!(up(0), up(1_023 * 1_024));
     }
 
     #[test]
-    fn without_administrator_says_how_to_see_the_application() {
+    fn without_administrator_only_the_speed() {
         let status = Status {
             down: Some(2_048),
             up: None,
             reason: Some(BasicReason::NotElevated),
             ..Status::default()
         };
-        let room = size(&status);
+        // Nothing to keep room for.
+        assert!(size(&status).x < size(&measuring("chrome.exe")).x);
         let harness = stage(status);
         harness.get_by_label("Bajada total 2 KB/s");
         harness.get_by_label("Subida total —");
-        let help = harness.get_by_label_contains("abre The Watcher como administrador");
-        assert!(help.rect().bottom() <= room.y, "{} {room}", help.rect());
+        assert!(harness.query_by_label_contains("administrador").is_none());
     }
 
     #[test]

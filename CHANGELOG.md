@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.2 — unreleased
+## 0.2.2 — 2026-12-23
 
 New:
 

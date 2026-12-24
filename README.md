@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.5, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.6, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 

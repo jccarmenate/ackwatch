@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.6 — unreleased
+
+- New **icon**: an N made of what goes down and what goes up. Its drawing is `crates/controller-app/assets/icon.svg`.
+
 ## 0.2.5 — 2026-12-23
 
 - **Usage**, a new tab: how much each application has used today and in the last 30 days, received and sent, also those that are no longer running. It is counted while Net Controller is open as administrator, and it is kept on closing.

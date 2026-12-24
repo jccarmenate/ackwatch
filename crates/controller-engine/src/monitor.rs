@@ -280,9 +280,10 @@ impl Monitor {
         self.usage.open(today);
         for process in self.processes.iter_mut() {
             let new = process.take_new();
-            if new != (0, 0) {
+            let name = process.full_name();
+            if new != (0, 0) && !self.usage.ignored.contains(&name) {
                 let path = process.info.path.as_deref();
-                self.usage.add(today, &process.full_name(), path, new);
+                self.usage.add(today, &name, path, new);
             }
         }
     }
@@ -295,21 +296,35 @@ impl Monitor {
         &self.usage
     }
 
-    /// Without administrator what is used is not known, nor could the quota be kept.
-    pub fn set_quota(&mut self, name: &str, quota: Option<Quota>) -> Result<(), Event> {
-        let refuse = |code, message: &str| {
-            Err(Event::Error {
-                code,
-                message: message.into(),
-            })
-        };
-        if self.coverage.level != Level::Full {
-            return refuse(ErrorCode::Unavailable, "traffic is not being measured");
+    /// Without administrator what is used is not known, nor could the change be saved.
+    fn counting(&self) -> Result<(), Event> {
+        match self.coverage.level {
+            Level::Full => Ok(()),
+            Level::Basic => Err(Event::Error {
+                code: ErrorCode::Unavailable,
+                message: "traffic is not being measured".into(),
+            }),
         }
+    }
+
+    pub fn set_quota(&mut self, name: &str, quota: Option<Quota>) -> Result<(), Event> {
+        self.counting()?;
         if quota.is_some_and(|quota| quota.bytes == 0 || quota.block && !can_be_cut(name)) {
-            return refuse(ErrorCode::BadRequest, "that quota cannot be kept");
+            return Err(Event::Error {
+                code: ErrorCode::BadRequest,
+                message: "that quota cannot be kept".into(),
+            });
         }
         self.usage.set_quota(name, quota);
+        Ok(())
+    }
+
+    pub fn ignore(&mut self, name: &str, on: bool) -> Result<(), Event> {
+        self.counting()?;
+        match on {
+            true => self.usage.ignored.insert(name.into()),
+            false => self.usage.ignored.remove(name),
+        };
         Ok(())
     }
 
@@ -393,7 +408,8 @@ impl Monitor {
     /// With a VPN only what is inside the tunnel counts; otherwise the VPN itself would always win.
     fn top(&self) -> Option<TopProcess> {
         let mut rates: HashMap<&str, u64> = HashMap::new();
-        for process in self.processes.iter() {
+        let counted = |process: &&Process| !self.usage.ignored.contains(&process.full_name());
+        for process in self.processes.iter().filter(counted) {
             let (down, up) = match self.tunnel_seen {
                 true => process.tunnel_rates(),
                 false => process.rates(),
@@ -1051,12 +1067,13 @@ impl Table for UsageTable {
     fn cell(&self, row: &Self::Item, column: Column) -> Option<Cell> {
         match column {
             Column::Name => Some(Cell::text(&row.name)),
+            Column::Path => row.path.as_deref().map(Cell::text),
+            _ if row.ignored => None,
             Column::Quota => row.quota.map(|quota| Cell::Number(quota.bytes)),
             Column::Today => row.today.map(Cell::Number),
             Column::Total => Some(Cell::Number(row.total)),
             Column::DownBytes => Some(Cell::Number(row.down_bytes)),
             Column::UpBytes => Some(Cell::Number(row.up_bytes)),
-            Column::Path => row.path.as_deref().map(Cell::text),
             _ => None,
         }
     }

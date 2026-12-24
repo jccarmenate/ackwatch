@@ -59,6 +59,16 @@ pub enum Chosen {
         name: String,
         quota: Option<Quota>,
     },
+    /// Whether its usage is left out.
+    Ignore {
+        name: String,
+        on: bool,
+    },
+    /// Letting it connect for an hour.
+    Pass {
+        path: String,
+        name: String,
+    },
     /// The panel with its details is no longer wanted.
     Close,
 }
@@ -174,12 +184,11 @@ impl Table {
         self.selected.iter().map(|(id, _)| &**id)
     }
 
-    /// To change the quota of the row with the focus.
-    pub fn quota(&self) -> Option<Chosen> {
+    /// The row with the focus.
+    pub fn current(&self) -> Option<&Line> {
         let active = self.active.as_ref()?;
         let line = line_at(self.poll.value()?, active.index)?;
-        let same = active.id.as_ref() == Some(&line.id);
-        same.then(|| limit(line))
+        (active.id.as_ref() == Some(&line.id)).then_some(line)
     }
 
     /// It gets the keyboard on the next frame.
@@ -281,9 +290,18 @@ impl Table {
                 }
             }
             if self.view == View::Usage {
-                let quota = item(ui, t.quota_menu, self.can_limit);
-                if quota.on_disabled_hover_text(t.quota_admin).clicked() {
+                let quota = item(ui, t.quota_menu, self.can_limit && !line.ignored);
+                let why = match self.can_limit {
+                    true => t.ignored,
+                    false => t.quota_admin,
+                };
+                if quota.on_disabled_hover_text(why).clicked() {
                     chosen = Some(limit(&line));
+                }
+                let count = item(ui, count(&line, t), self.can_limit);
+                let count = count.on_hover_text(t.ignore_help);
+                if count.on_disabled_hover_text(t.quota_admin).clicked() {
+                    chosen = Some(ignore(&line));
                 }
             }
             let path = line.path.as_ref().filter(|_| own);
@@ -645,7 +663,22 @@ impl Table {
     }
 }
 
-fn limit(line: &Line) -> Chosen {
+/// What the button that counts it or not says.
+pub fn count(line: &Line, t: &'static crate::texts::Texts) -> &'static str {
+    match line.ignored {
+        true => t.ignore_undo,
+        false => t.ignore,
+    }
+}
+
+pub fn ignore(line: &Line) -> Chosen {
+    Chosen::Ignore {
+        name: line.id.clone(),
+        on: !line.ignored,
+    }
+}
+
+pub fn limit(line: &Line) -> Chosen {
     Chosen::Quota {
         name: line.id.clone(),
         quota: line.quota,
@@ -870,7 +903,7 @@ mod tests {
             (
                 View::Firewall,
                 "Ruta",
-                r"curl.exe Permitido — 0 — — C:\curl.exe",
+                r"curl.exe Permitido 22:00–08:00 L M X J V — 0 — — C:\curl.exe",
             ),
         ] {
             let harness = stage(view, Fake::default());

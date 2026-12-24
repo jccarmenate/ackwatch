@@ -9,7 +9,7 @@ use std::{
 };
 
 use controller_protocol::{
-    ErrorCode, Event, FirewallCommand, FirewallProblem, FirewallStatus, Query, WindowsRule,
+    ErrorCode, Event, FirewallCommand, FirewallProblem, FirewallStatus, Hours, Query, WindowsRule,
 };
 
 use crate::{
@@ -23,6 +23,8 @@ use crate::{
 pub const CLEAN_EVERY: Duration = Duration::from_secs(3_600);
 /// For each cleanup, how many times to check whether simplewall is still there.
 const TICKS: u32 = 60;
+/// The longest a permission for a while can be, in minutes.
+const MAX_PASS: u32 = 24 * 60;
 /// Windows notices waiting. If it fills up they are lost: the program will try again.
 const QUEUE: usize = 10_000;
 
@@ -39,6 +41,9 @@ pub struct Guard {
     news: mpsc::SyncSender<News>,
     thread: Option<JoinHandle<()>>,
 }
+
+/// `Firewall::over` or `Firewall::shut`.
+type Held = fn(&mut Firewall) -> &mut BTreeSet<String>;
 
 struct Shared {
     firewall: Firewall,
@@ -99,7 +104,7 @@ impl Guard {
     /// The programs whose quota has run out, by file name in lowercase. If they could not be
     /// blocked, it is tried again the next time.
     pub fn limit(&self, over: BTreeSet<String>) {
-        lock(&self.shared).limit(over);
+        lock(&self.shared).hold(|firewall| &mut firewall.over, over);
     }
 
     /// Whether it is being blocked for its quota.
@@ -157,6 +162,25 @@ impl Shared {
                 self.firewall.later(&path, now_ms);
                 Ok(())
             }
+            FirewallCommand::AllowFor { path, minutes } => {
+                if !(1..=MAX_PASS).contains(&minutes) {
+                    return refuse(ErrorCode::BadRequest, format!("{minutes} minutes"));
+                }
+                let until_ms = now_ms + u64::from(minutes) * 60_000;
+                let done = self.change(|firewall| firewall.allow_for(&path, until_ms));
+                // Once it ends it asks again, but only if it tries.
+                done.map(|()| self.firewall.later(&path, now_ms))
+            }
+            FirewallCommand::Hours { name, hours } => {
+                let valid =
+                    |hours: Hours| hours.days.contains(&true) && hours.from.max(hours.to) < 24 * 60;
+                if !hours.is_none_or(valid) {
+                    return refuse(ErrorCode::BadRequest, "those hours cannot be kept".into());
+                }
+                let done = self.change(|firewall| firewall.rules.set_hours(&name, hours));
+                self.turn(now_ms);
+                done
+            }
             FirewallCommand::Forget { path } => {
                 self.change(|firewall| firewall.rules.forget(&path))
             }
@@ -209,15 +233,28 @@ impl Shared {
         done
     }
 
-    fn limit(&mut self, over: BTreeSet<String>) {
-        if self.firewall.over == over {
+    /// Changes which programs are blocked for now, for one reason or the other.
+    fn hold(&mut self, which: Held, names: BTreeSet<String>) {
+        if *which(&mut self.firewall) == names {
             return;
         }
-        let before = std::mem::replace(&mut self.firewall.over, over);
+        let before = std::mem::replace(which(&mut self.firewall), names);
         if self.working() && self.put().is_err() {
-            self.firewall.over = before;
+            *which(&mut self.firewall) = before;
             self.problem = Some(FirewallProblem::Filters);
         }
+    }
+
+    /// What depends on the time: ends the permissions that are over, and opens and closes.
+    fn turn(&mut self, now_ms: u64) {
+        let ended = |firewall: &mut Firewall| {
+            firewall.rules.passes.retain(|pass| pass.until_ms > now_ms);
+        };
+        if self.wall.available() && self.change(ended).is_err() {
+            self.problem = Some(FirewallProblem::Filters);
+        }
+        let shut = self.firewall.rules.shut(self.wall.moment());
+        self.hold(|firewall| &mut firewall.shut, shut);
     }
 
     fn put(&mut self) -> io::Result<()> {
@@ -259,6 +296,7 @@ fn run(
         tidy(shared, tools);
         {
             let mut shared = lock(shared);
+            shared.turn(clock.now_ms());
             // They are still in place since last time, but this version may bring others.
             if shared.put().is_err() {
                 shared.problem = Some(FirewallProblem::Filters);
@@ -277,6 +315,7 @@ fn run(
             match inbox.recv_timeout(left) {
                 Ok(News::Attempt(attempt)) => look_at(shared, tools, attempt, clock),
                 Ok(News::Switched(on)) => {
+                    lock(shared).turn(clock.now_ms());
                     autostart(shared, tools, on);
                     tidy(shared, tools);
                 }
@@ -286,7 +325,12 @@ fn run(
         }
         next = Instant::now() + tick;
         let simplewall = (tools.simplewall)();
-        lock(shared).simplewall = simplewall;
+        {
+            let mut shared = lock(shared);
+            shared.simplewall = simplewall;
+            // shortcut: they open, close and end up to a minute late, until someone needs more.
+            shared.turn(clock.now_ms());
+        }
         if turn.is_multiple_of(TICKS) {
             tidy(shared, tools);
         }

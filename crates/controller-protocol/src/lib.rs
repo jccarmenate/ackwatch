@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub use network::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -57,6 +57,12 @@ pub enum Command {
     QuotaSeen {
         name: String,
     },
+    /// Whether its usage is left out, like that of a VPN: the traffic of the others goes inside.
+    /// It answers like `QuotaStatus`.
+    Ignore {
+        name: String,
+        on: bool,
+    },
 }
 
 /// They answer with the resulting state, or with an error and everything as it was.
@@ -72,6 +78,16 @@ pub enum FirewallCommand {
     /// Not to notify for a while.
     Later {
         path: String,
+    },
+    /// Whatever was decided about it, which it goes back to afterwards.
+    AllowFor {
+        path: String,
+        minutes: u32,
+    },
+    /// For every program with this file name. Without `hours`, they are removed.
+    Hours {
+        name: String,
+        hours: Option<Hours>,
     },
     /// As if it had never been answered.
     Forget {
@@ -145,6 +161,7 @@ pub enum Column {
     Port,
     Exposure,
     Status,
+    Hours,
     Attempts,
     LastSeen,
     Path,

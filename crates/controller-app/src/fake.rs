@@ -33,8 +33,10 @@ impl Fake {
                 message: String::new(),
             }];
         }
-        if let (Command::Firewall(_) | Command::SetQuota { .. }, Some(refusal)) =
-            (&command, &self.refusal)
+        if let (
+            Command::Firewall(_) | Command::SetQuota { .. } | Command::Ignore { .. },
+            Some(refusal),
+        ) = (&command, &self.refusal)
         {
             return vec![refusal.clone()];
         }
@@ -42,7 +44,10 @@ impl Fake {
             Command::FirewallStatus | Command::Firewall(_) => {
                 matches!(event, Event::Firewall(_))
             }
-            Command::QuotaStatus | Command::SetQuota { .. } | Command::QuotaSeen { .. } => {
+            Command::QuotaStatus
+            | Command::SetQuota { .. }
+            | Command::QuotaSeen { .. }
+            | Command::Ignore { .. } => {
                 matches!(event, Event::QuotaStatus { .. })
             }
             Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {

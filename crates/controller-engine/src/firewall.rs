@@ -7,7 +7,7 @@ use std::{
 };
 
 use controller_protocol::{
-    AppStatus, Column, Decision, Event, FirewallRow, Notice, Proto, Query, Signature,
+    AppStatus, Column, Decision, Event, FirewallRow, Hours, Notice, Proto, Query, Signature,
     SignatureStatus,
 };
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,13 @@ pub struct App {
     pub signer: Option<String>,
 }
 
+/// A permission for a while.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pass {
+    pub path: String,
+    pub until_ms: u64,
+}
+
 /// What is saved.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -33,6 +40,9 @@ pub struct Rules {
     pub apps: Vec<App>,
     /// Windows rules changed by the user; the others, as they come by default.
     pub windows: BTreeMap<String, bool>,
+    pub passes: Vec<Pass>,
+    /// By file name in lowercase: they hold for every version.
+    pub hours: BTreeMap<String, Hours>,
 }
 
 /// A connection that was blocked.
@@ -75,6 +85,8 @@ pub struct Firewall {
     pub rules: Rules,
     /// Programs whose quota has run out, by file name in lowercase.
     pub over: BTreeSet<String>,
+    /// Those that may not connect at this time. The same way.
+    pub shut: BTreeSet<String>,
     /// By lowercase path.
     seen: HashMap<String, Seen>,
     arrived: u64,
@@ -129,6 +141,26 @@ impl Rules {
     pub fn forget(&mut self, path: &str) {
         let path = key(path);
         self.apps.retain(|app| key(&app.path) != path);
+        self.passes.retain(|pass| key(&pass.path) != path);
+    }
+
+    fn pass(&self, path: &str) -> Option<&Pass> {
+        let path = key(path);
+        self.passes.iter().find(|pass| key(&pass.path) == path)
+    }
+
+    pub fn set_hours(&mut self, name: &str, hours: Option<Hours>) {
+        match hours {
+            Some(hours) => self.hours.insert(key(name), hours),
+            None => self.hours.remove(&key(name)),
+        };
+    }
+
+    /// The programs that may not connect at that time.
+    pub fn shut(&self, (day, minute): (usize, u16)) -> BTreeSet<String> {
+        let now = |(_, hours): &(&String, &Hours)| hours.covers(day, minute);
+        let shut = self.hours.iter().filter(now);
+        shut.map(|(name, _)| name.clone()).collect()
     }
 
     /// The decision about another version of the same program, if there is no doubt.
@@ -151,17 +183,38 @@ impl Firewall {
         }
     }
 
-    fn is_over(&self, app: &App) -> bool {
-        app.decision == Decision::Allow && self.over.contains(&key(file_name(&app.path)))
+    fn status(&self, app: &App) -> AppStatus {
+        let name = key(file_name(&app.path));
+        match app.decision {
+            Decision::Block => AppStatus::Blocked,
+            Decision::Allow if self.over.contains(&name) => AppStatus::OverQuota,
+            Decision::Allow if self.shut.contains(&name) => AppStatus::OffHours,
+            Decision::Allow => AppStatus::Allowed,
+        }
     }
 
-    /// What was decided, without those whose quota has run out.
+    /// What was decided, without those blocked for now and with those allowed for a while.
     pub fn in_force(&self) -> Rules {
         let mut rules = self.rules.clone();
-        for app in rules.apps.iter_mut().filter(|app| self.is_over(app)) {
-            app.decision = Decision::Block;
+        for app in &mut rules.apps {
+            if self.status(app) != AppStatus::Allowed {
+                app.decision = Decision::Block;
+            }
+        }
+        for pass in std::mem::take(&mut rules.passes) {
+            rules.decide(&pass.path, Decision::Allow, None);
         }
         rules
+    }
+
+    pub fn allow_for(&mut self, path: &str, until_ms: u64) {
+        self.rules
+            .passes
+            .retain(|pass| key(&pass.path) != key(path));
+        self.rules.passes.push(Pass {
+            path: path.into(),
+            until_ms,
+        });
     }
 
     /// `true` the first time it is seen: its signature must be checked and reported with `verified`.
@@ -215,7 +268,9 @@ impl Firewall {
     }
 
     fn pending(&self) -> impl Iterator<Item = (&String, &Seen)> {
-        let decided: HashSet<_> = self.rules.apps.iter().map(|app| key(&app.path)).collect();
+        let apps = self.rules.apps.iter().map(|app| &app.path);
+        let passes = self.rules.passes.iter().map(|pass| &pass.path);
+        let decided: HashSet<_> = apps.chain(passes).map(|path| key(path)).collect();
         let pending = move |(key, _): &(&String, &Seen)| !decided.contains(*key);
         self.seen.iter().filter(pending)
     }
@@ -262,8 +317,9 @@ impl Firewall {
     /// Every program something is saved about.
     pub fn paths(&self) -> Vec<String> {
         let decided = self.rules.apps.iter().map(|app| app.path.clone());
+        let passes = self.rules.passes.iter().map(|pass| pass.path.clone());
         let pending = self.pending().map(|(_, seen)| seen.last.path.clone());
-        decided.chain(pending).collect()
+        decided.chain(passes).chain(pending).collect()
     }
 
     /// Forgets the programs that no longer exist. Returns which ones.
@@ -282,18 +338,24 @@ impl Firewall {
     /// With no order requested, pending ones first, and the latest of those first.
     pub(crate) fn select(&self, query: &Query) -> Result<Vec<FirewallRow>, Event> {
         let decided = self.rules.apps.iter().map(|app| {
-            let status = match app.decision {
-                _ if self.is_over(app) => AppStatus::OverQuota,
-                Decision::Allow => AppStatus::Allowed,
-                Decision::Block => AppStatus::Blocked,
-            };
             let seen = self.seen.get(&key(&app.path));
-            row(&app.path, status, app.signer.as_ref(), seen)
+            row(&app.path, self.status(app), app.signer.as_ref(), seen)
+        });
+        let undecided = |pass: &&Pass| self.rules.find(&pass.path).is_none();
+        let passes = self.rules.passes.iter().filter(undecided).map(|pass| {
+            let seen = self.seen.get(&key(&pass.path));
+            row(&pass.path, AppStatus::Temporary, None, seen)
         });
         let pending = self
             .pending()
             .map(|(_, seen)| row(&seen.last.path, AppStatus::Pending, None, Some(seen)));
-        let mut rows: Vec<_> = pending.chain(decided).collect();
+        let mut rows: Vec<_> = pending.chain(passes).chain(decided).collect();
+        for row in &mut rows {
+            row.hours = self.rules.hours.get(&key(&row.name)).copied();
+            if let Some(pass) = self.rules.pass(&row.path) {
+                (row.status, row.until_ms) = (AppStatus::Temporary, Some(pass.until_ms));
+            }
+        }
         rows.sort_by_cached_key(|row| {
             let waits = row.status == AppStatus::Pending;
             (
@@ -319,6 +381,8 @@ fn row(path: &str, status: AppStatus, signer: Option<&String>, seen: Option<&See
         path: path.into(),
         name: file_name(path).into(),
         status,
+        until_ms: None,
+        hours: None,
         remote: seen.map(|seen| endpoint(seen.last.remote)),
         last_ms: seen.map(|seen| seen.last_ms),
         attempts: seen.map_or(0, |seen| seen.attempts),
@@ -341,12 +405,19 @@ impl view::Table for AppTable {
         Column::LastSeen,
         Column::Signature,
         Column::Path,
+        Column::Hours,
     ];
 
     fn cell(&self, row: &FirewallRow, column: Column) -> Option<Cell> {
         match column {
             Column::Name => Some(Cell::text(&row.name)),
             Column::Status => Some(Cell::label(row.status)),
+            Column::Hours => {
+                let clock = |minute| format!("{:02}:{:02}", minute / 60, minute % 60);
+                let hours = row.hours?;
+                let text = format!("{}-{}", clock(hours.from), clock(hours.to));
+                Some(Cell::text(&text))
+            }
             Column::Remote => {
                 let remote = row.remote.as_ref()?;
                 let ip = remote.ip.parse().ok()?;

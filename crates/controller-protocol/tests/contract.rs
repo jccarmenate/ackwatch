@@ -1,6 +1,6 @@
 //! Contract between the engine and the interface: the canonical form of each message.
 
-use controller_protocol::{Command, Event};
+use controller_protocol::{Command, Event, Hours};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -32,8 +32,46 @@ fn unknown_command_is_rejected() {
 #[test]
 fn hello_serializes_exactly() {
     assert_eq!(
-        serde_json::to_string(&Command::Hello { protocol: 8 }).unwrap(),
-        r#"{"cmd":"hello","protocol":8}"#
+        serde_json::to_string(&Command::Hello { protocol: 9 }).unwrap(),
+        r#"{"cmd":"hello","protocol":9}"#
+    );
+}
+
+#[test]
+fn hours_may_end_the_next_day() {
+    let days = [true, false, false, false, false, false, false]; // Monday
+    let night = Hours {
+        days,
+        from: 22 * 60,
+        to: 8 * 60,
+    };
+    for (day, hour, covered) in [
+        (0, 21, false),
+        (0, 22, true),
+        (0, 7, false), // that night started on Sunday
+        (1, 7, true),
+        (1, 8, false),
+        (1, 23, false),
+    ] {
+        assert_eq!(night.covers(day, hour * 60), covered, "{day} {hour}");
+    }
+    let morning = Hours {
+        from: 8 * 60,
+        to: 12 * 60,
+        ..night
+    };
+    let covered = [7, 8, 11, 12].map(|hour| morning.covers(0, hour * 60));
+    assert_eq!(covered, [false, true, true, false]);
+    assert!(!morning.covers(1, 9 * 60));
+    // From one time to the same one, a whole day.
+    let whole = Hours {
+        from: 600,
+        to: 600,
+        ..night
+    };
+    assert_eq!(
+        [(0, 599), (0, 600), (1, 599), (1, 600)].map(|(day, minute)| whole.covers(day, minute)),
+        [false, true, true, false]
     );
 }
 

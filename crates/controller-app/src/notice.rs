@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 use controller_protocol::{
     Command, Decision, FirewallCommand, FirewallStatus, Notice, Period, QuotaNotice,
 };
-use eframe::egui::{Button, Color32, Frame, Label, Margin, RichText, Ui, Vec2, vec2};
+use eframe::egui::{Button, Color32, Frame, Label, Margin, RichText, Ui, Vec2, accesskit, vec2};
 
-use crate::{look::DARK, texts::Lang, views};
+use crate::{firewall::HOUR, look::DARK, texts::Lang, views};
 
 pub const SIZE: Vec2 = vec2(360.0, 162.0);
 /// Without an answer, it goes away. If it wanted to connect, it stays blocked.
@@ -181,10 +181,22 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
         };
         for (text, order) in [
             (t.fw_allow, decide(Decision::Allow)),
+            (
+                t.fw_hour,
+                FirewallCommand::AllowFor {
+                    path: path(),
+                    minutes: HOUR,
+                },
+            ),
             (t.fw_block, decide(Decision::Block)),
             (t.fw_later, FirewallCommand::Later { path: path() }),
         ] {
-            if ui.add_enabled(ready, Button::new(text)).clicked() {
+            let button = ui.add_enabled(ready, Button::new(text));
+            if text == t.fw_hour {
+                let whole = |node: &mut accesskit::Node| node.set_label(t.fw_allow_hour);
+                ui.ctx().accesskit_node_builder(button.id, whole);
+            }
+            if button.clicked() {
                 answer = Some(Command::Firewall(order));
             }
         }
@@ -358,6 +370,13 @@ mod tests {
         };
         for (button, answer) in [
             ("Permitir", decide(Decision::Allow)),
+            (
+                "Permitir 1 hora",
+                FirewallCommand::AllowFor {
+                    path: path(),
+                    minutes: 60,
+                },
+            ),
             ("Bloquear", decide(Decision::Block)),
             ("Más tarde", FirewallCommand::Later { path: path() }),
         ] {
@@ -385,7 +404,7 @@ mod tests {
             },
             1.0,
         );
-        for button in ["Permitir", "Bloquear", "Más tarde"] {
+        for button in ["Permitir", "Permitir 1 hora", "Bloquear", "Más tarde"] {
             let rect = harness.get_by_label(button).rect();
             assert!(
                 rect.right() < SIZE.x && rect.bottom() < SIZE.y - 8.0,

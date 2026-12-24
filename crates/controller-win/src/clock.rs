@@ -14,9 +14,26 @@ pub fn day() -> u32 {
     (ticks / (86_400 * 10_000_000)) as u32
 }
 
+/// The day of the week, from Monday, and the minute of the day.
+pub fn moment() -> (usize, u16) {
+    // SAFETY: it asks for nothing.
+    let time = unsafe { GetLocalTime() };
+    // Windows counts from Sunday.
+    let day = (usize::from(time.wDayOfWeek) + 6) % 7;
+    (day, time.wHour * 60 + time.wMinute)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn the_day_of_the_week_goes_with_the_day() {
+        // Day 0, 1 January 1601, was a Monday.
+        let (before, (day, minute), after) = (super::day(), super::moment(), super::day());
+        assert!([before, after].contains(&(before - before % 7 + day as u32)) || before != after);
+        assert!(minute < 24 * 60);
+    }
 
     #[test]
     fn today_is_at_most_a_day_away_from_greenwich() {

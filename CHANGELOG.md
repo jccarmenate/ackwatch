@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.8 — unreleased
+
+- **Allow for 1 hour**: a third answer for a program that wants to connect, in the notice, in Firewall and in the side panel. It wins over its quota and its hours, and then everything goes back to how it was.
+- **Hours** when a program is blocked, in Firewall: from one time to another, on the days you choose, even if it is allowed. What you had decided does not change.
+- **Do not count** an application, in Usage: for a VPN, whose traffic is that of the others again. It is not the one using the most in the on-screen speed either.
+
 ## 0.2.7 — 2026-12-24
 
 - **Quotas** per application, in Usage: on reaching so many MB or GB, today or in the last 30 days, it tells you and, if you want and the firewall is on, blocks it until there is room again. What you had decided about the program does not change.

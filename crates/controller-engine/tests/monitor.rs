@@ -665,6 +665,31 @@ fn each_application_has_its_account() {
 }
 
 #[test]
+fn the_ignored_are_not_counted_nor_the_top_application() {
+    let mut monitor = monitor_with(FULL);
+    let row = |monitor: &Monitor| match monitor.query(&query(View::Usage), 2_000) {
+        Event::UsageRows { rows, .. } => rows[0].clone(),
+        event => panic!("{event:?}"),
+    };
+    monitor.apply(traffic(10, WIFI, WEB, 100), 1_100);
+    monitor.count_usage(100);
+    monitor.ignore("chrome.exe", true).unwrap();
+    monitor.apply(traffic(10, WIFI, WEB, 1_000), 1_500);
+    monitor.count_usage(100);
+    monitor.tick(2_000);
+    assert_eq!((row(&monitor).total, row(&monitor).ignored), (100, true));
+    assert_eq!(top(&monitor), None);
+    let (csv, _) = monitor.csv(&query(View::Usage), ',', 0).unwrap();
+    assert!(csv.contains("chrome.exe,,,,,,"), "{csv}");
+    // What it used meanwhile does not come back.
+    monitor.ignore("chrome.exe", false).unwrap();
+    monitor.count_usage(100);
+    assert_eq!((row(&monitor).total, row(&monitor).ignored), (100, false));
+    assert!(top(&monitor).is_some());
+    assert!(monitor_with(BASIC).ignore("chrome.exe", true).is_err());
+}
+
+#[test]
 fn without_measuring_nothing_goes_into_the_account() {
     let mut monitor = monitor_with(BASIC);
     monitor.count_usage(100);

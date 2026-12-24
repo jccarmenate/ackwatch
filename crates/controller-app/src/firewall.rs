@@ -9,14 +9,18 @@ use eframe::egui::{
 };
 
 use crate::{
+    hours::Dialog,
     look::palette,
     poll::Poll,
+    quota::Answer,
     table::{Ask, Chosen, Table},
     texts::{Lang, Texts},
     window::Action,
 };
 
 const EVERY: f64 = 0.5;
+/// What a permission for a while lasts, in minutes.
+pub const HOUR: u32 = 60;
 
 pub struct Firewall {
     status: Poll<(), FirewallStatus>,
@@ -24,6 +28,7 @@ pub struct Firewall {
     leaving: bool,
     /// The Windows rules are showing.
     rules: bool,
+    hours: Option<Dialog>,
 }
 
 /// The command and, if it could not be done, why.
@@ -68,6 +73,7 @@ impl Firewall {
             status: Poll::new(EVERY),
             leaving: false,
             rules: false,
+            hours: None,
         }
     }
 
@@ -157,6 +163,17 @@ impl Firewall {
             });
         });
 
+        if let Some(dialog) = &mut self.hours
+            && let Some(answer) = dialog.show(ui, lang)
+        {
+            if let Answer::Set(hours) = answer {
+                let names = std::mem::take(&mut dialog.names).into_iter();
+                orders.extend(names.map(|name| FirewallCommand::Hours { name, hours }));
+            }
+            self.hours = None;
+            table.take_focus();
+        }
+
         for order in orders {
             message.clear();
             if let Err(why) = command(&mut *ask, order) {
@@ -189,8 +206,24 @@ impl Firewall {
         if button(ui, t.fw_allow).clicked() {
             each(&decide(Decision::Allow));
         }
+        let hour = button(ui, t.fw_allow_hour).on_hover_text(t.fw_allow_hour_help);
+        if hour.clicked() {
+            each(&|path| FirewallCommand::AllowFor {
+                path,
+                minutes: HOUR,
+            });
+        }
         if button(ui, t.fw_block).clicked() {
             each(&decide(Decision::Block));
+        }
+        if button(ui, t.hours_menu).clicked() {
+            let name = |path: &String| path.rsplit('\\').next().unwrap_or(path).to_string();
+            let mut names: Vec<_> = chosen.iter().map(name).collect();
+            names.sort();
+            names.dedup();
+            // Of several, those of the last one.
+            let hours = table.current().and_then(|line| line.hours);
+            self.hours = Some(Dialog::new(names, hours));
         }
         let forget = button(ui, t.fw_forget).on_hover_text(t.fw_forget_help);
         if forget.clicked() {
@@ -278,8 +311,8 @@ fn rule_name<'a>(id: &'a str, t: &'static Texts) -> &'a str {
 #[cfg(test)]
 mod tests {
     use controller_engine::system::Wall;
-    use controller_protocol::{ErrorCode, View};
-    use eframe::egui::Modifiers;
+    use controller_protocol::{ErrorCode, Hours, View};
+    use eframe::egui::{Key, Modifiers, accesskit::Role};
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
@@ -419,6 +452,75 @@ mod tests {
     }
 
     #[test]
+    fn a_program_is_allowed_for_an_hour() {
+        let mut harness = stage(answering(|_| {}));
+        harness.get_by_label_contains("rogue.exe Bloqueado").click();
+        harness.run_steps(4);
+        click(&mut harness, "Permitir 1 hora");
+        let expected = FirewallCommand::AllowFor {
+            path: r"C:\rogue.exe".into(),
+            minutes: 60,
+        };
+        assert_eq!(orders(&harness), [expected]);
+    }
+
+    #[test]
+    fn hours_are_set_changed_and_removed() {
+        let mut harness = stage(answering(|_| {}));
+        let set = |harness: &Harness<Stage>| orders(harness).into_iter().last();
+        let order = |name: &str, hours| {
+            Some(FirewallCommand::Hours {
+                name: name.into(),
+                hours,
+            })
+        };
+        // It has them, from Monday to Friday.
+        let row = "curl.exe Permitido 22:00–08:00 L M X J V";
+        harness.get_by_label_contains(row).click();
+        harness.run_steps(4);
+        click(&mut harness, "Horario…");
+        harness.get_by_label("Bloquear curl.exe a ciertas horas");
+        harness.get_by_label("del día siguiente");
+        for (label, text) in [("Desde", "9"), ("Hasta", "14:30")] {
+            let edit = harness.get_by_role_and_label(Role::TextInput, label);
+            edit.focus();
+            harness.run_steps(2);
+            harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+            let edit = harness.get_by_role_and_label(Role::TextInput, label);
+            edit.type_text(text);
+            harness.run_steps(3);
+        }
+        assert!(harness.query_by_label("del día siguiente").is_none());
+        click(&mut harness, "lunes");
+        click(&mut harness, "domingo");
+        let to = harness.get_by_role_and_label(Role::TextInput, "Hasta");
+        to.focus();
+        harness.run_steps(2);
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        let hours = Hours {
+            days: [false, true, true, true, true, false, true],
+            from: 9 * 60,
+            to: 14 * 60 + 30,
+        };
+        assert_eq!(set(&harness), order("curl.exe", Some(hours)));
+        click(&mut harness, "Horario…");
+        click(&mut harness, "Quitar el horario");
+        assert_eq!(set(&harness), order("curl.exe", None));
+
+        // Without any day it would never do anything.
+        let before = orders(&harness).len();
+        click(&mut harness, "Horario…");
+        for day in ["lunes", "martes", "miércoles", "jueves", "viernes"] {
+            click(&mut harness, day);
+        }
+        click(&mut harness, "Guardar");
+        click(&mut harness, "Cancelar");
+        assert_eq!(orders(&harness).len(), before);
+        assert!(harness.query_by_label("Cancelar").is_none());
+    }
+
+    #[test]
     fn turning_it_off_needs_a_second_yes() {
         let mut harness = stage(answering(|_| {}));
         click(&mut harness, "Desactivar");
@@ -457,13 +559,14 @@ mod tests {
             click(&mut harness, disable);
             let t = lang.t();
             let rect = |label| harness.get_by_label(label).rect();
-            let row = [t.fw_allow, t.fw_block, t.fw_forget, t.fw_sure];
-            let row = row.into_iter().chain([t.fw_yes_disable, t.cancel]);
+            let row = [t.fw_allow, t.fw_allow_hour, t.fw_block, t.hours_menu];
+            let row = row.into_iter().chain([t.fw_forget, t.fw_sure]);
+            let row = row.chain([t.fw_yes_disable, t.cancel]);
             let row: Vec<_> = row.map(rect).collect();
             for pair in row.windows(2) {
                 assert!(pair[0].right() < pair[1].left(), "{pair:?}");
             }
-            assert!(row[5].right() < crate::window::MIN_SIZE[0]);
+            assert!(row[7].right() < crate::window::MIN_SIZE[0]);
             let longest = harness.get_by_label(t.rule_ws_discovery).rect();
             assert!(longest.right() < crate::window::MIN_SIZE[0], "{longest}");
         }

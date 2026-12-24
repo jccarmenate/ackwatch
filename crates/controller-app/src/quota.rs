@@ -19,8 +19,8 @@ pub struct Dialog {
     opened: bool,
 }
 
-pub enum Answer {
-    Set(Option<Quota>),
+pub enum Answer<T> {
+    Set(Option<T>),
     Cancel,
 }
 
@@ -63,7 +63,7 @@ impl Dialog {
     }
 
     /// `firewall`: it is on, so it can block now.
-    pub fn show(&mut self, ui: &Ui, firewall: bool, lang: Lang) -> Option<Answer> {
+    pub fn show(&mut self, ui: &Ui, firewall: bool, lang: Lang) -> Option<Answer<Quota>> {
         let t = lang.t();
         let mut answer = None;
         let modal =

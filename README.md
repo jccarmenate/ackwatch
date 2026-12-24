@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.7, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.8, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -17,6 +17,7 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **Usage** adds up what each application has used today and in the last 30 days, also with its processes closed. It only counts while Net Controller is open as administrator, not what the programs did before or without it. Traffic that never leaves the machine is not included. Applications are told apart by file name, so an updated one is still the same.
 - **Quotas**: in Usage, choose an application and press *Quota…*, or right click on it. On reaching so many MB or GB, received plus sent, today or in the last 30 days, it tells you once; if you ask for it and the firewall is on, it also blocks the program until there is room again, whatever you had decided about it, which does not change. They are only counted while Net Controller is open as administrator. A block that is in place stays if Net Controller is closed, and is lifted when it opens again. Windows services only tell: they share a program and cannot be blocked one by one.
+- **Do not count**: also in Usage, for a VPN, since what the others use goes through it and would show twice. It stays in the list without figures, its quota does nothing and the on-screen speed does not name it as the one using the most. *Count it again* brings back what it had used before; what it used meanwhile is never known.
 - **"Why can't I use this port?"**: in Ports, search for its number. It says whether it is free, who has it or whether Windows reserves it.
 - **Choosing a row** shows its program in the panel on the right: its data, its firewall rule, its connections and its traffic. **Double click or Enter** also takes the keyboard there, and Esc closes it. **Ctrl+F** searches by name, PID, address, port, domain or service. A click on a header sorts. **Ctrl+C** copies the row.
 - **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
@@ -26,8 +27,11 @@ It shows live which programs use the network: speed and bytes per process, conne
 
 Off by default. It is turned on from its tab, as administrator. From then on **no program connects without permission**:
 
-- The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
+- The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
 - The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
+- **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries.
+- **Hours…** blocks a program from one time to another on the chosen days, even if it is allowed, and also cuts what it is downloading. They may end the next day: the day is the one when they start. They go by file name, so they hold for every version, and *Forget* does not remove them.
+- Both are checked every minute and only while Net Controller is open: with it closed, whatever was in place stays.
 - Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed.
 - It also blocks with Net Controller closed and while Windows starts. When turned on, Net Controller copies itself to `Program Files\Net Controller` and opens by itself, hidden, when an administrator signs in.
 - What Windows needs for the network comes allowed; Windows Update does not. This is changed in "Windows rules".
@@ -49,7 +53,7 @@ Before turning it on:
 - Opening it again brings the running one to the front.
 - The overlay is not visible over games in exclusive full screen.
 - Ports does not say whether the Windows firewall blocks each one. Proxies set inside a program, such as Firefox's, are not read.
-- On closing, only what each application has used per day and its quota are kept, without where it connected, in `Program Files\Net Controller\usage.json`. Every user of the machine can read it. The full history arrives in Phase 5.
+- On closing, only what each application has used per day, its quota and whether it is counted are kept, without where it connected, in `Program Files\Net Controller\usage.json`. Every user of the machine can read it. The full history arrives in Phase 5.
 - The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
 - It does not see the contents of packets, and nothing leaves the machine. The one exception is asking which proxy an address would use: if the network gives instructions (PAC), Windows may download them.
 

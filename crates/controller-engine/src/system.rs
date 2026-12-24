@@ -122,6 +122,8 @@ pub trait Wall: Send {
     /// With nothing saved, the defaults.
     fn load(&self) -> io::Result<Rules>;
     fn save(&self, rules: &Rules) -> io::Result<()>;
+    /// The day of the week, from Monday, and the minute of the day, by the local time.
+    fn moment(&self) -> (usize, u16);
     fn tools(&self) -> WallTools;
 }
 

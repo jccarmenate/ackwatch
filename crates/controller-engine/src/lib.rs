@@ -80,13 +80,9 @@ impl Engine {
             Command::Firewall(command) => self.guard(|guard| guard.command(command)),
             Command::QuotaStatus => self.run(|runner| self.quotas(runner)),
             Command::SetQuota { name, quota } => {
-                self.run(
-                    |runner| match runner.change(|monitor| monitor.set_quota(&name, quota)) {
-                        Ok(()) => self.quotas(runner),
-                        Err(refused) => refused,
-                    },
-                )
+                self.account(|monitor| monitor.set_quota(&name, quota))
             }
+            Command::Ignore { name, on } => self.account(|monitor| monitor.ignore(&name, on)),
             Command::QuotaSeen { name } => self.run(|runner| {
                 runner.change(|monitor| monitor.quota_seen(&name));
                 self.quotas(runner)
@@ -116,6 +112,13 @@ impl Engine {
             }
         }
         Event::QuotaStatus { watching, notice }
+    }
+
+    fn account(&self, edit: impl FnOnce(&mut Monitor) -> Result<(), Event>) -> Vec<Event> {
+        self.run(|runner| match runner.change(edit) {
+            Ok(()) => self.quotas(runner),
+            Err(refused) => refused,
+        })
     }
 
     fn ask(&self, question: impl FnOnce(&Monitor, u64) -> Event) -> Vec<Event> {

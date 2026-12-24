@@ -23,7 +23,7 @@ use crate::{
     poll::Poll,
     quota::{Answer, Dialog},
     settings::{List, Settings},
-    table::{Ask, Chosen, Table},
+    table::{self, Ask, Chosen, Table},
     texts::{Lang, Texts},
     views::period,
 };
@@ -191,9 +191,15 @@ impl Window {
             let row = row.inner_margin(Margin::symmetric(12, 6));
             Panel::top("quota").frame(row).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let quota = table.quota().filter(|_| table.can_limit);
-                    let button = ui.add_enabled(quota.is_some(), Button::new(t.quota_menu));
-                    asked = quota.filter(|_| button.clicked());
+                    let line = table.current().filter(|_| table.can_limit);
+                    let counted = line.filter(|line| !line.ignored);
+                    let button = ui.add_enabled(counted.is_some(), Button::new(t.quota_menu));
+                    asked = counted.filter(|_| button.clicked()).map(table::limit);
+                    let text = line.map_or(t.ignore, |line| table::count(line, t));
+                    let button = ui.add_enabled(line.is_some(), Button::new(text));
+                    if button.on_hover_text(t.ignore_help).clicked() {
+                        asked = line.map(table::ignore);
+                    }
                     let hint = match table.can_limit {
                         true => t.quota_hint,
                         false => t.quota_admin,
@@ -267,9 +273,27 @@ impl Window {
                     Decision::Block => t.menu_blocked,
                 };
                 let order = FirewallCommand::Decide { path, decision };
-                self.message = match firewall::command(&mut *ask, order) {
-                    Ok(_) => done.replace("{name}", &name),
-                    Err(why) => t.fw_failed.replace("{why}", &why),
+                self.message = decided(&mut *ask, order, done, &name, t);
+            }
+            Some(Chosen::Pass { path, name }) => {
+                let minutes = firewall::HOUR;
+                let order = FirewallCommand::AllowFor { path, minutes };
+                self.message = decided(&mut *ask, order, t.menu_passed, &name, t);
+            }
+            Some(Chosen::Ignore { name, on }) => {
+                let done = match on {
+                    true => t.ignore_done,
+                    false => t.ignore_undone,
+                };
+                let order = Command::Ignore {
+                    name: name.clone(),
+                    on,
+                };
+                self.message = match ask(order).into_iter().next() {
+                    Some(Event::Error { message, .. }) => {
+                        t.ignore_failed.replace("{why}", &message)
+                    }
+                    _ => done.replace("{name}", &name),
                 };
             }
             None => {}
@@ -435,6 +459,14 @@ impl Window {
                 node.set_live(eframe::egui::accesskit::Live::Polite)
             });
         });
+    }
+}
+
+/// Gives the order to the firewall. What there is to say about it.
+fn decided(ask: Ask, order: FirewallCommand, done: &str, name: &str, t: &Texts) -> String {
+    match firewall::command(ask, order) {
+        Ok(_) => done.replace("{name}", name),
+        Err(why) => t.fw_failed.replace("{why}", &why),
     }
 }
 
@@ -876,6 +908,44 @@ mod tests {
     }
 
     #[test]
+    fn a_program_can_be_left_out_of_the_account_and_brought_back() {
+        let ignored = |harness: &Harness<Stage>, name: &str, on| {
+            let order = Command::Ignore {
+                name: name.into(),
+                on,
+            };
+            harness.state().fake.asked.contains(&order)
+        };
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Consumo");
+        menu(&mut harness, "chrome.exe 50 MB", "No contar");
+        assert!(ignored(&harness, "chrome.exe", true));
+        harness.get_by_label("chrome.exe ya no se cuenta");
+
+        let mut events = canonical().into_iter();
+        let mut usage = events.find(|event| matches!(event, Event::UsageRows { .. }));
+        if let Some(Event::UsageRows { rows, .. }) = &mut usage {
+            rows[0].ignored = true;
+        }
+        let mut harness = stage(Fake {
+            answers: usage.into_iter().collect(),
+            ..Fake::default()
+        });
+        click(&mut harness, "Consumo");
+        // What it had used would look like all of it, and its quota does not hold.
+        let row = "chrome.exe — — — — no se cuenta";
+        menu(&mut harness, row, "Cuota…");
+        assert!(harness.query_by_label("Cuota de chrome.exe").is_none());
+        harness.key_press(Key::Escape);
+        harness.run_steps(4);
+        harness.get_by_label(row).click();
+        harness.run_steps(4);
+        click(&mut harness, "Volver a contar");
+        assert!(ignored(&harness, "chrome.exe", false));
+        harness.get_by_label("chrome.exe vuelve a contarse desde ahora");
+    }
+
+    #[test]
     fn usage_fits_in_the_smallest_window() {
         let mut harness = stage(Fake::default());
         harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
@@ -907,6 +977,13 @@ mod tests {
             harness.query_by_label("Bloquear").is_none(),
             "it already is"
         );
+        click(&mut harness, "Permitir 1 hora");
+        let order = Command::Firewall(FirewallCommand::AllowFor {
+            path: path.to_uppercase(),
+            minutes: 60,
+        });
+        assert!(harness.state().fake.asked.contains(&order));
+        harness.get_by_label("chrome.exe puede conectarse durante 1 hora");
         click(&mut harness, "Permitir");
         let order = Command::Firewall(FirewallCommand::Decide {
             path: path.to_uppercase(),

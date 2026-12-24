@@ -87,6 +87,8 @@ pub struct UsageRow {
     pub down_bytes: u64,
     pub up_bytes: u64,
     pub quota: Option<Quota>,
+    /// It is not being counted: the rest is what there was before.
+    pub ignored: bool,
 }
 
 impl UsageRow {
@@ -121,6 +123,9 @@ pub struct FirewallRow {
     pub path: String,
     pub name: String,
     pub status: AppStatus,
+    /// When `Temporary` ends.
+    pub until_ms: Option<u64>,
+    pub hours: Option<Hours>,
     /// Its last blocked attempt. `None`: none since Net Controller was opened.
     pub remote: Option<Endpoint>,
     pub last_ms: Option<u64>,
@@ -136,6 +141,32 @@ pub enum AppStatus {
     Blocked,
     /// Allowed, but its quota has run out.
     OverQuota,
+    /// Allowed, but not at this time.
+    OffHours,
+    /// Allowed for a while, whatever was decided.
+    Temporary,
+}
+
+/// When a program stays blocked even if it is allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hours {
+    /// From Monday to Sunday: those on which it starts.
+    pub days: [bool; 7],
+    /// In minutes since midnight.
+    pub from: u16,
+    /// If it is not after `from`, it is on the next day.
+    pub to: u16,
+}
+
+impl Hours {
+    /// `day` counts from Monday, which is 0.
+    pub fn covers(&self, day: usize, minute: u16) -> bool {
+        let (today, yesterday) = (self.days[day], self.days[(day + 6) % 7]);
+        match self.from < self.to {
+            true => today && (self.from..self.to).contains(&minute),
+            false => today && minute >= self.from || yesterday && minute < self.to,
+        }
+    }
 }
 
 /// The domain name behind a remote address.

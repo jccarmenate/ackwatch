@@ -20,6 +20,9 @@ pub struct Usage {
     /// And the day its notice was read.
     #[serde(default)]
     quotas: BTreeMap<String, (Quota, Option<u32>)>,
+    /// Those not to be counted.
+    #[serde(default)]
+    pub ignored: BTreeSet<String>,
 }
 
 /// How many days it covers, with today.
@@ -38,9 +41,10 @@ impl Usage {
         }
         self.days.insert(day, BTreeMap::new());
         self.days.retain(|&old, _| old + DAYS > day);
-        let days = &self.days;
-        self.paths
-            .retain(|name, _| days.values().any(|apps| apps.contains_key(name)));
+        let (days, ignored) = (&self.days, &self.ignored);
+        self.paths.retain(|name, _| {
+            ignored.contains(name) || days.values().any(|apps| apps.contains_key(name))
+        });
     }
 
     pub fn add(&mut self, day: u32, name: &str, path: Option<&str>, (down, up): (u64, u64)) {
@@ -67,6 +71,7 @@ impl Usage {
         for (name, quota) in saved.quotas {
             self.quotas.entry(name).or_insert(quota);
         }
+        self.ignored.extend(saved.ignored);
     }
 
     pub fn set_quota(&mut self, name: &str, quota: Option<Quota>) {
@@ -89,8 +94,10 @@ impl Usage {
 
     /// The quotas that have run out, with what has been used.
     fn reached(&self, today: u32) -> impl Iterator<Item = (&String, u64, Quota, Option<u32>)> {
+        let counted = |(name, _): &(&String, _)| !self.ignored.contains(*name);
         self.quotas
             .iter()
+            .filter(counted)
             .filter_map(move |(name, &(quota, seen))| {
                 let first = today.saturating_sub(days(quota.period) - 1);
                 let used = self.days.range(first..=today);
@@ -123,9 +130,9 @@ impl Usage {
     /// By name.
     pub fn rows(&self, today: u32) -> Vec<UsageRow> {
         let measured = self.days.get(&today);
-        // Those with a quota too: otherwise it could not be removed.
-        let mut all: BTreeMap<&String, (u64, u64)> =
-            self.quotas.keys().map(|name| (name, (0, 0))).collect();
+        // Those with a quota and the ignored too: otherwise it could not be undone.
+        let set = self.quotas.keys().chain(&self.ignored);
+        let mut all: BTreeMap<&String, (u64, u64)> = set.map(|name| (name, (0, 0))).collect();
         for (_, apps) in self.days.range(today.saturating_sub(DAYS - 1)..=today) {
             for (name, (down, up)) in apps {
                 let sum = all.entry(name).or_default();
@@ -141,6 +148,7 @@ impl Usage {
             down_bytes,
             up_bytes,
             quota: self.quotas.get(name).map(|(quota, _)| *quota),
+            ignored: self.ignored.contains(name),
         };
         all.into_iter().map(row).collect()
     }

@@ -48,6 +48,14 @@ As administrator, in Usage:
 - [ ] Close the window with a quota set: the icon stays, and it keeps counting.
 - [ ] Close it completely and open it again: the quota is still there, and what was already told is not told again.
 
+## For a while, hours and not counting
+
+As administrator, with the firewall on:
+
+- [ ] A new program: *1 hour* in the notice. It connects, Firewall says how long is left, and when it is over it asks again.
+- [ ] Give `curl.exe`, already allowed, hours that start in two minutes, and leave a long download running: it stops, and Firewall says *Blocked by its hours*. Remove the hours: it connects again.
+- [ ] In Usage, *Do not count* the VPN: its figures go, the on-screen speed never names it, and after closing and opening it is still not counted.
+
 ## Data
 
 - [ ] Download a file of known size with `curl.exe`: the bytes received match, within 1%.

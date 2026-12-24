@@ -120,3 +120,27 @@ fn quotas_are_kept_and_what_was_saved_without_them_still_reads() {
     let old: Usage = serde_json::from_str(old).unwrap();
     assert_eq!(shown(&old, 100), [("a.exe".into(), Some(11), 11)]);
 }
+
+#[test]
+fn the_ignored_stay_in_the_list_without_notices_and_are_kept() {
+    let mut saved = Usage::default();
+    saved.open(100);
+    saved.add(100, "vpn.exe", Some(r"C:\vpn.exe"), (10, 0));
+    saved.set_quota("vpn.exe", quota(10, Period::Month, true));
+    saved.ignored.insert("vpn.exe".into());
+    let text = serde_json::to_string(&saved).unwrap();
+    let mut usage = Usage::default();
+    usage.merge(serde_json::from_str(&text).unwrap());
+    assert_eq!(told(&usage, 100), None);
+    assert!(usage.over(100).is_empty());
+    let row = usage.rows(100).remove(0);
+    assert!(row.ignored && row.quota.is_some());
+    // Long after, it can still be brought back.
+    usage.open(200);
+    let row = usage.rows(200).remove(0);
+    assert_eq!(row.path.as_deref(), Some(r"C:\vpn.exe"));
+    assert!(row.ignored);
+    usage.ignored.clear();
+    usage.add(200, "vpn.exe", None, (10, 0));
+    assert!(told(&usage, 200).is_some(), "its quota is still there");
+}

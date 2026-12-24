@@ -1,9 +1,9 @@
 //! Which columns each view has and what goes in each cell.
 
 use controller_protocol::{
-    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, Period, PortRow,
-    ProcessKey, ProcessRow, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, UsageRow,
-    View, goes_by_services,
+    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, Hours, Period,
+    PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope, Signature, SignatureStatus, TcpState,
+    UsageRow, View, goes_by_services,
 };
 
 use crate::{
@@ -62,6 +62,9 @@ pub struct Line {
     pub name: Option<String>,
     pub path: Option<String>,
     pub quota: Option<Quota>,
+    /// Its usage is not counted.
+    pub ignored: bool,
+    pub hours: Option<Hours>,
     pub state: RowState,
     pub cells: Vec<Cell>,
 }
@@ -158,9 +161,10 @@ static USAGE: [ColumnDef; 6] = [
     column(Column::Quota, |t| t.quota, 260.0, false),
 ];
 
-static FIREWALL: [ColumnDef; 7] = [
+static FIREWALL: [ColumnDef; 8] = [
     column(Column::Name, |t| t.program, 200.0, false),
-    column(Column::Status, |t| t.state, 110.0, false),
+    column(Column::Status, |t| t.state, 190.0, false),
+    column(Column::Hours, |t| t.hours, 200.0, false),
     column(Column::Remote, |t| t.remote, 220.0, false),
     column(Column::Attempts, |t| t.attempts, 90.0, true),
     column(Column::LastSeen, |t| t.last_seen, 110.0, true),
@@ -281,6 +285,8 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         name: Some(row.name.clone()),
         path: row.path.clone(),
         quota: None,
+        ignored: false,
+        hours: None,
         state: row.state,
         cells: vec![
             Cell {
@@ -371,6 +377,8 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         name: row.process_name,
         path: row.path,
         quota: None,
+        ignored: false,
+        hours: None,
         state: row.state,
         cells,
     }
@@ -405,6 +413,8 @@ fn port(row: PortRow, lang: Lang) -> Line {
         name: row.process_name,
         path: row.path,
         quota: None,
+        ignored: false,
+        hours: None,
         state: row.state,
         cells,
     }
@@ -442,13 +452,21 @@ fn quota(row: &UsageRow, lang: Lang) -> Cell {
 }
 
 fn usage(row: UsageRow, lang: Lang) -> Line {
+    // What was counted before would look like all of it.
+    let known = |value: Option<u64>| bytes(value.filter(|_| !row.ignored), lang).into();
     let cells = vec![
         program(Some(&row.name), &[], &row.path),
-        bytes(row.today, lang).into(),
-        bytes(Some(row.total), lang).into(),
-        bytes(Some(row.down_bytes), lang).into(),
-        bytes(Some(row.up_bytes), lang).into(),
-        quota(&row, lang),
+        known(row.today),
+        known(Some(row.total)),
+        known(Some(row.down_bytes)),
+        known(Some(row.up_bytes)),
+        match row.ignored {
+            true => Cell {
+                tone: Tone::Quiet,
+                ..lang.t().ignored.into()
+            },
+            false => quota(&row, lang),
+        },
     ];
     Line {
         id: row.name.clone(),
@@ -456,8 +474,26 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
         name: Some(row.name),
         path: row.path,
         quota: row.quota,
+        ignored: row.ignored,
+        hours: None,
         state: RowState::Normal,
         cells,
+    }
+}
+
+pub fn clock(minute: u16) -> String {
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
+fn hours(hours: Hours, t: &'static Texts) -> Cell {
+    let days = t.days.split(' ').zip(hours.days);
+    let days: Vec<_> = days.filter(|(_, on)| *on).map(|(day, _)| day).collect();
+    Cell {
+        note: match days.len() {
+            7 => t.every_day.into(),
+            _ => days.join(" "),
+        },
+        ..format!("{}–{}", clock(hours.from), clock(hours.to)).into()
     }
 }
 
@@ -468,14 +504,23 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         AppStatus::Allowed => t.allowed,
         AppStatus::Blocked => t.blocked,
         AppStatus::OverQuota => t.over_quota,
+        AppStatus::OffHours => t.off_hours,
+        AppStatus::Temporary => t.allowed,
     };
+    // Rounded up: an hour just given is not 59 minutes.
+    let left = row.until_ms.map(|until| age(now_ms, until + 59_999));
+    let left = left.map(|left| t.time_left.replace("{time}", &left));
     let remote = row.remote.as_ref();
     let last = row.last_ms.map(|last| age(last, now_ms));
     let path = Some(row.path.clone());
     Line {
         cells: vec![
             program(Some(&row.name), &[], &path),
-            status.into(),
+            Cell {
+                note: left.unwrap_or_default(),
+                ..status.into()
+            },
+            row.hours.map_or(Cell::default(), |own| hours(own, t)),
             remote.map_or(UNKNOWN.into(), endpoint).into(),
             row.attempts.to_string().into(),
             last.unwrap_or(UNKNOWN.into()).into(),
@@ -487,6 +532,8 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         name: Some(row.name),
         path,
         quota: None,
+        ignored: false,
+        hours: row.hours,
         state: RowState::Normal,
     }
 }

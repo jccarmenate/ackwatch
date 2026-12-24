@@ -61,6 +61,63 @@ texts! {
     over_quota:
         "Cuota agotada",
         "Quota used up";
+    temporary:
+        "Permitido un rato",
+        "Allowed for a while";
+    time_left:
+        "quedan {time}",
+        "{time} left";
+    off_hours:
+        "Bloqueado por horario",
+        "Blocked by its hours";
+    hours:
+        "Horario de bloqueo",
+        "Blocked hours";
+    days:
+        "L M X J V S D",
+        "Mo Tu We Th Fr Sa Su";
+    day_names:
+        "lunes martes miércoles jueves viernes sábado domingo",
+        "Monday Tuesday Wednesday Thursday Friday Saturday Sunday";
+    every_day:
+        "todos los días",
+        "every day";
+    hours_menu:
+        "Horario…",
+        "Hours…";
+    hours_title:
+        "Bloquear {name} a ciertas horas",
+        "Block {name} at certain hours";
+    hours_several:
+        "{count} programas",
+        "{count} programs";
+    hours_from:
+        "Desde",
+        "From";
+    hours_to:
+        "Hasta",
+        "To";
+    hours_next_day:
+        "del día siguiente",
+        "the next day";
+    hours_help:
+        "Se corta aunque lo hayas permitido, también lo que esté descargando, y vuelve solo. Tu decisión no cambia.",
+        "It is cut off even if you allowed it, also what it is downloading, and comes back by itself. Your decision does not change.";
+    hours_remove:
+        "Quitar el horario",
+        "Remove the hours";
+    fw_hour:
+        "1 hora",
+        "1 hour";
+    fw_allow_hour:
+        "Permitir 1 hora",
+        "Allow for 1 hour";
+    fw_allow_hour_help:
+        "Después vuelve a lo que tenías decidido o, si no habías decidido nada, a preguntar.",
+        "Afterwards it goes back to what you had decided or, if nothing, to asking.";
+    menu_passed:
+        "{name} puede conectarse durante 1 hora",
+        "{name} can connect for 1 hour";
     fw_off:
         "El cortafuegos está apagado",
         "The firewall is off";
@@ -658,6 +715,27 @@ texts! {
     quota_ok:
         "Entendido",
         "Got it";
+    ignore:
+        "No contar",
+        "Do not count";
+    ignore_undo:
+        "Volver a contar",
+        "Count it again";
+    ignore_help:
+        "Para una VPN: lo que gastan los demás pasa por ella y saldría dos veces. Tampoco saldrá como la que más consume.",
+        "For a VPN: what the others use goes through it and would show twice. It will not show as the top one either.";
+    ignored:
+        "no se cuenta",
+        "not counted";
+    ignore_done:
+        "{name} ya no se cuenta",
+        "{name} is no longer counted";
+    ignore_undone:
+        "{name} vuelve a contarse desde ahora",
+        "{name} is counted again from now on";
+    ignore_failed:
+        "No se pudo cambiar: {why}",
+        "It could not be changed: {why}";
     empty_usage:
         "Aquí aparece lo que gasta cada aplicación. Se cuenta mientras Net Controller está abierto como administrador.",
         "What each application uses appears here. It is counted while Net Controller is open as administrator.";

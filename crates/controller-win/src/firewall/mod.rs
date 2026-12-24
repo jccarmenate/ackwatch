@@ -24,7 +24,7 @@ use windows::{
     core::{GUID, HRESULT, HSTRING, PWSTR},
 };
 
-use crate::{etw::is_elevated, install, signature};
+use crate::{clock, etw::is_elevated, install, signature};
 use filters::{Action, Condition, Filter};
 use watch::Watch;
 
@@ -121,6 +121,10 @@ impl Wall for WindowsWall {
 
     fn save(&self, rules: &Rules) -> io::Result<()> {
         install::save(rules)
+    }
+
+    fn moment(&self) -> (usize, u16) {
+        clock::moment()
     }
 
     fn tools(&self) -> WallTools {

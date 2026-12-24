@@ -33,15 +33,19 @@
     { "cmd": "firewall", "do": "disable" },
     { "cmd": "firewall", "do": "decide", "path": "C:\\Discord\\Discord.exe", "decision": "allow" },
     { "cmd": "firewall", "do": "later", "path": "C:\\Discord\\Discord.exe" },
+    { "cmd": "firewall", "do": "allow_for", "path": "C:\\Discord\\Discord.exe", "minutes": 60 },
+    { "cmd": "firewall", "do": "hours", "name": "curl.exe", "hours": { "days": [true, true, true, true, true, false, false], "from": 1320, "to": 480 } },
+    { "cmd": "firewall", "do": "hours", "name": "curl.exe", "hours": null },
     { "cmd": "firewall", "do": "forget", "path": "C:\\Discord\\Discord.exe" },
     { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true },
     { "cmd": "quota_status" },
     { "cmd": "set_quota", "name": "chrome.exe", "quota": { "bytes": 2147483648, "period": "month", "block": true } },
     { "cmd": "set_quota", "name": "chrome.exe", "quota": null },
-    { "cmd": "quota_seen", "name": "chrome.exe" }
+    { "cmd": "quota_seen", "name": "chrome.exe" },
+    { "cmd": "ignore", "name": "lightway.exe", "on": true }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 8, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 9, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
@@ -131,9 +135,9 @@
         {
           "name": "chrome.exe", "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
           "today": 52428800, "total": 3221225472, "down_bytes": 3114270720, "up_bytes": 106954752,
-          "quota": { "bytes": 2147483648, "period": "month", "block": true }
+          "quota": { "bytes": 2147483648, "period": "month", "block": true }, "ignored": false
         },
-        { "name": "Windows Update (svchost.exe)", "path": null, "today": null, "total": 1048576, "down_bytes": 1048576, "up_bytes": 0, "quota": null }
+        { "name": "Windows Update (svchost.exe)", "path": null, "today": null, "total": 1048576, "down_bytes": 1048576, "up_bytes": 0, "quota": null, "ignored": false }
       ]
     },
     { "evt": "quota_status", "watching": false, "notice": null },
@@ -151,17 +155,18 @@
       "offset": 0,
       "rows": [
         {
-          "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe", "status": "pending",
+          "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe", "status": "pending", "until_ms": null, "hours": null,
           "remote": { "ip": "162.159.135.232", "port": 443 }, "last_ms": 1766360000000, "attempts": 3,
           "signature": { "status": "valid", "signer": "Discord Inc." }
         },
         {
-          "path": "C:\\curl.exe", "name": "curl.exe", "status": "allowed",
+          "path": "C:\\curl.exe", "name": "curl.exe", "status": "allowed", "until_ms": null,
+          "hours": { "days": [true, true, true, true, true, false, false], "from": 1320, "to": 480 },
           "remote": null, "last_ms": null, "attempts": 0,
           "signature": { "status": "unknown", "signer": null }
         },
         {
-          "path": "C:\\rogue.exe", "name": "rogue.exe", "status": "blocked",
+          "path": "C:\\rogue.exe", "name": "rogue.exe", "status": "blocked", "until_ms": null, "hours": null,
           "remote": { "ip": "2001:db8::1", "port": 80 }, "last_ms": 1766360000000, "attempts": 12,
           "signature": { "status": "unsigned", "signer": null }
         }

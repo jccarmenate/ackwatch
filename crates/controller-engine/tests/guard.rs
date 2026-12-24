@@ -14,7 +14,7 @@ use controller_engine::{
 };
 use controller_protocol::{
     AppStatus, Column, Command, Decision, ErrorCode, Event, FirewallCommand, FirewallProblem,
-    FirewallRow, FirewallStatus, Proto, Query, Signature, SignatureStatus, Sort, View,
+    FirewallRow, FirewallStatus, Hours, Proto, Query, Signature, SignatureStatus, Sort, View,
 };
 
 const OLD: &str = r"C:\Discord\app-1.0.1\Discord.exe";
@@ -36,6 +36,8 @@ struct World {
     autostart_fails: bool,
     sink: Option<AttemptSink>,
     gone: Vec<String>,
+    /// Monday at midnight, if nothing is said.
+    moment: (usize, u16),
 }
 
 #[derive(Clone, Default)]
@@ -80,6 +82,9 @@ impl Wall for FakeWall {
         or_fail(world.save_fails)?;
         world.saved = rules.clone();
         Ok(())
+    }
+    fn moment(&self) -> (usize, u16) {
+        self.0.lock().unwrap().moment
     }
     fn tools(&self) -> WallTools {
         let (world, other) = (self.0.clone(), self.0.clone());
@@ -482,4 +487,156 @@ fn without_a_wall_the_engine_says_so() {
         let answer = engine.handle(command).remove(0);
         assert_eq!(refused(answer), ErrorCode::Unavailable);
     }
+}
+
+/// What is in place for a program, and what was decided about it.
+fn both(wall: &FakeWall, path: &str) -> (Option<Decision>, Option<Decision>) {
+    let world = wall.0.lock().unwrap();
+    let find = |rules: &Rules| rules.find(path).map(|app| app.decision);
+    (world.applied.as_ref().and_then(find), find(&world.saved))
+}
+
+fn allow_for(path: &str, minutes: u32) -> FirewallCommand {
+    FirewallCommand::AllowFor {
+        path: path.into(),
+        minutes,
+    }
+}
+
+fn hours(name: &str, from: u16, to: u16) -> FirewallCommand {
+    FirewallCommand::Hours {
+        name: name.into(),
+        hours: Some(Hours {
+            days: [true, false, false, false, false, false, false],
+            from: from * 60,
+            to: to * 60,
+        }),
+    }
+}
+
+#[test]
+fn a_permission_for_a_while_does_not_change_the_decision() {
+    let rogue = r"C:\rogue.exe";
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.decide(rogue, Decision::Block, None);
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    attempt(&wall, NEW);
+    wait("notice", || status(guard.status()).notice.is_some());
+    // If Windows refuses, it keeps asking.
+    wall.0.lock().unwrap().apply_fails = true;
+    assert_eq!(refused(guard.command(allow_for(NEW, 60))), ErrorCode::Io);
+    assert!(status(guard.status()).notice.is_some());
+    wall.0.lock().unwrap().apply_fails = false;
+    let after = status(guard.command(allow_for(NEW, 60)));
+    assert_eq!((after.notice, after.waiting), (None, 0));
+    status(guard.command(allow_for(rogue, 60)));
+    assert_eq!(both(&wall, NEW), (Some(Decision::Allow), None));
+    assert_eq!(
+        both(&wall, rogue),
+        (Some(Decision::Allow), Some(Decision::Block))
+    );
+    for row in rows(&guard, &query()) {
+        assert_eq!(row.status, AppStatus::Temporary, "{}", row.name);
+        assert!(row.until_ms.is_some());
+    }
+    // It wins over its quota: whoever gives it knows.
+    guard.limit(BTreeSet::from(["discord.exe".to_string()]));
+    assert_eq!(both(&wall, NEW).0, Some(Decision::Allow));
+    // Any other answer ends it.
+    status(guard.command(decide(rogue, Decision::Block)));
+    status(guard.command(FirewallCommand::Forget { path: NEW.into() }));
+    assert_eq!(both(&wall, rogue).0, Some(Decision::Block));
+    assert_eq!(both(&wall, NEW), (None, None));
+    assert_eq!(status(guard.status()).waiting, 1);
+    for minutes in [0, 24 * 60 + 1] {
+        let answer = guard.command(allow_for(rogue, minutes));
+        assert_eq!(refused(answer), ErrorCode::BadRequest);
+    }
+}
+
+#[test]
+fn a_permission_that_is_over_ends_even_if_it_was_closed_meanwhile() {
+    let pass = |until_ms| controller_engine::firewall::Pass {
+        path: NEW.into(),
+        until_ms,
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = now.unwrap().as_millis() as u64;
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.passes = vec![pass(now - 1)];
+    });
+    let _guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    assert_eq!(both(&wall, NEW), (None, None));
+    assert_eq!(wall.0.lock().unwrap().saved.passes, []);
+
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.passes = vec![pass(now + 1_000)];
+    });
+    let _guard = Guard::start(Box::new(wall.clone()), Duration::from_millis(600));
+    watching(&wall);
+    assert_eq!(both(&wall, NEW).0, Some(Decision::Allow));
+    wait("end", || both(&wall, NEW).0.is_none());
+    assert_eq!(wall.0.lock().unwrap().saved.passes, []);
+}
+
+#[test]
+fn outside_its_hours_a_program_is_blocked_and_then_let_in_again() {
+    let wall = world(|world| {
+        world.saved = allowed(&[OLD, NEW]);
+        world.moment = (0, 21 * 60);
+    });
+    let guard = Guard::start(Box::new(wall.clone()), Duration::from_millis(600));
+    watching(&wall);
+    status(guard.command(hours("Discord.exe", 22, 8)));
+    let own = both(&wall, NEW);
+    assert_eq!(own, (Some(Decision::Allow), Some(Decision::Allow)));
+    assert!(rows(&guard, &query())[0].hours.is_some());
+    wall.0.lock().unwrap().moment = (0, 22 * 60);
+    // Every version.
+    for path in [OLD, NEW] {
+        wait("closing", || both(&wall, path).0 == Some(Decision::Block));
+        assert_eq!(both(&wall, path).1, Some(Decision::Allow));
+    }
+    assert_eq!(rows(&guard, &query())[0].status, AppStatus::OffHours);
+    wall.0.lock().unwrap().moment = (1, 8 * 60);
+    wait("opening", || both(&wall, NEW).0 == Some(Decision::Allow));
+}
+
+#[test]
+fn hours_hold_at_once_and_can_be_removed() {
+    let wall = world(|world| world.saved = allowed(&[NEW]));
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    status(guard.command(hours("Discord.exe", 0, 1)));
+    assert_eq!(both(&wall, NEW).0, Some(Decision::Block));
+    let none = FirewallCommand::Hours {
+        name: "Discord.exe".into(),
+        hours: None,
+    };
+    status(guard.command(none));
+    assert_eq!(both(&wall, NEW).0, Some(Decision::Allow));
+    assert!(wall.0.lock().unwrap().saved.hours.is_empty());
+    let mut never = hours("Discord.exe", 0, 1);
+    if let FirewallCommand::Hours {
+        hours: Some(hours), ..
+    } = &mut never
+    {
+        hours.days = [false; 7];
+    }
+    for wrong in [never, hours("Discord.exe", 0, 24)] {
+        assert_eq!(refused(guard.command(wrong)), ErrorCode::BadRequest);
+    }
+}
+
+/// Whoever updates does not lose what they had decided.
+#[test]
+fn what_was_saved_before_these_still_reads() {
+    let old = r#"{"on":true,"apps":[],"windows":{}}"#;
+    assert_eq!(serde_json::from_str::<Rules>(old).unwrap(), allowed(&[]));
 }

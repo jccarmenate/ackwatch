@@ -192,30 +192,42 @@ impl Detail {
                     self.rule
                         .refresh(path.clone(), now, |path| Some(rule(&mut *ask, path)));
                     let rule = self.rule.value().copied().flatten();
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(match rule {
                             Some(AppStatus::Allowed) => t.allowed,
                             Some(AppStatus::Blocked) => t.blocked,
                             Some(AppStatus::Pending) => t.pending,
                             Some(AppStatus::OverQuota) => t.over_quota,
+                            Some(AppStatus::OffHours) => t.off_hours,
+                            Some(AppStatus::Temporary) => t.temporary,
                             None => t.rule_none,
                         });
-                        for (decision, done, text) in [
-                            (Decision::Allow, AppStatus::Allowed, t.fw_allow),
-                            (Decision::Block, AppStatus::Blocked, t.fw_block),
+                        use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Temporary};
+                        let decide = |decision| Chosen::Decide {
+                            path: path.clone(),
+                            name: row.name.clone(),
+                            decision,
+                        };
+                        let pass = Chosen::Pass {
+                            path: path.clone(),
+                            name: row.name.clone(),
+                        };
+                        // Allowing it again would not give it more quota or more hours.
+                        for (done, text, order) in [
+                            (
+                                &[Allowed, OverQuota, OffHours][..],
+                                t.fw_allow,
+                                decide(Decision::Allow),
+                            ),
+                            (&[Allowed, Temporary], t.fw_allow_hour, pass),
+                            (&[Blocked], t.fw_block, decide(Decision::Block)),
                         ] {
-                            // Allowing it again would not give it more quota.
-                            let over = rule == Some(AppStatus::OverQuota);
-                            if rule == Some(done) || over && decision == Decision::Allow {
+                            if rule.is_some_and(|rule| done.contains(&rule)) {
                                 continue;
                             }
                             let button = ui.add_enabled(firewall.available, Button::new(text));
                             if button.on_disabled_hover_text(t.fw_need_admin).clicked() {
-                                chosen = Some(Chosen::Decide {
-                                    path: path.clone(),
-                                    name: row.name.clone(),
-                                    decision,
-                                });
+                                chosen = Some(order);
                             }
                         }
                     });

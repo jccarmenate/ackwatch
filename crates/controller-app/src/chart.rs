@@ -1,82 +1,47 @@
-//! Download and upload over time: the last five minutes of a process and the last one of the
+//! Download and upload over time: the last five minutes of a process or the last one of the
 //! whole machine.
 
 use eframe::egui::{
-    Align, Color32, EventFilter, Key, Layout, Modifiers, Painter, Rect, Role, Sense, Shape, Stroke,
-    StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Align, Align2, Color32, EventFilter, Key, Layout, Modifiers, Painter, Rect, Role, Sense, Shape,
+    Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 
 use crate::{
     format::{age, rate},
     look::palette,
+    table::font,
     texts::Lang,
 };
 
-const SECONDS: usize = 300;
-const MINUTE: usize = 60;
+pub const FIVE_MINUTES: usize = 300;
+pub const MINUTE: usize = 60;
+/// For the figures of the scale.
+const SCALE: f32 = 64.0;
+/// A little air so the line is not clipped at the maximum or at zero.
+const AIR: f32 = 2.0;
+
+fn height(rect: Rect, share: f32) -> f32 {
+    rect.bottom() - AIR - share * (rect.height() - 2.0 * AIR)
+}
 
 /// One value per second, the latest first and on the right edge.
 fn trace(
     painter: &Painter,
     rect: Rect,
     values: impl Iterator<Item = u32>,
-    (seconds, max): (usize, u32),
+    (seconds, top): (usize, u64),
     color: Color32,
 ) {
-    // A little air so the line is not clipped at the maximum or at zero.
-    let (top, bottom) = (rect.top() + 2.0, rect.bottom() - 2.0);
     let points = values.take(seconds).enumerate().map(|(ago, value)| {
         let x = rect.right() - ago as f32 / (seconds - 1) as f32 * rect.width();
-        let height = value as f32 / max.max(1) as f32;
-        pos2(x, bottom - height * (bottom - top))
+        pos2(x, height(rect, value as f32 / top as f32))
     });
     painter.add(Shape::line(points.collect(), Stroke::new(2.0, color)));
 }
 
-/// The header's: what happened at each instant, on hover.
-pub fn minute(ui: &mut Ui, values: &[(u32, u32)], lang: Lang) {
-    let (t, colors) = (lang.t(), palette(ui));
-    let Some(max) = values.iter().map(|&(down, up)| down.max(up)).max() else {
-        return;
-    };
-    let peak = rate(Some(max.into()), lang);
-    ui.allocate_ui(vec2(110.0, 20.0), |ui| {
-        ui.set_min_width(110.0);
-        ui.colored_label(colors.quiet, t.peak.replace("{max}", &peak));
-    });
-    let size = vec2(ui.available_width(), ui.available_height() - 12.0);
-    let (rect, plot) = ui.allocate_exact_size(size, Sense::hover());
-    plot.widget_info(|| {
-        let label = t.minute_label.replace("{max}", &peak);
-        WidgetInfo::labeled(Role::Image, true, label)
-    });
-    let painter = ui.painter();
-    painter.rect_filled(rect, 0.0, colors.paper);
-    let latest = || values.iter().rev().copied();
-    let scale = (MINUTE, max);
-    trace(painter, rect, latest().map(|(_, up)| up), scale, colors.up);
-    trace(
-        painter,
-        rect,
-        latest().map(|(down, _)| down),
-        scale,
-        colors.down,
-    );
-    let Some(pos) = plot.hover_pos() else {
-        return;
-    };
-    let last = (MINUTE - 1) as f32;
-    let ago = ((rect.right() - pos.x) / rect.width() * last).round() as usize;
-    if let Some((down, up)) = latest().nth(ago) {
-        let x = rect.right() - ago as f32 / last * rect.width();
-        painter.vline(x, rect.y_range(), Stroke::new(1.0, colors.ink));
-        let when = match ago {
-            0 => t.now.into(),
-            _ => t.ago.replace("{time}", &age(0, ago as u64 * 1_000)),
-        };
-        let (down, up) = (rate(Some(down.into()), lang), rate(Some(up.into()), lang));
-        plot.on_hover_text_at_pointer(format!("{when}: ↓ {down}  ↑ {up}"));
-    }
+/// The top of the scale, so that its four parts are round figures.
+fn ceiling(max: u32) -> u64 {
+    u64::from(max).next_power_of_two().max(1_024)
 }
 
 #[derive(Default)]
@@ -87,7 +52,8 @@ pub struct Chart {
 
 impl Chart {
     /// One value per second; the last one is now. The figures above belong to the instant pointed at.
-    pub fn show(&mut self, ui: &mut Ui, down: &[u32], up: &[u32], lang: Lang) {
+    /// It takes up all the room there is.
+    pub fn show(&mut self, ui: &mut Ui, (down, up): (&[u32], &[u32]), seconds: usize, lang: Lang) {
         let colors = palette(ui);
         let oldest = down.len().saturating_sub(1);
         let at = self.ago.min(oldest);
@@ -113,14 +79,24 @@ impl Chart {
             });
         });
 
-        let size = vec2(ui.available_width(), 96.0);
-        let (rect, plot) = ui.allocate_exact_size(size, Sense::click());
+        // The last line, with its gap.
+        let below = 27.0 + ui.spacing().item_spacing.y;
+        let size = vec2(
+            ui.available_width(),
+            (ui.available_height() - below).max(60.0),
+        );
+        let (mut rect, plot) = ui.allocate_exact_size(size, Sense::click());
+        rect.min.x += SCALE;
         let peak = rate(Some(max.into()), lang);
         plot.widget_info(|| {
-            let label = t.chart_label.replace("{max}", &peak);
+            let label = match seconds {
+                MINUTE => t.minute_label,
+                _ => t.chart_label,
+            };
+            let label = label.replace("{max}", &peak);
             WidgetInfo::labeled(Role::Image, true, label)
         });
-        let last = (SECONDS - 1) as f32;
+        let last = (seconds - 1) as f32;
         if let Some(pos) = plot.hover_pos() {
             let ago = (rect.right() - pos.x) / rect.width() * last;
             self.ago = (ago.round().max(0.0) as usize).min(oldest);
@@ -144,10 +120,32 @@ impl Chart {
 
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, colors.base);
+        let top = ceiling(max);
+        for part in 0..=4 {
+            let y = height(rect, part as f32 / 4.0);
+            painter.hline(rect.x_range(), y, Stroke::new(1.0, colors.line));
+            // With little room, the figures would touch.
+            if part % 2 == 1 && rect.height() < 100.0 {
+                continue;
+            }
+            let align = match part {
+                0 => Align2::RIGHT_BOTTOM,
+                4 => Align2::RIGHT_TOP,
+                _ => Align2::RIGHT_CENTER,
+            };
+            let text = rate(Some(top * part / 4), lang);
+            painter.text(
+                pos2(rect.left() - 6.0, y),
+                align,
+                text,
+                font(11.0),
+                colors.quiet,
+            );
+        }
         let x = |ago: usize| rect.right() - ago as f32 / last * rect.width();
         for (values, color) in [(up, colors.up), (down, colors.down)] {
             let latest = values.iter().rev().copied();
-            trace(painter, rect, latest, (SECONDS, max), color);
+            trace(painter, rect, latest, (seconds, top), color);
         }
         if self.ago > 0 {
             let cross = Stroke::new(1.0, colors.ink);
@@ -158,7 +156,8 @@ impl Chart {
             painter.rect_stroke(rect, 0.0, ring, StrokeKind::Outside);
         }
         ui.horizontal(|ui| {
-            ui.colored_label(colors.quiet, ago(SECONDS));
+            ui.add_space(SCALE);
+            ui.colored_label(colors.quiet, ago(seconds));
             ui.colored_label(colors.quiet, t.peak.replace("{max}", &peak));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.colored_label(colors.quiet, t.now);
@@ -177,11 +176,11 @@ mod tests {
     fn stage(down: Vec<u32>) -> Harness<'static, Chart> {
         let up = vec![0; down.len()];
         let mut harness = Harness::builder()
-            .with_size(vec2(400.0, 200.0))
+            .with_size(vec2(464.0, 200.0))
             .allow_missing_glyphs()
             .with_context_setup(crate::look::install)
             .build_ui_state(
-                move |ui, chart: &mut Chart| chart.show(ui, &down, &up, Lang::Es),
+                move |ui, chart: &mut Chart| chart.show(ui, (&down, &up), FIVE_MINUTES, Lang::Es),
                 Chart::default(),
             );
         harness.run_steps(2);
@@ -200,7 +199,7 @@ mod tests {
         harness.get_by_label("máx. 5 KB/s");
 
         let plot = harness.get_by_role(Role::Image).rect();
-        let x = plot.right() - 10.0 / 299.0 * plot.width();
+        let x = plot.right() - 10.0 / 299.0 * (plot.width() - SCALE);
         harness.hover_at(eframe::egui::pos2(x, plot.center().y));
         harness.run_steps(3);
         harness.get_by_label("Bajada 1 KB/s");
@@ -209,6 +208,19 @@ mod tests {
         harness.remove_cursor();
         harness.run_steps(3);
         harness.get_by_label("Bajada 5 KB/s");
+    }
+
+    #[test]
+    fn the_scale_has_round_figures_above_the_maximum() {
+        for (max, top) in [
+            (0, 1_024),
+            (1_024, 1_024),
+            (1_025, 2_048),
+            (37_000, 65_536),
+            (u32::MAX, 1 << 32),
+        ] {
+            assert_eq!(ceiling(max), top, "{max}");
+        }
     }
 
     #[test]

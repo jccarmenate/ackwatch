@@ -9,7 +9,8 @@ information, in a better order. No density is removed.
    (by the instant speed the rows would jump). Buttons: *Using the network*, *All*, *Tree*. Each
    row has its icon, and `svchost.exe` goes by the name of its services. Without administrator it
    sorts by connections and the columns that would be empty are not shown.
-2. **Header.** Total speed with a chart of the last minute, from the engine: it does not start
+2. **Header.** (Since 0.2.4 the speed is in the status bar and the chart in the side panel: the user
+   found it too prominent.) Total speed with a chart of the last minute, from the engine: it does not start
    from scratch when the window opens.
 3. **Right click.** Details, its connections, open its folder, copy and block in the firewall.
    It acts on the row by its key, not by its position: rows move.

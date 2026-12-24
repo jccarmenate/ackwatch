@@ -2,7 +2,7 @@
 
 use crate::{
     format::rate,
-    look::{DARK, signs_font},
+    look::{DARK, Palette, signs_font},
     settings::Corner,
     texts::Lang,
     window::Status,
@@ -51,8 +51,28 @@ pub fn place(area: [i32; 4], scale: f32, size: Vec2, corner: Corner) -> Pos2 {
     }
 }
 
-pub fn show(ui: &mut Ui, status: &Status, lang: Lang) {
+/// The whole machine's, small. Also in the status bar.
+pub fn speeds(ui: &mut Ui, status: &Status, colors: &Palette, ink: Color32, lang: Lang) {
     let t = lang.t();
+    for (arrow, name, value, color) in [
+        ("↓", t.total_down, status.down, colors.down),
+        ("↑", t.total_up, status.up, colors.up),
+    ] {
+        let value = rate(value, lang);
+        let mut text = LayoutJob::default();
+        let style = |color| TextFormat::simple(signs_font(13.0), color);
+        text.append(arrow, 0.0, style(color));
+        text.append(&value, 4.0, style(ink));
+        let room = vec2(SPEED, ui.available_height());
+        ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(SPEED);
+            let label = ui.label(text);
+            label.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{name} {value}")));
+        });
+    }
+}
+
+pub fn show(ui: &mut Ui, status: &Status, lang: Lang) {
     let back = Frame::new()
         .fill(Color32::from_black_alpha(190))
         .corner_radius(6)
@@ -61,24 +81,7 @@ pub fn show(ui: &mut Ui, status: &Status, lang: Lang) {
         ui.set_min_size(ui.available_size());
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.horizontal_centered(|ui| {
-            for (arrow, name, value, color) in [
-                ("↓", t.total_down, status.down, DARK.down),
-                ("↑", t.total_up, status.up, DARK.up),
-            ] {
-                let value = rate(value, lang);
-                let mut text = LayoutJob::default();
-                let style = |color| TextFormat::simple(signs_font(13.0), color);
-                text.append(arrow, 0.0, style(color));
-                text.append(&value, 4.0, style(Color32::WHITE));
-                let room = vec2(SPEED, ui.available_height());
-                ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
-                    ui.set_min_width(SPEED);
-                    let label = ui.label(text);
-                    label.widget_info(|| {
-                        WidgetInfo::labeled(Role::Label, true, format!("{name} {value}"))
-                    });
-                });
-            }
+            speeds(ui, status, &DARK, Color32::WHITE, lang);
             if let Some(top) = &status.top {
                 let name = RichText::new(&top.name).size(12.0).color(DARK.quiet);
                 ui.add(Label::new(name).truncate());

@@ -2,7 +2,9 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use controller_protocol::{Column, Command, Event, ProcessKey, Query, Reach, RowState, Sort, View};
+use controller_protocol::{
+    Column, Command, Decision, Event, ProcessKey, Query, Reach, RowState, Sort, View,
+};
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
     PopupKind, Pos2, Rect, Role, ScrollArea, Sense, SetOpenCommand, Stroke, StrokeKind, Ui,
@@ -47,10 +49,13 @@ pub enum Chosen {
         pid: u32,
     },
     Folder(String),
-    Block {
+    Decide {
         path: String,
         name: String,
+        decision: Decision,
     },
+    /// The panel with its details is no longer wanted.
+    Close,
 }
 
 pub struct Table {
@@ -269,9 +274,10 @@ impl Table {
             if let Some(path) = path.filter(|_| self.view != View::Firewall) {
                 let block = item(ui, t.menu_block, self.can_block);
                 if block.on_disabled_hover_text(t.menu_block_off).clicked() {
-                    chosen = Some(Chosen::Block {
+                    chosen = Some(Chosen::Decide {
                         path: path.clone(),
                         name: line.name.clone().unwrap_or_default(),
+                        decision: Decision::Block,
                     });
                 }
             }
@@ -1043,7 +1049,14 @@ mod tests {
                 },
             ),
             ("Abrir su carpeta", Chosen::Folder(path.clone())),
-            ("Bloquear en el cortafuegos", Chosen::Block { path, name }),
+            (
+                "Bloquear en el cortafuegos",
+                Chosen::Decide {
+                    path,
+                    name,
+                    decision: Decision::Block,
+                },
+            ),
         ] {
             menu(&mut harness, "process5 ");
             assert_eq!(chosen(&harness), ["5-1"]);
@@ -1078,7 +1091,7 @@ mod tests {
         menu(&mut harness, "process5 ");
         harness.get_by_label("Bloquear en el cortafuegos").click();
         harness.run_steps(4);
-        let blocks = |chosen: &Chosen| matches!(chosen, Chosen::Block { .. });
+        let blocks = |chosen: &Chosen| matches!(chosen, Chosen::Decide { .. });
         assert!(!harness.state().chosen.iter().any(blocks), "it is off");
 
         // The system has no file to open or block.

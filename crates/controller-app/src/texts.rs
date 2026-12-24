@@ -520,6 +520,27 @@ texts! {
     menu_block:
         "Bloquear en el cortafuegos",
         "Block in the firewall";
+    menu_allowed:
+        "{name} queda permitido en el cortafuegos",
+        "{name} is now allowed in the firewall";
+    info:
+        "Información",
+        "Information";
+    info_none:
+        "Elige un programa de la lista para ver sus datos, sus reglas y sus herramientas.",
+        "Choose a program from the list to see its data, its rules and its tools.";
+    traffic:
+        "Tráfico: {name}",
+        "Traffic: {name}";
+    rules:
+        "Reglas",
+        "Rules";
+    rule_none:
+        "Sin decidir",
+        "Not decided";
+    tools:
+        "Herramientas",
+        "Tools";
     menu_block_off:
         "Para bloquear, activa antes el cortafuegos en su pestaña",
         "To block, turn the firewall on first, in its tab";

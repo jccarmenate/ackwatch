@@ -16,7 +16,7 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **"Why can't I use this port?"**: in Ports, search for its number. It says whether it is free, who has it or whether Windows reserves it.
-- **Double click or Enter** on a row opens the detail of its process. **Ctrl+F** searches by name, PID, address, port, domain or service. A click on a header sorts. **Ctrl+C** copies the row.
+- **Choosing a row** shows its program in the panel on the right: its data, its firewall rule, its connections and its traffic. **Double click or Enter** also takes the keyboard there, and Esc closes it. **Ctrl+F** searches by name, PID, address, port, domain or service. A click on a header sorts. **Ctrl+C** copies the row.
 - **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
 - **Without administrator** you see processes, connections, ports and the total speed, but not each program's bytes, speeds or RTT: Windows does not give them. "Restart as administrator" turns them on.
 

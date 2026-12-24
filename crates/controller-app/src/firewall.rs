@@ -1,7 +1,8 @@
 //! The firewall tab.
 
 use controller_protocol::{
-    Command, Decision, Event, FirewallCommand, FirewallProblem, FirewallStatus, WindowsRule,
+    AppStatus, Command, Decision, Event, FirewallCommand, FirewallProblem, FirewallRow,
+    FirewallStatus, Query, View, WindowsRule,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Frame, Layout, Margin, Panel, RichText, ScrollArea, Ui,
@@ -41,6 +42,26 @@ pub fn status(ask: Ask) -> Option<FirewallStatus> {
     }
 }
 
+/// What was decided about a program. `None`: nothing yet.
+pub fn rule(ask: Ask, path: &str) -> Option<AppStatus> {
+    let query = Query {
+        view: View::Firewall,
+        filter: path.into(),
+        sort: None,
+        process: None,
+        active: false,
+        reach: None,
+        offset: 0,
+        limit: 100,
+    };
+    let Some(Event::FirewallRows { rows, .. }) = ask(Command::Query(query)).into_iter().next()
+    else {
+        return None;
+    };
+    let own = |row: &&FirewallRow| row.path.eq_ignore_ascii_case(path);
+    rows.iter().find(own).map(|row| row.status)
+}
+
 impl Firewall {
     pub fn new() -> Self {
         Self {
@@ -52,6 +73,10 @@ impl Firewall {
 
     pub fn refresh(&mut self, now: f64, ask: Ask) {
         self.status.refresh((), now, |()| status(ask));
+    }
+
+    pub fn status(&self) -> Option<&FirewallStatus> {
+        self.status.value()
     }
 
     /// It blocks, and can be told what.

@@ -6,19 +6,19 @@ use controller_protocol::{
 };
 use eframe::egui::{
     Align, CentralPanel, Frame, Key, Label, Layout, Margin, Modifiers, Panel, Popup,
-    PopupCloseBehavior, Response, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle,
+    PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle,
     ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
 
 use crate::{
-    chart,
+    chart::{self, Chart},
     detail::Detail,
     firewall::{self, Firewall},
-    format::rate,
     look::{palette, signs},
     network::Network,
+    overlay,
     poll::Poll,
     settings::{List, Settings},
     table::{Ask, Chosen, Table},
@@ -56,6 +56,7 @@ pub struct Window {
     filter: String,
     status: Poll<(), Event>,
     detail: Option<Detail>,
+    chart: Chart,
     pub message: String,
     /// What the right side of the bar took up in the previous frame.
     right: f32,
@@ -82,6 +83,7 @@ impl Window {
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
             detail: None,
+            chart: Chart::default(),
             message: String::new(),
             right: 0.0,
         }
@@ -120,13 +122,6 @@ impl Window {
                     .inner
             })
             .inner;
-        let strip = frame.inner_margin(Margin::symmetric(12, 0));
-        Panel::top("speed")
-            .exact_size(52.0)
-            .frame(strip)
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| speed(ui, &status, settings.lang));
-            });
         let t = settings.lang.t();
         if let Some(reason) = status.reason.filter(|_| measures(self.view)) {
             let notice = Frame::new()
@@ -149,7 +144,7 @@ impl Window {
             .exact_size(28.0)
             .frame(bar)
             .show(ui, |ui| {
-                ui.horizontal_centered(|ui| self.footer(ui, &status, t));
+                ui.horizontal_centered(|ui| self.footer(ui, &status, settings.lang));
             });
         if self.view == View::Firewall {
             let asked = self.firewall.show(
@@ -170,6 +165,13 @@ impl Window {
         table.list = settings.list;
         table.measured = status.level != Some(Level::Basic);
         table.can_block = self.firewall.active();
+        let side = Panel::right("side")
+            .resizable(true)
+            .default_size(400.0)
+            .size_range(340.0..=560.0)
+            .frame(Frame::new().fill(colors.paper))
+            .show(ui, |ui| self.side(ui, &mut *ask, &status, settings.lang));
+        let table = &mut self.tables[self.view as usize];
         if self.view != View::Ports {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
@@ -177,18 +179,6 @@ impl Window {
                 ui.horizontal(|ui| choices(ui, self.view, table, t));
             });
             settings.list = table.list;
-        }
-        if let Some(detail) = &mut self.detail {
-            let side = Frame::new().fill(colors.paper).inner_margin(12);
-            let panel = Panel::right("detail").resizable(false).exact_size(440.0);
-            let open = panel
-                .frame(side)
-                .show(ui, |ui| detail.show(ui, &mut *ask, settings.lang))
-                .inner;
-            if !open {
-                self.detail = None;
-                self.tables[self.view as usize].take_focus(); // back to the row
-            }
         }
         if self.view == View::Ports
             && let Some(port) = self.filter.trim().parse().ok().filter(|port| *port > 0)
@@ -215,12 +205,16 @@ impl Window {
                 table.show(ui, &mut *ask, &self.filter, settings.lang)
             });
         settings.list = table.list;
-        match chosen.inner {
-            Some(Chosen::Open(process)) => self.detail = Some(Detail::new(process)),
+        match side.inner.or(chosen.inner) {
+            Some(Chosen::Open(process)) => self.detail = Some(Detail::new(process, true)),
+            Some(Chosen::Close) => {
+                self.detail = None;
+                self.tables[self.view as usize].take_focus(); // back to the row
+            }
             Some(Chosen::Follow(process)) => {
-                if let Some(detail) = &mut self.detail {
-                    detail.follow(process);
-                }
+                self.detail
+                    .get_or_insert_with(|| Detail::new(process, false))
+                    .follow(process);
             }
             Some(Chosen::Connections { name, pid }) => {
                 self.go(View::Connections);
@@ -230,17 +224,53 @@ impl Window {
                 self.filter = format!("{name} {pid}");
             }
             Some(Chosen::Folder(path)) => action = Some(Action::Folder(path)),
-            Some(Chosen::Block { path, name }) => {
-                let decision = Decision::Block;
+            Some(Chosen::Decide {
+                path,
+                name,
+                decision,
+            }) => {
+                let done = match decision {
+                    Decision::Allow => t.menu_allowed,
+                    Decision::Block => t.menu_blocked,
+                };
                 let order = FirewallCommand::Decide { path, decision };
                 self.message = match firewall::command(ask, order) {
-                    Ok(_) => t.menu_blocked.replace("{name}", &name),
+                    Ok(_) => done.replace("{name}", &name),
                     Err(why) => t.fw_failed.replace("{why}", &why),
                 };
             }
             None => {}
         }
         action
+    }
+
+    /// About the chosen program, and the traffic below: its own or the whole machine's.
+    fn side(&mut self, ui: &mut Ui, ask: Ask, status: &Status, lang: Lang) -> Option<Chosen> {
+        let t = lang.t();
+        let inside = Frame::new().inner_margin(Margin::symmetric(12, 6));
+        Panel::bottom("traffic")
+            .resizable(false)
+            .exact_size((ui.available_height() * 0.35).clamp(180.0, 250.0))
+            .frame(Frame::new())
+            .show(ui, |ui| {
+                let own = self.detail.as_ref().and_then(Detail::traffic);
+                let (down, up): (Vec<_>, Vec<_>) = status.minute.iter().copied().unzip();
+                let (name, down, up, seconds) = match &own {
+                    Some((name, down, up)) => (&**name, *down, *up, chart::FIVE_MINUTES),
+                    None => (t.reach_machine, &*down, &*up, chart::MINUTE),
+                };
+                heading(ui, &t.traffic.replace("{name}", name));
+                inside.show(ui, |ui| self.chart.show(ui, (down, up), seconds, lang));
+            });
+        heading(ui, t.info);
+        let inside = inside.show(ui, |ui| match &mut self.detail {
+            Some(detail) => detail.show(ui, ask, self.firewall.status(), lang),
+            None => {
+                ui.add(Label::new(RichText::new(t.info_none).color(palette(ui).quiet)).wrap());
+                None
+            }
+        });
+        inside.inner
     }
 
     fn go(&mut self, view: View) {
@@ -311,9 +341,11 @@ impl Window {
         }
     }
 
-    fn footer(&self, ui: &mut Ui, status: &Status, t: &'static Texts) {
+    fn footer(&self, ui: &mut Ui, status: &Status, lang: Lang) {
+        let t = lang.t();
         let quiet = palette(ui).quiet;
         ui.spacing_mut().item_spacing.x = 20.0;
+        overlay::speeds(ui, status, palette(ui), quiet, lang);
         match status.level {
             Some(Level::Full) => ui.colored_label(quiet, t.level_full),
             Some(Level::Basic) => ui.colored_label(quiet, t.level_basic),
@@ -338,24 +370,14 @@ impl Window {
     }
 }
 
-/// The whole machine's, and its last minute.
-fn speed(ui: &mut Ui, status: &Status, lang: Lang) {
-    let (t, colors) = (lang.t(), palette(ui));
-    for (arrow, name, value, color) in [
-        ("↓", t.total_down, status.down, colors.down),
-        ("↑", t.total_up, status.up, colors.up),
-    ] {
-        let value = rate(value, lang);
-        let text = signs(format!("{arrow} {value}"), 24.0).color(color);
-        // Fixed, so that what follows does not move with each figure.
-        let (size, layout) = (vec2(150.0, 32.0), Layout::left_to_right(Align::Center));
-        ui.allocate_ui_with_layout(size, layout, |ui| {
-            ui.set_min_width(size.x);
-            let label = ui.label(text);
-            label.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{name} {value}")));
-        });
-    }
-    chart::minute(ui, &status.minute, lang);
+/// The strip that names a panel.
+fn heading(ui: &mut Ui, name: &str) {
+    let colors = palette(ui);
+    let strip = Frame::new().fill(colors.base);
+    strip.inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.add(Label::new(RichText::new(name).color(colors.quiet)).truncate());
+    });
 }
 
 /// The buttons above the table: which rows are shown.
@@ -661,14 +683,63 @@ mod tests {
         assert!(search.right() < export.left(), "{search} {export}");
         let settings = harness.get_by_label("Ajustes").rect();
         assert!(settings.right() <= MIN_SIZE[0], "{settings}");
+        let row = harness.get_by_label_contains("chrome.exe 1,5").rect();
         let chart = harness
             .get_by_label_contains("último minuto. Máximo")
             .rect();
-        let up = harness.get_by_label_contains("Subida total").rect();
+        let foot = harness.get_by_label("Vigilancia completa").rect();
+        assert!(chart.left() > 560.0 && chart.width() > 300.0, "{chart}");
+        assert!(row.bottom() < foot.top() && chart.bottom() < foot.top());
+    }
+
+    #[test]
+    fn the_speed_is_one_more_figure_of_the_status_bar() {
+        let harness = stage(Fake::default());
+        let level = harness.get_by_label("Vigilancia completa").rect();
+        for label in ["Bajada total 1,5 KB/s", "Subida total 0"] {
+            let speed = harness.get_by_label(label).rect();
+            assert!(speed.height() <= level.height() + 2.0, "{speed} {level}");
+            assert!((speed.center().y - level.center().y).abs() < 2.0);
+        }
+    }
+
+    #[test]
+    fn without_a_program_the_panel_is_about_the_machine() {
+        let harness = stage(Fake::default());
+        harness.get_by_label("Información");
+        harness.get_by_label_contains("Elige un programa");
+        harness.get_by_label("Tráfico: Este equipo");
+        harness.get_by_label_contains("último minuto. Máximo");
+    }
+
+    #[test]
+    fn a_program_shows_its_rule_and_it_can_be_changed() {
+        let path = r"C:\rogue.exe";
+        let mut harness = open_chrome(detail(|event| {
+            if let Event::ProcessDetail { process, .. } = event {
+                process.path = Some(path.to_uppercase());
+            }
+        }));
+        harness.get_by_label("Tráfico: chrome.exe");
+        harness.get_by_label("Bloqueado");
         assert!(
-            chart.width() > 400.0 && up.right() < chart.left(),
-            "{up} {chart}"
+            harness.query_by_label("Bloquear").is_none(),
+            "it already is"
         );
+        click(&mut harness, "Permitir");
+        let order = Command::Firewall(FirewallCommand::Decide {
+            path: path.to_uppercase(),
+            decision: Decision::Allow,
+        });
+        assert!(harness.state().fake.asked.contains(&order));
+        harness.get_by_label("chrome.exe queda permitido en el cortafuegos");
+        click(&mut harness, "Abrir su carpeta");
+        assert_eq!(
+            harness.state().actions,
+            [Action::Folder(path.to_uppercase())]
+        );
+        click(&mut harness, "Ver sus conexiones");
+        assert_eq!(harness.state().fake.last_query().filter, "chrome.exe 4242");
     }
 
     #[test]
@@ -788,7 +859,9 @@ mod tests {
     fn menu(harness: &mut Harness<Stage>, row: &str, item: &str) {
         harness.get_by_label_contains(row).click_secondary();
         harness.run_steps(4);
-        click(harness, item);
+        // The panel may have a button with the same name.
+        harness.get_all_by_label(item).last().unwrap().click();
+        harness.run_steps(4);
     }
 
     #[test]
@@ -840,7 +913,8 @@ mod tests {
         let shown = |harness: &Harness<Stage>| harness.state().window.detail.is_some();
         harness.get_by_label_contains("process3 ").click();
         harness.run_steps(4);
-        assert!(!shown(&harness), "choosing does not open it");
+        assert!(shown(&harness), "choosing is enough");
+        assert!(!harness.get_by_label("Cerrar").is_focused());
         menu(&mut harness, "process3 ", "Ver detalles");
         assert!(shown(&harness));
         harness.get_by_label_contains("process7 ").click();
@@ -964,7 +1038,6 @@ mod tests {
             }
         }));
         assert!(harness.query_by_label("Terminado").is_none());
-        assert_eq!(harness.get_all_by_role(Role::Image).count(), 2);
         harness.state_mut().fake.unknown_process = true;
         harness.run_steps(40);
         harness.get_by_label("Terminado");
@@ -972,18 +1045,30 @@ mod tests {
     }
 
     #[test]
-    fn without_measuring_there_is_no_chart() {
+    fn without_measuring_the_chart_is_the_machines() {
         let harness = open_chrome(detail(|event| {
             if let Event::ProcessDetail { process, .. } = event {
                 (process.down_bytes, process.up_bytes) = (None, None);
             }
         }));
         harness.get_by_label("Detalle de chrome.exe");
-        assert_eq!(
-            harness.get_all_by_role(Role::Image).count(),
-            1,
-            "the header's"
+        harness.get_by_label("Tráfico: Este equipo");
+        assert!(
+            harness
+                .query_by_label("Tráfico dentro del equipo")
+                .is_none()
         );
+    }
+
+    #[test]
+    fn the_panel_does_not_scroll_by_itself() {
+        let mut harness = open_chrome(Fake::default());
+        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.run_steps(4);
+        let before = harness.get_by_label("Ruta").rect();
+        harness.get_by_label_contains("chrome.exe 1,5").click();
+        harness.run_steps(60);
+        assert_eq!(harness.get_by_label("Ruta").rect(), before);
     }
 
     #[test]

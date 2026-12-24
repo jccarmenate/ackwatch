@@ -1,19 +1,21 @@
 //! The panel with everything known about a process.
 
-use controller_protocol::{Command, Event, ProcessKey, RowState, View};
+use controller_protocol::{
+    AppStatus, Command, Decision, Event, FirewallStatus, ProcessKey, RowState, View,
+};
 use eframe::egui::{
-    Align, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role, ScrollArea, Ui,
-    WidgetInfo,
+    Align, Button, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role,
+    ScrollArea, Ui, WidgetInfo,
     text::{LayoutJob, TextFormat},
     vec2,
 };
 
 use crate::{
-    chart::Chart,
+    firewall::rule,
     format::{UNKNOWN, bytes},
     look::{palette, signs_font},
     poll::Poll,
-    table::{Ask, Table, font},
+    table::{Ask, Chosen, Table, font},
     texts::Lang,
     views::{signature, title},
     window::{tab, view_name},
@@ -41,38 +43,63 @@ pub struct Detail {
     /// Once the engine no longer knows it, the last thing known is still shown.
     last: Poll<(), Event>,
     ended: bool,
-    chart: Chart,
+    rule: Poll<String, Option<AppStatus>>,
     list: usize,
     tables: [Table; 2],
     focus: bool,
 }
 
+/// A part that can be folded.
+fn section(ui: &mut Ui, name: &str, contents: impl FnOnce(&mut Ui)) {
+    CollapsingHeader::new(name)
+        .default_open(true)
+        .show(ui, contents);
+}
+
 impl Detail {
-    pub fn new(process: ProcessKey) -> Self {
+    /// With `focus` it takes the keyboard from the row that was chosen.
+    pub fn new(process: ProcessKey, focus: bool) -> Self {
         Self {
             process,
             last: Poll::new(EVERY),
             ended: false,
-            chart: Chart::default(),
+            rule: Poll::new(EVERY),
             list: 0,
             tables: LISTS.map(|view| Table::new(view, Some(process))),
-            focus: true,
+            focus,
         }
     }
 
-    /// Another process, without taking the keyboard from the row that was chosen.
+    /// Another process, in the same list.
     pub fn follow(&mut self, process: ProcessKey) {
         if self.process != process {
             *self = Self {
                 list: self.list,
-                focus: false,
-                ..Self::new(process)
+                ..Self::new(process, false)
             };
         }
     }
 
-    /// `false` if it is closed.
-    pub fn show(&mut self, ui: &mut Ui, ask: Ask, lang: Lang) -> bool {
+    /// Its name, download and upload, if they are measured: when they are not, the engine sends
+    /// zeros, and showing them would be a lie.
+    pub fn traffic(&self) -> Option<(String, &[u32], &[u32])> {
+        match self.last.value()? {
+            Event::ProcessDetail {
+                process, down, up, ..
+            } if process.down_bytes.is_some() => {
+                Some((title(&process.name, &process.services).0, down, up))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        ask: Ask,
+        firewall: Option<&FirewallStatus>,
+        lang: Lang,
+    ) -> Option<Chosen> {
         let now = ui.input(|input| input.time);
         let (process, ended) = (self.process, &mut self.ended);
         self.last.refresh((), now, |()| {
@@ -84,31 +111,35 @@ impl Detail {
             process: row,
             command_line,
             loopback_bytes,
-            down,
-            up,
+            ..
         }) = self.last.value()
         else {
-            return false;
+            return Some(Chosen::Close);
         };
         let (t, colors) = (lang.t(), palette(ui));
         let (name, _) = title(&row.name, &row.services);
         let popup = Popup::is_any_open(ui.ctx());
-        let mut open =
-            popup || !ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
+        let mut chosen = None;
+        if !popup && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            chosen = Some(Chosen::Close);
+        }
 
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let close = ui.button(t.close);
+                let close = ui.button("×").on_hover_text(t.close);
+                close.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.close));
                 if std::mem::take(&mut self.focus) {
                     close.request_focus();
                 }
-                open &= !close.clicked();
+                if close.clicked() {
+                    chosen = Some(Chosen::Close);
+                }
                 if self.ended || row.state == RowState::Closed {
                     ui.strong(t.ended);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let mut heading = LayoutJob::default();
-                    let style = TextFormat::simple(signs_font(18.0), colors.ink);
+                    let style = TextFormat::simple(signs_font(16.0), colors.ink);
                     heading.append(&name, 0.0, style);
                     let style = TextFormat::simple(font(13.0), colors.quiet);
                     heading.append(&row.key.pid.to_string(), 8.0, style);
@@ -120,51 +151,106 @@ impl Detail {
                 });
             });
         });
-        ui.add_space(4.0);
 
         let unknown = || UNKNOWN.to_string();
         let mut facts = vec![
             (t.path, row.path.clone().unwrap_or_else(unknown)),
             (t.signature, signature(&row.signature, lang)),
             (t.user, row.user.clone().unwrap_or_else(unknown)),
-            (t.down_bytes, bytes(row.down_bytes, lang)),
-            (t.up_bytes, bytes(row.up_bytes, lang)),
-            (t.loopback_bytes, bytes(*loopback_bytes, lang)),
         ];
         if !row.services.is_empty() {
-            facts.insert(3, (t.services, row.services.join(", ")));
+            facts.push((t.services, row.services.join(", ")));
         }
-        for (name, value) in facts {
-            fact(ui, name, value);
+        if row.down_bytes.is_some() {
+            facts.extend([
+                (t.down_bytes, bytes(row.down_bytes, lang)),
+                (t.up_bytes, bytes(row.up_bytes, lang)),
+                (t.loopback_bytes, bytes(*loopback_bytes, lang)),
+            ]);
         }
-        if let Some(command_line) = command_line {
-            CollapsingHeader::new(t.command_line).show(ui, |ui| {
-                ui.colored_label(colors.quiet, t.command_line_help);
-                ScrollArea::vertical().max_height(80.0).show(ui, |ui| {
-                    ui.add(Label::new(RichText::new(command_line).monospace()).wrap());
+        let room = ui.available_height();
+        let area = ScrollArea::vertical().id_salt("about").auto_shrink(false);
+        area.show(ui, |ui| {
+            let start = ui.cursor().top();
+            for (name, value) in facts {
+                fact(ui, name, value);
+            }
+            if let Some(command_line) = command_line {
+                CollapsingHeader::new(t.command_line).show(ui, |ui| {
+                    ui.colored_label(colors.quiet, t.command_line_help);
+                    ScrollArea::vertical().max_height(80.0).show(ui, |ui| {
+                        ui.add(Label::new(RichText::new(command_line).monospace()).wrap());
+                    });
+                });
+            }
+            if let (Some(path), Some(firewall)) = (&row.path, firewall) {
+                section(ui, t.rules, |ui| {
+                    if !firewall.on {
+                        ui.colored_label(colors.quiet, t.fw_off);
+                        return;
+                    }
+                    self.rule
+                        .refresh(path.clone(), now, |path| Some(rule(&mut *ask, path)));
+                    let rule = self.rule.value().copied().flatten();
+                    ui.horizontal(|ui| {
+                        ui.label(match rule {
+                            Some(AppStatus::Allowed) => t.allowed,
+                            Some(AppStatus::Blocked) => t.blocked,
+                            Some(AppStatus::Pending) => t.pending,
+                            None => t.rule_none,
+                        });
+                        for (decision, done, text) in [
+                            (Decision::Allow, AppStatus::Allowed, t.fw_allow),
+                            (Decision::Block, AppStatus::Blocked, t.fw_block),
+                        ] {
+                            if rule == Some(done) {
+                                continue;
+                            }
+                            let button = ui.add_enabled(firewall.available, Button::new(text));
+                            if button.on_disabled_hover_text(t.fw_need_admin).clicked() {
+                                chosen = Some(Chosen::Decide {
+                                    path: path.clone(),
+                                    name: row.name.clone(),
+                                    decision,
+                                });
+                            }
+                        }
+                    });
+                });
+            }
+            section(ui, t.tools, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button(t.menu_connections).clicked() {
+                        chosen = Some(Chosen::Connections {
+                            name: row.name.clone(),
+                            pid: row.key.pid,
+                        });
+                    }
+                    if let Some(path) = &row.path
+                        && ui.button(t.menu_folder).clicked()
+                    {
+                        chosen = Some(Chosen::Folder(path.clone()));
+                    }
                 });
             });
-        }
-        // When not measuring, the engine sends zeros: showing them would be a lie.
-        if row.down_bytes.is_some() {
-            ui.add_space(8.0);
-            self.chart.show(ui, down, up, lang);
-        }
-
-        ui.add_space(4.0);
-        ui.allocate_ui(vec2(ui.available_width(), 36.0), |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                for (n, view) in LISTS.into_iter().enumerate() {
-                    if tab(ui, view_name(view, t), None, n == self.list).clicked() {
-                        self.list = n;
+            ui.allocate_ui(vec2(ui.available_width(), 32.0), |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for (n, view) in LISTS.into_iter().enumerate() {
+                        if tab(ui, view_name(view, t), None, n == self.list).clicked() {
+                            self.list = n;
+                        }
                     }
-                }
+                });
+            });
+            // What is left or, if it is too little, enough for a few rows.
+            let left = room - (ui.cursor().top() - start) - 4.0;
+            let table = &mut self.tables[self.list];
+            table.measured = row.down_bytes.is_some();
+            ui.allocate_ui(vec2(ui.available_width(), left.max(130.0)), |ui| {
+                table.show(ui, ask, "", lang);
             });
         });
-        let table = &mut self.tables[self.list];
-        table.measured = row.down_bytes.is_some();
-        table.show(ui, ask, "", lang);
-        open
+        chosen
     }
 }

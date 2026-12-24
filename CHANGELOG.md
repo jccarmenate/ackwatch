@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.4 — unreleased
+
+- The **side panel** is always in view, and choosing a row is enough: above, what is known about the program, its firewall rule, which can be changed right there, and its tools; below, its traffic. Without a program, that of the whole machine. Its width can be changed.
+- The **chart** has a scale.
+- The speed of the whole machine moves from the header to the status bar, as one more figure.
+
 ## 0.2.3 — 2026-12-23
 
 - The application is now called **Net Controller**. The program is `net-controller.exe` and the crates, `controller-*`. The preferences start again from the defaults.

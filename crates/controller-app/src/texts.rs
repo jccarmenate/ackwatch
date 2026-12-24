@@ -550,6 +550,24 @@ texts! {
     minute_label:
         "Bajada y subida del último minuto. Máximo: {max}",
         "Down and up over the last minute. Peak: {max}";
+    usage:
+        "Consumo",
+        "Usage";
+    today:
+        "Hoy",
+        "Today";
+    month:
+        "Últimos 30 días",
+        "Last 30 days";
+    month_down:
+        "Recibido (30 días)",
+        "Received (30 days)";
+    month_up:
+        "Enviado (30 días)",
+        "Sent (30 days)";
+    empty_usage:
+        "Aquí aparece lo que gasta cada aplicación. Se cuenta mientras Net Controller está abierto como administrador.",
+        "What each application uses appears here. It is counted while Net Controller is open as administrator.";
     empty_network:
         "Ningún proceso usa la red ahora mismo",
         "No process is using the network right now";

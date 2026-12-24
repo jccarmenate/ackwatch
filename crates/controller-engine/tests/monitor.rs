@@ -2,11 +2,12 @@ use std::{
     collections::{HashMap, HashSet},
     io,
     net::SocketAddr,
+    sync::Mutex,
     sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
 
-use controller_engine::{Engine, monitor::Monitor, system::*};
+use controller_engine::{Engine, monitor::Monitor, system::*, usage::Usage};
 use controller_protocol::*;
 
 const FULL: Coverage = Coverage {
@@ -620,6 +621,147 @@ fn signature_is_checked_when_a_program_starts() {
     assert_eq!((rows[0].key.pid, &rows[0].signature), (40, &valid));
 }
 
+#[test]
+fn each_application_has_its_account() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(
+        SourceEvent::ProcessStarted(info(11, "chrome.exe", 10)),
+        1_000,
+    );
+    monitor.apply(traffic(10, WIFI, WEB, 100), 1_100);
+    monitor.apply(traffic(11, WIFI, WEB, 20), 1_100);
+    monitor.apply(traffic(10, "127.0.0.1:1", "127.0.0.1:2", 999), 1_100);
+    monitor.count_usage(100);
+    monitor.count_usage(100);
+    // The process goes, but not what it used.
+    let stopped = |pid: u32| SourceEvent::ProcessStopped {
+        pid,
+        started_ms: pid.into(),
+    };
+    monitor.apply(stopped(11), 1_200);
+    monitor.apply(traffic(11, WIFI, WEB, 3), 1_300);
+    monitor.count_usage(101);
+    monitor.tick(500_000);
+    monitor.count_usage(101);
+    let rows = |query: &Query| match monitor.query(query, 500_000) {
+        Event::UsageRows { rows, .. } => rows,
+        event => panic!("{event:?}"),
+    };
+    let all = rows(&query(View::Usage));
+    let [row] = &all[..] else { panic!("{all:?}") };
+    assert_eq!(
+        (&*row.name, row.today, row.total),
+        ("chrome.exe", Some(3), 123)
+    );
+    assert_eq!((row.down_bytes, row.up_bytes), (123, 0));
+    let nothing = Query {
+        filter: "firefox".into(),
+        ..query(View::Usage)
+    };
+    assert!(rows(&nothing).is_empty());
+    let (csv, count) = monitor.csv(&query(View::Usage), ',', 0).unwrap();
+    assert_eq!(count, 1);
+    assert!(csv.contains("name,today,total,down_bytes,up_bytes,path"));
+}
+
+#[test]
+fn without_measuring_nothing_goes_into_the_account() {
+    let mut monitor = monitor_with(BASIC);
+    monitor.count_usage(100);
+    assert_eq!(*monitor.usage(), Usage::default());
+}
+
+/// A disk that fails the first time it is read, if asked to.
+#[derive(Clone, Default)]
+struct Disk {
+    usage: Arc<Mutex<Usage>>,
+    broken: bool,
+}
+
+struct Counting(FakeSystem, Disk);
+
+impl SystemSource for Counting {
+    fn start(&mut self, sink: EventSink) -> Coverage {
+        sink(SourceEvent::ProcessStarted(info(10, "chrome.exe", 0)));
+        sink(traffic(10, WIFI, WEB, 100));
+        FULL
+    }
+    fn load_usage(&self) -> io::Result<Usage> {
+        match self.1.broken {
+            true => Err(io::Error::other("busy")),
+            false => Ok(self.1.usage.lock().unwrap().clone()),
+        }
+    }
+    fn save_usage(&self, usage: &Usage) -> io::Result<()> {
+        *self.1.usage.lock().unwrap() = usage.clone();
+        Ok(())
+    }
+    fn processes(&mut self) -> io::Result<Vec<ProcessInfo>> {
+        self.0.processes()
+    }
+    fn sockets(&mut self) -> io::Result<Vec<Socket>> {
+        self.0.sockets()
+    }
+    fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
+        self.0.adapters()
+    }
+    fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
+        self.0.proxies()
+    }
+    fn counters(&mut self) -> io::Result<Counters> {
+        self.0.counters()
+    }
+    fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>> {
+        self.0.services()
+    }
+    fn names(&mut self) -> io::Result<HashMap<std::net::IpAddr, String>> {
+        self.0.names()
+    }
+    fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
+        self.0.tcp_stats(flows)
+    }
+    fn lost_events(&self) -> u64 {
+        self.0.lost_events()
+    }
+    fn day(&self) -> u32 {
+        self.0.day()
+    }
+    fn verifier(&self) -> Verifier {
+        self.0.verifier()
+    }
+    fn probe(&self) -> Arc<dyn Probe> {
+        self.0.probe()
+    }
+}
+
+#[test]
+fn the_account_survives_closing() {
+    let total = |disk: &Disk| {
+        disk.usage
+            .lock()
+            .unwrap()
+            .rows(100)
+            .first()
+            .map(|row| row.total)
+    };
+    let run = |disk: &Disk| {
+        let system = FakeSystem(mpsc::channel().0);
+        drop(Engine::with_monitor(Box::new(Counting(
+            system,
+            disk.clone(),
+        ))));
+    };
+    let mut disk = Disk::default();
+    run(&disk);
+    assert_eq!(total(&disk), Some(100));
+    run(&disk);
+    assert_eq!(total(&disk), Some(200));
+    // What cannot be read is not overwritten.
+    disk.broken = true;
+    run(&disk);
+    assert_eq!(total(&disk), Some(200));
+}
+
 /// A fake system with a single process.
 struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>);
 
@@ -661,6 +803,15 @@ impl SystemSource for FakeSystem {
     }
     fn lost_events(&self) -> u64 {
         3
+    }
+    fn day(&self) -> u32 {
+        100
+    }
+    fn load_usage(&self) -> io::Result<Usage> {
+        Ok(Usage::default())
+    }
+    fn save_usage(&self, _: &Usage) -> io::Result<()> {
+        Ok(())
     }
     fn verifier(&self) -> Verifier {
         Arc::new(|_| Signature {

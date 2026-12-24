@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub use network::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 6;
+pub const PROTOCOL_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -100,6 +100,8 @@ pub enum View {
     Processes,
     Connections,
     Ports,
+    /// What each application has used, also those that are not running.
+    Usage,
     Firewall,
     /// It has no rows: it is asked for with `Command::Network`.
     Network,
@@ -135,6 +137,10 @@ pub enum Column {
     Attempts,
     LastSeen,
     Path,
+    /// Download plus upload.
+    Today,
+    /// The same, in the last 30 days.
+    Total,
 }
 
 // u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.
@@ -181,6 +187,11 @@ pub enum Event {
         total: u32,
         offset: u32,
         rows: Vec<PortRow>,
+    },
+    UsageRows {
+        total: u32,
+        offset: u32,
+        rows: Vec<UsageRow>,
     },
     FirewallRows {
         total: u32,

@@ -11,6 +11,7 @@ pub mod replay;
 mod runner;
 pub mod source;
 pub mod system;
+pub mod usage;
 mod view;
 
 use std::{io::ErrorKind, path::Path};

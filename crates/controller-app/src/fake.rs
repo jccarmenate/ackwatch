@@ -51,6 +51,7 @@ impl Fake {
                 View::Processes => matches!(event, Event::ProcessRows { .. }),
                 View::Connections => matches!(event, Event::ConnectionRows { .. }),
                 View::Ports => matches!(event, Event::PortRows { .. }),
+                View::Usage => matches!(event, Event::UsageRows { .. }),
                 View::Firewall => matches!(event, Event::FirewallRows { .. }),
                 View::Network => false,
             },

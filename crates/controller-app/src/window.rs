@@ -25,17 +25,18 @@ use crate::{
     texts::{Lang, Texts},
 };
 
-const VIEWS: [View; 5] = [
+const VIEWS: [View; 6] = [
     View::Processes,
     View::Connections,
     View::Ports,
+    View::Usage,
     View::Firewall,
     View::Network,
 ];
 const STATUS_EVERY: f64 = 0.5;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
-pub const MIN_SIZE: [f32; 2] = [1020.0, 600.0];
+pub const MIN_SIZE: [f32; 2] = [1050.0, 600.0];
 
 /// What the window asks for and cannot do itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,7 +50,7 @@ pub enum Action {
 pub struct Window {
     view: View,
     /// One per view; the network's is not used.
-    tables: [Table; 5],
+    tables: [Table; 6],
     firewall: Firewall,
     network: Network,
     port: Poll<u16, Event>,
@@ -67,6 +68,7 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::Processes => t.processes,
         View::Connections => t.connections,
         View::Ports => t.ports,
+        View::Usage => t.usage,
         View::Firewall => t.firewall,
         View::Network => t.network,
     }
@@ -163,16 +165,21 @@ impl Window {
         }
         let table = &mut self.tables[self.view as usize];
         table.list = settings.list;
-        table.measured = status.level != Some(Level::Basic);
+        // What has been counted before is still known.
+        table.measured = self.view == View::Usage || status.level != Some(Level::Basic);
         table.can_block = self.firewall.active();
-        let side = Panel::right("side")
-            .resizable(true)
-            .default_size(400.0)
-            .size_range(340.0..=560.0)
-            .frame(Frame::new().fill(colors.paper))
-            .show(ui, |ui| self.side(ui, &mut *ask, &status, settings.lang));
+        // An application may be many processes, or none by now.
+        let side = (self.view != View::Usage).then(|| {
+            Panel::right("side")
+                .resizable(true)
+                .default_size(400.0)
+                .size_range(340.0..=560.0)
+                .frame(Frame::new().fill(colors.paper))
+                .show(ui, |ui| self.side(ui, &mut *ask, &status, settings.lang))
+                .inner
+        });
         let table = &mut self.tables[self.view as usize];
-        if self.view != View::Ports {
+        if matches!(self.view, View::Processes | View::Connections) {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
             Panel::top("choices").frame(row).show(ui, |ui| {
@@ -205,7 +212,7 @@ impl Window {
                 table.show(ui, &mut *ask, &self.filter, settings.lang)
             });
         settings.list = table.list;
-        match side.inner.or(chosen.inner) {
+        match side.flatten().or(chosen.inner) {
             Some(Chosen::Open(process)) => self.detail = Some(Detail::new(process, true)),
             Some(Chosen::Close) => {
                 self.detail = None;
@@ -287,7 +294,7 @@ impl Window {
         for view in VIEWS {
             let count = match view {
                 View::Firewall => self.firewall.waiting(),
-                View::Network => None,
+                View::Usage | View::Network => None,
                 _ => status.counts.map(|counts| counts[view as usize]),
             };
             if tab(ui, view_name(view, t), count, view == self.view).clicked() {
@@ -466,7 +473,7 @@ fn about_port(event: &Event, t: &'static Texts) -> Vec<String> {
 
 /// Whether it shows figures that are missing without administrator.
 fn measures(view: View) -> bool {
-    matches!(view, View::Processes | View::Connections)
+    matches!(view, View::Processes | View::Connections | View::Usage)
 }
 
 /// The latest known about the monitor.
@@ -701,6 +708,22 @@ mod tests {
             assert!(speed.height() <= level.height() + 2.0, "{speed} {level}");
             assert!((speed.center().y - level.center().y).abs() < 2.0);
         }
+    }
+
+    #[test]
+    fn usage_is_shown_without_measuring_and_can_be_searched() {
+        let mut harness = stage(basic(BasicReason::NotElevated));
+        click(&mut harness, "Consumo");
+        harness.get_by_label_contains("chrome.exe 50 MB 3 GB");
+        harness.get_by_label_contains("Sin permisos de administrador");
+        assert!(harness.query_by_label("Información").is_none());
+        let query = harness.state().fake.last_query();
+        let largest = controller_protocol::Sort {
+            column: controller_protocol::Column::Total,
+            desc: true,
+        };
+        assert_eq!((query.view, query.sort), (View::Usage, Some(largest)));
+        assert!(!query.active);
     }
 
     #[test]

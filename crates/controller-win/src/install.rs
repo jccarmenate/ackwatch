@@ -8,7 +8,8 @@ use std::{
     process::Command,
 };
 
-use controller_engine::firewall::Rules;
+use controller_engine::{firewall::Rules, usage::Usage};
+use serde::{Serialize, de::DeserializeOwned};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::folders;
@@ -27,15 +28,28 @@ pub fn load() -> io::Result<Rules> {
 }
 
 pub fn save(rules: &Rules) -> io::Result<()> {
-    let folder = folder()?;
-    fs::create_dir_all(&folder)?;
-    let text = serde_json::to_vec_pretty(rules)?;
-    replace(&folder.join("decisiones.json"), |new| fs::write(new, text))
+    write("decisiones.json", rules)
 }
 
-fn read(file: &Path) -> io::Result<Rules> {
+/// What each application has used. The same way.
+pub fn load_usage() -> io::Result<Usage> {
+    read(&folder()?.join("usage.json"))
+}
+
+pub fn save_usage(usage: &Usage) -> io::Result<()> {
+    write("usage.json", usage)
+}
+
+fn write(name: &str, value: &impl Serialize) -> io::Result<()> {
+    let folder = folder()?;
+    fs::create_dir_all(&folder)?;
+    let text = serde_json::to_vec_pretty(value)?;
+    replace(&folder.join(name), |new| fs::write(new, text))
+}
+
+fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
     let text = match fs::read(file) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Rules::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
         read => read?,
     };
     serde_json::from_slice(&text).map_err(|error| {
@@ -156,14 +170,14 @@ mod tests {
     fn what_was_saved_is_read_and_what_is_broken_is_kept_apart() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("decisiones.json");
-        assert_eq!(read(&file).unwrap(), Rules::default());
+        assert_eq!(read::<Rules>(&file).unwrap(), Rules::default());
         let mut rules = Rules::default();
         rules.decide(r"C:\a.exe", Decision::Allow, None);
         let text = serde_json::to_vec(&rules).unwrap();
         replace(&file, |new| fs::write(new, text)).unwrap();
-        assert_eq!(read(&file).unwrap(), rules);
+        assert_eq!(read::<Rules>(&file).unwrap(), rules);
         fs::write(&file, "{\"on\": tr").unwrap();
-        assert!(read(&file).is_err());
+        assert!(read::<Rules>(&file).is_err());
         assert!(!file.exists() && folder.path().join("decisiones.dañado").exists());
     }
 }

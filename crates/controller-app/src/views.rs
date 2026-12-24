@@ -2,7 +2,8 @@
 
 use controller_protocol::{
     AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, PortRow, ProcessKey,
-    ProcessRow, RowState, Scope, Signature, SignatureStatus, TcpState, View, goes_by_services,
+    ProcessRow, RowState, Scope, Signature, SignatureStatus, TcpState, UsageRow, View,
+    goes_by_services,
 };
 
 use crate::{
@@ -146,6 +147,14 @@ static PORTS: [ColumnDef; 6] = [
     column(Column::Pid, |t| t.pid, 80.0, true),
 ];
 
+static USAGE: [ColumnDef; 5] = [
+    column(Column::Name, |t| t.program, 300.0, false),
+    column(Column::Today, |t| t.today, 120.0, true),
+    column(Column::Total, |t| t.month, 150.0, true),
+    column(Column::DownBytes, |t| t.month_down, 170.0, true),
+    column(Column::UpBytes, |t| t.month_up, 170.0, true),
+];
+
 static FIREWALL: [ColumnDef; 7] = [
     column(Column::Name, |t| t.program, 200.0, false),
     column(Column::Status, |t| t.state, 110.0, false),
@@ -172,6 +181,7 @@ impl Shape {
             View::Processes => &PROCESSES,
             View::Connections => &CONNECTIONS,
             View::Ports => &PORTS,
+            View::Usage => &USAGE,
             View::Firewall => &FIREWALL,
             View::Network => &[],
         }
@@ -219,6 +229,11 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => (total, offset, lines(rows, |row| port(row, lang))),
+        Event::UsageRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| usage(row, lang))),
         Event::FirewallRows {
             total,
             offset,
@@ -389,6 +404,24 @@ fn port(row: PortRow, lang: Lang) -> Line {
     }
 }
 
+fn usage(row: UsageRow, lang: Lang) -> Line {
+    let cells = vec![
+        program(Some(&row.name), &[], &row.path),
+        bytes(row.today, lang).into(),
+        bytes(Some(row.total), lang).into(),
+        bytes(Some(row.down_bytes), lang).into(),
+        bytes(Some(row.up_bytes), lang).into(),
+    ];
+    Line {
+        id: row.name.clone(),
+        process: None,
+        name: Some(row.name),
+        path: row.path,
+        state: RowState::Normal,
+        cells,
+    }
+}
+
 fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
     let t = lang.t();
     let status = match row.status {
@@ -488,6 +521,7 @@ mod tests {
             View::Processes,
             View::Connections,
             View::Ports,
+            View::Usage,
             View::Firewall,
         ] {
             for (nested, measured) in [(false, true), (false, false), (true, true), (true, false)] {

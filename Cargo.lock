@@ -524,7 +524,7 @@ dependencies = [
 
 [[package]]
 name = "controller-cli"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -535,11 +535,11 @@ dependencies = [
 
 [[package]]
 name = "controller-dissect"
-version = "0.2.4"
+version = "0.2.5"
 
 [[package]]
 name = "controller-engine"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "controller-dissect",
  "controller-filter",
@@ -552,11 +552,11 @@ dependencies = [
 
 [[package]]
 name = "controller-filter"
-version = "0.2.4"
+version = "0.2.5"
 
 [[package]]
 name = "controller-protocol"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -564,11 +564,12 @@ dependencies = [
 
 [[package]]
 name = "controller-win"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "controller-engine",
  "controller-protocol",
  "ferrisetw",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.62.2",
@@ -1646,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "net-controller"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "controller-engine",
  "controller-protocol",

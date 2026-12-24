@@ -16,6 +16,7 @@ use controller_protocol::{Event, Level, PortUse, Proto, ProxyAnswer, ProxyLookup
 use crate::{
     monitor::Monitor,
     system::{Coverage, EventSink, Probe, SystemSource, Verifier},
+    usage::Usage,
 };
 
 const BEAT: Duration = Duration::from_millis(500);
@@ -23,6 +24,8 @@ const BEAT: Duration = Duration::from_millis(500);
 const COUNTERS_EVERY: u64 = 2;
 const STATS_EVERY: u64 = 4;
 const SLOW_EVERY: u64 = 10;
+/// A minute: it is the most that is lost if the machine goes out.
+const SAVE_EVERY: u64 = 120;
 /// With ETW, the process list only serves to correct missed notices.
 const PROCESSES_EVERY: (u64, u64) = (20, 4);
 const STATS_PER_TURN: usize = 500;
@@ -212,9 +215,13 @@ fn run(
         Level::Basic => PROCESSES_EVERY.1,
     };
     let signatures = spawn_verifier(source.verifier(), monitor);
+    let mut saved = None;
 
     // No lock while asking. If something fails, what was known stands, except the speed.
     for beat in 0_u64.. {
+        if beat % SAVE_EVERY == 0 {
+            keep_usage(&*source, monitor, &mut saved);
+        }
         if beat % SLOW_EVERY == 0
             && let Ok(adapters) = source.adapters()
         {
@@ -255,8 +262,10 @@ fn run(
             lock(monitor).set_stats(&targets, stats);
         }
 
+        let today = source.day();
         let mut monitor = lock(monitor);
         monitor.set_lost_events(source.lost_events());
+        monitor.count_usage(today);
         monitor.tick(clock.now_ms());
         for path in monitor.take_pending_paths() {
             let _ = signatures.send(path);
@@ -266,6 +275,23 @@ fn run(
         if stopped.recv_timeout(BEAT) != Err(RecvTimeoutError::Timeout) {
             break;
         }
+    }
+    lock(monitor).count_usage(source.day());
+    keep_usage(&*source, monitor, &mut saved);
+}
+
+/// Saves it if it has changed. `saved` is what the disk has: until it can be read nothing is
+/// written, so as not to lose it.
+fn keep_usage(source: &dyn SystemSource, monitor: &Mutex<Monitor>, saved: &mut Option<Usage>) {
+    if saved.is_none()
+        && let Ok(found) = source.load_usage()
+    {
+        lock(monitor).merge_usage(found.clone());
+        *saved = Some(found);
+    }
+    let usage = lock(monitor).usage().clone();
+    if saved.as_ref().is_some_and(|saved| *saved != usage) && source.save_usage(&usage).is_ok() {
+        *saved = Some(usage);
     }
 }
 

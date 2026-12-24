@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.5 — unreleased
+
+- **Usage**, a new tab: how much each application has used today and in the last 30 days, received and sent, also those that are no longer running. It is counted while Net Controller is open as administrator, and it is kept on closing.
+
 ## 0.2.4 — 2026-12-23
 
 - The **side panel** is always in view, and choosing a row is enough: above, what is known about the program, its firewall rule, which can be changed right there, and its tools; below, its traffic. Without a program, that of the whole machine. Its width can be changed.

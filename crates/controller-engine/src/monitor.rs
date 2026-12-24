@@ -9,7 +9,7 @@ use controller_protocol::{
     AdapterRow, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy,
     NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
     ProxySetting, Query, Reach, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess,
-    View, goes_by_services,
+    UsageRow, View,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -20,6 +20,7 @@ use crate::{
     names::Names,
     processes::{Process, Processes},
     system::{Adapter, Counters, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
+    usage::Usage,
     view::{self, Cell, Table},
 };
 
@@ -28,6 +29,8 @@ pub struct Monitor {
     flows: Flows,
     processes: Processes,
     names: Names,
+    usage: Usage,
+    today: u32,
     network: NetworkStatus,
     /// Last reading of the adapters and when it was taken.
     counters: Option<(Counters, u64)>,
@@ -54,6 +57,8 @@ impl Monitor {
             flows: Flows::default(),
             processes: Processes::default(),
             names: Names::default(),
+            usage: Usage::default(),
+            today: 0,
             network: NetworkStatus::default(),
             counters: None,
             totals: VecDeque::new(),
@@ -265,6 +270,31 @@ impl Monitor {
         self.pending_paths.drain().collect()
     }
 
+    /// Puts what is new in the account of each application. Before `tick`, which forgets the
+    /// processes that ended.
+    pub fn count_usage(&mut self, today: u32) {
+        self.today = today;
+        if self.coverage.level != Level::Full {
+            return;
+        }
+        self.usage.open(today);
+        for process in self.processes.iter_mut() {
+            let new = process.take_new();
+            if new != (0, 0) {
+                let path = process.info.path.as_deref();
+                self.usage.add(today, &process.full_name(), path, new);
+            }
+        }
+    }
+
+    pub fn merge_usage(&mut self, saved: Usage) {
+        self.usage.merge(saved);
+    }
+
+    pub fn usage(&self) -> &Usage {
+        &self.usage
+    }
+
     /// Closes the seconds that have passed and removes what has expired.
     pub fn tick(&mut self, now_ms: u64) {
         self.processes.sample(now_ms);
@@ -430,6 +460,15 @@ impl Monitor {
                     offset: query.offset,
                     rows: table.rows(view::page(&items, query)),
                 }),
+            View::Usage => {
+                view::select(&UsageTable, self.usage.rows(self.today), query).map(|items| {
+                    Event::UsageRows {
+                        total: items.len() as u32,
+                        offset: query.offset,
+                        rows: view::page(&items, query).to_vec(),
+                    }
+                })
+            }
             View::Firewall | View::Network => Err(not_here(query.view)),
         };
         event.unwrap_or_else(|error| error)
@@ -467,6 +506,11 @@ impl Monitor {
             View::Ports => {
                 let (table, items) = self.select_ports(query, now_ms)?;
                 (view::csv(&table, &items, separator), items.len() as u32)
+            }
+            View::Usage => {
+                let items = view::select(&UsageTable, self.usage.rows(self.today), query)?;
+                let csv = view::csv(&UsageTable, &items, separator);
+                (csv, items.len() as u32)
             }
             View::Firewall | View::Network => return Err(not_here(query.view)),
         })
@@ -579,12 +623,7 @@ impl Monitor {
     }
 
     fn name_cell(&self, owner: Option<ProcessKey>) -> Option<Cell> {
-        let process = self.processes.get(owner?)?;
-        let (name, services) = (&process.info.name, &process.services);
-        Some(match goes_by_services(name, services) {
-            true => Cell::Text(format!("{} ({name})", services.join(", "))),
-            false => Cell::text(name),
-        })
+        Some(Cell::Text(self.processes.get(owner?)?.full_name()))
     }
 
     fn services(&self, owner: Option<ProcessKey>) -> &[String] {
@@ -963,6 +1002,41 @@ impl Table for PortTable<'_> {
 
     fn tie(&self, port: &Self::Item) -> u64 {
         port.number.into()
+    }
+}
+
+struct UsageTable;
+
+impl Table for UsageTable {
+    type Item = UsageRow;
+    const COLUMNS: &'static [Column] = &[
+        Column::Name,
+        Column::Today,
+        Column::Total,
+        Column::DownBytes,
+        Column::UpBytes,
+        Column::Path,
+    ];
+
+    fn cell(&self, row: &Self::Item, column: Column) -> Option<Cell> {
+        match column {
+            Column::Name => Some(Cell::text(&row.name)),
+            Column::Today => row.today.map(Cell::Number),
+            Column::Total => Some(Cell::Number(row.total)),
+            Column::DownBytes => Some(Cell::Number(row.down_bytes)),
+            Column::UpBytes => Some(Cell::Number(row.up_bytes)),
+            Column::Path => row.path.as_deref().map(Cell::text),
+            _ => None,
+        }
+    }
+
+    fn haystack(&self, row: &Self::Item) -> String {
+        format!("{}\n{}", row.name, row.path.as_deref().unwrap_or_default())
+    }
+
+    /// They already come by name, and sorting does not move equal ones.
+    fn tie(&self, _: &Self::Item) -> u64 {
+        0
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use controller_protocol::{ProcessKey, Scope};
+use controller_protocol::{ProcessKey, Scope, goes_by_services};
 
 use crate::{flows::CLOSED_VISIBLE_MS, history::History, system::ProcessInfo};
 
@@ -21,6 +21,8 @@ pub struct Process {
     pub down_bytes: u64,
     pub up_bytes: u64,
     pub loopback_bytes: u64,
+    /// How much of it is already in the account of its application.
+    counted: (u64, u64),
     history: History,
     /// The part that goes through a VPN.
     tunnel: History,
@@ -42,6 +44,22 @@ impl Process {
 
     pub fn spark(&self) -> Vec<u32> {
         self.history.spark()
+    }
+
+    /// Received and sent since the last time this was asked.
+    pub fn take_new(&mut self) -> (u64, u64) {
+        let now = (self.down_bytes, self.up_bytes);
+        let before = std::mem::replace(&mut self.counted, now);
+        (now.0 - before.0, now.1 - before.1)
+    }
+
+    /// With its services, if they say more than its name.
+    pub fn full_name(&self) -> String {
+        let (name, services) = (&self.info.name, &self.services);
+        match goes_by_services(name, services) {
+            true => format!("{} ({name})", services.join(", ")),
+            false => name.clone(),
+        }
     }
 
     pub fn visible(&self, now_ms: u64) -> bool {
@@ -83,6 +101,7 @@ impl Processes {
             down_bytes: 0,
             up_bytes: 0,
             loopback_bytes: 0,
+            counted: (0, 0),
             history: History::default(),
             tunnel: History::default(),
         };

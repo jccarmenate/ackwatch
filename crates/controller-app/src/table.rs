@@ -141,6 +141,7 @@ impl Table {
             View::Connections => Some((Column::Name, false)),
             // What can be reached from the network, first.
             View::Ports => Some((Column::Exposure, false)),
+            View::Usage => Some((Column::Total, true)),
             View::Firewall | View::Network => None,
         };
         let usual = usual.map(|(column, desc)| Sort { column, desc });
@@ -541,6 +542,7 @@ impl Table {
             let network = self.view == View::Processes && self.list == List::Network;
             let text = match filter.trim() {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
+                "" if self.view == View::Usage => t.empty_usage.into(),
                 "" if network => t.empty_network.into(),
                 "" => t.empty.to_string(),
                 _ if network => t.no_match_network.replace("{filter}", filter),
@@ -819,6 +821,16 @@ mod tests {
                 View::Ports,
                 "Alcance",
                 "445 TCP Visible desde la red System 0.0.0.0, :: 4",
+            ),
+            (
+                View::Usage,
+                "Últimos 30 días",
+                "chrome.exe 50 MB 3 GB 2,9 GB 102 MB",
+            ),
+            (
+                View::Usage,
+                "Hoy",
+                "Windows Update (svchost.exe) — 1 MB 1 MB 0",
             ),
             (
                 View::Firewall,

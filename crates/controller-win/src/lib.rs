@@ -7,13 +7,17 @@ use std::{
     sync::Arc,
 };
 
-use controller_engine::system::{
-    Adapter, Counters, Coverage, EventSink, Probe, ProcessInfo, Socket, SystemSource, TcpStats,
-    Verifier,
+use controller_engine::{
+    system::{
+        Adapter, Counters, Coverage, EventSink, Probe, ProcessInfo, Socket, SystemSource, TcpStats,
+        Verifier,
+    },
+    usage::Usage,
 };
 use controller_protocol::{Level, ProxySetting};
 
 pub mod adapters;
+pub mod clock;
 pub mod desktop;
 pub mod dns;
 pub mod elevation;
@@ -129,6 +133,18 @@ impl SystemSource for WindowsSource {
 
     fn lost_events(&self) -> u64 {
         self.etw.as_ref().map_or(0, EtwSession::lost_events)
+    }
+
+    fn day(&self) -> u32 {
+        clock::day()
+    }
+
+    fn load_usage(&self) -> io::Result<Usage> {
+        install::load_usage()
+    }
+
+    fn save_usage(&self, usage: &Usage) -> io::Result<()> {
+        install::save_usage(usage)
     }
 
     fn verifier(&self) -> Verifier {

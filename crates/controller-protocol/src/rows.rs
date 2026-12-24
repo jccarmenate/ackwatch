@@ -70,6 +70,19 @@ pub struct PortRow {
     pub state: RowState,
 }
 
+/// An application, in the last 30 days.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageRow {
+    pub name: String,
+    pub path: Option<String>,
+    /// `None`: today has not been measured.
+    pub today: Option<u64>,
+    /// Download plus upload.
+    pub total: u64,
+    pub down_bytes: u64,
+    pub up_bytes: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FirewallRow {
     pub path: String,

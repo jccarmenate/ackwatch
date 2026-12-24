@@ -11,7 +11,10 @@ use controller_protocol::{
     BasicReason, Level, Proto, ProxyProtocol, ProxySetting, Signature, TcpState,
 };
 
-use crate::firewall::{Attempt, Presence, Rules};
+use crate::{
+    firewall::{Attempt, Presence, Rules},
+    usage::Usage,
+};
 
 /// What the system reports as it happens.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +74,11 @@ pub trait SystemSource: Send {
     /// One result per flow, in the same order.
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>>;
     fn lost_events(&self) -> u64;
+    /// The number of the day, by the local time.
+    fn day(&self) -> u32;
+    /// With nothing saved, empty.
+    fn load_usage(&self) -> io::Result<Usage>;
+    fn save_usage(&self, usage: &Usage) -> io::Result<()>;
     /// Checks a file's signature. It is slow: called from another thread.
     fn verifier(&self) -> Verifier;
     fn probe(&self) -> Arc<dyn Probe>;

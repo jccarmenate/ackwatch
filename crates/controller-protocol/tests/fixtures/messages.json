@@ -1,6 +1,6 @@
 {
   "commands": [
-    { "cmd": "hello", "protocol": 6 },
+    { "cmd": "hello", "protocol": 7 },
     { "cmd": "open_capture", "path": "C:\\capturas\\a.pcapng" },
     { "cmd": "monitor_status" },
     { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "reach": null, "offset": 0, "limit": 50 },
@@ -23,6 +23,7 @@
       "separator": ";"
     },
     { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "usage", "filter": "", "sort": { "column": "total", "desc": true }, "process": null, "active": false, "reach": null, "offset": 0, "limit": 50 },
     { "cmd": "network" },
     { "cmd": "proxy_for", "url": "https://example.com/" },
     { "cmd": "find_proxies" },
@@ -36,7 +37,7 @@
     { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 6, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 7, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
@@ -118,6 +119,18 @@
       "command_line": "chrome.exe --type=renderer", "loopback_bytes": 512, "down": [0, 10], "up": [0, 0]
     },
     { "evt": "exported", "rows": 600 },
+    {
+      "evt": "usage_rows",
+      "total": 2,
+      "offset": 0,
+      "rows": [
+        {
+          "name": "chrome.exe", "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+          "today": 52428800, "total": 3221225472, "down_bytes": 3114270720, "up_bytes": 106954752
+        },
+        { "name": "Windows Update (svchost.exe)", "path": null, "today": null, "total": 1048576, "down_bytes": 1048576, "up_bytes": 0 }
+      ]
+    },
     {
       "evt": "firewall_rows",
       "total": 3,

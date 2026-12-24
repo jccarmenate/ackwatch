@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.6 — unreleased
+## 0.2.6 — 2026-12-23
 
 - New **icon**: an N made of what goes down and what goes up. Its drawing is `crates/controller-app/assets/icon.svg`.
 

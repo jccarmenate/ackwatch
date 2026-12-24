@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.3 — unreleased
+## 0.2.3 — 2026-12-23
 
 - The application is now called **Net Controller**. The program is `net-controller.exe` and the crates, `controller-*`. The preferences start again from the defaults.
 - The on-screen speed takes a single line, less than half as tall: download, upload and the program using the most. Without administrator it only shows the speed.

@@ -3,7 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use controller_protocol::{
-    Column, Command, Decision, Event, ProcessKey, Query, Reach, RowState, Sort, View,
+    Column, Command, Decision, Event, ProcessKey, Query, Quota, Reach, RowState, Sort, View,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -54,6 +54,11 @@ pub enum Chosen {
         name: String,
         decision: Decision,
     },
+    /// Its quota is to be changed. This is the one it has.
+    Quota {
+        name: String,
+        quota: Option<Quota>,
+    },
     /// The panel with its details is no longer wanted.
     Close,
 }
@@ -70,6 +75,8 @@ pub struct Table {
     pub measured: bool,
     /// The firewall is on.
     pub can_block: bool,
+    /// Usage is being counted.
+    pub can_limit: bool,
     poll: Poll<(Query, Shape, Lang), Page>,
     top: f32,
     height: f32,
@@ -106,6 +113,7 @@ impl Table {
             reach: (view == View::Connections && process.is_none()).then_some(Reach::Internet),
             measured: true,
             can_block: false,
+            can_limit: false,
             poll: Poll::new(EVERY),
             top: 0.0,
             height: 0.0,
@@ -164,6 +172,14 @@ impl Table {
     /// The keys of the selected rows.
     pub fn selected(&self) -> impl Iterator<Item = &str> {
         self.selected.iter().map(|(id, _)| &**id)
+    }
+
+    /// To change the quota of the row with the focus.
+    pub fn quota(&self) -> Option<Chosen> {
+        let active = self.active.as_ref()?;
+        let line = line_at(self.poll.value()?, active.index)?;
+        let same = active.id.as_ref() == Some(&line.id);
+        same.then(|| limit(line))
     }
 
     /// It gets the keyboard on the next frame.
@@ -264,6 +280,12 @@ impl Table {
                     });
                 }
             }
+            if self.view == View::Usage {
+                let quota = item(ui, t.quota_menu, self.can_limit);
+                if quota.on_disabled_hover_text(t.quota_admin).clicked() {
+                    chosen = Some(limit(&line));
+                }
+            }
             let path = line.path.as_ref().filter(|_| own);
             if let Some(path) = path
                 && item(ui, t.menu_folder, true).clicked()
@@ -286,7 +308,8 @@ impl Table {
         if copy {
             self.copy(ui);
         }
-        if shown.is_none() {
+        // The dialog takes the keyboard: the row must not get it back when the menu closes.
+        if shown.is_none() || matches!(chosen, Some(Chosen::Quota { .. })) {
             self.menu = None;
         }
         // Back to the row, unless something else is about to take the keyboard.
@@ -622,6 +645,13 @@ impl Table {
     }
 }
 
+fn limit(line: &Line) -> Chosen {
+    Chosen::Quota {
+        name: line.id.clone(),
+        quota: line.quota,
+    }
+}
+
 fn state_mark(state: RowState, lang: Lang) -> Option<&'static str> {
     match state {
         RowState::Normal => None,
@@ -825,7 +855,7 @@ mod tests {
             (
                 View::Usage,
                 "Últimos 30 días",
-                "chrome.exe 50 MB 3 GB 2,9 GB 102 MB",
+                "chrome.exe 50 MB 3 GB 2,9 GB 102 MB 3 GB de 2 GB 30 días agotada",
             ),
             (
                 View::Usage,

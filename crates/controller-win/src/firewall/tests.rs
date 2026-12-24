@@ -125,6 +125,39 @@ fn live_blocks_tells_and_allows() {
     assert!(curl(OUTSIDE), "once removed, everything comes back");
 }
 
+/// A quota runs out in the middle of a download: it has to stop, not only the next one.
+#[test]
+#[ignore = "needs administrator and network; it downloads up to 5 MB"]
+fn live_blocking_stops_what_was_already_downloading() {
+    const LONG: &str = "https://speed.cloudflare.com/__down?bytes=50000000";
+    let mut wall = trial(Some(CURL));
+    wall.apply(&rules(Some(Decision::Allow))).unwrap();
+    let mut download = Command::new(CURL);
+    download.args([
+        "-s",
+        "-o",
+        "NUL",
+        "--limit-rate",
+        "500k",
+        "--max-time",
+        "60",
+    ]);
+    // Without data for 5 seconds, it gives up.
+    download.args(["--speed-limit", "1", "--speed-time", "5", LONG]);
+    let mut download = download.spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(4));
+    let started = download.try_wait().unwrap().is_none();
+    wall.apply(&rules(Some(Decision::Block))).unwrap();
+    std::thread::sleep(Duration::from_secs(10));
+    let ended = download.try_wait().unwrap();
+    let _ = download.kill();
+    let _ = download.wait();
+    wall.remove().unwrap();
+    assert!(started, "it was not downloading");
+    let code = ended.map(|status| status.code());
+    assert!(ended.is_some_and(|status| !status.success()), "{code:?}");
+}
+
 #[test]
 #[ignore = "needs administrator and network; for a few seconds only what was already open connects"]
 fn live_everything_is_blocked_but_what_is_allowed() {

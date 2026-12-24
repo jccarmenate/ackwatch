@@ -14,6 +14,11 @@ pub fn goes_by_services(name: &str, services: &[String]) -> bool {
     name.eq_ignore_ascii_case("svchost.exe") && !services.is_empty()
 }
 
+/// By the name in its account. Every service goes in the same file: blocking one is blocking all.
+pub fn can_be_cut(name: &str) -> bool {
+    !name.to_lowercase().contains("svchost.exe")
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProcessRow {
     pub key: ProcessKey,
@@ -81,6 +86,34 @@ pub struct UsageRow {
     pub total: u64,
     pub down_bytes: u64,
     pub up_bytes: u64,
+    pub quota: Option<Quota>,
+}
+
+impl UsageRow {
+    /// What counts for its quota.
+    pub fn against(&self, quota: Quota) -> Option<u64> {
+        match quota.period {
+            Period::Day => self.today,
+            Period::Month => Some(self.total),
+        }
+    }
+}
+
+/// How much an application may use, download plus upload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Quota {
+    pub bytes: u64,
+    pub period: Period,
+    /// On reaching it, besides telling, the firewall blocks it if it is on.
+    pub block: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Period {
+    Day,
+    /// The last 30 days.
+    Month,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,6 +134,8 @@ pub enum AppStatus {
     Pending,
     Allowed,
     Blocked,
+    /// Allowed, but its quota has run out.
+    OverQuota,
 }
 
 /// The domain name behind a remote address.

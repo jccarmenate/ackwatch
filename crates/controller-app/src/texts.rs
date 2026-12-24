@@ -58,6 +58,9 @@ texts! {
     blocked:
         "Bloqueado",
         "Blocked";
+    over_quota:
+        "Cuota agotada",
+        "Quota used up";
     fw_off:
         "El cortafuegos está apagado",
         "The firewall is off";
@@ -565,6 +568,96 @@ texts! {
     month_up:
         "Enviado (30 días)",
         "Sent (30 days)";
+    quota:
+        "Cuota",
+        "Quota";
+    quota_used:
+        "{used} de {limit}",
+        "{used} of {limit}";
+    quota_day:
+        "hoy",
+        "today";
+    quota_month:
+        "30 días",
+        "30 days";
+    quota_out:
+        "agotada",
+        "used up";
+    quota_out_tells:
+        "Ha llegado a su cuota. Solo se avisa: no se bloquea.",
+        "It has reached its quota. It only tells: it is not blocked.";
+    quota_out_blocks:
+        "Ha llegado a su cuota. Mientras el cortafuegos esté activado, queda bloqueado.",
+        "It has reached its quota. While the firewall is on, it stays blocked.";
+    quota_menu:
+        "Cuota…",
+        "Quota…";
+    quota_hint:
+        "Avisa, y si quieres bloquea, cuando una aplicación llega a un tope.",
+        "Tells you, and blocks if you want, when an application reaches a limit.";
+    quota_admin:
+        "Para poner cuotas hacen falta permisos de administrador: sin ellos no se cuenta el consumo.",
+        "Setting quotas needs administrator permissions: without them usage is not counted.";
+    quota_title:
+        "Cuota de {name}",
+        "Quota for {name}";
+    quota_amount:
+        "Cantidad",
+        "Amount";
+    quota_per_day:
+        "Al día",
+        "Per day";
+    quota_per_month:
+        "En los últimos 30 días",
+        "In the last 30 days";
+    quota_block:
+        "Bloquear al llegar",
+        "Block on reaching it";
+    quota_only_tells:
+        "Cuenta lo recibido más lo enviado. Al llegar, solo te avisa.",
+        "It counts received plus sent. On reaching it, it only tells you.";
+    quota_block_on:
+        "Al llegar, el cortafuegos lo bloquea hasta que vuelva a haber margen. Lo que hayas decidido sobre el programa no cambia.",
+        "On reaching it, the firewall blocks it until there is room again. What you decided about the program does not change.";
+    quota_block_off:
+        "El cortafuegos está desactivado: mientras siga así, solo te avisará.",
+        "The firewall is off: while it stays off, it only tells you.";
+    quota_service:
+        "Es un servicio de Windows: comparte programa con los demás y no se puede bloquear solo. Al llegar, te avisa.",
+        "It is a Windows service: it shares its program with the others and cannot be blocked alone. On reaching it, it tells you.";
+    quota_save:
+        "Guardar",
+        "Save";
+    quota_remove:
+        "Quitar la cuota",
+        "Remove the quota";
+    quota_saved:
+        "Cuota de {name}: {limit}",
+        "Quota for {name}: {limit}";
+    quota_removed:
+        "{name} ya no tiene cuota",
+        "{name} no longer has a quota";
+    quota_failed:
+        "No se pudo cambiar la cuota: {why}",
+        "The quota could not be changed: {why}";
+    quota_reached:
+        "{name} ha llegado a su cuota",
+        "{name} has reached its quota";
+    quota_cut_day:
+        "Queda bloqueado hasta mañana. Puedes cambiarlo en Consumo.",
+        "It stays blocked until tomorrow. You can change it in Usage.";
+    quota_cut_month:
+        "Queda bloqueado hasta que vuelva a haber margen. Puedes cambiarlo en Consumo.",
+        "It stays blocked until there is room again. You can change it in Usage.";
+    quota_not_cut:
+        "No se ha bloqueado: el cortafuegos está desactivado.",
+        "It was not blocked: the firewall is off.";
+    quota_told:
+        "Es solo un aviso: sigue conectado.",
+        "This is only a notice: it stays connected.";
+    quota_ok:
+        "Entendido",
+        "Got it";
     empty_usage:
         "Aquí aparece lo que gasta cada aplicación. Se cuenta mientras Net Controller está abierto como administrador.",
         "What each application uses appears here. It is counted while Net Controller is open as administrator.";

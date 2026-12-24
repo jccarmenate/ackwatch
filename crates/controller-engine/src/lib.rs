@@ -78,6 +78,19 @@ impl Engine {
             Command::PortCheck { port } => self.run(|runner| runner.check_port(port)),
             Command::FirewallStatus => self.guard(Guard::status),
             Command::Firewall(command) => self.guard(|guard| guard.command(command)),
+            Command::QuotaStatus => self.run(|runner| self.quotas(runner)),
+            Command::SetQuota { name, quota } => {
+                self.run(
+                    |runner| match runner.change(|monitor| monitor.set_quota(&name, quota)) {
+                        Ok(()) => self.quotas(runner),
+                        Err(refused) => refused,
+                    },
+                )
+            }
+            Command::QuotaSeen { name } => self.run(|runner| {
+                runner.change(|monitor| monitor.quota_seen(&name));
+                self.quotas(runner)
+            }),
             Command::Query(query) if query.view == View::Firewall => {
                 self.guard(|guard| guard.query(&query))
             }
@@ -91,6 +104,18 @@ impl Engine {
                 separator,
             } => self.export(&query, &path, separator),
         }
+    }
+
+    /// The monitor counts and the firewall blocks: here is where they meet.
+    fn quotas(&self, runner: &Runner) -> Event {
+        let (over, watching, mut notice) = runner.ask(|monitor, _| monitor.quotas());
+        if let Some(guard) = &self.guard {
+            guard.limit(over);
+            if let Some(notice) = &mut notice {
+                notice.blocked = notice.quota.block && guard.cuts(&notice.name);
+            }
+        }
+        Event::QuotaStatus { watching, notice }
     }
 
     fn ask(&self, question: impl FnOnce(&Monitor, u64) -> Event) -> Vec<Event> {

@@ -1,4 +1,5 @@
 use controller_engine::usage::Usage;
+use controller_protocol::{Period, Quota};
 
 fn shown(usage: &Usage, today: u32) -> Vec<(String, Option<u64>, u64)> {
     let rows = usage.rows(today).into_iter();
@@ -42,4 +43,80 @@ fn what_was_saved_adds_to_what_was_measured_meanwhile() {
     usage.merge(serde_json::from_str(&text).unwrap());
     assert_eq!(shown(&usage, 100), [("a.exe".into(), Some(13), 13)]);
     assert_eq!(usage.rows(100)[0].path.as_deref(), Some(r"C:\new\a.exe"));
+}
+
+const fn quota(bytes: u64, period: Period, block: bool) -> Option<Quota> {
+    Some(Quota {
+        bytes,
+        period,
+        block,
+    })
+}
+
+fn told(usage: &Usage, today: u32) -> Option<(String, u64)> {
+    let notice = usage.notice(today)?;
+    Some((notice.name, notice.used))
+}
+
+#[test]
+fn a_quota_tells_once_and_blocks_until_there_is_room_again() {
+    let mut usage = Usage::default();
+    usage.open(100);
+    usage.set_quota("a.exe", quota(10, Period::Day, true));
+    usage.add(100, "a.exe", None, (6, 3));
+    assert_eq!((told(&usage, 100), usage.over(100).len()), (None, 0));
+    usage.add(100, "a.exe", None, (0, 1));
+    assert_eq!(told(&usage, 100), Some(("a.exe".into(), 10)));
+    assert!(usage.over(100).contains("a.exe"));
+    usage.seen("a.exe", 100);
+    assert_eq!(told(&usage, 100), None);
+    assert!(usage.over(100).contains("a.exe"), "read, but still over");
+    // Another day, from zero: it is free, and it tells again.
+    usage.open(101);
+    assert!(usage.over(101).is_empty());
+    usage.add(101, "a.exe", None, (10, 0));
+    assert!(told(&usage, 101).is_some());
+    // More room, or no quota at all.
+    usage.set_quota("a.exe", quota(11, Period::Day, true));
+    assert!(usage.over(101).is_empty());
+    usage.set_quota("a.exe", quota(20, Period::Month, false));
+    assert_eq!(told(&usage, 101), Some(("a.exe".into(), 20)));
+    assert!(usage.over(101).is_empty(), "it only tells");
+    usage.set_quota("a.exe", None);
+    assert_eq!(told(&usage, 101), None);
+}
+
+#[test]
+fn a_monthly_quota_does_not_repeat_itself_every_day() {
+    let mut usage = Usage::default();
+    usage.open(100);
+    usage.add(100, "Big.exe", None, (50, 0));
+    usage.set_quota("Big.exe", quota(10, Period::Month, true));
+    usage.seen("Big.exe", 100);
+    for day in [101, 129] {
+        usage.open(day);
+        assert_eq!(told(&usage, day), None);
+        assert!(usage.over(day).contains("big.exe"));
+    }
+    usage.open(130);
+    assert!(usage.over(130).is_empty(), "that day no longer counts");
+}
+
+#[test]
+fn quotas_are_kept_and_what_was_saved_without_them_still_reads() {
+    let mut saved = Usage::default();
+    saved.open(100);
+    saved.set_quota("a.exe", quota(10, Period::Day, true));
+    let text = serde_json::to_string(&saved).unwrap();
+    let mut usage = Usage::default();
+    usage.open(100);
+    usage.merge(serde_json::from_str(&text).unwrap());
+    // Even if it has used nothing: otherwise it could not be removed.
+    let rows = usage.rows(100);
+    assert_eq!((&*rows[0].name, rows[0].total), ("a.exe", 0));
+    assert_eq!(rows[0].quota, quota(10, Period::Day, true));
+
+    let old = r#"{"days":{"100":{"a.exe":[10,1]}},"paths":{}}"#;
+    let old: Usage = serde_json::from_str(old).unwrap();
+    assert_eq!(shown(&old, 100), [("a.exe".into(), Some(11), 11)]);
 }

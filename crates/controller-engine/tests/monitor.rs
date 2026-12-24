@@ -661,7 +661,7 @@ fn each_application_has_its_account() {
     assert!(rows(&nothing).is_empty());
     let (csv, count) = monitor.csv(&query(View::Usage), ',', 0).unwrap();
     assert_eq!(count, 1);
-    assert!(csv.contains("name,today,total,down_bytes,up_bytes,path"));
+    assert!(csv.contains("name,today,total,down_bytes,up_bytes,quota,path"));
 }
 
 #[test]
@@ -760,6 +760,80 @@ fn the_account_survives_closing() {
     disk.broken = true;
     run(&disk);
     assert_eq!(total(&disk), Some(200));
+}
+
+#[test]
+fn quotas_are_only_set_while_measuring_and_with_sense() {
+    let quota = |bytes, block| Quota {
+        bytes,
+        period: Period::Day,
+        block,
+    };
+    let set = |name: &str, quota| Command::SetQuota {
+        name: name.into(),
+        quota: Some(quota),
+    };
+    let mut engine = Engine::with_monitor(Box::new(Counting(
+        FakeSystem(mpsc::channel().0),
+        Disk::default(),
+    )));
+    // It has been measured already.
+    let start = std::time::Instant::now();
+    let answer = loop {
+        let answer = engine.handle(set("chrome.exe", quota(100, true))).remove(0);
+        if matches!(
+            &answer,
+            Event::QuotaStatus {
+                notice: Some(_),
+                ..
+            }
+        ) {
+            break answer;
+        }
+        assert!(start.elapsed().as_secs() < 5, "{answer:?}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let Event::QuotaStatus { watching, notice } = answer else {
+        unreachable!()
+    };
+    let notice = notice.unwrap();
+    assert!(watching);
+    assert_eq!((&*notice.name, notice.used), ("chrome.exe", 100));
+    assert!(!notice.blocked, "there is no firewall");
+    let seen = Command::QuotaSeen {
+        name: "chrome.exe".into(),
+    };
+    let quiet = Event::QuotaStatus {
+        watching: true,
+        notice: None,
+    };
+    assert_eq!(engine.handle(seen), [quiet]);
+    for wrong in [
+        set("a.exe", quota(0, false)),
+        set("Windows Update (svchost.exe)", quota(1, true)),
+    ] {
+        let answer = engine.handle(wrong).remove(0);
+        assert!(
+            matches!(
+                &answer,
+                Event::Error {
+                    code: ErrorCode::BadRequest,
+                    ..
+                }
+            ),
+            "{answer:?}"
+        );
+    }
+
+    let mut monitor = monitor_with(BASIC);
+    let refused = monitor.set_quota("a.exe", Some(quota(1, false)));
+    assert!(matches!(
+        refused,
+        Err(Event::Error {
+            code: ErrorCode::Unavailable,
+            ..
+        })
+    ));
 }
 
 /// A fake system with a single process.

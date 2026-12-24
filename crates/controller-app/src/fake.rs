@@ -10,7 +10,7 @@ pub struct Fake {
     /// With a number, `process0`, `process1`… instead of the canonical processes.
     pub many: Option<u32>,
     pub unknown_process: bool,
-    /// What it answers to any firewall command.
+    /// What it answers to any firewall command and to any quota.
     pub refusal: Option<Event>,
 }
 
@@ -33,12 +33,17 @@ impl Fake {
                 message: String::new(),
             }];
         }
-        if let (Command::Firewall(_), Some(refusal)) = (&command, &self.refusal) {
+        if let (Command::Firewall(_) | Command::SetQuota { .. }, Some(refusal)) =
+            (&command, &self.refusal)
+        {
             return vec![refusal.clone()];
         }
         let fits = |event: &&Event| match &command {
             Command::FirewallStatus | Command::Firewall(_) => {
                 matches!(event, Event::Firewall(_))
+            }
+            Command::QuotaStatus | Command::SetQuota { .. } | Command::QuotaSeen { .. } => {
+                matches!(event, Event::QuotaStatus { .. })
             }
             Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
                 matches!(event, Event::Network(_))

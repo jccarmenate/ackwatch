@@ -1,9 +1,9 @@
 //! Which columns each view has and what goes in each cell.
 
 use controller_protocol::{
-    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, PortRow, ProcessKey,
-    ProcessRow, RowState, Scope, Signature, SignatureStatus, TcpState, UsageRow, View,
-    goes_by_services,
+    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, Period, PortRow,
+    ProcessKey, ProcessRow, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, UsageRow,
+    View, goes_by_services,
 };
 
 use crate::{
@@ -61,6 +61,7 @@ pub struct Line {
     /// The program's file name, and where it is.
     pub name: Option<String>,
     pub path: Option<String>,
+    pub quota: Option<Quota>,
     pub state: RowState,
     pub cells: Vec<Cell>,
 }
@@ -147,12 +148,14 @@ static PORTS: [ColumnDef; 6] = [
     column(Column::Pid, |t| t.pid, 80.0, true),
 ];
 
-static USAGE: [ColumnDef; 5] = [
-    column(Column::Name, |t| t.program, 300.0, false),
-    column(Column::Today, |t| t.today, 120.0, true),
-    column(Column::Total, |t| t.month, 150.0, true),
-    column(Column::DownBytes, |t| t.month_down, 170.0, true),
-    column(Column::UpBytes, |t| t.month_up, 170.0, true),
+// They fit in the narrowest window.
+static USAGE: [ColumnDef; 6] = [
+    column(Column::Name, |t| t.program, 240.0, false),
+    column(Column::Today, |t| t.today, 90.0, true),
+    column(Column::Total, |t| t.month, 140.0, true),
+    column(Column::DownBytes, |t| t.month_down, 150.0, true),
+    column(Column::UpBytes, |t| t.month_up, 150.0, true),
+    column(Column::Quota, |t| t.quota, 260.0, false),
 ];
 
 static FIREWALL: [ColumnDef; 7] = [
@@ -277,6 +280,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         process: Some(row.key),
         name: Some(row.name.clone()),
         path: row.path.clone(),
+        quota: None,
         state: row.state,
         cells: vec![
             Cell {
@@ -366,6 +370,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
+        quota: None,
         state: row.state,
         cells,
     }
@@ -399,8 +404,40 @@ fn port(row: PortRow, lang: Lang) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
+        quota: None,
         state: row.state,
         cells,
+    }
+}
+
+pub fn period(period: Period, t: &'static Texts) -> &'static str {
+    match period {
+        Period::Day => t.quota_day,
+        Period::Month => t.quota_month,
+    }
+}
+
+pub fn against(used: Option<u64>, quota: Quota, lang: Lang) -> String {
+    let text = lang.t().quota_used.replace("{used}", &bytes(used, lang));
+    text.replace("{limit}", &bytes(Some(quota.bytes), lang))
+}
+
+fn quota(row: &UsageRow, lang: Lang) -> Cell {
+    let t = lang.t();
+    let Some(quota) = row.quota else {
+        return Cell::default();
+    };
+    let used = row.against(quota);
+    let out = used.is_some_and(|used| used >= quota.bytes);
+    let help = match quota.block {
+        true => t.quota_out_blocks,
+        false => t.quota_out_tells,
+    };
+    Cell {
+        note: period(quota.period, t).into(),
+        mark: out.then_some(t.quota_out),
+        help: out.then_some(help),
+        ..against(used, quota, lang).into()
     }
 }
 
@@ -411,12 +448,14 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
         bytes(Some(row.total), lang).into(),
         bytes(Some(row.down_bytes), lang).into(),
         bytes(Some(row.up_bytes), lang).into(),
+        quota(&row, lang),
     ];
     Line {
         id: row.name.clone(),
         process: None,
         name: Some(row.name),
         path: row.path,
+        quota: row.quota,
         state: RowState::Normal,
         cells,
     }
@@ -428,6 +467,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         AppStatus::Pending => t.pending,
         AppStatus::Allowed => t.allowed,
         AppStatus::Blocked => t.blocked,
+        AppStatus::OverQuota => t.over_quota,
     };
     let remote = row.remote.as_ref();
     let last = row.last_ms.map(|last| age(last, now_ms));
@@ -446,6 +486,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         process: None,
         name: Some(row.name),
         path,
+        quota: None,
         state: RowState::Normal,
     }
 }

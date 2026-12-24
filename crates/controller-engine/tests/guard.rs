@@ -1,6 +1,7 @@
 //! The running firewall, with a fake Windows.
 
 use std::{
+    collections::BTreeSet,
     io,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -297,6 +298,68 @@ fn what_cannot_be_applied_is_not_kept() {
         assert_eq!(world.saved, allowed(&[OLD]));
         assert_eq!(world.applied, Some(allowed(&[OLD])), "{broken}");
     }
+}
+
+#[test]
+fn a_quota_blocks_without_touching_the_decision() {
+    let wall = world(|world| world.saved = allowed(&[OLD, NEW, r"C:\curl.exe"]));
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    let decision = |path| {
+        let world = wall.0.lock().unwrap();
+        let applied = world.applied.as_ref().unwrap().find(path).unwrap().decision;
+        (applied, world.saved.find(path).unwrap().decision)
+    };
+    let applies = || wall.0.lock().unwrap().applies;
+    let over = BTreeSet::from(["discord.exe".to_string()]);
+    guard.limit(over.clone());
+    // Every version: the account is one.
+    for path in [OLD, NEW] {
+        assert_eq!(decision(path), (Decision::Block, Decision::Allow));
+    }
+    assert_eq!(decision(r"C:\curl.exe"), (Decision::Allow, Decision::Allow));
+    assert!(guard.cuts("Discord.exe") && !guard.cuts("curl.exe"));
+    let shown = |status| {
+        let rows = rows(&guard, &query());
+        rows.iter().filter(|row| row.status == status).count()
+    };
+    assert_eq!(
+        (shown(AppStatus::OverQuota), shown(AppStatus::Allowed)),
+        (2, 1)
+    );
+    let before = applies();
+    guard.limit(over);
+    assert_eq!(applies(), before, "nothing new to put");
+    // Another change does not let it out.
+    status(guard.command(decide(r"C:\curl.exe", Decision::Block)));
+    assert_eq!(decision(NEW).0, Decision::Block);
+
+    guard.limit(BTreeSet::new());
+    assert_eq!(decision(NEW), (Decision::Allow, Decision::Allow));
+    assert!(!guard.cuts("Discord.exe"));
+}
+
+#[test]
+fn a_quota_puts_nothing_with_the_firewall_off() {
+    let wall = world(|_| {});
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    guard.limit(BTreeSet::from(["discord.exe".to_string()]));
+    assert!(!guard.cuts("Discord.exe"));
+    assert_eq!(wall.0.lock().unwrap().applies, 0);
+}
+
+#[test]
+fn a_quota_that_could_not_be_put_is_tried_again() {
+    let wall = world(|world| world.saved = allowed(&[NEW]));
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    let over = || BTreeSet::from(["discord.exe".to_string()]);
+    wall.0.lock().unwrap().apply_fails = true;
+    guard.limit(over());
+    assert!(!guard.cuts("Discord.exe"), "it must not say it blocks");
+    wall.0.lock().unwrap().apply_fails = false;
+    guard.limit(over());
+    assert!(guard.cuts("Discord.exe"));
 }
 
 #[test]

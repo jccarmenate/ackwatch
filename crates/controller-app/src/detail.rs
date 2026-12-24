@@ -197,13 +197,16 @@ impl Detail {
                             Some(AppStatus::Allowed) => t.allowed,
                             Some(AppStatus::Blocked) => t.blocked,
                             Some(AppStatus::Pending) => t.pending,
+                            Some(AppStatus::OverQuota) => t.over_quota,
                             None => t.rule_none,
                         });
                         for (decision, done, text) in [
                             (Decision::Allow, AppStatus::Allowed, t.fw_allow),
                             (Decision::Block, AppStatus::Blocked, t.fw_block),
                         ] {
-                            if rule == Some(done) {
+                            // Allowing it again would not give it more quota.
+                            let over = rule == Some(AppStatus::OverQuota);
+                            if rule == Some(done) || over && decision == Decision::Allow {
                                 continue;
                             }
                             let button = ui.add_enabled(firewall.available, Button::new(text));

@@ -8,8 +8,8 @@ use std::{
 use controller_protocol::{
     AdapterRow, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy,
     NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
-    ProxySetting, Query, Reach, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess,
-    UsageRow, View,
+    ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature, SignatureStatus,
+    TcpState, TopProcess, UsageRow, View, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -293,6 +293,35 @@ impl Monitor {
 
     pub fn usage(&self) -> &Usage {
         &self.usage
+    }
+
+    /// Without administrator what is used is not known, nor could the quota be kept.
+    pub fn set_quota(&mut self, name: &str, quota: Option<Quota>) -> Result<(), Event> {
+        let refuse = |code, message: &str| {
+            Err(Event::Error {
+                code,
+                message: message.into(),
+            })
+        };
+        if self.coverage.level != Level::Full {
+            return refuse(ErrorCode::Unavailable, "traffic is not being measured");
+        }
+        if quota.is_some_and(|quota| quota.bytes == 0 || quota.block && !can_be_cut(name)) {
+            return refuse(ErrorCode::BadRequest, "that quota cannot be kept");
+        }
+        self.usage.set_quota(name, quota);
+        Ok(())
+    }
+
+    pub fn quota_seen(&mut self, name: &str) {
+        self.usage.seen(name, self.today);
+    }
+
+    /// Which applications have to be blocked, and what there is to tell.
+    pub fn quotas(&self) -> (BTreeSet<String>, bool, Option<QuotaNotice>) {
+        let watching = self.coverage.level == Level::Full && self.usage.has_quotas();
+        let notice = self.usage.notice(self.today).filter(|_| watching);
+        (self.usage.over(self.today), watching, notice)
     }
 
     /// Closes the seconds that have passed and removes what has expired.
@@ -1015,12 +1044,14 @@ impl Table for UsageTable {
         Column::Total,
         Column::DownBytes,
         Column::UpBytes,
+        Column::Quota,
         Column::Path,
     ];
 
     fn cell(&self, row: &Self::Item, column: Column) -> Option<Cell> {
         match column {
             Column::Name => Some(Cell::text(&row.name)),
+            Column::Quota => row.quota.map(|quota| Cell::Number(quota.bytes)),
             Column::Today => row.today.map(Cell::Number),
             Column::Total => Some(Cell::Number(row.total)),
             Column::DownBytes => Some(Cell::Number(row.down_bytes)),

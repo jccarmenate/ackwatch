@@ -2,7 +2,7 @@
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     net::SocketAddr,
 };
 
@@ -73,6 +73,8 @@ struct Seen {
 #[derive(Default)]
 pub struct Firewall {
     pub rules: Rules,
+    /// Programs whose quota has run out, by file name in lowercase.
+    pub over: BTreeSet<String>,
     /// By lowercase path.
     seen: HashMap<String, Seen>,
     arrived: u64,
@@ -147,6 +149,19 @@ impl Firewall {
             rules,
             ..Self::default()
         }
+    }
+
+    fn is_over(&self, app: &App) -> bool {
+        app.decision == Decision::Allow && self.over.contains(&key(file_name(&app.path)))
+    }
+
+    /// What was decided, without those whose quota has run out.
+    pub fn in_force(&self) -> Rules {
+        let mut rules = self.rules.clone();
+        for app in rules.apps.iter_mut().filter(|app| self.is_over(app)) {
+            app.decision = Decision::Block;
+        }
+        rules
     }
 
     /// `true` the first time it is seen: its signature must be checked and reported with `verified`.
@@ -268,6 +283,7 @@ impl Firewall {
     pub(crate) fn select(&self, query: &Query) -> Result<Vec<FirewallRow>, Event> {
         let decided = self.rules.apps.iter().map(|app| {
             let status = match app.decision {
+                _ if self.is_over(app) => AppStatus::OverQuota,
                 Decision::Allow => AppStatus::Allowed,
                 Decision::Block => AppStatus::Blocked,
             };

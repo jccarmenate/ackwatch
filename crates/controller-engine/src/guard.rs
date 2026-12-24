@@ -1,6 +1,7 @@
 //! The running firewall: joins the decisions with the system filters.
 
 use std::{
+    collections::BTreeSet,
     io,
     sync::{Arc, Mutex, mpsc},
     thread::{self, JoinHandle},
@@ -93,6 +94,18 @@ impl Guard {
         let shared = lock(&self.shared);
         let rows = shared.firewall.select(query)?;
         Ok((view::csv(&AppTable, &rows, separator), rows.len() as u32))
+    }
+
+    /// The programs whose quota has run out, by file name in lowercase. If they could not be
+    /// blocked, it is tried again the next time.
+    pub fn limit(&self, over: BTreeSet<String>) {
+        lock(&self.shared).limit(over);
+    }
+
+    /// Whether it is being blocked for its quota.
+    pub fn cuts(&self, name: &str) -> bool {
+        let shared = lock(&self.shared);
+        shared.working() && shared.firewall.over.contains(&name.to_lowercase())
     }
 
     pub fn command(&self, command: FirewallCommand) -> Event {
@@ -196,9 +209,20 @@ impl Shared {
         done
     }
 
+    fn limit(&mut self, over: BTreeSet<String>) {
+        if self.firewall.over == over {
+            return;
+        }
+        let before = std::mem::replace(&mut self.firewall.over, over);
+        if self.working() && self.put().is_err() {
+            self.firewall.over = before;
+            self.problem = Some(FirewallProblem::Filters);
+        }
+    }
+
     fn put(&mut self) -> io::Result<()> {
         match self.firewall.rules.on {
-            true => self.wall.apply(&self.firewall.rules),
+            true => self.wall.apply(&self.firewall.in_force()),
             false => self.wall.remove(),
         }
     }

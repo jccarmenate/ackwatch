@@ -14,6 +14,7 @@ mod network;
 mod notice;
 mod overlay;
 mod poll;
+mod quota;
 mod settings;
 mod table;
 mod texts;
@@ -31,7 +32,7 @@ use std::{
 };
 
 use controller_engine::Engine;
-use controller_protocol::{Command, FirewallCommand, FirewallStatus, Query};
+use controller_protocol::{Command, Event, FirewallStatus, Query, QuotaNotice};
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
@@ -76,11 +77,13 @@ struct App {
     /// destroying a secondary window ends the program.
     overlay: Option<Overlay>,
     firewall: Poll<(), FirewallStatus>,
+    /// Whether there are quotas to keep an eye on, and what to tell about them.
+    quotas: Poll<(), (bool, Option<QuotaNotice>)>,
     notices: Notices,
     /// The notice window, which is not destroyed either.
     card: Option<Card>,
     /// Where the answers given in it arrive.
-    answers: (Sender<FirewallCommand>, Receiver<FirewallCommand>),
+    answers: (Sender<Command>, Receiver<Command>),
     started: Instant,
     /// What is being saved, while the file is being chosen.
     saving: Option<(Query, Receiver<Option<PathBuf>>)>,
@@ -210,33 +213,44 @@ impl App {
         desktop::keep_in_background(NOTICE);
     }
 
-    /// Asks the firewall whether there is anything to notify.
+    /// Asks the engine whether there is anything to notify. For the quotas, asking is also what
+    /// keeps them.
     fn guard(&mut self, ctx: &Context) {
         let ask = &mut |command| self.engine.handle(command);
         let before = self.notices.shown.clone();
         for order in self.answers.1.try_iter() {
-            let failed = firewall::command(&mut *ask, order).is_err();
+            let answer = ask(order).pop();
             if let Some(shown) = &mut self.notices.shown {
-                shown.failed = failed;
+                shown.failed = matches!(answer, None | Some(Event::Error { .. }));
             }
             self.firewall = Poll::new(FIREWALL_EVERY);
+            self.quotas = Poll::new(FIREWALL_EVERY);
         }
         let now = Instant::now();
         let time = now.duration_since(self.started).as_secs_f64();
         self.firewall
             .refresh((), time, |()| firewall::status(&mut *ask));
+        self.quotas
+            .refresh((), time, |()| match ask(Command::QuotaStatus).pop()? {
+                Event::QuotaStatus { watching, notice } => Some((watching, notice)),
+                _ => None,
+            });
+        let quota = self.quotas.value();
+        let quota = quota.and_then(|(_, notice)| notice.as_ref());
         let Some(status) = self.firewall.value() else {
             return;
         };
-        if let Some(order) = self.notices.update(status, desktop::fullscreen, now) {
-            let _ = firewall::command(ask, order);
+        let over = self.notices.update(status, quota, desktop::fullscreen, now);
+        if let Some(order) = over {
+            let _ = ask(order);
             self.firewall = Poll::new(FIREWALL_EVERY);
+            self.quotas = Poll::new(FIREWALL_EVERY);
         }
         if self.notices.shown == before {
             return;
         }
-        let path = |shown: &Option<Shown>| shown.as_ref().map(|shown| shown.notice.path.clone());
-        if self.notices.shown.is_some() && path(&self.notices.shown) != path(&before) {
+        let which = |shown: &Option<Shown>| shown.as_ref().map(|shown| shown.news.dismiss());
+        if self.notices.shown.is_some() && which(&self.notices.shown) != which(&before) {
             desktop::chime();
         }
         // Also with everything else hidden.
@@ -263,10 +277,11 @@ impl eframe::App for App {
         }
         self.guard(ctx);
         if ctx.input(|input| input.viewport().close_requested()) && !self.desk.quit {
-            // With the firewall on it has to keep going to be able to notify.
+            // With the firewall on, or with quotas, it has to keep going to be able to notify.
             let status = self.firewall.value();
             let guarding = status.is_some_and(|status| status.on && status.available);
-            let busy = self.settings.overlay || guarding;
+            let watching = self.quotas.value().is_some_and(|(watching, _)| *watching);
+            let busy = self.settings.overlay || guarding || watching;
             self.desk.closed(busy, self.tray.is_some());
             if !self.desk.quit {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -402,6 +417,7 @@ fn main() -> eframe::Result {
                 tray,
                 overlay: None,
                 firewall: Poll::new(FIREWALL_EVERY),
+                quotas: Poll::new(FIREWALL_EVERY),
                 notices: Notices::default(),
                 card: None,
                 answers: channel(),

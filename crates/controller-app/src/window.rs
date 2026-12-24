@@ -5,7 +5,7 @@ use controller_protocol::{
     TopProcess, View,
 };
 use eframe::egui::{
-    Align, CentralPanel, Frame, Key, Label, Layout, Margin, Modifiers, Panel, Popup,
+    Align, Button, CentralPanel, Frame, Key, Label, Layout, Margin, Modifiers, Panel, Popup,
     PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle,
     ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
@@ -16,13 +16,16 @@ use crate::{
     chart::{self, Chart},
     detail::Detail,
     firewall::{self, Firewall},
+    format::bytes,
     look::{palette, signs},
     network::Network,
     overlay,
     poll::Poll,
+    quota::{Answer, Dialog},
     settings::{List, Settings},
     table::{Ask, Chosen, Table},
     texts::{Lang, Texts},
+    views::period,
 };
 
 const VIEWS: [View; 6] = [
@@ -57,6 +60,7 @@ pub struct Window {
     filter: String,
     status: Poll<(), Event>,
     detail: Option<Detail>,
+    quota: Option<Dialog>,
     chart: Chart,
     pub message: String,
     /// What the right side of the bar took up in the previous frame.
@@ -85,6 +89,7 @@ impl Window {
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
             detail: None,
+            quota: None,
             chart: Chart::default(),
             message: String::new(),
             right: 0.0,
@@ -168,6 +173,7 @@ impl Window {
         // What has been counted before is still known.
         table.measured = self.view == View::Usage || status.level != Some(Level::Basic);
         table.can_block = self.firewall.active();
+        table.can_limit = status.level == Some(Level::Full);
         // An application may be many processes, or none by now.
         let side = (self.view != View::Usage).then(|| {
             Panel::right("side")
@@ -179,6 +185,23 @@ impl Window {
                 .inner
         });
         let table = &mut self.tables[self.view as usize];
+        let mut asked = None;
+        if self.view == View::Usage {
+            let row = Frame::new().fill(colors.paper);
+            let row = row.inner_margin(Margin::symmetric(12, 6));
+            Panel::top("quota").frame(row).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let quota = table.quota().filter(|_| table.can_limit);
+                    let button = ui.add_enabled(quota.is_some(), Button::new(t.quota_menu));
+                    asked = quota.filter(|_| button.clicked());
+                    let hint = match table.can_limit {
+                        true => t.quota_hint,
+                        false => t.quota_admin,
+                    };
+                    ui.colored_label(colors.quiet, hint);
+                });
+            });
+        }
         if matches!(self.view, View::Processes | View::Connections) {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
@@ -212,7 +235,10 @@ impl Window {
                 table.show(ui, &mut *ask, &self.filter, settings.lang)
             });
         settings.list = table.list;
-        match side.flatten().or(chosen.inner) {
+        match side.flatten().or(asked).or(chosen.inner) {
+            Some(Chosen::Quota { name, quota }) => {
+                self.quota = Some(Dialog::new(name, quota, settings.lang));
+            }
             Some(Chosen::Open(process)) => self.detail = Some(Detail::new(process, true)),
             Some(Chosen::Close) => {
                 self.detail = None;
@@ -241,14 +267,49 @@ impl Window {
                     Decision::Block => t.menu_blocked,
                 };
                 let order = FirewallCommand::Decide { path, decision };
-                self.message = match firewall::command(ask, order) {
+                self.message = match firewall::command(&mut *ask, order) {
                     Ok(_) => done.replace("{name}", &name),
                     Err(why) => t.fw_failed.replace("{why}", &why),
                 };
             }
             None => {}
         }
+        self.limit(ui, ask, settings.lang);
         action
+    }
+
+    /// The dialog of the quota, if it is open.
+    fn limit(&mut self, ui: &Ui, ask: Ask, lang: Lang) {
+        let active = self.firewall.active();
+        let Some(dialog) = &mut self.quota else {
+            return;
+        };
+        let Some(answer) = dialog.show(ui, active, lang) else {
+            return;
+        };
+        let name = std::mem::take(&mut dialog.name);
+        self.quota = None;
+        self.tables[View::Usage as usize].take_focus();
+        let Answer::Set(quota) = answer else {
+            return;
+        };
+        let t = lang.t();
+        let done = match quota {
+            Some(quota) => {
+                let limit = bytes(Some(quota.bytes), lang);
+                let limit = format!("{limit}, {}", period(quota.period, t));
+                t.quota_saved.replace("{limit}", &limit)
+            }
+            None => t.quota_removed.into(),
+        };
+        let order = Command::SetQuota {
+            name: name.clone(),
+            quota,
+        };
+        self.message = match ask(order).into_iter().next() {
+            Some(Event::Error { message, .. }) => t.quota_failed.replace("{why}", &message),
+            _ => done.replace("{name}", &name),
+        };
     }
 
     /// About the chosen program, and the traffic below: its own or the whole machine's.
@@ -724,6 +785,103 @@ mod tests {
         };
         assert_eq!((query.view, query.sort), (View::Usage, Some(largest)));
         assert!(!query.active);
+    }
+
+    fn quotas_set(harness: &Harness<Stage>) -> Vec<Option<controller_protocol::Quota>> {
+        let asked = harness.state().fake.asked.iter();
+        let quotas = asked.filter_map(|command| match command {
+            Command::SetQuota { quota, .. } => Some(*quota),
+            _ => None,
+        });
+        quotas.collect()
+    }
+
+    #[test]
+    fn a_quota_is_set_changed_and_removed() {
+        let quota = |bytes, period, block| {
+            Some(controller_protocol::Quota {
+                bytes,
+                period,
+                block,
+            })
+        };
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Consumo");
+        // With the button, for the row that has one.
+        harness.get_by_label_contains("chrome.exe 50 MB").click();
+        harness.run_steps(4);
+        click(&mut harness, "Cuota…");
+        harness.get_by_label("Cuota de chrome.exe");
+        harness.get_by_label_contains("Lo que hayas decidido");
+        click(&mut harness, "MB");
+        click(&mut harness, "Al día");
+        click(&mut harness, "Bloquear al llegar");
+        harness.get_by_label_contains("solo te avisa");
+        click(&mut harness, "Guardar");
+        assert!(harness.query_by_label("Cuota de chrome.exe").is_none());
+        harness.get_by_label("Cuota de chrome.exe: 2 MB, hoy");
+        menu(&mut harness, "chrome.exe 50 MB", "Cuota…");
+        click(&mut harness, "Quitar la cuota");
+        harness.get_by_label("chrome.exe ya no tiene cuota");
+        // With the keyboard, for one without it, which cannot be blocked.
+        menu(&mut harness, "Windows Update (svchost.exe)", "Cuota…");
+        harness.get_by_label_contains("no se puede bloquear solo");
+        assert!(harness.query_by_label("Quitar la cuota").is_none());
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        harness.get_by_label("Cuota de Windows Update (svchost.exe)");
+        harness.get_by_label("Cantidad").type_text("1,5");
+        harness.run_steps(3);
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        let set = [
+            quota(2 << 20, controller_protocol::Period::Day, false),
+            None,
+            quota(3 << 29, controller_protocol::Period::Day, false),
+        ];
+        assert_eq!(quotas_set(&harness), set);
+    }
+
+    #[test]
+    fn a_quota_can_be_left_alone_and_its_failure_is_told() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Consumo");
+        menu(&mut harness, "chrome.exe 50 MB", "Cuota…");
+        harness.key_press(Key::Escape);
+        harness.run_steps(4);
+        assert!(harness.query_by_label("Cuota de chrome.exe").is_none());
+        menu(&mut harness, "chrome.exe 50 MB", "Cuota…");
+        harness.get_by_label("Cancelar").focus();
+        harness.run_steps(2);
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        assert!(harness.query_by_label("Cuota de chrome.exe").is_none());
+        assert_eq!(quotas_set(&harness), []);
+        harness.state_mut().fake.refusal = Some(Event::Error {
+            code: ErrorCode::Unavailable,
+            message: "no".into(),
+        });
+        menu(&mut harness, "chrome.exe 50 MB", "Cuota…");
+        click(&mut harness, "Guardar");
+        harness.get_by_label("No se pudo cambiar la cuota: no");
+    }
+
+    #[test]
+    fn without_measuring_no_quota_can_be_set() {
+        let mut harness = stage(basic(BasicReason::NotElevated));
+        click(&mut harness, "Consumo");
+        harness.get_by_label_contains("Para poner cuotas");
+        menu(&mut harness, "chrome.exe 50 MB", "Cuota…");
+        assert!(harness.query_by_label("Cuota de chrome.exe").is_none());
+    }
+
+    #[test]
+    fn usage_fits_in_the_smallest_window() {
+        let mut harness = stage(Fake::default());
+        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        click(&mut harness, "Consumo");
+        let row = harness.get_by_label_contains("chrome.exe 50 MB").rect();
+        assert!(row.right() <= MIN_SIZE[0], "{row}");
     }
 
     #[test]

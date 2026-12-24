@@ -1,8 +1,9 @@
-//! How much each application has used the network, day by day. No destinations.
+//! How much each application has used the network, day by day, and how much it may. No
+//! destinations.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use controller_protocol::UsageRow;
+use controller_protocol::{Period, Quota, QuotaNotice, UsageRow};
 use serde::{Deserialize, Serialize};
 
 /// How many are kept, with today.
@@ -16,6 +17,17 @@ pub struct Usage {
     days: BTreeMap<u32, BTreeMap<String, (u64, u64)>>,
     /// Where each one was last seen.
     paths: BTreeMap<String, String>,
+    /// And the day its notice was read.
+    #[serde(default)]
+    quotas: BTreeMap<String, (Quota, Option<u32>)>,
+}
+
+/// How many days it covers, with today.
+fn days(period: Period) -> u32 {
+    match period {
+        Period::Day => 1,
+        Period::Month => DAYS,
+    }
 }
 
 impl Usage {
@@ -52,12 +64,68 @@ impl Usage {
         for (name, path) in saved.paths {
             self.paths.entry(name).or_insert(path);
         }
+        for (name, quota) in saved.quotas {
+            self.quotas.entry(name).or_insert(quota);
+        }
+    }
+
+    pub fn set_quota(&mut self, name: &str, quota: Option<Quota>) {
+        match quota {
+            Some(quota) => drop(self.quotas.insert(name.into(), (quota, None))),
+            None => drop(self.quotas.remove(name)),
+        }
+    }
+
+    pub fn has_quotas(&self) -> bool {
+        !self.quotas.is_empty()
+    }
+
+    /// Its notice has been read. It comes back once what was used then no longer counts.
+    pub fn seen(&mut self, name: &str, today: u32) {
+        if let Some((_, seen)) = self.quotas.get_mut(name) {
+            *seen = Some(today);
+        }
+    }
+
+    /// The quotas that have run out, with what has been used.
+    fn reached(&self, today: u32) -> impl Iterator<Item = (&String, u64, Quota, Option<u32>)> {
+        self.quotas
+            .iter()
+            .filter_map(move |(name, &(quota, seen))| {
+                let first = today.saturating_sub(days(quota.period) - 1);
+                let used = self.days.range(first..=today);
+                let used = used.filter_map(|(_, apps)| apps.get(name));
+                let used = used.map(|(down, up)| down + up).sum();
+                (used >= quota.bytes).then_some((name, used, quota, seen))
+            })
+    }
+
+    /// Those to be blocked, in lowercase.
+    pub fn over(&self, today: u32) -> BTreeSet<String> {
+        let blocked = self.reached(today).filter(|(_, _, quota, _)| quota.block);
+        blocked.map(|(name, ..)| name.to_lowercase()).collect()
+    }
+
+    /// The next one to tell. It is not known here whether it could be blocked.
+    pub fn notice(&self, today: u32) -> Option<QuotaNotice> {
+        let unread = |&(_, _, quota, seen): &(&String, u64, Quota, Option<u32>)| {
+            seen.is_none_or(|day| day + days(quota.period) <= today)
+        };
+        let (name, used, quota, _) = self.reached(today).find(unread)?;
+        Some(QuotaNotice {
+            name: name.clone(),
+            used,
+            quota,
+            blocked: false,
+        })
     }
 
     /// By name.
     pub fn rows(&self, today: u32) -> Vec<UsageRow> {
         let measured = self.days.get(&today);
-        let mut all: BTreeMap<&String, (u64, u64)> = BTreeMap::new();
+        // Those with a quota too: otherwise it could not be removed.
+        let mut all: BTreeMap<&String, (u64, u64)> =
+            self.quotas.keys().map(|name| (name, (0, 0))).collect();
         for (_, apps) in self.days.range(today.saturating_sub(DAYS - 1)..=today) {
             for (name, (down, up)) in apps {
                 let sum = all.entry(name).or_default();
@@ -72,6 +140,7 @@ impl Usage {
             total: down_bytes + up_bytes,
             down_bytes,
             up_bytes,
+            quota: self.quotas.get(name).map(|(quota, _)| *quota),
         };
         all.into_iter().map(row).collect()
     }

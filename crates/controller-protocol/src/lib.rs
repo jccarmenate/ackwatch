@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub use network::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -46,6 +46,17 @@ pub enum Command {
     },
     FirewallStatus,
     Firewall(FirewallCommand),
+    /// It also puts in force the quotas that have run out: whoever wants them kept asks often.
+    QuotaStatus,
+    /// Without `quota`, it is removed. Both answer like `QuotaStatus`.
+    SetQuota {
+        name: String,
+        quota: Option<Quota>,
+    },
+    /// Its notice has been read.
+    QuotaSeen {
+        name: String,
+    },
 }
 
 /// They answer with the resulting state, or with an error and everything as it was.
@@ -141,6 +152,7 @@ pub enum Column {
     Today,
     /// The same, in the last 30 days.
     Total,
+    Quota,
 }
 
 // u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.
@@ -199,6 +211,11 @@ pub enum Event {
         rows: Vec<FirewallRow>,
     },
     Firewall(Box<FirewallStatus>),
+    QuotaStatus {
+        /// There are quotas and traffic is measured: closing the program would stop counting.
+        watching: bool,
+        notice: Option<QuotaNotice>,
+    },
     Network(Box<NetworkStatus>),
     PortCheck {
         port: u16,
@@ -278,6 +295,16 @@ pub struct Notice {
     pub inbound: bool,
     /// How many are waiting behind it.
     pub more: u32,
+}
+
+/// An application that has reached its quota.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuotaNotice {
+    pub name: String,
+    pub used: u64,
+    pub quota: Quota,
+    /// The firewall is blocking it for this.
+    pub blocked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

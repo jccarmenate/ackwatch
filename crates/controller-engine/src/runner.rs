@@ -87,6 +87,10 @@ impl Runner {
         question(&lock(&self.monitor), self.clock.now_ms())
     }
 
+    pub fn change<T>(&self, edit: impl FnOnce(&mut Monitor) -> T) -> T {
+        edit(&mut lock(&self.monitor))
+    }
+
     /// On its own thread: Windows may have to download the instructions.
     pub fn look_up(&self, url: String) {
         // As it is written in a browser.

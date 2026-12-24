@@ -39,6 +39,15 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] `net-controller.exe --desactivar-cortafuegos`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.
 - [ ] Turn it off from the tab: the same.
 
+## Quotas
+
+As administrator, in Usage:
+
+- [ ] With the firewall off, give `curl.exe` 5 MB per day with *Block on reaching it* and download 10 MB: the notice says it was not blocked, once.
+- [ ] With it on, the same during a long download: the notice appears, the download stops, and the Firewall tab says *Quota used up*. Remove the quota: it connects again.
+- [ ] Close the window with a quota set: the icon stays, and it keeps counting.
+- [ ] Close it completely and open it again: the quota is still there, and what was already told is not told again.
+
 ## Data
 
 - [ ] Download a file of known size with `curl.exe`: the bytes received match, within 1%.

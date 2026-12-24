@@ -1,14 +1,16 @@
-//! The notice that a program wants to connect.
+//! The notices: a program wants to connect, or has reached its quota.
 
 use std::time::{Duration, Instant};
 
-use controller_protocol::{Decision, FirewallCommand, FirewallStatus, Notice};
+use controller_protocol::{
+    Command, Decision, FirewallCommand, FirewallStatus, Notice, Period, QuotaNotice,
+};
 use eframe::egui::{Button, Color32, Frame, Label, Margin, RichText, Ui, Vec2, vec2};
 
 use crate::{look::DARK, texts::Lang, views};
 
 pub const SIZE: Vec2 = vec2(360.0, 162.0);
-/// Without an answer, it goes away and the program stays blocked.
+/// Without an answer, it goes away. If it wanted to connect, it stays blocked.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// It cannot be answered right after it appears: the click was meant for something else.
 const CARE: Duration = Duration::from_millis(500);
@@ -19,9 +21,27 @@ pub struct Notices {
     pub shown: Option<Shown>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum News {
+    Connect(Notice),
+    Quota(QuotaNotice),
+}
+
+impl News {
+    /// What to tell the engine so that it goes away. It is also what tells one from another.
+    pub fn dismiss(&self) -> Command {
+        match self {
+            News::Connect(Notice { path, .. }) => {
+                Command::Firewall(FirewallCommand::Later { path: path.clone() })
+            }
+            News::Quota(QuotaNotice { name, .. }) => Command::QuotaSeen { name: name.clone() },
+        }
+    }
+}
+
 #[derive(Clone, PartialEq)]
 pub struct Shown {
-    pub notice: Notice,
+    pub news: News,
     pub since: Instant,
     /// It was answered and could not be applied.
     pub failed: bool,
@@ -32,28 +52,32 @@ impl Notices {
     pub fn update(
         &mut self,
         status: &FirewallStatus,
+        quota: Option<&QuotaNotice>,
         busy: impl FnOnce() -> bool,
         now: Instant,
-    ) -> Option<FirewallCommand> {
-        let notice = status.notice.as_ref();
-        let notice = notice.filter(|_| status.on && status.available);
-        let Some(notice) = notice.filter(|_| !busy()) else {
+    ) -> Option<Command> {
+        let asking = status.notice.clone().map(News::Connect);
+        let asking = asking.filter(|_| status.on && status.available);
+        // First, whoever is waiting for an answer.
+        let news = asking.or(quota.cloned().map(News::Quota));
+        let Some(news) = news.filter(|_| !busy()) else {
             self.shown = None;
             return None;
         };
         match &mut self.shown {
-            Some(shown) if shown.notice.path == notice.path => {
+            Some(shown) if shown.news.dismiss() == news.dismiss() => {
                 if now.duration_since(shown.since) >= PATIENCE {
                     self.shown = None;
-                    let path = notice.path.clone();
-                    return Some(FirewallCommand::Later { path });
+                    return Some(news.dismiss());
                 }
-                // The destination does not change while it is being read.
-                shown.notice.more = notice.more;
+                // Nothing else changes while it is being read.
+                if let (News::Connect(old), News::Connect(new)) = (&mut shown.news, news) {
+                    old.more = new.more;
+                }
             }
             _ => {
                 self.shown = Some(Shown {
-                    notice: notice.clone(),
+                    news,
                     since: now,
                     failed: false,
                 });
@@ -63,10 +87,7 @@ impl Notices {
     }
 }
 
-pub fn show(ui: &mut Ui, shown: &Shown, lang: Lang, now: Instant) -> Option<FirewallCommand> {
-    let t = lang.t();
-    let notice = &shown.notice;
-    let mut answer = None;
+pub fn show(ui: &mut Ui, shown: &Shown, lang: Lang, now: Instant) -> Option<Command> {
     let back = Frame::new()
         .fill(Color32::from_black_alpha(235))
         .corner_radius(8)
@@ -76,71 +97,103 @@ pub fn show(ui: &mut Ui, shown: &Shown, lang: Lang, now: Instant) -> Option<Fire
         ui.spacing_mut().interact_size.y = 0.0;
         ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
         ui.visuals_mut().override_text_color = Some(DARK.ink);
-        let line = |ui: &mut Ui, text: String, size: f32, color| {
-            let text = RichText::new(text).size(size).color(color);
-            ui.add(Label::new(text).truncate());
+        let age = now.duration_since(shown.since);
+        let ready = age >= CARE;
+        if !ready {
+            ui.request_repaint_after(CARE - age);
+        }
+        match &shown.news {
+            News::Connect(notice) => connect(ui, notice, shown.failed, ready, lang),
+            News::Quota(notice) => quota(ui, notice, ready, lang),
+        }
+    })
+    .inner
+}
+
+fn line(ui: &mut Ui, text: String, size: f32, color: Color32) {
+    let text = RichText::new(text).size(size).color(color);
+    ui.add(Label::new(text).truncate());
+}
+
+fn quota(ui: &mut Ui, notice: &QuotaNotice, ready: bool, lang: Lang) -> Option<Command> {
+    let t = lang.t();
+    let quota = notice.quota;
+    let title = t.quota_reached.replace("{name}", &notice.name);
+    line(ui, title, 16.0, Color32::WHITE);
+    let used = views::against(Some(notice.used), quota, lang);
+    let used = format!("{used}, {}", views::period(quota.period, t));
+    line(ui, used, 13.0, DARK.ink);
+    let then = match (notice.blocked, quota.block, quota.period) {
+        (true, _, Period::Day) => t.quota_cut_day,
+        (true, _, Period::Month) => t.quota_cut_month,
+        (false, true, _) => t.quota_not_cut,
+        (false, false, _) => t.quota_told,
+    };
+    ui.add(Label::new(RichText::new(then).size(13.0)).wrap());
+    ui.add_space(4.0);
+    let read = ui.add_enabled(ready, Button::new(t.quota_ok));
+    let name = notice.name.clone();
+    read.clicked().then_some(Command::QuotaSeen { name })
+}
+
+fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) -> Option<Command> {
+    let t = lang.t();
+    let mut answer = None;
+    let title = if notice.inbound {
+        t.fw_wants_in
+    } else {
+        t.fw_wants_out
+    };
+    line(
+        ui,
+        title.replace("{name}", &notice.name),
+        16.0,
+        Color32::WHITE,
+    );
+    line(
+        ui,
+        views::signature(&notice.signature, lang),
+        13.0,
+        DARK.ink,
+    );
+    let proto = notice
+        .proto
+        .map(|proto| format!("{proto:?}").to_uppercase());
+    let way = if notice.inbound {
+        t.fw_inbound
+    } else {
+        t.fw_outbound
+    };
+    let parts = [
+        Some(views::endpoint(&notice.remote)),
+        proto,
+        Some(way.into()),
+    ];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    line(ui, parts.join(", "), 13.0, DARK.ink);
+    line(ui, notice.path.clone(), 12.0, DARK.quiet);
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        let path = || notice.path.clone();
+        let decide = |decision| FirewallCommand::Decide {
+            path: path(),
+            decision,
         };
-        let title = if notice.inbound {
-            t.fw_wants_in
-        } else {
-            t.fw_wants_out
-        };
-        line(
-            ui,
-            title.replace("{name}", &notice.name),
-            16.0,
-            Color32::WHITE,
-        );
-        line(
-            ui,
-            views::signature(&notice.signature, lang),
-            13.0,
-            DARK.ink,
-        );
-        let proto = notice
-            .proto
-            .map(|proto| format!("{proto:?}").to_uppercase());
-        let way = if notice.inbound {
-            t.fw_inbound
-        } else {
-            t.fw_outbound
-        };
-        let parts = [
-            Some(views::endpoint(&notice.remote)),
-            proto,
-            Some(way.into()),
-        ];
-        let parts: Vec<String> = parts.into_iter().flatten().collect();
-        line(ui, parts.join(", "), 13.0, DARK.ink);
-        line(ui, notice.path.clone(), 12.0, DARK.quiet);
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            let age = now.duration_since(shown.since);
-            let ready = age >= CARE;
-            if !ready {
-                ui.request_repaint_after(CARE - age);
+        for (text, order) in [
+            (t.fw_allow, decide(Decision::Allow)),
+            (t.fw_block, decide(Decision::Block)),
+            (t.fw_later, FirewallCommand::Later { path: path() }),
+        ] {
+            if ui.add_enabled(ready, Button::new(text)).clicked() {
+                answer = Some(Command::Firewall(order));
             }
-            let path = || notice.path.clone();
-            let decide = |decision| FirewallCommand::Decide {
-                path: path(),
-                decision,
-            };
-            for (text, order) in [
-                (t.fw_allow, decide(Decision::Allow)),
-                (t.fw_block, decide(Decision::Block)),
-                (t.fw_later, FirewallCommand::Later { path: path() }),
-            ] {
-                if ui.add_enabled(ready, Button::new(text)).clicked() {
-                    answer = Some(order);
-                }
-            }
-            let more = match (shown.failed, notice.more) {
-                (true, _) => t.fw_notice_failed.into(),
-                (false, 0) => String::new(),
-                (false, more) => t.fw_more.replace("{count}", &more.to_string()),
-            };
-            line(ui, more, 12.0, DARK.quiet);
-        });
+        }
+        let more = match (failed, notice.more) {
+            (true, _) => t.fw_notice_failed.into(),
+            (false, 0) => String::new(),
+            (false, more) => t.fw_more.replace("{count}", &more.to_string()),
+        };
+        line(ui, more, 12.0, DARK.quiet);
     });
     answer
 }
@@ -172,41 +225,42 @@ mod tests {
     fn one_at_a_time_and_each_with_its_minute() {
         let start = Instant::now();
         let mut notices = Notices::default();
-        assert_eq!(notices.update(&status("a"), || false, start), None);
+        assert_eq!(notices.update(&status("a"), None, || false, start), None);
         assert_eq!(
-            notices.update(&status("a"), || false, after(start, 59.0)),
+            notices.update(&status("a"), None, || false, after(start, 59.0)),
             None
         );
-        let later = FirewallCommand::Later { path: "a".into() };
-        let over = notices.update(&status("a"), || false, after(start, 60.0));
+        let later = Command::Firewall(FirewallCommand::Later { path: "a".into() });
+        let over = notices.update(&status("a"), None, || false, after(start, 60.0));
         assert_eq!(over, Some(later));
         assert!(notices.shown.is_none());
         assert_eq!(
-            notices.update(&status("b"), || false, after(start, 61.0)),
+            notices.update(&status("b"), None, || false, after(start, 61.0)),
             None
         );
         assert_eq!(
-            notices.update(&status("b"), || false, after(start, 119.0)),
+            notices.update(&status("b"), None, || false, after(start, 119.0)),
             None
         );
-        assert_eq!(notices.shown.as_ref().unwrap().notice.path, "b");
+        let news = &notices.shown.as_ref().unwrap().news;
+        assert!(matches!(news, News::Connect(notice) if notice.path == "b"));
     }
 
     #[test]
     fn it_does_not_interrupt_a_game_nor_speak_when_off() {
         let start = Instant::now();
         let mut notices = Notices::default();
-        assert_eq!(notices.update(&status("a"), || true, start), None);
+        assert_eq!(notices.update(&status("a"), None, || true, start), None);
         assert!(notices.shown.is_none());
-        notices.update(&status("a"), || false, start);
+        notices.update(&status("a"), None, || false, start);
         assert!(notices.shown.is_some());
         // Time does not run while a game is on: on return it starts again.
         assert_eq!(
-            notices.update(&status("a"), || true, after(start, 70.0)),
+            notices.update(&status("a"), None, || true, after(start, 70.0)),
             None
         );
         assert_eq!(
-            notices.update(&status("a"), || false, after(start, 71.0)),
+            notices.update(&status("a"), None, || false, after(start, 71.0)),
             None
         );
         assert!(notices.shown.is_some());
@@ -224,7 +278,7 @@ mod tests {
                 ..status("a")
             },
         ] {
-            assert_eq!(notices.update(&off, || false, start), None);
+            assert_eq!(notices.update(&off, None, || false, start), None);
             assert!(notices.shown.is_none());
         }
     }
@@ -232,13 +286,13 @@ mod tests {
     struct Stage {
         shown: Shown,
         now: Instant,
-        answers: Vec<FirewallCommand>,
+        answers: Vec<Command>,
     }
 
     fn stage(change: impl FnOnce(&mut Shown), seconds: f64) -> Harness<'static, Stage> {
         let since = Instant::now();
         let mut shown = Shown {
-            notice: status(r"C:\Discord\Discord.exe").notice.unwrap(),
+            news: News::Connect(status(r"C:\Discord\Discord.exe").notice.unwrap()),
             since,
             failed: false,
         };
@@ -274,7 +328,9 @@ mod tests {
         let harness = stage(
             |shown| {
                 shown.failed = true;
-                let notice = &mut shown.notice;
+                let News::Connect(notice) = &mut shown.news else {
+                    unreachable!()
+                };
                 (notice.inbound, notice.proto) = (true, None);
                 notice.remote = Endpoint {
                     ip: "2001:db8::1".into(),
@@ -313,7 +369,7 @@ mod tests {
             harness.run_steps(2);
             harness.get_by_label(button).click();
             harness.run_steps(3);
-            assert_eq!(harness.state().answers, [answer]);
+            assert_eq!(harness.state().answers, [Command::Firewall(answer)]);
         }
     }
 
@@ -321,8 +377,11 @@ mod tests {
     fn everything_fits_with_a_very_long_path() {
         let harness = stage(
             |shown| {
-                shown.notice.path = format!(r"C:\{}\a.exe", "long folder".repeat(20));
-                shown.notice.name = "very long name".repeat(8);
+                let News::Connect(notice) = &mut shown.news else {
+                    unreachable!()
+                };
+                notice.path = format!(r"C:\{}\a.exe", "long folder".repeat(20));
+                notice.name = "very long name".repeat(8);
             },
             1.0,
         );
@@ -333,5 +392,63 @@ mod tests {
                 "{rect}"
             );
         }
+    }
+
+    fn reached(change: impl FnOnce(&mut QuotaNotice)) -> QuotaNotice {
+        let mut events = canonical().into_iter();
+        let found = events.find_map(|event| match event {
+            Event::QuotaStatus { notice, .. } => notice,
+            _ => None,
+        });
+        let mut notice = found.unwrap();
+        change(&mut notice);
+        notice
+    }
+
+    #[test]
+    fn a_quota_waits_behind_who_wants_to_connect_and_is_told_with_it_off() {
+        let start = Instant::now();
+        let mut notices = Notices::default();
+        let quota = reached(|_| {});
+        notices.update(&status("a"), Some(&quota), || false, start);
+        let shown = |notices: &Notices| notices.shown.clone().unwrap().news;
+        assert!(matches!(shown(&notices), News::Connect(_)));
+        let off = FirewallStatus::default();
+        notices.update(&off, Some(&quota), || false, start);
+        assert_eq!(shown(&notices), News::Quota(quota.clone()));
+        // It keeps growing, but it is the same notice.
+        let more = reached(|quota| quota.used += 1);
+        let over = notices.update(&off, Some(&more), || false, after(start, 60.0));
+        assert_eq!(over, Some(quota_seen()));
+    }
+
+    fn quota_seen() -> Command {
+        Command::QuotaSeen {
+            name: "chrome.exe".into(),
+        }
+    }
+
+    #[test]
+    fn a_quota_says_how_much_and_what_happens() {
+        let say = |change: fn(&mut QuotaNotice), expected: &str| {
+            let news = News::Quota(reached(change));
+            let harness = stage(|shown| shown.news = news, 1.0);
+            harness.get_by_label("chrome.exe ha llegado a su cuota");
+            harness.get_by_label_contains(expected);
+            let button = harness.get_by_label("Entendido").rect();
+            assert!(button.bottom() < SIZE.y - 8.0, "{button}");
+            harness
+        };
+        let mut harness = say(|_| {}, "hasta que vuelva a haber margen");
+        harness.get_by_label("3 GB de 2 GB, 30 días");
+        harness.get_by_label("Entendido").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().answers, [quota_seen()]);
+        say(|notice| notice.quota.period = Period::Day, "hasta mañana");
+        say(|notice| notice.blocked = false, "está desactivado");
+        let only_tells = |notice: &mut QuotaNotice| {
+            (notice.blocked, notice.quota.block) = (false, false);
+        };
+        say(only_tells, "sigue conectado");
     }
 }

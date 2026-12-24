@@ -127,33 +127,37 @@ fn live_blocks_tells_and_allows() {
 
 /// A quota runs out in the middle of a download: it has to stop, not only the next one.
 #[test]
-#[ignore = "needs administrator and network; it downloads up to 5 MB"]
+#[ignore = "needs administrator and network; it downloads a few MB"]
 fn live_blocking_stops_what_was_already_downloading() {
     const LONG: &str = "https://speed.cloudflare.com/__down?bytes=50000000";
     let mut wall = trial(Some(CURL));
     wall.apply(&rules(Some(Decision::Allow))).unwrap();
+    let file = std::env::temp_dir().join(format!("net-controller-{}", std::process::id()));
     let mut download = Command::new(CURL);
-    download.args([
-        "-s",
-        "-o",
-        "NUL",
-        "--limit-rate",
-        "500k",
-        "--max-time",
-        "60",
-    ]);
+    download.arg("-o").arg(&file);
+    download.args(["-s", "--limit-rate", "500k", "--max-time", "60"]);
     // Without data for 5 seconds, it gives up.
     download.args(["--speed-limit", "1", "--speed-time", "5", LONG]);
     let mut download = download.spawn().unwrap();
-    std::thread::sleep(Duration::from_secs(4));
-    let started = download.try_wait().unwrap().is_none();
+    let received = || std::fs::metadata(&file).map_or(0, |file| file.len());
+    let mut waits = 0;
+    while received() < 1_000_000 && waits < 200 {
+        std::thread::sleep(Duration::from_millis(100));
+        waits += 1;
+    }
+    let before = received();
     wall.apply(&rules(Some(Decision::Block))).unwrap();
     std::thread::sleep(Duration::from_secs(10));
     let ended = download.try_wait().unwrap();
     let _ = download.kill();
     let _ = download.wait();
     wall.remove().unwrap();
-    assert!(started, "it was not downloading");
+    let after = received();
+    println!("received {before} bytes before blocking and {after} in the end");
+    let _ = std::fs::remove_file(&file);
+    assert!(before >= 1_000_000, "it was not downloading");
+    // What was already on its way. In 10 seconds it would have been 5 MB.
+    assert!(after < before + 1_500_000, "it went on");
     let code = ended.map(|status| status.code());
     assert!(ended.is_some_and(|status| !status.success()), "{code:?}");
 }

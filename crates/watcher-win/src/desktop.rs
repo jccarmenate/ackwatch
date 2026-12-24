@@ -7,6 +7,7 @@ use windows::{
         Foundation::{HWND, LPARAM, RECT},
         System::{Diagnostics::Debug::MessageBeep, Threading::GetCurrentThreadId},
         UI::{
+            Input::KeyboardAndMouse::GetDoubleClickTime,
             Shell::{
                 QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
                 SHQueryUserNotificationState,
@@ -30,6 +31,12 @@ pub fn work_area() -> Option<[i32; 4]> {
     unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), none) }
         .ok()?;
     Some([area.left, area.top, area.right, area.bottom])
+}
+
+/// The most seconds between the two clicks of a double click, as set in Windows.
+pub fn double_click_time() -> f64 {
+    // SAFETY: it takes nothing and always answers.
+    f64::from(unsafe { GetDoubleClickTime() }) / 1_000.0
 }
 
 /// Whether a game, a movie or a presentation is in full screen.
@@ -85,4 +92,14 @@ unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
         }
     }
     true.into()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_double_click_is_in_seconds() {
+        // Windows does not allow more than five.
+        let time = super::double_click_time();
+        assert!(time > 0.0 && time <= 5.0, "{time}");
+    }
 }

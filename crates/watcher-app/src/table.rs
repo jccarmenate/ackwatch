@@ -967,6 +967,26 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_double_click_counts_if_windows_allows_it() {
+        for (delay, opens) in [(0.3, false), (0.5, true)] {
+            let mut harness = many();
+            harness.ctx.options_mut(|options| {
+                options.input_options.max_double_click_delay = delay;
+            });
+            let before = harness.ctx.input(|input| input.time);
+            harness.get_by_label_contains("process3 ").click();
+            harness.step();
+            while harness.ctx.input(|input| input.time) < before + 0.38 {
+                harness.step();
+            }
+            harness.get_by_label_contains("process3 ").click();
+            harness.run_steps(3);
+            let opened = harness.state().chosen.contains(&Chosen::Open(key(3)));
+            assert_eq!(opened, opens, "{delay}");
+        }
+    }
+
+    #[test]
     fn a_double_click_opens_the_row_of_the_first_one() {
         let mut harness = many();
         let at = harness.get_by_label_contains("process3 ").rect().center();

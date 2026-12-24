@@ -370,6 +370,9 @@ fn main() -> eframe::Result {
         Box::new(|creation| {
             let ctx = creation.egui_ctx.clone();
             look::install(&ctx);
+            ctx.options_mut(|options| {
+                options.input_options.max_double_click_delay = desktop::double_click_time();
+            });
             let settings = Settings::load(creation.storage);
             let (tell, acts) = channel();
             let tell = move |act| {

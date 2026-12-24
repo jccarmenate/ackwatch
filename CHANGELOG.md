@@ -22,6 +22,10 @@ Changed:
 - Theme, language and on-screen speed are behind the *Settings* button.
 - New colors: a neutral gray in place of the bluish one, so that icons and the chart stand out.
 
+Fixed:
+
+- A double click slower than 0.3 s did not open the detail: now it follows the speed set in Windows.
+
 ## 0.2.1 — 2026-12-23
 
 - The application is now called **The Watcher**; until 0.2.0 it was Vigía. The program is `the-watcher.exe` and the crates, `watcher-*`. The preferences start again from the defaults.

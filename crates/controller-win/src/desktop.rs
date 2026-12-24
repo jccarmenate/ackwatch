@@ -13,10 +13,10 @@ use windows::{
                 SHQueryUserNotificationState,
             },
             WindowsAndMessaging::{
-                EnumThreadWindows, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextW,
+                EnumThreadWindows, GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowTextW,
                 MB_ICONINFORMATION, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-                SetWindowLongPtrW, SystemParametersInfoW, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-                WS_EX_TOOLWINDOW,
+                SetWindowLongPtrW, SystemParametersInfoW, WS_CAPTION, WS_EX_APPWINDOW,
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_SYSMENU,
             },
         },
     },
@@ -67,8 +67,9 @@ pub fn chime() {
     let _ = unsafe { MessageBeep(MB_ICONINFORMATION) };
 }
 
-/// Out of the taskbar and Alt+Tab, and without taking anyone's focus: this thread's window
-/// with that title. It has to be repeated: the windowing library restores its own styles.
+/// Out of the taskbar and Alt+Tab, without taking anyone's focus and without the close button of a
+/// hidden title bar, which would show through: this thread's window with that title. It has to be
+/// repeated: the windowing library restores its own styles.
 pub fn keep_in_background(title: &str) {
     let title = LPARAM((&raw const title) as isize);
     // SAFETY: `title` lives during the call, and `each` receives it as what it is.
@@ -88,6 +89,11 @@ unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
                 & !(WS_EX_APPWINDOW.0 as isize);
             if style != wanted {
                 SetWindowLongPtrW(window, GWL_EXSTYLE, wanted);
+            }
+            let style = GetWindowLongPtrW(window, GWL_STYLE);
+            let wanted = style & !((WS_CAPTION | WS_SYSMENU).0 as isize);
+            if style != wanted {
+                SetWindowLongPtrW(window, GWL_STYLE, wanted);
             }
         }
     }

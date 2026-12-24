@@ -15,7 +15,7 @@ What the automated tests do not cover. Done with `target\release\net-controller.
 
 ## Overlay and icon
 
-- [ ] It shows above the others, semi-transparent, and a click on it reaches the window underneath.
+- [ ] It is a single line, also at 150%. It shows above the others, semi-transparent, and a click on it reaches the window underneath.
 - [ ] It does not appear in the taskbar or in Alt+Tab.
 - [ ] During a download, it names the program that is downloading. With a VPN too, and not the VPN.
 - [ ] Click on the icon: opens Net Controller in front. Menu: corners, show or hide, quit.

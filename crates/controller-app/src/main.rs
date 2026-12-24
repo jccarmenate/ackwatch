@@ -166,6 +166,10 @@ impl App {
                 // Asking for it on creation is not enough: it would not show (egui 2537).
                 ui.send_viewport_cmd(ViewportCommand::MousePassthrough(true));
             }
+            // Shortly after creating it, Windows stretches it to its own minimum height.
+            if ui.available_height() > size.y + 1.0 {
+                ui.send_viewport_cmd(ViewportCommand::InnerSize(size));
+            }
             overlay::show(ui, &status, lang);
         });
         desktop::keep_in_background(OVERLAY);

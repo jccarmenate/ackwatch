@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.7 — unreleased
+## 0.2.7 — 2026-12-24
 
 - **Quotas** per application, in Usage: on reaching so many MB or GB, today or in the last 30 days, it tells you and, if you want and the firewall is on, blocks it until there is room again. What you had decided about the program does not change.
 - With quotas, closing the window leaves the icon running: otherwise they would stop counting.

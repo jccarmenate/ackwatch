@@ -2980,7 +2980,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vigia"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "egui_kittest",
@@ -2996,7 +2996,7 @@ dependencies = [
 
 [[package]]
 name = "vigia-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -3007,11 +3007,11 @@ dependencies = [
 
 [[package]]
 name = "vigia-dissect"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "vigia-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "pcap-file",
  "serde",
@@ -3024,11 +3024,11 @@ dependencies = [
 
 [[package]]
 name = "vigia-filter"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "vigia-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3036,7 +3036,7 @@ dependencies = [
 
 [[package]]
 name = "vigia-win"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ferrisetw",
  "serde_json",

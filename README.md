@@ -2,9 +2,9 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. "Vigía" (Spanish for "lookout") is a working name.
 
-**Status:** version 0.1, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
-## What 0.1 does
+## What it does
 
 It shows live which programs use the network: speed and bytes per process, connections with their RTT and retransmissions, and listening ports, marked as visible from the network or only from this machine. Each program shows its signature, its user and the services it hosts, and each connection, its domain name and how long it has really been open. The interface is in English and Spanish.
 
@@ -98,6 +98,7 @@ ETW, pktmon and services need an elevated terminal. Npcap does not, unless it wa
 
 | Document | What for |
 | --- | --- |
+| [Changes](CHANGELOG.md) | What is new in each version |
 | [Action plan](docs/action-plan.md) | What gets built, in what order and where we are |
 | [Release checklist](docs/release-checklist.md) | What is tested by hand before each version |
 | Designs: [interface](docs/rust-ui-design.md), [firewall](docs/firewall-design.md) | How each part works and why |
@@ -114,6 +115,10 @@ cargo test --workspace
 ```
 
 GitHub runs the same, plus the engine's performance and the dependencies' licenses. The firewall tests that need administrator are only run by hand: `cargo test -p vigia-win --lib -- --ignored --test-threads 1 live_`, with `VIGIA_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
+
+## Publishing a version
+
+The number is in `Cargo.toml` and goes with the phase in the plan: phase 3 will be 0.3.0, and fixes in between, 0.2.1, 0.2.2… Change it, build so that `Cargo.lock` follows, write what is new in [CHANGELOG.md](CHANGELOG.md) and, with `main` pushed and green, tag it: `git tag -a v0.2.0 -m "Vigía 0.2.0"` and `git push origin v0.2.0`.
 
 ## Third parties
 

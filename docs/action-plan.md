@@ -385,7 +385,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using 0.1 instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, Phase 3.
+Finish [Phase 1](plans/phase-1-plan.md): a week using Vigía instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, Phase 3.
 
 ## Sources
 

@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.8 — unreleased
+## 0.2.8 — 2026-12-24
 
 - **Allow for 1 hour**: a third answer for a program that wants to connect, in the notice, in Firewall and in the side panel. It wins over its quota and its hours, and then everything goes back to how it was.
 - **Hours** when a program is blocked, in Firewall: from one time to another, on the days you choose, even if it is allowed. What you had decided does not change.

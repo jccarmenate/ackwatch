@@ -8,8 +8,8 @@ Status: finished on 2026-12-22. Kept as a record: the boxes were not ticked, and
 
 **Goal:** replace the web interface with one in Rust and add the overlay and the icon by the clock.
 
-**Architecture:** a new program, `crates/watcher-app`, with eframe. It asks the engine with the same `Command`
-and `Event` from `watcher-protocol`, in the same process. eframe's root window is the overlay; the main one is
+**Architecture:** a new program, `crates/controller-app`, with eframe. It asks the engine with the same `Command`
+and `Event` from `controller-protocol`, in the same process. eframe's root window is the overlay; the main one is
 another window (`show_viewport_deferred`) that opens and closes without ending the program.
 
 **Technology:** eframe, egui_extras and egui_kittest 0.38.1 (`glow` renderer), tray-icon 0.28, rfd 0.18.
@@ -28,7 +28,7 @@ another window (`show_viewport_deferred`) that opens and closes without ending t
 
 ## What can fail and does not show in a normal test
 
-1. Opening The Watcher from its shortcut with the overlay already running: it must open that window, not another copy
+1. Opening Net Controller from its shortcut with the overlay already running: it must open that window, not another copy
    without permissions or measurement (task 8).
 2. A selected row that changes place when reordered: the selection follows the process, not the position (task 3).
 3. Changing monitor or scale: the overlay stays inside the screen (task 8).
@@ -39,8 +39,8 @@ another window (`show_viewport_deferred`) that opens and closes without ending t
 
 ### 1. Program, texts and format
 
-**Files:** create `crates/watcher-app/{Cargo.toml,build.rs,src/main.rs,src/texts.rs,src/format.rs}`; the binary is
-called `the-watcher`. Icon from `app/src-tauri/icons/icon.ico`.
+**Files:** create `crates/controller-app/{Cargo.toml,build.rs,src/main.rs,src/texts.rs,src/format.rs}`; the binary is
+called `net-controller`. Icon from `app/src-tauri/icons/icon.ico`.
 
 **Produces:** `enum Lang { Es, En }`; `Texts::get(lang: Lang) -> &'static Texts` (one field per key, so if one is
 missing it does not compile); `format::{bytes(Option<u64>, Lang), rate(Option<u64>, Lang), age(from_ms: u64, now_ms: u64)} -> String`.
@@ -103,15 +103,15 @@ Queries go on the window's thread: 5.6 ms with 10,000 connections.
 
 ### 6. Exporting and elevating
 
-- [ ] Save dialog on its own thread, with `watcher_win::list_separator()`. Elevate with
-  `watcher_win::elevation::relaunch()`: if accepted this one closes; if cancelled, it stays the same.
+- [ ] Save dialog on its own thread, with `controller_win::list_separator()`. Elevate with
+  `controller_win::elevation::relaunch()`: if accepted this one closes; if cancelled, it stays the same.
 - [ ] Tests: the command carries the current view, filter and sorting; a write error shows its notice.
 - [ ] Commit `feat(ui): exportar a CSV y reiniciar como administrador`.
 
 ### 7. Engine: speed without administrator and application using the most
 
-**Files:** `crates/watcher-engine/src/{system,monitor,processes,runner}.rs`, `crates/watcher-win/src/adapters.rs`,
-`crates/watcher-protocol/src/lib.rs`.
+**Files:** `crates/controller-engine/src/{system,monitor,processes,runner}.rs`, `crates/controller-win/src/adapters.rs`,
+`crates/controller-protocol/src/lib.rs`.
 
 **Produces:** `SystemSource::counters(&mut self) -> io::Result<(u64, u64)>` (bytes received and sent since
 startup, physical adapters only: `GetIfTable2`, `HardwareInterface`), read every second;
@@ -125,7 +125,7 @@ startup, physical adapters only: `GetIfTable2`, `HardwareInterface`), read every
 
 ### 8. Overlay, icon and a single copy
 
-**Files:** create `src/overlay.rs`, `src/tray.rs`, `crates/watcher-win/src/single.rs`.
+**Files:** create `src/overlay.rs`, `src/tray.rs`, `crates/controller-win/src/single.rs`.
 
 **Produces:** `single::claim() -> Option<Claim>` and `Claim::asked_to_open(&self) -> bool`, with a Windows event that
 a non-elevated copy can also signal. An elevated copy only gives way to another that is already measuring.
@@ -136,7 +136,7 @@ a non-elevated copy can also signal. An elevated copy only gives way to another 
   things; with it hidden, it ends.
 - [ ] Tests: position in each corner with different screens and scales; texts of the three states (measuring,
   no traffic, no administrator); long name trimmed; what happens on closing in each case.
-- [ ] By hand: visible, on top, the click goes through it, second copy, and on quitting no `the-watcher-monitor` session remains.
+- [ ] By hand: visible, on top, the click goes through it, second copy, and on quitting no `net-controller-monitor` session remains.
 - [ ] Commit `feat(ui): ventana flotante e icono junto al reloj`.
 
 ### 9. Removing the web part
@@ -151,4 +151,4 @@ a non-elevated copy can also signal. An elevated copy only gives way to another 
 
 - [ ] `tools/medir.ps1` by cycles. Measure with administrator: overlay only, window open, 60 s download without
   lost events, scrolling, and growth of less than 10 MB between minutes 5 and 30.
-- [ ] Record in `fase-1-mediciones.md`, review the complete code and deliver `the-watcher.exe`.
+- [ ] Record in `fase-1-mediciones.md`, review the complete code and deliver `net-controller.exe`.

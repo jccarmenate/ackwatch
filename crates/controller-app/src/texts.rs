@@ -1,0 +1,640 @@
+//! Every text, in both languages. If one is missing, it does not compile.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lang {
+    Es,
+    En,
+}
+
+impl Lang {
+    pub fn t(self) -> &'static Texts {
+        match self {
+            Lang::Es => &ES,
+            Lang::En => &EN,
+        }
+    }
+}
+
+macro_rules! texts {
+    ($($key:ident: $es:literal, $en:literal;)*) => {
+        pub struct Texts {
+            $(pub $key: &'static str,)*
+        }
+        static ES: Texts = Texts { $($key: $es,)* };
+        static EN: Texts = Texts { $($key: $en,)* };
+    };
+}
+
+texts! {
+    processes:
+        "Procesos",
+        "Processes";
+    connections:
+        "Conexiones",
+        "Connections";
+    ports:
+        "Puertos",
+        "Ports";
+    firewall:
+        "Cortafuegos",
+        "Firewall";
+    program:
+        "Programa",
+        "Program";
+    attempts:
+        "Intentos",
+        "Attempts";
+    last_seen:
+        "Hace",
+        "Last seen";
+    pending:
+        "Pendiente",
+        "Pending";
+    allowed:
+        "Permitido",
+        "Allowed";
+    blocked:
+        "Bloqueado",
+        "Blocked";
+    fw_off:
+        "El cortafuegos está apagado",
+        "The firewall is off";
+    fw_what:
+        "Al activarlo, ningún programa podrá conectarse sin tu permiso. Net Controller te preguntará la primera vez que lo intente cada uno, y recordará la respuesta aunque se actualice.",
+        "Once it is on, no program can connect without your permission. Net Controller asks the first time each one tries, and remembers the answer even after updates.";
+    fw_how:
+        "Sigue protegiendo con Net Controller cerrada y mientras arranca Windows. Para poder preguntarte, Net Controller se abrirá al iniciar sesión.",
+        "It keeps protecting while Net Controller is closed and while Windows starts. So that it can ask you, Net Controller will open when you sign in.";
+    fw_enable:
+        "Activar",
+        "Turn on";
+    fw_disable:
+        "Desactivar",
+        "Turn off";
+    fw_on:
+        "Cortafuegos activado",
+        "Firewall on";
+    fw_sure:
+        "¿Dejar que cualquier programa se conecte?",
+        "Let any program connect?";
+    fw_yes_disable:
+        "Sí, desactivar",
+        "Yes, turn off";
+    cancel:
+        "Cancelar",
+        "Cancel";
+    fw_allow:
+        "Permitir",
+        "Allow";
+    fw_block:
+        "Bloquear",
+        "Block";
+    fw_forget:
+        "Olvidar",
+        "Forget";
+    fw_forget_help:
+        "Borra la decisión: queda bloqueado y volverá a preguntar.",
+        "Deletes the decision: it stays blocked and will ask again.";
+    fw_windows:
+        "Reglas de Windows",
+        "Windows rules";
+    fw_windows_help:
+        "Lo que Windows necesita para funcionar en una red.",
+        "What Windows needs to work on a network.";
+    fw_need_admin:
+        "Para cambiar el cortafuegos hacen falta permisos de administrador.",
+        "Changing the firewall needs administrator permissions.";
+    fw_simplewall:
+        "simplewall también está activo: cada programa necesita permiso en los dos.",
+        "simplewall is also active: each program needs permission in both.";
+    fw_failed:
+        "No se pudo cambiar el cortafuegos: {why}",
+        "The firewall could not be changed: {why}";
+    fw_damaged:
+        "No se pudieron leer las decisiones guardadas. Se han apartado y se empieza de cero.",
+        "The saved decisions could not be read. They were set aside and you start from scratch.";
+    fw_filters:
+        "No se pudieron poner al día los filtros de Windows. Siguen los anteriores.",
+        "The Windows filters could not be updated. The previous ones remain.";
+    fw_watch:
+        "Se bloquea, pero Windows no avisa de qué: no podremos preguntarte.",
+        "Blocking works, but Windows does not tell what: we cannot ask you.";
+    fw_autostart:
+        "No se pudo preparar el arranque con Windows. Se seguirá bloqueando, pero solo te preguntará con Net Controller abierta.",
+        "Could not set up starting with Windows. Blocking continues, but it only asks while Net Controller is open.";
+    fw_nobody:
+        "Nadie ha intentado conectarse todavía.",
+        "Nobody has tried to connect yet.";
+    fw_wants_out:
+        "{name} quiere conectarse",
+        "{name} wants to connect";
+    fw_wants_in:
+        "Alguien quiere conectarse a {name}",
+        "Someone wants to connect to {name}";
+    fw_outbound:
+        "saliente",
+        "outbound";
+    fw_inbound:
+        "entrante",
+        "inbound";
+    fw_later:
+        "Más tarde",
+        "Later";
+    fw_notice_failed:
+        "No se pudo aplicar",
+        "Could not be applied";
+    fw_more:
+        "{count} más esperan",
+        "{count} more waiting";
+    rule_dns:
+        "Nombres de Internet (DNS)",
+        "Internet names (DNS)";
+    rule_dhcp:
+        "Dirección de red (DHCP)",
+        "Network address (DHCP)";
+    rule_igmp:
+        "Grupos de difusión (IGMP)",
+        "Multicast groups (IGMP)";
+    rule_llmnr:
+        "Nombres en la red local (LLMNR)",
+        "Local network names (LLMNR)";
+    rule_mdns:
+        "Nombres en la red local (mDNS)",
+        "Local network names (mDNS)";
+    rule_netbios:
+        "Nombres y carpetas antiguos (NetBIOS)",
+        "Old names and folders (NetBIOS)";
+    rule_ntp:
+        "Hora (NTP)",
+        "Time (NTP)";
+    rule_ssdp:
+        "Encontrar aparatos (SSDP)",
+        "Finding devices (SSDP)";
+    rule_upnp:
+        "Usar aparatos de la red (UPnP)",
+        "Using network devices (UPnP)";
+    rule_ws_discovery:
+        "Encontrar equipos e impresoras (WS-Discovery)",
+        "Finding computers and printers (WS-Discovery)";
+    rule_ncsi:
+        "Indicador de conexión a Internet",
+        "Internet connection indicator";
+    rule_certificates:
+        "Comprobar certificados",
+        "Checking certificates";
+    rule_lsass:
+        "Iniciar sesión en redes de empresa (lsass)",
+        "Signing in to work networks (lsass)";
+    rule_kms:
+        "Activación de Windows en empresas (KMS)",
+        "Windows activation at work (KMS)";
+    rule_windows_update:
+        "Windows Update",
+        "Windows Update";
+    rule_microsoft_account:
+        "Cuenta de Microsoft",
+        "Microsoft account";
+    rule_printers:
+        "Impresoras de red",
+        "Network printers";
+    rule_rdp:
+        "Escritorio remoto hacia este equipo",
+        "Remote desktop to this computer";
+    rule_smb:
+        "Carpetas compartidas (SMB)",
+        "Shared folders (SMB)";
+    rule_snmp:
+        "Supervisión de red (SNMP)",
+        "Network monitoring (SNMP)";
+    rule_ipsec:
+        "VPN de Windows (IPsec, L2TP, IKEv2)",
+        "Windows VPN (IPsec, L2TP, IKEv2)";
+    search:
+        "Buscar",
+        "Search";
+    search_hint:
+        "Nombre, PID, dirección, puerto… (Ctrl+F)",
+        "Name, PID, address, port… (Ctrl+F)";
+    language:
+        "Idioma",
+        "Language";
+    theme:
+        "Tema",
+        "Theme";
+    theme_system:
+        "Sistema",
+        "System";
+    theme_light:
+        "Claro",
+        "Light";
+    theme_dark:
+        "Oscuro",
+        "Dark";
+    export:
+        "Exportar a CSV",
+        "Export to CSV";
+    exported:
+        "{rows} filas exportadas",
+        "{rows} rows exported";
+    export_failed:
+        "No se pudo guardar el fichero. Comprueba que la carpeta exista y que no esté abierto en otro programa.",
+        "The file could not be saved. Check that the folder exists and that no other program has the file open.";
+    pid:
+        "PID",
+        "PID";
+    user:
+        "Usuario",
+        "User";
+    signature:
+        "Firma",
+        "Signature";
+    down_rate:
+        "Bajada",
+        "Down";
+    up_rate:
+        "Subida",
+        "Up";
+    spark:
+        "Último minuto",
+        "Last minute";
+    down_bytes:
+        "Recibido",
+        "Received";
+    up_bytes:
+        "Enviado",
+        "Sent";
+    proto:
+        "Protocolo",
+        "Protocol";
+    local:
+        "Local",
+        "Local";
+    remote:
+        "Remoto",
+        "Remote";
+    state:
+        "Estado",
+        "State";
+    rtt:
+        "RTT",
+        "RTT";
+    retransmits:
+        "Retransm.",
+        "Retransm.";
+    age:
+        "Antigüedad",
+        "Age";
+    port:
+        "Puerto",
+        "Port";
+    address:
+        "Dirección",
+        "Address";
+    exposure:
+        "Alcance",
+        "Reach";
+    new:
+        "nuevo",
+        "new";
+    closed:
+        "cerrado",
+        "closed";
+    empty:
+        "No hay nada que mostrar",
+        "Nothing to show";
+    no_match:
+        "Nada coincide con «{filter}»",
+        "Nothing matches “{filter}”";
+    sig_valid:
+        "Válida",
+        "Valid";
+    sig_valid_by:
+        "Válida, {signer}",
+        "Valid, {signer}";
+    sig_unsigned:
+        "Sin firma",
+        "Not signed";
+    sig_invalid:
+        "No válida",
+        "Not valid";
+    sig_pending:
+        "Comprobando…",
+        "Checking…";
+    exposure_local:
+        "Solo este equipo",
+        "This computer only";
+    exposure_exposed:
+        "Visible desde la red",
+        "Visible from the network";
+    exposure_exposed_help:
+        "Escucha en la red. El firewall puede estar bloqueándolo: Net Controller todavía no lo comprueba.",
+        "Listens on the network. The firewall may be blocking it: Net Controller does not check that yet.";
+    scope_tunnel:
+        "VPN",
+        "VPN";
+    scope_tunnel_help:
+        "Pasa por el túnel de la VPN",
+        "Goes through the VPN tunnel";
+    scope_loopback:
+        "Local",
+        "Local";
+    scope_loopback_help:
+        "No sale de este equipo",
+        "Never leaves this computer";
+    total_down:
+        "Bajada total",
+        "Total down";
+    total_up:
+        "Subida total",
+        "Total up";
+    level_full:
+        "Vigilancia completa",
+        "Full monitoring";
+    level_basic:
+        "Modo básico",
+        "Basic mode";
+    vpn_on:
+        "VPN activa",
+        "VPN on";
+    vpn_help:
+        "Cada dato pasa dos veces: por su programa y por el túnel. El total de red lo cuenta una sola vez.",
+        "Data passes twice: through its program and through the tunnel. The network total counts it once.";
+    lost_events:
+        "{count} eventos perdidos",
+        "{count} events lost";
+    lost_events_help:
+        "Windows no pudo entregarlos todos: los volúmenes pueden quedarse cortos.",
+        "Windows could not deliver them all: volumes may fall short.";
+    basic_not_elevated:
+        "Sin permisos de administrador no se puede medir cuánto baja y sube cada programa.",
+        "Without administrator rights, Net Controller cannot measure how much each program downloads and uploads.";
+    basic_already_running:
+        "Hay otra ventana de Net Controller midiendo el tráfico. Para medirlo aquí, ciérrala y vuelve a abrir esta.",
+        "Another window of Net Controller is measuring traffic. To measure here, close it and open this one again.";
+    basic_etw_failed:
+        "Windows no ha permitido medir el tráfico. Reinicia el equipo si continúa.",
+        "Windows did not allow traffic to be measured. Restart the computer if this continues.";
+    relaunch:
+        "Reiniciar como administrador",
+        "Restart as administrator";
+    overlay:
+        "Velocidad en pantalla",
+        "On-screen speed";
+    overlay_help:
+        "Una ventana pequeña, siempre a la vista, con la velocidad y la aplicación que más consume. La esquina se elige en el icono junto al reloj.",
+        "A small, always visible window with the speed and the most demanding application. Choose its corner from the icon next to the clock.";
+    open:
+        "Abrir Net Controller",
+        "Open Net Controller";
+    corner:
+        "Esquina",
+        "Corner";
+    top_left:
+        "Arriba a la izquierda",
+        "Top left";
+    top_right:
+        "Arriba a la derecha",
+        "Top right";
+    bottom_left:
+        "Abajo a la izquierda",
+        "Bottom left";
+    bottom_right:
+        "Abajo a la derecha",
+        "Bottom right";
+    quit:
+        "Salir",
+        "Exit";
+    close:
+        "Cerrar",
+        "Close";
+    details:
+        "Detalle de {name}",
+        "Details of {name}";
+    ended:
+        "Terminado",
+        "Ended";
+    path:
+        "Ruta",
+        "Path";
+    services:
+        "Servicios",
+        "Services";
+    loopback_bytes:
+        "Tráfico dentro del equipo",
+        "Traffic inside this computer";
+    command_line:
+        "Línea de comandos",
+        "Command line";
+    command_line_help:
+        "Puede contener contraseñas",
+        "May contain passwords";
+    now:
+        "ahora",
+        "now";
+    ago:
+        "hace {time}",
+        "{time} ago";
+    peak:
+        "máx. {max}",
+        "peak {max}";
+    chart_label:
+        "Bajada y subida de los últimos 5 minutos. Máximo: {max}",
+        "Down and up over the last 5 minutes. Peak: {max}";
+    network:
+        "Red",
+        "Network";
+    host_guess_help:
+        "Un nombre que Windows recuerda para esta dirección. Varios sitios pueden compartirla: puede que este programa pidiera otro.",
+        "A name Windows remembers for this address. Several sites can share it: this program may have asked for another.";
+    list_network:
+        "Los que usan la red",
+        "Using the network";
+    list_network_help:
+        "Con conexiones, puertos o tráfico",
+        "With connections, ports or traffic";
+    list_all:
+        "Todos",
+        "All";
+    list_tree:
+        "Árbol",
+        "Tree";
+    list_tree_help:
+        "Todos, cada uno debajo del que lo abrió",
+        "All of them, each under the one that started it";
+    reach_internet:
+        "Internet",
+        "Internet";
+    reach_lan:
+        "Red local",
+        "Local network";
+    reach_machine:
+        "Este equipo",
+        "This computer";
+    reach_all:
+        "Todas",
+        "All";
+    no_match_reach:
+        "Nada coincide con «{filter}» aquí. Prueba en «Todas».",
+        "Nothing matches “{filter}” here. Try “All”.";
+    tcp_listening:
+        "Escuchando",
+        "Listening";
+    tcp_opening:
+        "Abriéndose",
+        "Opening";
+    tcp_open:
+        "Abierta",
+        "Open";
+    tcp_closing:
+        "Cerrándose",
+        "Closing";
+    tcp_left:
+        "La cerró el otro lado",
+        "Other side closed";
+    tcp_closed:
+        "Cerrada",
+        "Closed";
+    search_clear:
+        "Borrar la búsqueda",
+        "Clear the search";
+    settings:
+        "Ajustes",
+        "Settings";
+    menu_details:
+        "Ver detalles",
+        "See details";
+    menu_connections:
+        "Ver sus conexiones",
+        "See its connections";
+    menu_folder:
+        "Abrir su carpeta",
+        "Open its folder";
+    menu_folder_failed:
+        "No se pudo abrir la carpeta",
+        "The folder could not be opened";
+    menu_copy:
+        "Copiar",
+        "Copy";
+    menu_block:
+        "Bloquear en el cortafuegos",
+        "Block in the firewall";
+    menu_block_off:
+        "Para bloquear, activa antes el cortafuegos en su pestaña",
+        "To block, turn the firewall on first, in its tab";
+    menu_blocked:
+        "{name} queda bloqueado en el cortafuegos",
+        "{name} is now blocked in the firewall";
+    minute_label:
+        "Bajada y subida del último minuto. Máximo: {max}",
+        "Down and up over the last minute. Peak: {max}";
+    empty_network:
+        "Ningún proceso usa la red ahora mismo",
+        "No process is using the network right now";
+    no_match_network:
+        "Nada coincide con «{filter}» entre los que usan la red",
+        "Nothing matches “{filter}” among those using the network";
+    port_free:
+        "libre",
+        "free";
+    port_taken:
+        "lo usa {names}",
+        "used by {names}";
+    port_taken_unknown:
+        "ocupado, pero Windows no dice por quién",
+        "taken, but Windows does not say by whom";
+    port_excluded:
+        "nadie lo usa, pero Windows no lo presta: está en un rango reservado (suele ser por Hyper-V, WSL o Docker)",
+        "nobody uses it, but Windows does not lend it: it is in a reserved range (usually because of Hyper-V, WSL or Docker)";
+    port_reserved:
+        "Direcciones web que Windows reserva en este puerto: {urls}",
+        "Web addresses Windows reserves on this port: {urls}";
+    net_adapters:
+        "Adaptadores de red",
+        "Network adapters";
+    net_adapters_help:
+        "Por dónde se conecta este equipo.",
+        "How this computer connects.";
+    net_offline:
+        "Sin conexión: no hay ningún adaptador activo",
+        "Offline: there is no active adapter";
+    net_way_out:
+        "Salida a Internet",
+        "Way out to the Internet";
+    net_addresses:
+        "Direcciones",
+        "Addresses";
+    net_gateway:
+        "Puerta de enlace",
+        "Gateway";
+    net_dns:
+        "Servidores DNS",
+        "DNS servers";
+    proxies:
+        "Proxies configurados",
+        "Configured proxies";
+    proxies_help:
+        "Cada programa mira en un sitio distinto. Aquí están todos.",
+        "Each program looks in a different place. These are all of them.";
+    proxies_none:
+        "Ningún proxy configurado",
+        "No proxy configured";
+    proxy_user:
+        "Ajustes de Windows",
+        "Windows Settings";
+    proxy_machine:
+        "Servicios (WinHTTP)",
+        "Services (WinHTTP)";
+    proxy_environment:
+        "Variable de entorno",
+        "Environment variable";
+    proxy_chrome:
+        "Política de Chrome",
+        "Chrome policy";
+    proxy_edge:
+        "Política de Edge",
+        "Edge policy";
+    proxy_except:
+        "Salvo: {value}",
+        "Except: {value}";
+    proxy_script:
+        "Instrucciones en {value}",
+        "Instructions at {value}";
+    proxy_detect:
+        "Se busca uno en la red (WPAD)",
+        "Looks for one on the network (WPAD)";
+    lookup:
+        "¿Qué proxy se usaría?",
+        "Which proxy would be used?";
+    lookup_help:
+        "Lo que Windows elegiría para una dirección. No se visita; si la red da instrucciones, Windows puede descargarlas.",
+        "What Windows would choose for an address. It is not visited; if the network gives instructions, Windows may download them.";
+    lookup_ask:
+        "Preguntar",
+        "Ask";
+    lookup_direct:
+        "directa, sin proxy",
+        "direct, no proxy";
+    lookup_through:
+        "pasa por {proxy}",
+        "goes through {proxy}";
+    lookup_failed:
+        "Windows no pudo averiguarlo. Comprueba la dirección.",
+        "Windows could not find out. Check the address.";
+    checking:
+        "Comprobando…",
+        "Checking…";
+    scan:
+        "Proxies en este equipo",
+        "Proxies on this computer";
+    scan_help:
+        "Pregunta a cada programa que escucha aquí si es un proxy. Nada sale del equipo.",
+        "Asks each program listening here whether it is a proxy. Nothing leaves the computer.";
+    scan_ask:
+        "Buscar proxies",
+        "Find proxies";
+    scan_none:
+        "Ningún programa de este equipo responde como proxy",
+        "No program on this computer answers as a proxy";
+}

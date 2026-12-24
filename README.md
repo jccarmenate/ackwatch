@@ -1,4 +1,4 @@
-# The Watcher
+# Net Controller
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
@@ -13,7 +13,7 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Processes** puts first what used the network the most in the last minute. The buttons above show all of them, or the tree of who started whom.
 - **Connections** starts with those to the Internet; the buttons above show the local network, this computer or all.
 - **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its folder, copy, and block in the firewall if it is on.
-- **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before The Watcher opened, may have none.
+- **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **"Why can't I use this port?"**: in Ports, search for its number. It says whether it is free, who has it or whether Windows reserves it.
 - **Double click or Enter** on a row opens the detail of its process. **Ctrl+F** searches by name, PID, address, port, domain or service. A click on a header sorts. **Ctrl+C** copies the row.
@@ -27,7 +27,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 - The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
 - The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
 - Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed.
-- It also blocks with The Watcher closed and while Windows starts. When turned on, The Watcher copies itself to `Program Files\The Watcher` and opens by itself, hidden, when an administrator signs in.
+- It also blocks with Net Controller closed and while Windows starts. When turned on, Net Controller copies itself to `Program Files\Net Controller` and opens by itself, hidden, when an administrator signs in.
 - What Windows needs for the network comes allowed; Windows Update does not. This is changed in "Windows rules".
 
 Before turning it on:
@@ -35,10 +35,10 @@ Before turning it on:
 - **With a VPN, allow the VPN first**: until then nothing connects and no names are resolved.
 - **Alongside simplewall**, each program needs permission in both.
 - In full screen the notice does not appear: it stays in the tab.
-- **Turn it off before deleting The Watcher**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (close The Watcher first):
+- **Turn it off before deleting Net Controller**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (close Net Controller first):
 
   ```powershell
-  & "$env:ProgramFiles\The Watcher\the-watcher.exe" --desactivar-cortafuegos
+  & "$env:ProgramFiles\Net Controller\net-controller.exe" --desactivar-cortafuegos
   ```
 
 ## Known limits
@@ -54,10 +54,10 @@ Before turning it on:
 ## Build
 
 ```powershell
-cargo build --release -p the-watcher
+cargo build --release -p net-controller
 ```
 
-The result is `target\release\the-watcher.exe`, a single file.
+The result is `target\release\net-controller.exe`, a single file.
 
 ## Setup
 
@@ -80,7 +80,7 @@ Windows 10 22H2 or Windows 11, x64.
 
 3. **Npcap SDK**, only for capturing packets (the retired spikes and, later, Phase 3). Download "Npcap SDK" from <https://npcap.com/#download>, extract it to `C:\npcap-sdk` and run `setx NPCAP_SDK_DIR C:\npcap-sdk`. The variable exists in terminals opened afterwards.
 
-Npcap (the runtime) is neither included nor redistributed with The Watcher. Whoever wants to capture packets installs it on their own from npcap.com.
+Npcap (the runtime) is neither included nor redistributed with Net Controller. Whoever wants to capture packets installs it on their own from npcap.com.
 
 ## Administrator terminal
 
@@ -90,13 +90,13 @@ ETW, pktmon and services need an elevated terminal. Npcap does not, unless it wa
 
 | Folder | What it is |
 | --- | --- |
-| `crates/watcher-app` | The interface: window, overlay, icon and notice. Builds `the-watcher.exe` |
-| `crates/watcher-engine` | The engine: decides and calculates without knowing Windows |
-| `crates/watcher-win` | Everything that talks to Windows, including the firewall filters |
-| `crates/watcher-protocol` | The messages between engine and interface |
-| `crates/watcher-cli` | The engine without an interface, for development |
-| `crates/watcher-dissect`, `crates/watcher-filter` | Empty: their place is reserved for phases 3 and 4 |
-| `tools/measure.ps1` | Measures The Watcher's processor and memory use |
+| `crates/controller-app` | The interface: window, overlay, icon and notice. Builds `net-controller.exe` |
+| `crates/controller-engine` | The engine: decides and calculates without knowing Windows |
+| `crates/controller-win` | Everything that talks to Windows, including the firewall filters |
+| `crates/controller-protocol` | The messages between engine and interface |
+| `crates/controller-cli` | The engine without an interface, for development |
+| `crates/controller-dissect`, `crates/controller-filter` | Empty: their place is reserved for phases 3 and 4 |
+| `tools/measure.ps1` | Measures Net Controller's processor and memory use |
 
 | Document | What for |
 | --- | --- |
@@ -116,12 +116,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-GitHub runs the same, plus the engine's performance and the dependencies' licenses. The firewall tests that need administrator are only run by hand: `cargo test -p watcher-win --lib -- --ignored --test-threads 1 live_`, with `WATCHER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
+GitHub runs the same, plus the engine's performance and the dependencies' licenses. The firewall tests that need administrator are only run by hand: `cargo test -p controller-win --lib -- --ignored --test-threads 1 live_`, with `CONTROLLER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
 
 ## Publishing a version
 
-The number is in `Cargo.toml` and goes with the phase in the plan: phase 3 will be 0.3.0, and fixes in between, 0.2.1, 0.2.2… Change it, build so that `Cargo.lock` follows, write what is new in [CHANGELOG.md](CHANGELOG.md) and, with `main` pushed and green, tag it: `git tag -a v0.2.0 -m "The Watcher 0.2.0"` and `git push origin v0.2.0`.
+The number is in `Cargo.toml` and goes with the phase in the plan: phase 3 will be 0.3.0, and fixes in between, 0.2.1, 0.2.2… Change it, build so that `Cargo.lock` follows, write what is new in [CHANGELOG.md](CHANGELOG.md) and, with `main` pushed and green, tag it: `git tag -a v0.2.0 -m "Net Controller 0.2.0"` and `git push origin v0.2.0`.
 
 ## Third parties
 
-The list of Windows telemetry addresses comes from [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), under the MIT license ([text](crates/watcher-win/src/firewall/LICENSE-WindowsSpyBlocker)). The Watcher does not have a license of its own yet: it is an open decision in the plan.
+The list of Windows telemetry addresses comes from [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), under the MIT license ([text](crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker)). Net Controller does not have a license of its own yet: it is an open decision in the plan.

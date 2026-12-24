@@ -4,9 +4,9 @@ On the development machine (Core Ultra 9 185H, Windows 11, ExpressVPN on), on 20
 
 ## Compared with reality
 
-`watcher-cli monitor --seconds 40 --json`, with administrator, while Git's `curl` downloaded `10Mb.dat` from `proof.ovh.net`. Two runs.
+`controller-cli monitor --seconds 40 --json`, with administrator, while Git's `curl` downloaded `10Mb.dat` from `proof.ovh.net`. Two runs.
 
-| What | The Watcher | Reference | Difference |
+| What | Net Controller | Reference | Difference |
 | --- | --- | --- | --- |
 | Bytes received by `curl.exe` | 10,507,414 | 10,485,760 according to `curl` | +0.21% (HTTP and TLS headers); the same in both runs |
 | Established TCP connections, 8 comparisons per run | 54-57 | 54-57 according to `netstat -ano` | None extra or missing |
@@ -65,7 +65,7 @@ With administrator, on 2026-12-22, with a VPN. Measured with `tools/measure.ps1`
 | Frames in 20 ms or less while scrolling the table (without administrator) | 100% of 4,557; 95% within 4.9 ms | 95% |
 | Application using the most, during a download | `curl.exe` in the 13 seconds it was downloading | — |
 | Lost events in a 60 s download | 0 | 0 |
-| Quitting from the icon, with administrator | 0.1-0.3 s, and no `the-watcher-monitor` session remains | — |
+| Quitting from the icon, with administrator | 0.1-0.3 s, and no `net-controller-monitor` session remains | — |
 | A copy with administrator replaces the one without it | Yes | — |
 | A second copy without administrator, facing one with it | Leaves in 153 ms | — |
 

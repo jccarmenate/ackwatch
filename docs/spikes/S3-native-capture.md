@@ -61,7 +61,7 @@ Departures from the plan:
   without a link header (VPN) and 2 is an 802.11 frame (Wi-Fi).
 - **With `--comp nics` there are no duplicates:** each packet appears once per adapter, always
   with `EdgeId` 1. The removal of repeats the plan foresaw is not needed.
-- **Wi-Fi arrives as 802.11**, not as Ethernet, which is what Npcap gives. `watcher-dissect`
+- **Wi-Fi arrives as 802.11**, not as Ethernet, which is what Npcap gives. `controller-dissect`
   has to understand 802.11 + LLC to use this backend.
 - **It always requires administrator.** Npcap, on this machine, does not.
 - **There is only one pktmon capture in the whole system.** A second `pktmon start` does not

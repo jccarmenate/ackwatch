@@ -16,7 +16,7 @@
 
 ## The decision
 
-We are building **The Watcher**: a single Windows application that answers the question that today forces you to open three tools: **"which process is talking to whom, through where, and what are they saying to each other?"**
+We are building **Net Controller**: a single Windows application that answers the question that today forces you to open three tools: **"which process is talking to whom, through where, and what are they saying to each other?"**
 
 - **TCPView** says which connections each process has, but not how much traffic they move over time or what they contain.
 - **Process Explorer** says what each process is (path, signature, tree, services), but barely looks at the network.
@@ -26,9 +26,9 @@ The product is the **union** of those three views over a single data model: each
 
 Three things govern everything that follows.
 
-**The union is the product; parity with Wireshark is not.** Wireshark has more than 3,000 dissectors and a twenty-five year head start. The Watcher dissects well the ~15 protocols that explain the great majority of desktop diagnoses and, for the rest, exports a pcapng annotated with each packet's process and opens it in Wireshark. Whenever the temptation of "one more dissector" appears, the default answer is no.
+**The union is the product; parity with Wireshark is not.** Wireshark has more than 3,000 dissectors and a twenty-five year head start. Net Controller dissects well the ~15 protocols that explain the great majority of desktop diagnoses and, for the rest, exports a pcapng annotated with each packet's process and opens it in Wireshark. Whenever the temptation of "one more dissector" appears, the default answer is no.
 
-**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **The Watcher has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap if the user installed it on their own and, if not, pktmon, which comes with Windows and passed test S3.
+**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap if the user installed it on their own and, if not, pktmon, which comes with Windows and passed test S3.
 
 **Cheap risks come before expensive work.** There are five technical questions that can invalidate parts of the plan. All are answered with throwaway prototypes in the first two weeks (Phase 0), before writing a line of product.
 
@@ -60,7 +60,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 **Product decisions still open** (none blocks Phase 0; all have a deadline in the roadmap):
 
-1. **Name**: The Watcher (chosen 2026-12-23). Trademark and domain still have to be checked. Deadline: before the public beta.
+1. **Name**: Net Controller (chosen 2026-12-23). Trademark and domain still have to be checked. Deadline: before the public beta.
 2. **License and model**: open or closed source, free or paid. It determines which dependencies can be used and which code signing route is available. Deadline: before Phase 5.
 3. **Code signing route**, which depends on the country and on whether there is a legal entity. Deadline: start of Phase 9.
 
@@ -89,7 +89,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | **Alerts** | New listening port, an app's first connection, destination with a bad reputation, usage spike, proxy or DNS change | New |
 | **Diagnostics** | Ping, traceroute, DNS tests, Wi-Fi quality and an assistant that locates at which hop the connection fails | New |
 
-### What The Watcher does and the three tools do not
+### What Net Controller does and the three tools do not
 
 1. **Filter packets by process**: `proc.name == "chrome.exe" and tls.sni contains "google"`.
 2. **Export pcapng with the process annotated on each packet**, readable in Wireshark.
@@ -147,14 +147,14 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 | Crate / folder | Responsibility | Depends on |
 | --- | --- | --- |
-| `watcher-protocol` | Command and event types between engine and interface | nothing |
-| `watcher-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
-| `watcher-filter` | Filter language: lexing, syntax, types, evaluation | nothing |
-| `watcher-engine` | Flow table, attribution, enrichment, store, alerts, SQLite. Defines the data source traits | `watcher-protocol`, `watcher-dissect`, `watcher-filter` |
-| `watcher-win` | Everything that touches Windows: ETW, IP Helper, capture, proxy, firewall, Wi-Fi, ICMP. Implements the engine's traits | `windows`, `watcher-engine` |
-| `watcher-cli` | Development tool: the engine without an interface, for tests and spikes | `watcher-engine` |
-| `watcher-app` | Interface with egui: main window, overlay and icon. Builds `the-watcher.exe`; in development it hosts the engine in the same process | `watcher-protocol`, `watcher-engine`, `watcher-win` |
-| `watcher-service` | Host of the engine as a Windows service (Phase 5) | `watcher-engine` |
+| `controller-protocol` | Command and event types between engine and interface | nothing |
+| `controller-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
+| `controller-filter` | Filter language: lexing, syntax, types, evaluation | nothing |
+| `controller-engine` | Flow table, attribution, enrichment, store, alerts, SQLite. Defines the data source traits | `controller-protocol`, `controller-dissect`, `controller-filter` |
+| `controller-win` | Everything that touches Windows: ETW, IP Helper, capture, proxy, firewall, Wi-Fi, ICMP. Implements the engine's traits | `windows`, `controller-engine` |
+| `controller-cli` | Development tool: the engine without an interface, for tests and spikes | `controller-engine` |
+| `controller-app` | Interface with egui: main window, overlay and icon. Builds `net-controller.exe`; in development it hosts the engine in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
+| `controller-service` | Host of the engine as a Windows service (Phase 5) | `controller-engine` |
 
 ### Where each piece of data comes from
 
@@ -222,7 +222,7 @@ After the spikes, the real skeleton:
 
 - Git repository with the workspace of crates in the table above, empty but compiling.
 - CI in GitHub Actions (Windows): format, clippy without warnings, tests, `cargo-deny` for dependency licenses, frontend lint and types.
-- `watcher-protocol` with the first command/event pair and the file replay backend.
+- `controller-protocol` with the first command/event pair and the file replay backend.
 - Environment check: Rust's MSVC toolchain, Visual Studio Build Tools, Npcap SDK for linking.
 
 **Exit criterion:** the five spikes have a written result (pass / fail + number), the decisions that depended on them are taken, and CI is green.
@@ -286,7 +286,7 @@ From Phase 0:
 
 Here the engine separates from the interface, because history and alerts require watching with the window closed.
 
-- `watcher-service`: the engine as a Windows service; named pipe transport; control over who can connect (history reveals the destinations of all the machine's users, so access is restricted).
+- `controller-service`: the engine as a Windows service; named pipe transport; control over who can connect (history reveals the destinations of all the machine's users, so access is restricted).
 - Starting access list: SYSTEM, administrators and the user with the `0x12019b` mask. The generic write permission would let any program impersonate the service (S5). Length limit per message.
 - The interface stops running elevated. Tray icon.
 - History in SQLite: per-minute aggregates of application × destination × port, metadata only; configurable retention and size cap; pause.
@@ -303,7 +303,7 @@ Here the engine separates from the interface, because history and alerts require
 - Map or breakdown of destinations by country and organization.
 - Attributions and third-party notices in "About".
 
-**Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing The Watcher's own traffic).
+**Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing Net Controller's own traffic).
 
 ### Phase 7 — Active diagnostics (3 weeks) → 0.7
 
@@ -322,7 +322,7 @@ Here the engine separates from the interface, because history and alerts require
 - The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
 - Block an application, a destination or a port by creating rules in Windows Firewall, grouped under the product's name so they can be listed and undone.
 - Close a specific connection (IPv4) and end a process, with confirmation.
-- Panel of rules created by The Watcher; undo with one click; when uninstalling, they are offered for deletion.
+- Panel of rules created by Net Controller; undo with one click; when uninstalling, they are offered for deletion.
 
 **Exit criterion:** every action is visible and reversible from the panel; after uninstalling no orphan rule remains; no destructive action runs without confirmation.
 
@@ -385,7 +385,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using The Watcher instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, Phase 3.
+Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, Phase 3.
 
 ## Sources
 

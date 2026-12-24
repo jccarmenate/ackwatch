@@ -19,7 +19,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: cargo test --release -p watcher-engine --test perf -- --ignored
+      - run: cargo test --release -p controller-engine --test perf -- --ignored
 
   deny:
     runs-on: ubuntu-latest

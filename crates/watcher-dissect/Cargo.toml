@@ -1,7 +1,0 @@
-[package]
-name = "watcher-dissect"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
-
-[dependencies]

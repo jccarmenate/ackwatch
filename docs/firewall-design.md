@@ -6,7 +6,7 @@ Status: approved by the user (2026-12-23). Items marked with † were decided la
 
 Requested by the user: a firewall similar to simplewall; knowing what is trying to connect; that it cleans up
 by itself only when a program no longer exists (it was updated); and everything else as simplewall comes by default.
-Our reading: the point is to drop simplewall and have it all in The Watcher.
+Our reading: the point is to drop simplewall and have it all in Net Controller.
 
 On the user's machine, simplewall 3.8.5 stores 470 programs and 237 no longer exist: 44 entries for `claude.exe`
 (3 exist) and 22 for Discord (1 exists). Of those 237, 173 are still allowed: whoever takes over that path would
@@ -48,7 +48,7 @@ Discord Inc. (valid signature)
 | --- | --- |
 | Inbound and outbound | blocked, except what is allowed |
 | Connections inside the machine | allowed |
-| While Windows starts and with The Watcher closed | blocked all the same |
+| While Windows starts and with Net Controller closed | blocked all the same |
 | Closed ports | do not answer (stealth mode) |
 | DNS, DHCP, IGMP, LLMNR, mDNS, NetBIOS, time, SSDP, UPnP, WS-Discovery, Internet indicator, certificates, local security (`lsass`), KMS | allowed |
 | Windows Update, Microsoft account, network printers, RDP, SMB, SNMP, IPsec | blocked, with a checkbox |
@@ -79,15 +79,15 @@ checked when seen blocked; the next one goes through.
 
 ## How
 
-- **Engine** (`watcher-engine`): decisions, inheritance, cleanup and notice queue, with nothing from Windows.
-- **`watcher-win`**: filters, block reports, automatic start and full screen.
+- **Engine** (`controller-engine`): decisions, inheritance, cleanup and notice queue, with nothing from Windows.
+- **`controller-win`**: filters, block reports, automatic start and full screen.
 - **Filters in their own group.** They are added and removed in a single operation: all or nothing. A block from another
   firewall still rules, and so does ours.
-- **Automatic start †.** When turned on, `the-watcher.exe` is copied to `Program Files\The Watcher` and a Windows task opens it at
+- **Automatic start †.** When turned on, `net-controller.exe` is copied to `Program Files\Net Controller` and a Windows task opens it at
   sign-in, as administrator and without a window, only with the overlay and the icon. The copy is mandatory: an elevated
   task pointing to a user folder would give administrator to any program that changes the file. For the same reason, the
   decisions are saved there and not in the user's folder.
-- **Emergency exit †.** `the-watcher.exe --desactivar-cortafuegos` removes everything without opening the window.
+- **Emergency exit †.** `net-controller.exe --desactivar-cortafuegos` removes everything without opening the window.
 
 ## Known limits
 
@@ -95,13 +95,13 @@ checked when seen blocked; the next one goes through.
 - The notice says `svchost.exe`, not which service inside it: Windows does not tell.
 - Allowing a program applies to that path: if it is replaced by another in the same place, it is still allowed. Like
   simplewall.
-- If The Watcher is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
+- If Net Controller is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
 
 ## Done when
 
 - Each rule above has its automated test or its line in the release checklist.
 - With test filters on this machine: a program that is not allowed does not connect and the notice appears; once allowed,
-  it connects; after turning off, no filter of The Watcher remains.
+  it connects; after turning off, no filter of Net Controller remains.
 - A program without administrator can change neither the decisions nor the file that starts by itself.
 - The memory and processor limits of Phase 1 are still met.
 

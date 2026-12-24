@@ -523,6 +523,58 @@ dependencies = [
 ]
 
 [[package]]
+name = "controller-cli"
+version = "0.2.3"
+dependencies = [
+ "controller-engine",
+ "controller-protocol",
+ "controller-win",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "controller-dissect"
+version = "0.2.3"
+
+[[package]]
+name = "controller-engine"
+version = "0.2.3"
+dependencies = [
+ "controller-dissect",
+ "controller-filter",
+ "controller-protocol",
+ "pcap-file",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "controller-filter"
+version = "0.2.3"
+
+[[package]]
+name = "controller-protocol"
+version = "0.2.3"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "controller-win"
+version = "0.2.3"
+dependencies = [
+ "controller-engine",
+ "controller-protocol",
+ "ferrisetw",
+ "serde_json",
+ "tempfile",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "core-foundation"
 version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1590,6 +1642,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "net-controller"
+version = "0.2.3"
+dependencies = [
+ "controller-engine",
+ "controller-protocol",
+ "controller-win",
+ "eframe",
+ "egui_kittest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tray-icon",
+ "winresource",
 ]
 
 [[package]]
@@ -2737,22 +2805,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "the-watcher"
-version = "0.2.2"
-dependencies = [
- "eframe",
- "egui_kittest",
- "rfd",
- "serde",
- "serde_json",
- "tray-icon",
- "watcher-engine",
- "watcher-protocol",
- "watcher-win",
- "winresource",
-]
-
-[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3053,58 +3105,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "watcher-cli"
-version = "0.2.2"
-dependencies = [
- "serde_json",
- "tempfile",
- "watcher-engine",
- "watcher-protocol",
- "watcher-win",
-]
-
-[[package]]
-name = "watcher-dissect"
-version = "0.2.2"
-
-[[package]]
-name = "watcher-engine"
-version = "0.2.2"
-dependencies = [
- "pcap-file",
- "serde",
- "serde_json",
- "tempfile",
- "watcher-dissect",
- "watcher-filter",
- "watcher-protocol",
-]
-
-[[package]]
-name = "watcher-filter"
-version = "0.2.2"
-
-[[package]]
-name = "watcher-protocol"
-version = "0.2.2"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "watcher-win"
-version = "0.2.2"
-dependencies = [
- "ferrisetw",
- "serde_json",
- "tempfile",
- "watcher-engine",
- "watcher-protocol",
- "windows 0.62.2",
 ]
 
 [[package]]

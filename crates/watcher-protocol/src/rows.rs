@@ -1,0 +1,162 @@
+//! The rows of each view.
+
+use serde::{Deserialize, Serialize};
+
+/// The PID alone does not identify: Windows reuses them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ProcessKey {
+    pub pid: u32,
+    pub started_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProcessRow {
+    pub key: ProcessKey,
+    pub depth: u16,
+    pub name: String,
+    pub path: Option<String>,
+    pub user: Option<String>,
+    pub services: Vec<String>,
+    pub signature: Signature,
+    pub state: RowState,
+    pub down_rate: Option<u64>,
+    pub up_rate: Option<u64>,
+    pub down_bytes: Option<u64>,
+    pub up_bytes: Option<u64>,
+    pub connections: u32,
+    pub ports: u32,
+    /// Download and upload added together, one sample per second.
+    pub spark: Vec<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionRow {
+    pub id: u64,
+    pub process: Option<ProcessKey>,
+    pub process_name: Option<String>,
+    pub services: Vec<String>,
+    pub proto: Proto,
+    pub local: Endpoint,
+    pub remote: Endpoint,
+    pub host: Option<Host>,
+    pub tcp_state: Option<TcpState>,
+    pub state: RowState,
+    pub scope: Scope,
+    /// `None`: it was already open and Windows does not say since when.
+    pub since_ms: Option<u64>,
+    pub down_bytes: Option<u64>,
+    pub up_bytes: Option<u64>,
+    pub rtt_us: Option<u32>,
+    pub retransmits: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PortRow {
+    pub process: Option<ProcessKey>,
+    pub process_name: Option<String>,
+    pub services: Vec<String>,
+    pub proto: Proto,
+    pub address: String,
+    pub port: u16,
+    pub exposure: Exposure,
+    pub state: RowState,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FirewallRow {
+    pub path: String,
+    pub name: String,
+    pub status: AppStatus,
+    /// Its last blocked attempt. `None`: none since The Watcher was opened.
+    pub remote: Option<Endpoint>,
+    pub last_ms: Option<u64>,
+    pub attempts: u64,
+    pub signature: Signature,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppStatus {
+    Pending,
+    Allowed,
+    Blocked,
+}
+
+/// The domain name behind a remote address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Host {
+    pub name: String,
+    /// It comes from the memory of the whole machine: another program may have asked for it,
+    /// and several names can share an address.
+    pub guess: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Endpoint {
+    pub ip: String,
+    pub port: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signature {
+    pub status: SignatureStatus,
+    pub signer: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignatureStatus {
+    Pending,
+    Valid,
+    Unsigned,
+    Invalid,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RowState {
+    Normal,
+    New,
+    Closed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Proto {
+    Tcp,
+    Udp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Network,
+    Tunnel,
+    Loopback,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Exposure {
+    /// It only accepts connections from this machine.
+    Local,
+    /// It listens on the network; the firewall may be blocking it.
+    Exposed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TcpState {
+    Listen,
+    SynSent,
+    SynReceived,
+    Established,
+    FinWait1,
+    FinWait2,
+    CloseWait,
+    Closing,
+    LastAck,
+    TimeWait,
+    Closed,
+}

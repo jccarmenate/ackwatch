@@ -2737,6 +2737,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "the-watcher"
+version = "0.2.1"
+dependencies = [
+ "eframe",
+ "egui_kittest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tray-icon",
+ "watcher-engine",
+ "watcher-protocol",
+ "watcher-win",
+ "winresource",
+]
+
+[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2979,74 +2995,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "vigia"
-version = "0.2.0"
-dependencies = [
- "eframe",
- "egui_kittest",
- "rfd",
- "serde",
- "serde_json",
- "tray-icon",
- "vigia-engine",
- "vigia-protocol",
- "vigia-win",
- "winresource",
-]
-
-[[package]]
-name = "vigia-cli"
-version = "0.2.0"
-dependencies = [
- "serde_json",
- "tempfile",
- "vigia-engine",
- "vigia-protocol",
- "vigia-win",
-]
-
-[[package]]
-name = "vigia-dissect"
-version = "0.2.0"
-
-[[package]]
-name = "vigia-engine"
-version = "0.2.0"
-dependencies = [
- "pcap-file",
- "serde",
- "serde_json",
- "tempfile",
- "vigia-dissect",
- "vigia-filter",
- "vigia-protocol",
-]
-
-[[package]]
-name = "vigia-filter"
-version = "0.2.0"
-
-[[package]]
-name = "vigia-protocol"
-version = "0.2.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "vigia-win"
-version = "0.2.0"
-dependencies = [
- "ferrisetw",
- "serde_json",
- "tempfile",
- "vigia-engine",
- "vigia-protocol",
- "windows 0.62.2",
-]
-
-[[package]]
 name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3105,6 +3053,58 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "watcher-cli"
+version = "0.2.1"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "watcher-engine",
+ "watcher-protocol",
+ "watcher-win",
+]
+
+[[package]]
+name = "watcher-dissect"
+version = "0.2.1"
+
+[[package]]
+name = "watcher-engine"
+version = "0.2.1"
+dependencies = [
+ "pcap-file",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "watcher-dissect",
+ "watcher-filter",
+ "watcher-protocol",
+]
+
+[[package]]
+name = "watcher-filter"
+version = "0.2.1"
+
+[[package]]
+name = "watcher-protocol"
+version = "0.2.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "watcher-win"
+version = "0.2.1"
+dependencies = [
+ "ferrisetw",
+ "serde_json",
+ "tempfile",
+ "watcher-engine",
+ "watcher-protocol",
+ "windows 0.62.2",
 ]
 
 [[package]]

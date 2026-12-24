@@ -1,4 +1,4 @@
-# Vigía · Phase 0 — Implementation plan
+# The Watcher · Phase 0 — Implementation plan
 
 Status: finished on 2026-12-22 ([results](../spikes/SUMMARY.md)). Kept as a record: the boxes were not ticked, and the paths and names are the ones from back then.
 
@@ -6,7 +6,7 @@ Status: finished on 2026-12-22 ([results](../spikes/SUMMARY.md)). Kept as a reco
 
 > **For whoever executes it (person or agent):** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to execute this plan task by task. The steps have checkboxes (`- [ ]`) for tracking.
 
-**Goal:** answer with a number the five technical questions that can invalidate Vigía's plan, and leave a repository with the real skeleton compiling and CI green.
+**Goal:** answer with a number the five technical questions that can invalidate The Watcher's plan, and leave a repository with the real skeleton compiling and CI green.
 
 **Architecture:** two separate worlds in the same repository. `spikes/` contains five throwaway prototypes, outside the product workspace, whose only deliverable is a report with a verdict in `docs/spikes/`. The product workspace is born with the crates empty, a first real vertical slice (protocol → engine → replay of a capture file → CLI → Tauri interface) done with TDD, and CI.
 
@@ -45,7 +45,7 @@ The ETW event identifiers that appear in tasks S1–S3 were read from this machi
 - `spikes/` is a separate workspace, excluded from the product one. No product crate imports code from a spike.
 - Each spike ends with a report `docs/spikes/Sx-*.md` with a measured number, a threshold and a PASS or FAIL verdict. Without a report, the spike is not done.
 - Every spike program that needs privileges checks elevation on startup and, if missing, exits with code 2 and the message `Requiere terminal de administrador`.
-- Crate names: `vigia-protocol`, `vigia-dissect`, `vigia-filter`, `vigia-win`, `vigia-engine`, `vigia-cli`, `vigia-app`. `vigia-dissect` and `vigia-filter` carry `#![forbid(unsafe_code)]`.
+- Crate names: `watcher-protocol`, `watcher-dissect`, `watcher-filter`, `watcher-win`, `watcher-engine`, `watcher-cli`, `watcher-app`. `watcher-dissect` and `watcher-filter` carry `#![forbid(unsafe_code)]`.
 - The product workspace's tests pass without administrator and without Npcap.
 - Performance measurements always on `--release` binaries.
 - Actions that leave the machine or install software (installing Build Tools, downloading the Npcap SDK, creating the GitHub repository, pushing) are confirmed with you at the moment of running them.
@@ -70,16 +70,16 @@ vigia/
 ├─ .gitignore
 ├─ .github/workflows/ci.yml
 ├─ crates/
-│  ├─ vigia-protocol/            commands and events between engine and interface (serde)
+│  ├─ watcher-protocol/            commands and events between engine and interface (serde)
 │  │  └─ tests/fixtures/messages.json   canonical messages, contract shared with TypeScript
-│  ├─ vigia-dissect/             empty in Phase 0
-│  ├─ vigia-filter/              empty in Phase 0
-│  ├─ vigia-win/                 empty in Phase 0
-│  ├─ vigia-engine/              PacketSource trait, replay from a file, Engine
-│  └─ vigia-cli/                 `summary` and `pipe` (protocol over stdin/stdout)
+│  ├─ watcher-dissect/             empty in Phase 0
+│  ├─ watcher-filter/              empty in Phase 0
+│  ├─ watcher-win/                 empty in Phase 0
+│  ├─ watcher-engine/              PacketSource trait, replay from a file, Engine
+│  └─ watcher-cli/                 `summary` and `pipe` (protocol over stdin/stdout)
 ├─ app/                          Tauri project (the action plan's `ui/` folder is `app/src/`)
 │  ├─ src/                       React + TypeScript
-│  └─ src-tauri/                 vigia-app crate
+│  └─ src-tauri/                 watcher-app crate
 ├─ spikes/                       THROWAWAY, workspace of its own
 │  ├─ Cargo.toml
 │  ├─ s1-etw-usage/
@@ -94,7 +94,7 @@ vigia/
    └─ spikes/                    _PLANTILLA.md, S1…S5, RESUMEN.md
 ```
 
-**One adjustment from the action plan.** Its crate table said that `vigia-engine` depends on `vigia-win`. It is reversed: the traits of the data sources (`PacketSource` and those to come) are defined in `vigia-engine`, and `vigia-win` depends on `vigia-engine` to implement them. That way the engine knows no Windows API and the host (CLI, app, service) is the one that connects the pieces. The action plan is already corrected.
+**One adjustment from the action plan.** Its crate table said that `watcher-engine` depends on `watcher-win`. It is reversed: the traits of the data sources (`PacketSource` and those to come) are defined in `watcher-engine`, and `watcher-win` depends on `watcher-engine` to implement them. That way the engine knows no Windows API and the host (CLI, app, service) is the one that connects the pieces. The action plan is already corrected.
 
 ## Calendar
 
@@ -522,7 +522,7 @@ git commit -m "spike(s5): elevación, servicio y named pipe"
 ### Task 7: Product workspace
 
 **Files:**
-- Create: `Cargo.toml`, `deny.toml`, `crates/vigia-{protocol,dissect,filter,win,engine,cli}/Cargo.toml` and their `src/lib.rs` or `src/main.rs`
+- Create: `Cargo.toml`, `deny.toml`, `crates/watcher-{protocol,dissect,filter,win,engine,cli}/Cargo.toml` and their `src/lib.rs` or `src/main.rs`
 
 **Interfaces:**
 - Produces: a workspace that compiles; six crates with the names from the global constraints; dependency policy.
@@ -545,7 +545,7 @@ Task 9 adds `"app/src-tauri"` to `members`.
 
 - [ ] **Step 2: the six crates**
 
-All inherit `version`, `edition` and `publish` from the workspace. `vigia-cli` is a binary; the rest, libraries. `vigia-dissect/src/lib.rs` and `vigia-filter/src/lib.rs` contain only `#![forbid(unsafe_code)]`. Dependencies between them: `vigia-engine` → `vigia-protocol`, `vigia-dissect`, `vigia-filter`; `vigia-win` → `vigia-engine`; `vigia-cli` → `vigia-engine`, `vigia-protocol`.
+All inherit `version`, `edition` and `publish` from the workspace. `watcher-cli` is a binary; the rest, libraries. `watcher-dissect/src/lib.rs` and `watcher-filter/src/lib.rs` contain only `#![forbid(unsafe_code)]`. Dependencies between them: `watcher-engine` → `watcher-protocol`, `watcher-dissect`, `watcher-filter`; `watcher-win` → `watcher-engine`; `watcher-cli` → `watcher-engine`, `watcher-protocol`.
 
 - [ ] **Step 3: `deny.toml`**
 
@@ -590,12 +590,12 @@ git commit -m "chore: workspace de producto con los seis crates"
 ### Task 8: First vertical slice — protocol, engine, replay and CLI
 
 **Files:**
-- Create: `crates/vigia-protocol/src/lib.rs`, `crates/vigia-protocol/tests/contract.rs`, `crates/vigia-protocol/tests/fixtures/messages.json`
-- Create: `crates/vigia-engine/src/lib.rs`, `crates/vigia-engine/src/source.rs`, `crates/vigia-engine/src/replay.rs`, `crates/vigia-engine/tests/common/mod.rs`, `crates/vigia-engine/tests/replay.rs`, `crates/vigia-engine/tests/engine.rs`
-- Create: `crates/vigia-cli/src/main.rs`, `crates/vigia-cli/tests/cli.rs`
+- Create: `crates/watcher-protocol/src/lib.rs`, `crates/watcher-protocol/tests/contract.rs`, `crates/watcher-protocol/tests/fixtures/messages.json`
+- Create: `crates/watcher-engine/src/lib.rs`, `crates/watcher-engine/src/source.rs`, `crates/watcher-engine/src/replay.rs`, `crates/watcher-engine/tests/common/mod.rs`, `crates/watcher-engine/tests/replay.rs`, `crates/watcher-engine/tests/engine.rs`
+- Create: `crates/watcher-cli/src/main.rs`, `crates/watcher-cli/tests/cli.rs`
 
 **Interfaces:**
-- Produces, in `vigia-protocol`:
+- Produces, in `watcher-protocol`:
 
 ```rust
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -619,7 +619,7 @@ pub enum ErrorCode { BadRequest, ProtocolMismatch, NotFound, BadFormat, Truncate
 
 All three derive `Debug, Clone, PartialEq, Serialize, Deserialize`. The `u64`s travel as JSON numbers; this is valid as long as they do not exceed 2^53, which covers microsecond timestamps and byte counters.
 
-- Produces, in `vigia-engine`:
+- Produces, in `watcher-engine`:
 
 ```rust
 // source.rs
@@ -645,7 +645,7 @@ impl<R: std::io::Read> PacketSource for PcapFileSource<R> { /* … */ }
 pub struct Engine { /* private */ }
 impl Engine {
     pub fn new() -> Self;
-    pub fn handle(&mut self, cmd: vigia_protocol::Command) -> Vec<vigia_protocol::Event>;
+    pub fn handle(&mut self, cmd: watcher_protocol::Command) -> Vec<watcher_protocol::Event>;
 }
 ```
 
@@ -683,13 +683,13 @@ impl Engine {
 
 - [ ] **Step 2: run and see it fail**
 
-`cargo test -p vigia-protocol` → fails to compile: `Command` does not exist.
+`cargo test -p watcher-protocol` → fails to compile: `Command` does not exist.
 
-- [ ] **Step 3: implement the types of `vigia-protocol`** according to the Interfaces block.
+- [ ] **Step 3: implement the types of `watcher-protocol`** according to the Interfaces block.
 
 - [ ] **Step 4: run and see it pass**
 
-`cargo test -p vigia-protocol` → 4 tests green.
+`cargo test -p watcher-protocol` → 4 tests green.
 
 - [ ] **Step 5: tests for the replay from a file (fail)**
 
@@ -718,7 +718,7 @@ pub const THREE: &[(u64, usize)] = &[(1_000_000, 60), (1_000_500, 1514), (2_250_
 
 - [ ] **Step 6: run and see them fail**
 
-`cargo test -p vigia-engine --test replay` → fails to compile: `PcapFileSource` does not exist.
+`cargo test -p watcher-engine --test replay` → fails to compile: `PcapFileSource` does not exist.
 
 - [ ] **Step 7: implement `source.rs` and `replay.rs`**
 
@@ -726,7 +726,7 @@ Reading with the `pcap-file` crate in its stable version 2 (3.0 is a release can
 
 - [ ] **Step 8: run and see them pass**
 
-`cargo test -p vigia-engine --test replay` → 5 tests green.
+`cargo test -p watcher-engine --test replay` → 5 tests green.
 
 - [ ] **Step 9: engine tests (fail)**
 
@@ -755,21 +755,21 @@ Reading with the `pcap-file` crate in its stable version 2 (3.0 is a release can
 
 - [ ] **Step 10: run and see them fail**
 
-`cargo test -p vigia-engine --test engine` → fails to compile: `Engine` does not exist.
+`cargo test -p watcher-engine --test engine` → fails to compile: `Engine` does not exist.
 
 - [ ] **Step 11: implement `Engine`** according to the Interfaces block. `handle` is synchronous and reads the whole file.
 
 - [ ] **Step 12: run and see them pass**
 
-`cargo test -p vigia-engine` → 12 tests green.
+`cargo test -p watcher-engine` → 12 tests green.
 
 - [ ] **Step 13: CLI tests (fail)**
 
 Two subcommands, without an argument library:
-- `vigia-cli summary <path>` prints one line `packets=3 bytes=1616 first=1.000000 last=2.250000` (with `first=- last=-` if there are no packets) and exits with 0; on an error it prints `error: <code>: <message>` to standard error and exits with 1.
-- `vigia-cli pipe` reads one JSON command per line from standard input and writes one JSON event per line to standard output, until the end of the input.
+- `watcher-cli summary <path>` prints one line `packets=3 bytes=1616 first=1.000000 last=2.250000` (with `first=- last=-` if there are no packets) and exits with 0; on an error it prints `error: <code>: <message>` to standard error and exits with 1.
+- `watcher-cli pipe` reads one JSON command per line from standard input and writes one JSON event per line to standard output, until the end of the input.
 
-`tests/cli.rs`, launching `env!("CARGO_BIN_EXE_vigia-cli")`:
+`tests/cli.rs`, launching `env!("CARGO_BIN_EXE_watcher-cli")`:
 
 ```rust
 #[test] fn summary_prints_one_line()             // output == "packets=3 bytes=1616 first=1.000000 last=2.250000\n", code 0
@@ -786,20 +786,20 @@ Two subcommands, without an argument library:
 
 - [ ] **Step 14: run and see them fail**
 
-`cargo test -p vigia-cli` → all 4 fail: the binary does not recognize the subcommands.
+`cargo test -p watcher-cli` → all 4 fail: the binary does not recognize the subcommands.
 
 - [ ] **Step 15: implement `main.rs`** with the two subcommands described in Step 13.
 
 - [ ] **Step 16: run and see them pass**
 
-`cargo test -p vigia-cli` → 4 tests green.
+`cargo test -p watcher-cli` → 4 tests green.
 
 - [ ] **Step 17: manual check against Wireshark**
 
 Save a real capture of a few seconds from Wireshark as `real.pcapng` and compare:
 
 ```powershell
-cargo run -p vigia-cli -- summary real.pcapng
+cargo run -p watcher-cli -- summary real.pcapng
 & 'C:\Program Files\Wireshark\capinfos.exe' -c real.pcapng
 ```
 
@@ -818,7 +818,7 @@ git commit -m "feat: protocolo v1, reproducción desde fichero y CLI"
 
 **Files:**
 - Create: `app/` (Tauri project), `app/src/protocol.ts`, `app/src/engine.ts`, `app/src/App.tsx`, `app/src/App.test.tsx`, `app/src/protocol.test.ts`, `app/eslint.config.js`
-- Modify: root `Cargo.toml` (add `"app/src-tauri"` to `members`), `app/src-tauri/Cargo.toml` (name `vigia-app`, dependencies `vigia-engine` and `vigia-protocol`), `app/src-tauri/src/lib.rs`, `app/package.json`
+- Modify: root `Cargo.toml` (add `"app/src-tauri"` to `members`), `app/src-tauri/Cargo.toml` (name `watcher-app`, dependencies `watcher-engine` and `watcher-protocol`), `app/src-tauri/src/lib.rs`, `app/package.json`
 
 **Interfaces:**
 - Consumes: `Engine::handle`, `Command`, `Event`, `PROTOCOL_VERSION` and `messages.json` from Task 8.
@@ -838,7 +838,7 @@ Add `vitest`, `@testing-library/react`, `jsdom`, `eslint` with `typescript-eslin
 
 - [ ] **Step 3: contract test in TypeScript (fails)**
 
-`protocol.test.ts` loads with `readFileSync` the file `../../crates/vigia-protocol/tests/fixtures/messages.json` (path relative to `app/src/`) into `fixture`:
+`protocol.test.ts` loads with `readFileSync` the file `../../crates/watcher-protocol/tests/fixtures/messages.json` (path relative to `app/src/`) into `fixture`:
 
 ```ts
 it('acepta todos los eventos canónicos', () => { for (const e of fixture.events) expect(isEvent(e)).toBe(true) })
@@ -877,7 +877,7 @@ it('avisa si no hay motor', async () => {
 
 ```rust
 #[tauri::command]
-fn engine_command(cmd: vigia_protocol::Command, engine: tauri::State<'_, std::sync::Mutex<vigia_engine::Engine>>) -> Vec<vigia_protocol::Event>
+fn engine_command(cmd: watcher_protocol::Command, engine: tauri::State<'_, std::sync::Mutex<watcher_engine::Engine>>) -> Vec<watcher_protocol::Event>
 ```
 
 `App` sends `Hello { protocol: PROTOCOL_VERSION }` on mounting and paints one of the three outputs from the tests. The template's sample content is removed.

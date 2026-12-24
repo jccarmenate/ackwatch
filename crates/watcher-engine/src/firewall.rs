@@ -1,0 +1,357 @@
+//! Which programs can connect. It decides without knowing Windows or the clock.
+
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, HashMap, HashSet},
+    net::SocketAddr,
+};
+
+use serde::{Deserialize, Serialize};
+use watcher_protocol::{
+    AppStatus, Column, Decision, Event, FirewallRow, Notice, Proto, Query, Signature,
+    SignatureStatus,
+};
+
+use crate::{
+    monitor::endpoint,
+    view::{self, Cell},
+};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct App {
+    pub path: String,
+    pub decision: Decision,
+    /// Who signed it when the decision was made: once it updates, this file will be gone.
+    pub signer: Option<String>,
+}
+
+/// What is saved.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    pub on: bool,
+    pub apps: Vec<App>,
+    /// Windows rules changed by the user; the others, as they come by default.
+    pub windows: BTreeMap<String, bool>,
+}
+
+/// A connection that was blocked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Attempt {
+    pub path: String,
+    pub remote: SocketAddr,
+    pub proto: Option<Proto>,
+    pub inbound: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Presence {
+    Exists,
+    Gone,
+    /// The drive is missing or cannot be read.
+    Unknown,
+}
+
+/// Nobody looks through more pending programs than this: the one idle the longest is forgotten.
+const MAX_WAITING: usize = 1_000;
+/// How long "Later" keeps quiet.
+const LATER_MS: u64 = 15 * 60_000;
+
+/// A program that tried to connect.
+struct Seen {
+    last: Attempt,
+    /// `None`: still being checked.
+    signature: Option<Signature>,
+    attempts: u64,
+    last_ms: u64,
+    /// In order of arrival.
+    order: u64,
+    asks: bool,
+    quiet_until_ms: u64,
+}
+
+#[derive(Default)]
+pub struct Firewall {
+    pub rules: Rules,
+    /// By lowercase path.
+    seen: HashMap<String, Seen>,
+    arrived: u64,
+}
+
+fn key(path: &str) -> String {
+    path.to_lowercase()
+}
+
+pub fn file_name(path: &str) -> &str {
+    path.rsplit('\\').next().unwrap_or(path)
+}
+
+/// The path with each number replaced by `#`: the same in every version of a program.
+fn shape(path: &str) -> String {
+    let mut shape = String::new();
+    for letter in key(path).chars() {
+        match letter.is_ascii_digit() {
+            true if shape.ends_with('#') => {}
+            true => shape.push('#'),
+            false => shape.push(letter),
+        }
+    }
+    shape
+}
+
+fn valid_signer(signature: &Signature) -> Option<&str> {
+    let valid = signature.status == SignatureStatus::Valid;
+    signature.signer.as_deref().filter(|_| valid)
+}
+
+impl Rules {
+    pub fn find(&self, path: &str) -> Option<&App> {
+        let path = key(path);
+        self.apps.iter().find(|app| key(&app.path) == path)
+    }
+
+    /// Without `signature`, the signer already known is kept.
+    pub fn decide(&mut self, path: &str, decision: Decision, signature: Option<&Signature>) {
+        let signer = match signature {
+            Some(signature) => valid_signer(signature).map(String::from),
+            None => self.find(path).and_then(|app| app.signer.clone()),
+        };
+        self.forget(path);
+        self.apps.push(App {
+            path: path.into(),
+            decision,
+            signer,
+        });
+    }
+
+    pub fn forget(&mut self, path: &str) {
+        let path = key(path);
+        self.apps.retain(|app| key(&app.path) != path);
+    }
+
+    /// The decision about another version of the same program, if there is no doubt.
+    pub fn inherited(&self, path: &str, signature: &Signature) -> Option<Decision> {
+        let signer = valid_signer(signature)?;
+        let shape_of_new = shape(path);
+        let same =
+            |app: &&App| app.signer.as_deref() == Some(signer) && shape(&app.path) == shape_of_new;
+        let mut decisions = self.apps.iter().filter(same).map(|app| app.decision);
+        let first = decisions.next()?;
+        decisions.all(|other| other == first).then_some(first)
+    }
+}
+
+impl Firewall {
+    pub fn new(rules: Rules) -> Self {
+        Self {
+            rules,
+            ..Self::default()
+        }
+    }
+
+    /// `true` the first time it is seen: its signature must be checked and reported with `verified`.
+    pub fn attempt(&mut self, attempt: Attempt, now_ms: u64) -> bool {
+        let key = key(&attempt.path);
+        if let Some(seen) = self.seen.get_mut(&key) {
+            seen.last = Attempt {
+                path: std::mem::take(&mut seen.last.path),
+                ..attempt
+            };
+            seen.attempts += 1;
+            seen.last_ms = now_ms;
+            seen.asks |= now_ms >= seen.quiet_until_ms;
+            return false;
+        }
+        self.arrived += 1;
+        let seen = Seen {
+            last: attempt,
+            signature: None,
+            attempts: 1,
+            last_ms: now_ms,
+            order: self.arrived,
+            asks: true,
+            quiet_until_ms: 0,
+        };
+        self.seen.insert(key, seen);
+        if self.pending().count() > MAX_WAITING {
+            let oldest = self
+                .pending()
+                .min_by_key(|(_, seen)| (seen.last_ms, seen.order));
+            if let Some(oldest) = oldest.map(|(key, _)| key.clone()) {
+                self.seen.remove(&oldest);
+            }
+        }
+        true
+    }
+
+    /// Its signer is now known. `true` if it inherits the decision: the filters must be rebuilt.
+    pub fn verified(&mut self, path: &str, signature: Signature) -> bool {
+        let inherited = match self.rules.find(path) {
+            Some(_) => None,
+            None => self.rules.inherited(path, &signature),
+        };
+        if let Some(decision) = inherited {
+            self.rules.decide(path, decision, Some(&signature));
+        }
+        if let Some(seen) = self.seen.get_mut(&key(path)) {
+            seen.signature = Some(signature);
+        }
+        inherited.is_some()
+    }
+
+    fn pending(&self) -> impl Iterator<Item = (&String, &Seen)> {
+        let decided: HashSet<_> = self.rules.apps.iter().map(|app| key(&app.path)).collect();
+        let pending = move |(key, _): &(&String, &Seen)| !decided.contains(*key);
+        self.seen.iter().filter(pending)
+    }
+
+    /// The notice to show next.
+    pub fn notice(&self) -> Option<Notice> {
+        let mut asking: Vec<_> = self.pending().map(|(_, seen)| seen).collect();
+        asking.retain(|seen| seen.asks && seen.signature.is_some());
+        let first = asking.iter().min_by_key(|seen| seen.order)?;
+        Some(Notice {
+            path: first.last.path.clone(),
+            name: file_name(&first.last.path).into(),
+            signature: first.signature.clone()?,
+            remote: endpoint(first.last.remote),
+            proto: first.last.proto,
+            inbound: first.last.inbound,
+            more: asking.len() as u32 - 1,
+        })
+    }
+
+    /// How many programs have no decision, whether they notify or not.
+    pub fn waiting(&self) -> u32 {
+        self.pending().count() as u32
+    }
+
+    pub fn attempts(&self, path: &str) -> u64 {
+        self.seen.get(&key(path)).map_or(0, |seen| seen.attempts)
+    }
+
+    /// It does not notify again until it tries once a while has passed.
+    pub fn later(&mut self, path: &str, now_ms: u64) {
+        if let Some(seen) = self.seen.get_mut(&key(path)) {
+            seen.asks = false;
+            seen.quiet_until_ms = now_ms + LATER_MS;
+        }
+    }
+
+    pub fn decide(&mut self, path: &str, decision: Decision) {
+        let seen = self.seen.get(&key(path));
+        let signature = seen.and_then(|seen| seen.signature.as_ref());
+        self.rules.decide(path, decision, signature);
+    }
+
+    /// Every program something is saved about.
+    pub fn paths(&self) -> Vec<String> {
+        let decided = self.rules.apps.iter().map(|app| app.path.clone());
+        let pending = self.pending().map(|(_, seen)| seen.last.path.clone());
+        decided.chain(pending).collect()
+    }
+
+    /// Forgets the programs that no longer exist. Returns which ones.
+    pub fn clean(&mut self, presence: impl Fn(&str) -> Presence) -> Vec<String> {
+        let mut gone = self.paths();
+        gone.retain(|path| presence(path) == Presence::Gone);
+        for path in &gone {
+            self.rules.forget(path);
+            self.seen.remove(&key(path));
+        }
+        gone
+    }
+}
+
+impl Firewall {
+    /// With no order requested, pending ones first, and the latest of those first.
+    pub(crate) fn select(&self, query: &Query) -> Result<Vec<FirewallRow>, Event> {
+        let decided = self.rules.apps.iter().map(|app| {
+            let status = match app.decision {
+                Decision::Allow => AppStatus::Allowed,
+                Decision::Block => AppStatus::Blocked,
+            };
+            let seen = self.seen.get(&key(&app.path));
+            row(&app.path, status, app.signer.as_ref(), seen)
+        });
+        let pending = self
+            .pending()
+            .map(|(_, seen)| row(&seen.last.path, AppStatus::Pending, None, Some(seen)));
+        let mut rows: Vec<_> = pending.chain(decided).collect();
+        rows.sort_by_cached_key(|row| {
+            let waits = row.status == AppStatus::Pending;
+            (
+                !waits,
+                Reverse(row.last_ms.filter(|_| waits)),
+                key(&row.name),
+                key(&row.path),
+            )
+        });
+        view::select(&AppTable, rows, query)
+    }
+}
+
+fn row(path: &str, status: AppStatus, signer: Option<&String>, seen: Option<&Seen>) -> FirewallRow {
+    // The current signature if it has been checked; otherwise, the one it had at decision time.
+    let (known, signer) = match (seen, signer) {
+        (Some(_), _) => (SignatureStatus::Pending, None),
+        (None, Some(signer)) => (SignatureStatus::Valid, Some(signer.clone())),
+        (None, None) => (SignatureStatus::Unknown, None),
+    };
+    let signature = seen.and_then(|seen| seen.signature.clone());
+    FirewallRow {
+        path: path.into(),
+        name: file_name(path).into(),
+        status,
+        remote: seen.map(|seen| endpoint(seen.last.remote)),
+        last_ms: seen.map(|seen| seen.last_ms),
+        attempts: seen.map_or(0, |seen| seen.attempts),
+        signature: signature.unwrap_or(Signature {
+            status: known,
+            signer,
+        }),
+    }
+}
+
+pub(crate) struct AppTable;
+
+impl view::Table for AppTable {
+    type Item = FirewallRow;
+    const COLUMNS: &'static [Column] = &[
+        Column::Name,
+        Column::Status,
+        Column::Remote,
+        Column::Attempts,
+        Column::LastSeen,
+        Column::Signature,
+        Column::Path,
+    ];
+
+    fn cell(&self, row: &FirewallRow, column: Column) -> Option<Cell> {
+        match column {
+            Column::Name => Some(Cell::text(&row.name)),
+            Column::Status => Some(Cell::label(row.status)),
+            Column::Remote => {
+                let remote = row.remote.as_ref()?;
+                let ip = remote.ip.parse().ok()?;
+                Some(Cell::Address(SocketAddr::new(ip, remote.port)))
+            }
+            Column::Attempts => Some(Cell::Number(row.attempts)),
+            Column::LastSeen => row.last_ms.map(Cell::Number),
+            Column::Signature => Some(Cell::label(row.signature.status)),
+            Column::Path => Some(Cell::text(&row.path)),
+            _ => None,
+        }
+    }
+
+    fn haystack(&self, row: &FirewallRow) -> String {
+        let signer = row.signature.signer.as_deref().unwrap_or_default();
+        let remote = row.remote.as_ref().map_or("", |remote| &remote.ip);
+        format!("{}\n{signer}\n{remote}", row.path)
+    }
+
+    /// They already come by name, and sorting does not move equal ones.
+    fn tie(&self, _: &FirewallRow) -> u64 {
+        0
+    }
+}

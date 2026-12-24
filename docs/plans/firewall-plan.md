@@ -8,8 +8,8 @@ Status: built on 2026-12-23; what is tested by hand is missing ([list](../releas
 
 **Goal:** block by default, notify of what tries to connect, and have the rules clean up and inherit by themselves.
 
-**Architecture:** `vigia-engine::firewall` decides without knowing Windows; `vigia-win::firewall` puts the filters in place
-and reports the blocks; `vigia-app` adds a tab and a notice window. They talk with `Command` and `Event`, as until now.
+**Architecture:** `watcher-engine::firewall` decides without knowing Windows; `watcher-win::firewall` puts the filters in place
+and reports the blocks; `watcher-app` adds a tab and a notice window. They talk with `Command` and `Event`, as until now.
 
 **Technology:** `windows` 0.62.2, already installed, with the `WindowsFilteringPlatform`, `Rpc` and `Security_Isolation`
 features if needed. No new dependency.
@@ -39,7 +39,7 @@ features if needed. No new dependency.
 
 ### 1. Decisions and inheritance
 
-**Files:** create `crates/vigia-engine/src/firewall.rs`; tests in `crates/vigia-engine/tests/firewall.rs`.
+**Files:** create `crates/watcher-engine/src/firewall.rs`; tests in `crates/watcher-engine/tests/firewall.rs`.
 
 **Produces:**
 
@@ -68,7 +68,7 @@ impl Rules {
 
 ### 2. Attempts, notices and cleanup
 
-**Files:** `crates/vigia-engine/src/firewall.rs` and its tests.
+**Files:** `crates/watcher-engine/src/firewall.rs` and its tests.
 
 **Consumes:** `Rules`. **Produces:**
 
@@ -98,8 +98,8 @@ impl Firewall {
 
 ### 3. Saving and messages
 
-**Files:** `crates/vigia-protocol/src/{lib,rows}.rs`, `crates/vigia-engine/src/{lib,firewall,system,view}.rs`,
-`crates/vigia-protocol/tests/fixtures/messages.json`; the CLI, if it compares the version.
+**Files:** `crates/watcher-protocol/src/{lib,rows}.rs`, `crates/watcher-engine/src/{lib,firewall,system,view}.rs`,
+`crates/watcher-protocol/tests/fixtures/messages.json`; the CLI, if it compares the version.
 
 **Produces:** protocol 4.
 
@@ -132,8 +132,8 @@ pub trait Wall: Send {
 
 ### 4. Windows filters
 
-**Files:** create `crates/vigia-win/src/firewall/{mod,filters,spy,windows_rules}.rs`,
-`crates/vigia-win/src/firewall/{spy.txt,LICENSE-WindowsSpyBlocker}`; tests `crates/vigia-win/tests/firewall_live.rs`.
+**Files:** create `crates/watcher-win/src/firewall/{mod,filters,spy,windows_rules}.rs`,
+`crates/watcher-win/src/firewall/{spy.txt,LICENSE-WindowsSpyBlocker}`; tests `crates/watcher-win/tests/firewall_live.rs`.
 
 **Produces:** `WindowsWall::new() -> Self` and `WindowsWall::dynamic(only: &Path) -> Self` for tests; they implement `Wall`.
 
@@ -162,7 +162,7 @@ Windows rule come from Microsoft's documentation; the defaults, from the design'
 
 ### 5. Knowing what is blocked
 
-**Files:** `crates/vigia-win/src/firewall/watch.rs`.
+**Files:** `crates/watcher-win/src/firewall/watch.rs`.
 
 `FwpmNetEventSubscribe4`, only `CLASSIFY_DROP` and only from our filters. The path arrives as
 `\device\harddiskvolume3\…` and is converted to a drive letter with `QueryDosDevice`; if it cannot be, it is not made up: it
@@ -175,10 +175,10 @@ is dropped and counted. The function Windows calls only copies and sends through
 
 ### 6. Automatic start and protected place
 
-**Files:** create `crates/vigia-win/src/install.rs`; `crates/vigia-app/src/main.rs`; `crates/vigia-win/src/desktop.rs`.
+**Files:** create `crates/watcher-win/src/install.rs`; `crates/watcher-app/src/main.rs`; `crates/watcher-win/src/desktop.rs`.
 
-**Produces:** `install::enable() -> io::Result<()>` (copies the executable to `%ProgramFiles%\Vigía` and creates the task
-`Vigía` with `schtasks /Create /XML`: at user sign-in, `HighestAvailable`, without a time limit and also on battery),
+**Produces:** `install::enable() -> io::Result<()>` (copies the executable to `%ProgramFiles%\The Watcher` and creates the task
+`The Watcher` with `schtasks /Create /XML`: at user sign-in, `HighestAvailable`, without a time limit and also on battery),
 `install::disable()`, `install::rules_file() -> PathBuf`; `desktop::fullscreen() -> bool`
 (`SHQueryUserNotificationState`). Arguments: `--fondo` opens only the overlay and the icon;
 `--desactivar-cortafuegos` removes filters and task and exits with code 0.
@@ -192,7 +192,7 @@ is dropped and counted. The function Windows calls only copies and sends through
 
 ### 7. Tab
 
-**Files:** create `crates/vigia-app/src/firewall.rs`; `{window,views,table,texts,fake}.rs`.
+**Files:** create `crates/watcher-app/src/firewall.rs`; `{window,views,table,texts,fake}.rs`.
 
 **Consumes:** the messages from task 3. Fourth tab with the number of pending ones.
 
@@ -204,7 +204,7 @@ is dropped and counted. The function Windows calls only copies and sends through
 
 ### 8. Notice window
 
-**Files:** create `crates/vigia-app/src/notice.rs`; `{main,desk,settings}.rs`.
+**Files:** create `crates/watcher-app/src/notice.rs`; `{main,desk,settings}.rs`.
 
 Another separate window, like the overlay: it is created once and hidden, never destroyed. It does not take the focus when
 it appears and it does receive clicks. In the same corner as the overlay, without covering it.
@@ -223,4 +223,4 @@ it appears and it does receive clicks. In the same corner as the overlay, withou
 - [ ] Update `README.md`, `docs/plan-de-accion.md` (Phase 8) and `docs/lista-de-comprobacion.md`: restart with the
   firewall on, update Discord, unplug a USB drive, simplewall at the same time, emergency exit.
 - [ ] `cargo fmt`, `clippy -D warnings`, `cargo test --workspace`. Complete code review.
-- [ ] Deliver `vigia.exe`. Turning it on permanently is up to the user.
+- [ ] Deliver `the-watcher.exe`. Turning it on permanently is up to the user.

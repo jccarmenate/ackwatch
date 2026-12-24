@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.1 — 2026-12-23
+
+- The application is now called **The Watcher**; until 0.2.0 it was Vigía. The program is `the-watcher.exe` and the crates, `watcher-*`. The preferences start again from the defaults.
+
 ## 0.2.0 — 2026-12-23
 
 New:

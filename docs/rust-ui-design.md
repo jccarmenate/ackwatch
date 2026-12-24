@@ -7,7 +7,7 @@ Status: approved by the user (2026-12-22).
 Requested by the user: that the whole application be Rust, with nothing web, and that it have an overlay
 with the connection speed and the application using the most at that moment.
 
-Our reading: the point is to see who is taking up the network without having Vigía open. That is why the
+Our reading: the point is to see who is taking up the network without having The Watcher open. That is why the
 overlay has to use little: today the web part takes about 200 MB and the Rust part, 18 MB.
 
 ## What will be seen
@@ -26,16 +26,16 @@ overlay has to use little: today the web part takes about 200 MB and the Rust pa
 - The application using the most is the one with the highest download plus upload, with the 2-second average
   the table already uses. With no traffic, the second line is empty.
 - Without administrator: total speed, read from the adapter's counters, and "To see the application, open
-  Vigía as administrator".
+  The Watcher as administrator".
 - With a VPN, only the traffic inside the tunnel competes, so as not to always point at the VPN itself. Limit:
   it does not point at an application that goes outside the tunnel. If the tunnel gives no events, all compete.
 - It is not visible over games in exclusive full screen.
 
 ### Icon by the clock
 
-Menu: open Vigía, show or hide the overlay, corner (four) and quit. The corner and whether it was visible
-are remembered. With the overlay visible, closing Vigía leaves only the overlay and the icon; with the
-overlay hidden, closing Vigía ends the program, as it does now.
+Menu: open The Watcher, show or hide the overlay, corner (four) and quit. The corner and whether it was visible
+are remembered. With the overlay visible, closing The Watcher leaves only the overlay and the icon; with the
+overlay hidden, closing The Watcher ends the program, as it does now.
 
 ### Main window
 
@@ -54,10 +54,10 @@ and screen reader.
 
 ## How
 
-- The engine, `vigia-win`, the protocol and the CLI stay. The interface talks to the engine with the same
+- The engine, `watcher-win`, the protocol and the CLI stay. The interface talks to the engine with the same
   messages, so they can be split into a service later on.
 - `app/` becomes a Rust program. Tauri, React, TypeScript, npm and their steps on GitHub are deleted.
-- New in the engine: the application using the most. New in `vigia-win`: adapter counters.
+- New in the engine: the application using the most. New in `watcher-win`: adapter counters.
 - A single `.exe`. The installer comes back when preparing distribution (Phase 9).
 
 ## First, a throwaway test

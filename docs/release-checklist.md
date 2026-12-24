@@ -1,6 +1,6 @@
 # Release checklist
 
-What the automated tests do not cover. Done with `target\release\vigia.exe`, not with the development build.
+What the automated tests do not cover. Done with `target\release\the-watcher.exe`, not with the development build.
 
 ## Opening and closing
 
@@ -10,7 +10,7 @@ What the automated tests do not cover. Done with `target\release\vigia.exe`, not
 - [ ] With one open, open another, with and without administrator: the first comes to the front and the second leaves.
 - [ ] With one open without administrator, open another with it: only the one that measures remains.
 - [ ] Close with the overlay in view: the overlay and the icon stay. Close with it hidden: the program ends.
-- [ ] After closing the elevated one, `logman query -ets` (as administrator) does not show `vigia-monitor`.
+- [ ] After closing the elevated one, `logman query -ets` (as administrator) does not show `the-watcher-monitor`.
 - [ ] Kill it from Task Manager and open it again: it measures again.
 
 ## Overlay and icon
@@ -18,7 +18,7 @@ What the automated tests do not cover. Done with `target\release\vigia.exe`, not
 - [ ] It shows above the others, semi-transparent, and a click on it reaches the window underneath.
 - [ ] It does not appear in the taskbar or in Alt+Tab.
 - [ ] During a download, the second line names the program that is downloading. With a VPN too, and not the VPN.
-- [ ] Click on the icon: opens Vigía in front. Menu: corners, show or hide, quit.
+- [ ] Click on the icon: opens The Watcher in front. Menu: corners, show or hide, quit.
 - [ ] With two screens at different scales, and when the scale changes, it stays in its corner of the main one.
 - [ ] When Windows Explorer restarts, the icon comes back.
 
@@ -30,13 +30,13 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Turn it on: `curl.exe` brings up the notice and does not connect. Allow: it connects. Names are resolved.
 - [ ] The notice does not take the focus from what is being typed, does not cover the overlay and does not appear with a full-screen game.
 - [ ] Block, allow and forget several rows at once from the tab.
-- [ ] Restart Windows: Vigía opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
-- [ ] Close Vigía completely: what is blocked stays blocked.
+- [ ] Restart Windows: The Watcher opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
+- [ ] Close The Watcher completely: what is blocked stays blocked.
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
 - [ ] Unplug a USB drive with an allowed program: it stays in the list.
 - [ ] Alongside simplewall: the tab says so, and a program needs permission in both.
-- [ ] Open a newer version as administrator: the copy in `Program Files\Vigía` is updated.
-- [ ] `vigia.exe --desactivar-cortafuegos`: the whole network comes back, and no "Vigía" task remains in Task Scheduler.
+- [ ] Open a newer version as administrator: the copy in `Program Files\The Watcher` is updated.
+- [ ] `the-watcher.exe --desactivar-cortafuegos`: the whole network comes back, and no "The Watcher" task remains in Task Scheduler.
 - [ ] Turn it off from the tab: the same.
 
 ## Data
@@ -50,7 +50,7 @@ Turning it on cuts the network for anything without permission: save your work f
 ## Network
 
 - [ ] Set a proxy in Windows Settings, then an address with instructions (PAC): Network shows each with its origin, and "Which proxy would be used?" answers with it.
-- [ ] Set `HTTPS_PROXY` with a user and password, open Vigía again: the proxy shows and the password does not.
+- [ ] Set `HTTPS_PROXY` with a user and password, open The Watcher again: the proxy shows and the password does not.
 - [ ] With a local proxy running (Fiddler, mitmproxy, `ssh -D`), "Find proxies" names it.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Domain, not in gray.

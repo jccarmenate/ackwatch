@@ -1,4 +1,4 @@
-# Vigía · Phase 1 (Live monitor) — Implementation plan
+# The Watcher · Phase 1 (Live monitor) — Implementation plan
 
 Status: built on 2026-12-22; the week of use that closes the phase is missing. The web interface it describes was replaced by the one in [rust-ui-plan.md](rust-ui-plan.md). Kept as a record: the boxes were not ticked, and the paths and names are the ones from back then.
 
@@ -8,7 +8,7 @@ Status: built on 2026-12-22; the week of use that closes the phase is missing. T
 
 **Goal:** version 0.1, which shows live which processes use the network, with which connections, through which ports and how much, and replaces TCPView.
 
-**Architecture:** `vigia-win` obtains the data from Windows (ETW, tables, process identity) and delivers it through a trait. `vigia-engine` keeps the state in a pure `Monitor`, without threads or a clock, which is tested with made-up events; a separate thread feeds it. The interface requests every 250 ms only the rows in view, already sorted and filtered.
+**Architecture:** `watcher-win` obtains the data from Windows (ETW, tables, process identity) and delivers it through a trait. `watcher-engine` keeps the state in a pure `Monitor`, without threads or a clock, which is tested with made-up events; a separate thread feeds it. The interface requests every 250 ms only the rows in view, already sorted and filtered.
 
 **Stack:** Rust (MSVC, 2024 edition) · `ferrisetw` 1.2 · `windows` 0.62 · Tauri 2 · `tauri-plugin-dialog` 2 · React 19 + TypeScript 6 + Vite 8 + vitest 4.
 
@@ -43,8 +43,8 @@ Without administrator, on 2026-12-22, unless stated otherwise.
 ## Global constraints
 
 - Windows 10 22H2 and Windows 11, x64. Toolchain `stable-x86_64-pc-windows-msvc`. Packages with `npm`.
-- `vigia-engine` uses no Windows API and does not read the clock: time comes in as `now_ms: u64`, milliseconds since 1970.
-- `unsafe` only in `vigia-win`. Each block, with its reason if it is not evident.
+- `watcher-engine` uses no Windows API and does not read the clock: time comes in as `now_ms: u64`, milliseconds since 1970.
+- `unsafe` only in `watcher-win`. Each block, with its reason if it is not evident.
 - Normal tests pass **with and without** administrator and without Npcap: the CI machine runs as administrator and the development one does not. Those that need real ETW carry `#[ignore = "admin"]`.
 - Monitor mode neither stores nor shows packet content. Nothing leaves the machine: signature checking does not go to the Internet.
 - Data that is not known: `null` in the protocol and "—" on screen. Never 0 or a made-up value.
@@ -60,7 +60,7 @@ Without administrator, on 2026-12-22, unless stated otherwise.
 Situations the action plan takes for granted and that are most likely to bite whoever uses 0.1.
 
 1. **Windows reuses a PID**: the new process's traffic, connections and name do not mix with the previous one's. → Task 4.
-2. **Vigía is opened twice**: the second window does not take the data from the first; it works in basic mode and says why. → Task 8.
+2. **The Watcher is opened twice**: the second window does not take the data from the first; it works in basic mode and says why. → Task 8.
 3. **The machine comes back from suspend**: the chart shows a gap at zero, not a made-up spike. → Task 4.
 4. **A program opens tens of thousands of flows** (torrent, port scan): memory is capped and the totals stay exact. → Task 3.
 5. **Protected process or another user's**: it appears in the list with its name and "—" in what cannot be read; it does not disappear. → Task 7.
@@ -69,15 +69,15 @@ Situations the action plan takes for granted and that are most likely to bite wh
 
 | File | Responsibility |
 | --- | --- |
-| `crates/vigia-protocol/src/lib.rs` | New messages, protocol 2 |
-| `crates/vigia-engine/src/system.rs` | `SystemSource` trait and the types that cross it |
-| `crates/vigia-engine/src/flows.rs` | Flow table: arrivals, bytes, departures, scope |
-| `crates/vigia-engine/src/processes.rs` | Processes: identity, tree, speeds, chart |
-| `crates/vigia-engine/src/monitor.rs` | Joins both; totals and rows of each view |
-| `crates/vigia-engine/src/view.rs` | Search, sort, paginate and CSV |
-| `crates/vigia-engine/src/runner.rs` | Thread that feeds the `Monitor` |
-| `crates/vigia-win/src/{tables,adapters,process,services,signature,etw,tcp_stats}.rs` | One Windows source per file |
-| `crates/vigia-win/src/lib.rs` | `WindowsSource`, which implements `SystemSource` |
+| `crates/watcher-protocol/src/lib.rs` | New messages, protocol 2 |
+| `crates/watcher-engine/src/system.rs` | `SystemSource` trait and the types that cross it |
+| `crates/watcher-engine/src/flows.rs` | Flow table: arrivals, bytes, departures, scope |
+| `crates/watcher-engine/src/processes.rs` | Processes: identity, tree, speeds, chart |
+| `crates/watcher-engine/src/monitor.rs` | Joins both; totals and rows of each view |
+| `crates/watcher-engine/src/view.rs` | Search, sort, paginate and CSV |
+| `crates/watcher-engine/src/runner.rs` | Thread that feeds the `Monitor` |
+| `crates/watcher-win/src/{tables,adapters,process,services,signature,etw,tcp_stats}.rs` | One Windows source per file |
+| `crates/watcher-win/src/lib.rs` | `WindowsSource`, which implements `SystemSource` |
 | `app/src/{i18n,format,usePoll,DataTable,Spark}.ts(x)` | Common pieces of the interface |
 | `app/src/views/{Processes,Connections,Ports,ProcessDetail}.tsx` | One view per file |
 
@@ -91,17 +91,17 @@ It is the main risk Phase 0 left. If it fails, tasks 6 and 8 change, so it is be
 
 **Files:** Modify: `docs/spikes/S2-paquete-proceso.md`, `docs/spikes/RESUMEN.md`
 
-- [ ] **Step 1:** recover the prototype outside the repo: `git worktree add ../vigia-s2 spikes-fase-0`, and in `../vigia-s2/spikes`, `cargo build --release -p s2-attribution`.
+- [ ] **Step 1:** recover the prototype outside the repo: `git worktree add ../watcher-s2 spikes-fase-0`, and in `../watcher-s2/spikes`, `cargo build --release -p s2-attribution`.
 - [ ] **Step 2 [USER]:** disconnect ExpressVPN.
 - [ ] **Step 3 [ADMIN]:** `.\target\release\s2-attribution.exe --seconds 45 --out target\s2-sin-vpn.txt` and, at the same time and without elevation, `.\s2-attribution\escenario.ps1`. Three times.
 - [ ] **Step 4 [USER]:** connect the VPN again.
 - [ ] **Step 5:** add to S2 a "Without VPN" table with the three measurements. It passes if all three give ≥ 95% of packets, ≥ 99% of TCP bytes and 0 discrepancies. If it does not pass, stop and review the plan before Task 6.
-- [ ] **Step 6:** `git worktree remove ../vigia-s2` and commit `docs: S2 medido sin VPN`.
+- [ ] **Step 6:** `git worktree remove ../watcher-s2` and commit `docs: S2 medido sin VPN`.
 
 ### Task 2: Protocol 2
 
 **Files:**
-- Modify: `crates/vigia-protocol/src/lib.rs`, `crates/vigia-protocol/tests/fixtures/messages.json`, `crates/vigia-protocol/tests/contract.rs`, `app/src/protocol.ts`, `app/src/protocol.test.ts`
+- Modify: `crates/watcher-protocol/src/lib.rs`, `crates/watcher-protocol/tests/fixtures/messages.json`, `crates/watcher-protocol/tests/contract.rs`, `app/src/protocol.ts`, `app/src/protocol.test.ts`
 
 **Interfaces — produces** (all with `Serialize`, `Deserialize`, `snake_case`; same names in TypeScript):
 
@@ -155,7 +155,7 @@ pub struct PortRow { process: Option<ProcessKey>, process_name: Option<String>, 
 `ErrorCode` gains `Unavailable` (the monitor is not running). `process` in `Query` limits Connections and Ports to one process.
 
 - [ ] **Step 1: extend `messages.json`** with an example of each new command and event, and also: a `ProcessRow` with all its optionals as `null`, a UDP `ConnectionRow` with `tcp_state: null` and a basic `monitor_status` with `reason: "not_elevated"`. Update the `hello` and `welcome` messages to protocol 2.
-- [ ] **Step 2:** `cargo test -p vigia-protocol` and `npm test` fail on an unknown variant.
+- [ ] **Step 2:** `cargo test -p watcher-protocol` and `npm test` fail on an unknown variant.
 - [ ] **Step 3: write the types** in Rust and their mirror in `protocol.ts`. `isEvent` checks the shape of the new events and that `rows` is a list; the content of each row is covered by the contract test.
 - [ ] **Step 4: compatibility test** in `contract.rs`: `hello_serializes_exactly` becomes `{"cmd":"hello","protocol":2}`, and this is added:
 
@@ -172,7 +172,7 @@ fn query_is_flat_json() {
 
 ### Task 3: Flow table
 
-**Files:** Create: `crates/vigia-engine/src/system.rs`, `crates/vigia-engine/src/flows.rs`, `crates/vigia-engine/tests/flows.rs`
+**Files:** Create: `crates/watcher-engine/src/system.rs`, `crates/watcher-engine/src/flows.rs`, `crates/watcher-engine/tests/flows.rs`
 
 **Interfaces — produces:**
 
@@ -235,13 +235,13 @@ Rules and constants:
 | `flow_flood_is_bounded` | 100,000 distinct UDP remotes → `iter().count() <= 65_536`, and it keeps the most recent |
 | `ports_come_from_listeners` | `Listen` and UDP without a remote → `listening()`, not `iter()` |
 
-- [ ] **Step 2:** `cargo test -p vigia-engine --test flows` fails: the module does not exist.
+- [ ] **Step 2:** `cargo test -p watcher-engine --test flows` fails: the module does not exist.
 - [ ] **Step 3: implement.** `HashMap<(Proto, SocketAddr, SocketAddr), Flow>`. For the cap, remove the oldest 10% in one go, and not one per arrival: that way a flood does not walk the whole table each time.
 - [ ] **Step 4:** tests green. Commit `feat(engine): tabla de flujos`.
 
 ### Task 4: Processes, speeds and tree
 
-**Files:** Create: `crates/vigia-engine/src/processes.rs`, `crates/vigia-engine/tests/processes.rs`
+**Files:** Create: `crates/watcher-engine/src/processes.rs`, `crates/watcher-engine/tests/processes.rs`
 
 **Interfaces — consumes:** `ProcessInfo` (Task 3). **Produces:**
 
@@ -292,8 +292,8 @@ impl Process { pub fn rates(&self) -> (u64, u64); pub fn history(&self) -> (Vec<
 ### Task 5: Monitor, queries and CSV
 
 **Files:**
-- Create: `crates/vigia-engine/src/monitor.rs`, `crates/vigia-engine/src/view.rs`, `crates/vigia-engine/src/runner.rs`, `crates/vigia-engine/tests/{monitor,perf}.rs`
-- Modify: `crates/vigia-engine/src/{lib,system}.rs`, `.github/workflows/ci.yml`
+- Create: `crates/watcher-engine/src/monitor.rs`, `crates/watcher-engine/src/view.rs`, `crates/watcher-engine/src/runner.rs`, `crates/watcher-engine/tests/{monitor,perf}.rs`
+- Modify: `crates/watcher-engine/src/{lib,system}.rs`, `.github/workflows/ci.yml`
 
 **Interfaces — consumes:** `Flows`, `Processes`. **Produces:**
 
@@ -345,7 +345,7 @@ Rules of the views:
 - Processes without sorting or search: tree. With either of the two: flat list with `depth` 0.
 - Unknown values (`null`) go last in both ascending and descending order. Ties are resolved by key, so the rows do not dance.
 - `limit` is cut to 500. A column that does not belong to the view gives `bad_request`.
-- `New` for 2,000 ms from the first time, except what already existed when Vigía was opened.
+- `New` for 2,000 ms from the first time, except what already existed when The Watcher was opened.
 - In basic mode, speeds and bytes are `null`.
 
 - [ ] **Step 1: failing tests** in `tests/monitor.rs`, over `Monitor` and with events written by hand:
@@ -368,12 +368,12 @@ Rules of the views:
 - [ ] **Step 2: thread test** `runner_feeds_and_stops`, with a fake `SystemSource`: after `with_monitor`, `Query` returns its process within 2 s; when `Engine` is dropped, the source is dropped within 1 s.
 - [ ] **Step 3:** `Engine::new()` answers `unavailable` to the monitor's commands. Test `monitor_commands_without_monitor`.
 - [ ] **Step 4:** implement until everything passes. `ExportCsv` writes the file in `lib.rs`; disk errors come out as `io`.
-- [ ] **Step 5: performance threshold.** `tests/perf.rs`, `#[ignore = "release"]`: 1,000,000 `Traffic` events spread over 10,000 flows and 300 processes, and 100 sorted queries of 50 rows over that state. Measure here and set the threshold at four times what is measured, so that CI does not fail for running on a slower machine. Add to `ci.yml`: `cargo test --release -p vigia-engine --test perf -- --ignored`.
+- [ ] **Step 5: performance threshold.** `tests/perf.rs`, `#[ignore = "release"]`: 1,000,000 `Traffic` events spread over 10,000 flows and 300 processes, and 100 sorted queries of 50 rows over that state. Measure here and set the threshold at four times what is measured, so that CI does not fail for running on a slower machine. Add to `ci.yml`: `cargo test --release -p watcher-engine --test perf -- --ignored`.
 - [ ] **Step 6:** commit `feat(engine): monitor en vivo, consultas y CSV`.
 
 ### Task 6: Windows connections and adapters
 
-**Files:** Create: `crates/vigia-win/src/{tables,adapters}.rs`, `crates/vigia-win/tests/live.rs`. Modify: `crates/vigia-win/{Cargo.toml,src/lib.rs}`
+**Files:** Create: `crates/watcher-win/src/{tables,adapters}.rs`, `crates/watcher-win/tests/live.rs`. Modify: `crates/watcher-win/{Cargo.toml,src/lib.rs}`
 
 **Interfaces — produces:** `tables::sockets() -> io::Result<Vec<Socket>>`, `adapters::adapters() -> io::Result<Vec<Adapter>>`.
 
@@ -398,7 +398,7 @@ fn sees_its_own_listener_and_connection() {
 
 ### Task 7: Process identity, services and signature
 
-**Files:** Create: `crates/vigia-win/src/{process,services,signature}.rs`. Modify: `crates/vigia-win/tests/live.rs`
+**Files:** Create: `crates/watcher-win/src/{process,services,signature}.rs`. Modify: `crates/watcher-win/tests/live.rs`
 
 **Interfaces — produces:** `process::all() -> io::Result<Vec<ProcessInfo>>`, `process::describe(pid: u32) -> Option<ProcessInfo>`, `services::by_pid() -> io::Result<HashMap<u32, Vec<String>>>`, `signature::verify(path: &str) -> Signature`.
 
@@ -433,7 +433,7 @@ If the process cannot be opened, its optionals are `None`. The signature is chec
 
 ### Task 8: ETW session
 
-**Files:** Create: `crates/vigia-win/src/etw.rs`, `crates/vigia-win/tests/etw_live.rs`
+**Files:** Create: `crates/watcher-win/src/etw.rs`, `crates/watcher-win/tests/etw_live.rs`
 
 **Interfaces — produces:**
 
@@ -442,10 +442,10 @@ pub struct EtwSession { .. }              // dropping it stops the session
 impl EtwSession { pub fn start(sink: EventSink) -> Result<Self, BasicReason>; pub fn lost_events(&self) -> u64; }
 ```
 
-- One session, `vigia-monitor`, with two providers: Kernel-Network `7DD42A49-5329-4832-8DFD-43D979153A88`, mask `0x30`; Kernel-Process `22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716`, mask `0x10`. Buffers of 64 KB, between 64 and 256.
+- One session, `the-watcher-monitor`, with two providers: Kernel-Network `7DD42A49-5329-4832-8DFD-43D979153A88`, mask `0x30`; Kernel-Process `22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716`, mask `0x10`. Buffers of 64 KB, between 64 and 256.
 - Network events: `parse` from `owners.rs` (S2) as is, with the swap of ends in received UDP (43 and 59) and the ports in network order. 13 and 29 (close) → `TcpClosed`.
 - Process events: 1 → `ProcessStarted`; 2 → `ProcessStopped`. `ImageName` arrives as `\Device\HarddiskVolumeN\...`: the name comes from there, and the path, command line and user from `process::describe`, only if the start matches.
-- **Startup order:** check elevation (`NotElevated`) → `CreateMutexW("Global\\vigia-monitor")` (`AlreadyRunning` if it already exists) → only then close an orphan session with the same name → open (`EtwFailed`).
+- **Startup order:** check elevation (`NotElevated`) → `CreateMutexW("Global\\the-watcher-monitor")` (`AlreadyRunning` if it already exists) → only then close an orphan session with the same name → open (`EtwFailed`).
 - Lost events: `ControlTraceW` with `EVENT_TRACE_CONTROL_QUERY`, as in `s1-etw-usage`. `EventsLost` and `RealTimeBuffersLost` are added up.
 
 - [ ] **Step 1: test without permissions** `not_elevated_is_reported`: if the process is not elevated, `start` gives `NotElevated`; if it is, it checks nothing.
@@ -457,27 +457,27 @@ impl EtwSession { pub fn start(sink: EventSink) -> Result<Self, BasicReason>; pu
 | `short_process_has_a_name` | `cmd /c exit` 20 times → 20 `ProcessStarted` with name `cmd.exe` and 20 `ProcessStopped` with the same key |
 | `second_session_does_not_steal` | with a session open, the second gives `AlreadyRunning` and the first keeps receiving events |
 | `orphan_session_is_recovered` | create the session with `logman`, without a mutex → `start` works |
-| `drop_stops_the_session` | after dropping it, `logman query vigia-monitor -ets` fails |
+| `drop_stops_the_session` | after dropping it, `logman query the-watcher-monitor -ets` fails |
 
 - [ ] **Step 3: implement.** Known risk: in v3 process events there is a SID before `ImageName`, and `ferrisetw` has not been tried with it. If `ImageName` cannot be read, use `process::describe(pid)` and record how many are left without a name.
-- [ ] **Step 4 [ADMIN]:** `cargo test -p vigia-win --test etw_live -- --ignored --test-threads=1`, all green. `logman query -ets` does not show `vigia-monitor`.
+- [ ] **Step 4 [ADMIN]:** `cargo test -p watcher-win --test etw_live -- --ignored --test-threads=1`, all green. `logman query -ets` does not show `the-watcher-monitor`.
 - [ ] **Step 5:** commit `feat(win): sesión ETW de red y procesos`.
 
 ### Task 9: First complete slice
 
-**Files:** Modify: `crates/vigia-win/src/lib.rs`, `crates/vigia-cli/{Cargo.toml,src/main.rs}`, `app/src-tauri/{Cargo.toml,src/lib.rs}`
+**Files:** Modify: `crates/watcher-win/src/lib.rs`, `crates/watcher-cli/{Cargo.toml,src/main.rs}`, `app/src-tauri/{Cargo.toml,src/lib.rs}`
 
-**Interfaces — produces:** `vigia_win::WindowsSource::new() -> Self`, which implements `SystemSource`. `vigia-cli monitor [--seconds N]`: every second, a status line and the 10 processes with the most traffic; with `--json`, the event as is.
+**Interfaces — produces:** `watcher_win::WindowsSource::new() -> Self`, which implements `SystemSource`. `watcher-cli monitor [--seconds N]`: every second, a status line and the 10 processes with the most traffic; with `--json`, the event as is.
 
-- [ ] **Step 1:** implement `WindowsSource`; `tcp_stats` returns `None` until Task 10. `vigia-cli pipe` keeps `Engine::new()`: its tests must not depend on the machine. The app uses `Engine::with_monitor`.
+- [ ] **Step 1:** implement `WindowsSource`; `tcp_stats` returns `None` until Task 10. `watcher-cli pipe` keeps `Engine::new()`: its tests must not depend on the machine. The app uses `Engine::with_monitor`.
 - [ ] **Step 2: test** in `tests/cli.rs`: `monitor --seconds 2 --json` ends with code 0, the last status is `full` or `basic`, and there is at least one process.
-- [ ] **Step 3 [ADMIN], comparison with reality:** `vigia-cli monitor --seconds 60` while Git's `curl` downloads `https://proof.ovh.net/files/10Mb.dat`. It passes if `curl.exe`'s bytes are within 5% of what `curl` says, and if with the VPN on the total does not reach double.
-- [ ] **Step 4 [ADMIN], comparison with TCPView:** compare the established connections from `vigia-cli` with `Get-NetTCPConnection` in the same second. Accepted difference: those born or ended between both snapshots.
+- [ ] **Step 3 [ADMIN], comparison with reality:** `watcher-cli monitor --seconds 60` while Git's `curl` downloads `https://proof.ovh.net/files/10Mb.dat`. It passes if `curl.exe`'s bytes are within 5% of what `curl` says, and if with the VPN on the total does not reach double.
+- [ ] **Step 4 [ADMIN], comparison with TCPView:** compare the established connections from `watcher-cli` with `Get-NetTCPConnection` in the same second. Accepted difference: those born or ended between both snapshots.
 - [ ] **Step 5:** record the numbers in `docs/fase-1-mediciones.md`. Commit `feat: monitor en vivo de extremo a extremo`.
 
 ### Task 10: RTT and retransmissions
 
-**Files:** Create: `crates/vigia-win/src/tcp_stats.rs`. Modify: `crates/vigia-win/src/lib.rs`, `crates/vigia-win/tests/etw_live.rs`
+**Files:** Create: `crates/watcher-win/src/tcp_stats.rs`. Modify: `crates/watcher-win/src/lib.rs`, `crates/watcher-win/tests/etw_live.rs`
 
 **Interfaces — produces:** `TcpStatsReader::read(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>>`.
 

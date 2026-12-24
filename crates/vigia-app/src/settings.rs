@@ -15,6 +15,8 @@ pub struct Settings {
     /// Whether the overlay shows, and where.
     pub overlay: bool,
     pub corner: Corner,
+    /// Of the processes, only those that use the network.
+    pub only_network: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -35,6 +37,7 @@ impl Default for Settings {
             theme: ThemePreference::System,
             overlay: true,
             corner: Corner::BottomRight,
+            only_network: true,
         }
     }
 }
@@ -82,6 +85,7 @@ mod tests {
             theme: ThemePreference::Dark,
             overlay: false,
             corner: Corner::TopLeft,
+            only_network: false,
         };
         settings.save(&mut storage);
         assert_eq!(Settings::load(Some(&storage)), settings);

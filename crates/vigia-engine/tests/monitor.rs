@@ -56,6 +56,7 @@ fn monitor_with(coverage: Coverage) -> Monitor {
     monitor.set_adapters(&[Adapter {
         addresses: vec![addr(VPN).ip()],
         tunnel: true,
+        ..Adapter::default()
     }]);
     monitor.set_processes(processes, 1_000);
     monitor.set_sockets(&[], 1_000);
@@ -80,6 +81,7 @@ fn query(view: View) -> Query {
         filter: String::new(),
         sort: None,
         process: None,
+        active: false,
         offset: 0,
         limit: 50,
     }
@@ -297,6 +299,111 @@ fn sorting_or_searching_flattens_the_tree() {
 }
 
 #[test]
+fn only_those_that_use_the_network_and_their_parents() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(traffic(10, WIFI, WEB, 1), 1_500);
+    let names = |change: fn(&mut Query)| {
+        let mut query = Query {
+            active: true,
+            ..query(View::Processes)
+        };
+        change(&mut query);
+        let rows = processes(&monitor, &query, 1_500).into_iter();
+        rows.map(|row| (row.name, row.depth)).collect::<Vec<_>>()
+    };
+    let expected = [("explorer.exe".to_string(), 0), ("chrome.exe".into(), 1)];
+    assert_eq!(names(|_| ()), expected, "the parent, to keep the tree");
+    let chrome = [("chrome.exe".to_string(), 0)];
+    assert_eq!(names(|query| query.filter = "exe".into()), chrome);
+    let by_name = |query: &mut Query| {
+        query.sort = Some(Sort {
+            column: Column::Name,
+            desc: false,
+        });
+    };
+    assert_eq!(names(by_name), chrome);
+}
+
+fn resolved(pid: u32, name: &str) -> SourceEvent {
+    SourceEvent::Resolved {
+        pid,
+        name: name.into(),
+        // As Windows reports it.
+        addresses: vec!["::ffff:93.184.216.34".parse().unwrap()],
+    }
+}
+
+fn host(monitor: &Monitor) -> Option<(String, bool)> {
+    let row = connections(monitor, &query(View::Connections), 9_000).remove(0);
+    row.host.map(|host| (host.name, host.guess))
+}
+
+#[test]
+fn the_name_is_the_one_its_process_asked_for() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(resolved(20, "other.example"), 1_400);
+    monitor.apply(resolved(10, "web.example"), 1_400);
+    monitor.apply(traffic(10, WIFI, WEB, 1), 1_500);
+    monitor.tick(2_000);
+    assert_eq!(host(&monitor), Some(("web.example".into(), false)));
+    // The same address under another name, later: the connection was not for that.
+    monitor.apply(resolved(10, "later.example"), 8_000);
+    monitor.tick(8_500);
+    assert_eq!(host(&monitor), Some(("web.example".into(), false)));
+    let search = Query {
+        filter: "web.example".into(),
+        ..query(View::Connections)
+    };
+    assert_eq!(connections(&monitor, &search, 9_000).len(), 1);
+}
+
+#[test]
+fn a_remembered_name_is_a_guess_until_its_process_says() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(traffic(10, WIFI, WEB, 1), 1_500);
+    monitor.tick(1_600);
+    assert_eq!(host(&monitor), None);
+    let remembered = HashMap::from([(addr(WEB).ip(), "cdn.example".to_string())]);
+    monitor.set_names(remembered);
+    monitor.tick(1_700);
+    assert_eq!(host(&monitor), Some(("cdn.example".into(), true)));
+    // Forgetting it does not erase it from where it was already seen.
+    monitor.set_names(HashMap::new());
+    // Too late to be the question that opened it.
+    monitor.apply(resolved(10, "late.example"), 5_000);
+    monitor.tick(5_500);
+    assert_eq!(host(&monitor), Some(("cdn.example".into(), true)));
+
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(traffic(10, WIFI, WEB, 1), 1_500);
+    monitor.set_names(HashMap::from([(addr(WEB).ip(), "cdn.example".into())]));
+    monitor.tick(1_600);
+    monitor.apply(resolved(10, "web.example"), 1_900);
+    monitor.tick(2_000);
+    assert_eq!(host(&monitor), Some(("web.example".into(), false)));
+}
+
+#[test]
+fn the_age_is_the_real_one_or_unknown() {
+    let mut monitor = Monitor::new(FULL);
+    let socket = |port: u16, opened_ms| Socket {
+        proto: Proto::Tcp,
+        local: addr(WIFI),
+        remote: Some(addr(&format!("93.184.216.34:{port}"))),
+        state: Some(TcpState::Established),
+        pid: None,
+        opened_ms,
+    };
+    let before = [socket(1, Some(200)), socket(2, None)];
+    monitor.set_sockets(&before, 5_000);
+    let after = [before.to_vec(), vec![socket(3, None)]].concat();
+    monitor.set_sockets(&after, 6_000);
+    let rows = connections(&monitor, &query(View::Connections), 6_000);
+    let since: Vec<_> = rows.iter().map(|row| row.since_ms).collect();
+    assert_eq!(since, [Some(200), None, Some(6_000)]);
+}
+
+#[test]
 fn foreign_column_is_bad_request() {
     let monitor = monitor_with(FULL);
     let event = monitor.query(&sorted(View::Ports, Column::Rtt, false), 1_500);
@@ -363,6 +470,7 @@ fn exposure_depends_on_the_address() {
         remote: None,
         state: Some(TcpState::Listen),
         pid: Some(4),
+        opened_ms: None,
     });
     monitor.set_sockets(&sockets, 1_500);
     let rows = ports(&monitor, &sorted(View::Ports, Column::Port, false), 1_500);
@@ -463,7 +571,7 @@ fn csv_ignores_the_page() {
     assert_eq!((rows, csv.lines().count()), (600, 601));
     assert_eq!(
         csv.lines().next().unwrap(),
-        "\u{feff}name,pid,proto,local,remote,state,down_bytes,up_bytes,rtt,retransmits,age"
+        "\u{feff}name,pid,proto,local,remote,host,state,down_bytes,up_bytes,rtt,retransmits,age"
     );
 }
 
@@ -477,6 +585,7 @@ fn stats_are_polled_in_turns() {
             remote: Some(addr(&format!("93.184.216.34:{}", 1_000 + n))),
             state: Some(TcpState::Established),
             pid: Some(10),
+            opened_ms: None,
         })
         .collect();
     monitor.set_sockets(&sockets, 1_500);
@@ -521,9 +630,20 @@ impl SystemSource for FakeSystem {
         Ok(vec![info(10, "chrome.exe", 0)])
     }
     fn sockets(&mut self) -> io::Result<Vec<Socket>> {
-        Err(io::Error::other("there is none"))
+        let listening = |port| Socket {
+            proto: Proto::Tcp,
+            local: SocketAddr::from(([127, 0, 0, 1], port)),
+            remote: None,
+            state: Some(TcpState::Listen),
+            pid: Some(10),
+            opened_ms: None,
+        };
+        Ok(vec![listening(8080), listening(9000)])
     }
     fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
+        Ok(vec![])
+    }
+    fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
         Ok(vec![])
     }
     fn counters(&mut self) -> io::Result<Counters> {
@@ -531,6 +651,9 @@ impl SystemSource for FakeSystem {
     }
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>> {
         Ok(HashMap::from([(10, vec!["Cliente DNS".into()])]))
+    }
+    fn names(&mut self) -> io::Result<HashMap<std::net::IpAddr, String>> {
+        Ok(HashMap::new())
     }
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
         vec![None; flows.len()]
@@ -543,6 +666,131 @@ impl SystemSource for FakeSystem {
             status: SignatureStatus::Unsigned,
             signer: None,
         })
+    }
+    fn probe(&self) -> Arc<dyn Probe> {
+        Arc::new(FakeProbe)
+    }
+}
+
+/// The proxy is the program on 8080, and Windows excludes port 50000.
+struct FakeProbe;
+
+impl Probe for FakeProbe {
+    fn proxies_for(&self, url: &str) -> io::Result<Vec<String>> {
+        match url {
+            "https://direct.example" => Ok(vec![]),
+            "https://web.example" => Ok(vec!["http://127.0.0.1:8080/".into()]),
+            _ => Err(io::Error::other("not an address")),
+        }
+    }
+    fn speaks(&self, port: u16) -> Vec<ProxyProtocol> {
+        match port {
+            8080 => vec![ProxyProtocol::Http],
+            _ => vec![],
+        }
+    }
+    fn listen(&self, proto: Proto, port: u16) -> io::Result<()> {
+        match (proto, port) {
+            (Proto::Tcp, 50_000) => Err(io::ErrorKind::PermissionDenied.into()),
+            (Proto::Tcp, 50_001) => Err(io::ErrorKind::AddrInUse.into()),
+            _ => Ok(()),
+        }
+    }
+    fn reserved_urls(&self) -> Vec<String> {
+        ["http://+:8080/app/", "https://[::]:443/", "http://*:80/"]
+            .map(String::from)
+            .to_vec()
+    }
+}
+
+/// Repeats the question until the answer is the expected one.
+fn wait_for(engine: &mut Engine, command: &Command, expected: impl Fn(&Event) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let event = engine.handle(command.clone()).remove(0);
+        if expected(&event) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{event:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn says_which_proxy_an_address_would_use() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    for (written, answer) in [
+        ("direct.example", ProxyAnswer::Direct),
+        (
+            "https://web.example",
+            ProxyAnswer::Through(vec!["http://127.0.0.1:8080/".into()]),
+        ),
+        ("what?", ProxyAnswer::Failed),
+    ] {
+        let url = written.into();
+        engine.handle(Command::ProxyFor { url });
+        wait_for(&mut engine, &Command::Network, |event| {
+            let Event::Network(status) = event else {
+                panic!("{event:?}")
+            };
+            let lookup = status.lookup.as_ref().unwrap();
+            assert!(lookup.url.starts_with("https://"));
+            lookup.answer.as_ref() == Some(&answer)
+        });
+    }
+}
+
+#[test]
+fn finds_the_proxies_of_this_machine() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let ports = Command::Query(query(View::Ports));
+    wait_for(&mut engine, &ports, |event| {
+        matches!(event, Event::PortRows { total: 2, .. })
+    });
+    engine.handle(Command::FindProxies);
+    wait_for(&mut engine, &Command::Network, |event| {
+        let Event::Network(status) = event else {
+            panic!("{event:?}")
+        };
+        let scan = status.scan.as_ref().unwrap();
+        let found = scan.found.iter().map(|proxy| {
+            let name = proxy.process_name.as_deref();
+            (proxy.port, name, proxy.speaks.clone())
+        });
+        let expected = (8080, Some("chrome.exe"), vec![ProxyProtocol::Http]);
+        scan.done && found.collect::<Vec<_>>() == [expected]
+    });
+}
+
+#[test]
+fn says_why_a_port_cannot_be_used() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let services = Command::Query(query(View::Processes));
+    wait_for(
+        &mut engine,
+        &services,
+        |event| matches!(event, Event::ProcessRows { rows, .. } if rows.first().is_some_and(|row| !row.services.is_empty())),
+    );
+    let url = |url: &str| vec![url.to_string()];
+    for (port, tcp, reserved) in [
+        (
+            8080,
+            PortUse::Taken(vec!["chrome.exe (Cliente DNS)".into()]),
+            url("http://+:8080/app/"),
+        ),
+        (443, PortUse::Free, url("https://[::]:443/")),
+        (80, PortUse::Free, url("http://*:80/")),
+        (50_000, PortUse::Excluded, vec![]),
+        (50_001, PortUse::Taken(vec![]), vec![]),
+        (3_000, PortUse::Free, vec![]),
+    ] {
+        let expected = Event::PortCheck {
+            port,
+            tcp,
+            udp: PortUse::Free,
+            reserved,
+        };
+        assert_eq!(engine.handle(Command::PortCheck { port }), [expected]);
     }
 }
 

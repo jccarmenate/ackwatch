@@ -40,6 +40,10 @@ impl Fake {
             Command::FirewallStatus | Command::Firewall(_) => {
                 matches!(event, Event::Firewall(_))
             }
+            Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
+                matches!(event, Event::Network(_))
+            }
+            Command::PortCheck { .. } => matches!(event, Event::PortCheck { .. }),
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),
             Command::ExportCsv { .. } => matches!(event, Event::Exported { .. }),
@@ -48,6 +52,7 @@ impl Fake {
                 View::Connections => matches!(event, Event::ConnectionRows { .. }),
                 View::Ports => matches!(event, Event::PortRows { .. }),
                 View::Firewall => matches!(event, Event::FirewallRows { .. }),
+                View::Network => false,
             },
             _ => false,
         };

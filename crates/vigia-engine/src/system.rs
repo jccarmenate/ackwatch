@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use vigia_protocol::{BasicReason, Level, Proto, Signature, TcpState};
+use vigia_protocol::{BasicReason, Level, Proto, ProxyProtocol, ProxySetting, Signature, TcpState};
 
 use crate::firewall::{Attempt, Presence, Rules};
 
@@ -26,6 +26,12 @@ pub enum SourceEvent {
     TcpClosed {
         local: SocketAddr,
         remote: SocketAddr,
+    },
+    /// A process learned the addresses of a name.
+    Resolved {
+        pid: u32,
+        name: String,
+        addresses: Vec<IpAddr>,
     },
     ProcessStarted(ProcessInfo),
     ProcessStopped {
@@ -53,15 +59,31 @@ pub trait SystemSource: Send {
     fn processes(&mut self) -> io::Result<Vec<ProcessInfo>>;
     fn sockets(&mut self) -> io::Result<Vec<Socket>>;
     fn adapters(&mut self) -> io::Result<Vec<Adapter>>;
+    fn proxies(&mut self) -> io::Result<Vec<ProxySetting>>;
     /// Bytes received and sent by each physical adapter since it started.
     fn counters(&mut self) -> io::Result<Counters>;
     /// Running services, by PID.
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>>;
+    /// The names the machine remembers, by address.
+    fn names(&mut self) -> io::Result<HashMap<IpAddr, String>>;
     /// One result per flow, in the same order.
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>>;
     fn lost_events(&self) -> u64;
     /// Checks a file's signature. It is slow: called from another thread.
     fn verifier(&self) -> Verifier;
+    fn probe(&self) -> Arc<dyn Probe>;
+}
+
+/// What is only asked when the user wants to know. All but the ports may take a while.
+pub trait Probe: Send + Sync {
+    /// The proxies Windows would use for an address. Empty: none.
+    fn proxies_for(&self, url: &str) -> io::Result<Vec<String>>;
+    /// What the program listening on this port of the machine answers to.
+    fn speaks(&self, port: u16) -> Vec<ProxyProtocol>;
+    /// Tries to listen on it, for a moment and only for this machine.
+    fn listen(&self, proto: Proto, port: u16) -> io::Result<()>;
+    /// The web addresses Windows reserves (HTTP.sys).
+    fn reserved_urls(&self) -> Vec<String>;
 }
 
 pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;
@@ -103,12 +125,20 @@ pub struct Socket {
     pub state: Option<TcpState>,
     /// `None`: the system no longer knows whose it is, as in `TIME_WAIT`.
     pub pid: Option<u32>,
+    /// When it opened, if the system says.
+    pub opened_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Adapter {
+    pub name: String,
+    pub description: String,
     pub addresses: Vec<IpAddr>,
+    pub gateways: Vec<IpAddr>,
+    pub dns: Vec<IpAddr>,
     pub tunnel: bool,
+    /// What goes to the Internet leaves through it.
+    pub default_route: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

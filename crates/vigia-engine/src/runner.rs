@@ -1,19 +1,21 @@
 //! The thread that asks the system and feeds the `Monitor`.
 
 use std::{
+    io::ErrorKind,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use vigia_protocol::Level;
+use vigia_protocol::{Event, Level, PortUse, Proto, ProxyAnswer, ProxyLookup, ProxyScan};
 
 use crate::{
     monitor::Monitor,
-    system::{Coverage, EventSink, SystemSource, Verifier},
+    system::{Coverage, EventSink, Probe, SystemSource, Verifier},
 };
 
 const BEAT: Duration = Duration::from_millis(500);
@@ -24,6 +26,8 @@ const SLOW_EVERY: u64 = 10;
 /// With ETW, the process list only serves to correct missed notices.
 const PROCESSES_EVERY: (u64, u64) = (20, 4);
 const STATS_PER_TURN: usize = 500;
+/// How many programs are asked at once whether they are a proxy.
+const PROBES: usize = 16;
 
 /// A time that does not jump even if the machine's clock is changed.
 #[derive(Clone, Copy)]
@@ -49,6 +53,8 @@ impl Clock {
 pub struct Runner {
     monitor: Arc<Mutex<Monitor>>,
     clock: Clock,
+    probe: Arc<dyn Probe>,
+    scanning: Arc<AtomicBool>,
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -60,12 +66,15 @@ impl Runner {
             reason: None,
         })));
         let clock = Clock::new();
+        let probe = source.probe();
         let (stop, stopped) = mpsc::channel();
         let shared = monitor.clone();
         let thread = thread::spawn(move || run(source, &shared, clock, &stopped));
         Self {
             monitor,
             clock,
+            probe,
+            scanning: Arc::default(),
             stop: Some(stop),
             thread: Some(thread),
         }
@@ -73,6 +82,102 @@ impl Runner {
 
     pub fn ask<T>(&self, question: impl FnOnce(&Monitor, u64) -> T) -> T {
         question(&lock(&self.monitor), self.clock.now_ms())
+    }
+
+    /// On its own thread: Windows may have to download the instructions.
+    pub fn look_up(&self, url: String) {
+        // As it is written in a browser.
+        let url = match url.contains("://") {
+            true => url,
+            false => format!("https://{url}"),
+        };
+        let asking = ProxyLookup { url, answer: None };
+        lock(&self.monitor).set_lookup(asking.clone());
+        let (probe, monitor) = (self.probe.clone(), Arc::downgrade(&self.monitor));
+        thread::spawn(move || {
+            let answer = match probe.proxies_for(&asking.url) {
+                Ok(proxies) if proxies.is_empty() => ProxyAnswer::Direct,
+                Ok(proxies) => ProxyAnswer::Through(proxies),
+                Err(_) => ProxyAnswer::Failed,
+            };
+            if let Some(monitor) = monitor.upgrade() {
+                lock(&monitor).set_lookup(ProxyLookup {
+                    answer: Some(answer),
+                    ..asking
+                });
+            }
+        });
+    }
+
+    /// One search at a time.
+    pub fn find_proxies(&self) {
+        if self.scanning.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let ports: Vec<_> = {
+            let mut monitor = lock(&self.monitor);
+            monitor.set_scan(ProxyScan {
+                done: false,
+                found: Vec::new(),
+            });
+            monitor.local_ports().into_iter().collect()
+        };
+        let (probe, monitor) = (self.probe.clone(), Arc::downgrade(&self.monitor));
+        let scanning = self.scanning.clone();
+        thread::spawn(move || {
+            let mut answers = Vec::new();
+            for ports in ports.chunks(PROBES) {
+                thread::scope(|scope| {
+                    let asked = ports
+                        .iter()
+                        .map(|(port, owner)| (*port, *owner, scope.spawn(|| probe.speaks(*port))));
+                    let asked: Vec<_> = asked.collect();
+                    for (port, owner, speaks) in asked {
+                        answers.push((port, owner, speaks.join().unwrap_or_default()));
+                    }
+                });
+            }
+            answers.retain(|(_, _, speaks)| !speaks.is_empty());
+            if let Some(monitor) = monitor.upgrade() {
+                let mut monitor = lock(&monitor);
+                let found = answers.into_iter();
+                let found =
+                    found.map(|(port, owner, speaks)| monitor.local_proxy(port, owner, speaks));
+                let found = found.collect();
+                monitor.set_scan(ProxyScan { done: true, found });
+            }
+            scanning.store(false, Ordering::Release);
+        });
+    }
+
+    pub fn check_port(&self, port: u16) -> Event {
+        let check = |proto| {
+            if let Some(names) = lock(&self.monitor).holders(proto, port) {
+                return PortUse::Taken(names);
+            }
+            match self.probe.listen(proto, port) {
+                Ok(()) => PortUse::Free,
+                Err(error) if error.kind() == ErrorKind::PermissionDenied => PortUse::Excluded,
+                Err(_) => PortUse::Taken(Vec::new()),
+            }
+        };
+        // Like `http://+:80/something/` or `https://[::]:443/`.
+        let of_port = |url: &String| {
+            let host = url
+                .split("://")
+                .nth(1)
+                .and_then(|rest| rest.split('/').next());
+            let written = host.and_then(|host| host.rsplit(':').next());
+            written.and_then(|text| text.parse().ok()) == Some(port)
+        };
+        let mut reserved = self.probe.reserved_urls();
+        reserved.retain(of_port);
+        Event::PortCheck {
+            port,
+            tcp: check(Proto::Tcp),
+            udp: check(Proto::Udp),
+            reserved,
+        }
     }
 }
 
@@ -115,6 +220,11 @@ fn run(
         {
             lock(monitor).set_adapters(&adapters);
         }
+        if beat % SLOW_EVERY == 0
+            && let Ok(proxies) = source.proxies()
+        {
+            lock(monitor).set_proxies(proxies);
+        }
         if beat % COUNTERS_EVERY == 0 {
             let counters = source.counters().unwrap_or_default();
             lock(monitor).set_counters(counters, clock.now_ms());
@@ -133,6 +243,11 @@ fn run(
             && let Ok(services) = source.services()
         {
             lock(monitor).set_services(services);
+        }
+        if beat % SLOW_EVERY == 0
+            && let Ok(names) = source.names()
+        {
+            lock(monitor).set_names(names);
         }
         if beat % STATS_EVERY == 0 && coverage.level == Level::Full {
             let targets = lock(monitor).stats_targets(STATS_PER_TURN);

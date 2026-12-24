@@ -42,6 +42,7 @@ fn socket(
         remote: remote.map(addr),
         state,
         pid,
+        opened_ms: None,
     }
 }
 
@@ -110,10 +111,12 @@ fn tunnel_adapter_sets_scope() {
         Adapter {
             addresses: vec![addr(vpn).ip()],
             tunnel: true,
+            ..Adapter::default()
         },
         Adapter {
             addresses: vec![addr(LOCAL).ip()],
             tunnel: false,
+            ..Adapter::default()
         },
     ]);
     // Also those seen before the adapter was known.

@@ -5,7 +5,7 @@ use std::{
     net::{IpAddr, SocketAddr},
 };
 
-use vigia_protocol::{ProcessKey, Proto, Scope, TcpState};
+use vigia_protocol::{Host, ProcessKey, Proto, Scope, TcpState};
 
 use crate::system::{Adapter, Socket, TcpStats};
 
@@ -28,6 +28,8 @@ pub struct Flow {
     pub tcp_state: Option<TcpState>,
     pub scope: Scope,
     pub first_seen_ms: u64,
+    pub opened_ms: Option<u64>,
+    pub host: Option<Host>,
     /// Last traffic. Being in the system table does not count.
     pub last_seen_ms: u64,
     pub closed_ms: Option<u64>,
@@ -106,6 +108,7 @@ impl Flows {
             let flow = self.entry(socket.proto, socket.local, remote, now_ms);
             flow.owner = owner.or(flow.owner);
             flow.tcp_state = socket.state;
+            flow.opened_ms = socket.opened_ms.or(flow.opened_ms);
             flow.closed_ms = None;
             open.insert((flow.proto, flow.local, flow.remote));
         }
@@ -170,6 +173,10 @@ impl Flows {
         self.flows.values()
     }
 
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Flow> {
+        self.flows.values_mut()
+    }
+
     pub fn listening(&self) -> &[Listener] {
         &self.listeners
     }
@@ -199,6 +206,8 @@ impl Flows {
                     tcp_state: None,
                     scope: scope(&self.tunnels, local, remote),
                     first_seen_ms: now,
+                    opened_ms: None,
+                    host: None,
                     last_seen_ms: now,
                     closed_ms: None,
                     down_bytes: 0,

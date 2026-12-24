@@ -1,20 +1,29 @@
 //! Everything that touches Windows. Implements the source traits of `vigia-engine`.
 
-use std::{collections::HashMap, io, net::SocketAddr, sync::Arc};
+use std::{
+    collections::HashMap,
+    io,
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use vigia_engine::system::{
-    Adapter, Counters, Coverage, EventSink, ProcessInfo, Socket, SystemSource, TcpStats, Verifier,
+    Adapter, Counters, Coverage, EventSink, Probe, ProcessInfo, Socket, SystemSource, TcpStats,
+    Verifier,
 };
-use vigia_protocol::Level;
+use vigia_protocol::{Level, ProxySetting};
 
 pub mod adapters;
 pub mod desktop;
+pub mod dns;
 pub mod elevation;
 pub mod etw;
 pub mod firewall;
 mod folders;
 pub mod install;
+pub mod probe;
 pub mod process;
+pub mod proxies;
 pub mod services;
 pub mod signature;
 pub mod single;
@@ -97,12 +106,20 @@ impl SystemSource for WindowsSource {
         adapters::adapters()
     }
 
+    fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
+        Ok(proxies::settings())
+    }
+
     fn counters(&mut self) -> io::Result<Counters> {
         adapters::counters()
     }
 
     fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>> {
         services::by_pid()
+    }
+
+    fn names(&mut self) -> io::Result<HashMap<IpAddr, String>> {
+        dns::remembered()
     }
 
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
@@ -115,5 +132,9 @@ impl SystemSource for WindowsSource {
 
     fn verifier(&self) -> Verifier {
         Arc::new(signature::verify)
+    }
+
+    fn probe(&self) -> Arc<dyn Probe> {
+        Arc::new(probe::WindowsProbe)
     }
 }

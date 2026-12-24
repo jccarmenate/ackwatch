@@ -236,3 +236,19 @@ fn open_connections_have_rtt() {
     assert!(!rtts.is_empty());
     assert!(rtts.iter().all(|rtt| (100..5_000_000).contains(rtt)));
 }
+
+#[test]
+#[ignore = "requires administrator and Internet"]
+fn a_name_is_told_with_the_process_that_asked() {
+    let (events, sink) = recorder();
+    let _session = EtwSession::start(sink).unwrap();
+    let address = std::net::ToSocketAddrs::to_socket_addrs("example.com:443");
+    let address = address.unwrap().next().unwrap().ip();
+    let mine = |event: &SourceEvent| {
+        matches!(event, SourceEvent::Resolved { pid, name, addresses }
+            if *pid == std::process::id()
+                && name == "example.com"
+                && addresses.iter().any(|known| known.to_canonical() == address))
+    };
+    assert!(wait(&events, |events| events.iter().any(mine)));
+}

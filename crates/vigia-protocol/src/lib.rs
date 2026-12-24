@@ -2,13 +2,15 @@
 //!
 //! What is not known travels as `null`, never as 0. The `_rate` fields are bytes per second.
 
+mod network;
 mod rows;
 
 use serde::{Deserialize, Serialize};
 
+pub use network::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 4;
+pub const PROTOCOL_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -30,6 +32,17 @@ pub enum Command {
         path: String,
         /// The one of the exporter's region: with another, Excel opens it in a single column.
         separator: char,
+    },
+    Network,
+    /// Which proxy Windows would use for it. The answer comes in `Network`: finding out may
+    /// require downloading the instructions.
+    ProxyFor {
+        url: String,
+    },
+    /// Asks each program listening on this machine whether it is a proxy. Same.
+    FindProxies,
+    PortCheck {
+        port: u16,
     },
     FirewallStatus,
     Firewall(FirewallCommand),
@@ -67,6 +80,8 @@ pub struct Query {
     pub sort: Option<Sort>,
     /// Limits connections and ports to one process.
     pub process: Option<ProcessKey>,
+    /// Among the processes, only those that use the network, and their parents.
+    pub active: bool,
     pub offset: u32,
     pub limit: u32,
 }
@@ -84,6 +99,8 @@ pub enum View {
     Connections,
     Ports,
     Firewall,
+    /// It has no rows: it is asked for with `Command::Network`.
+    Network,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +119,7 @@ pub enum Column {
     Proto,
     Local,
     Remote,
+    Host,
     State,
     Age,
     Rtt,
@@ -164,6 +182,14 @@ pub enum Event {
         rows: Vec<FirewallRow>,
     },
     Firewall(Box<FirewallStatus>),
+    Network(Box<NetworkStatus>),
+    PortCheck {
+        port: u16,
+        tcp: PortUse,
+        udp: PortUse,
+        /// Web addresses on this port that Windows reserves (HTTP.sys).
+        reserved: Vec<String>,
+    },
     ProcessDetail {
         process: Box<ProcessRow>,
         command_line: Option<String>,

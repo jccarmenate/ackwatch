@@ -100,17 +100,18 @@ static PROCESSES: [ColumnDef; 11] = [
     column(Some(Column::User), |t| t.user, 150.0, false),
 ];
 
-static CONNECTIONS: [ColumnDef; 10] = [
-    column(Some(Column::Name), |t| t.process, 180.0, false),
-    column(Some(Column::Proto), |t| t.proto, 76.0, false),
-    column(Some(Column::Local), |t| t.local, 230.0, false),
-    column(Some(Column::Remote), |t| t.remote, 230.0, false),
-    column(Some(Column::State), |t| t.state, 120.0, false),
-    column(Some(Column::DownBytes), |t| t.down_bytes, 84.0, true),
-    column(Some(Column::UpBytes), |t| t.up_bytes, 84.0, true),
-    column(Some(Column::Rtt), |t| t.rtt, 76.0, true),
-    column(Some(Column::Retransmits), |t| t.retransmits, 84.0, true),
-    column(Some(Column::Age), |t| t.age, 90.0, true),
+static CONNECTIONS: [ColumnDef; 11] = [
+    column(Some(Column::Name), |t| t.process, 160.0, false),
+    column(Some(Column::Proto), |t| t.proto, 72.0, false),
+    column(Some(Column::Local), |t| t.local, 190.0, false),
+    column(Some(Column::Remote), |t| t.remote, 170.0, false),
+    column(Some(Column::Host), |t| t.host, 200.0, false),
+    column(Some(Column::State), |t| t.state, 110.0, false),
+    column(Some(Column::DownBytes), |t| t.down_bytes, 80.0, true),
+    column(Some(Column::UpBytes), |t| t.up_bytes, 80.0, true),
+    column(Some(Column::Rtt), |t| t.rtt, 60.0, true),
+    column(Some(Column::Retransmits), |t| t.retransmits, 76.0, true),
+    column(Some(Column::Age), |t| t.age, 82.0, true),
 ];
 
 static PORTS: [ColumnDef; 6] = [
@@ -141,12 +142,15 @@ pub fn columns(view: View, nested: bool) -> &'static [ColumnDef] {
         (View::Ports, false) => &PORTS,
         (View::Ports, true) => &PORTS[..4],
         (View::Firewall, _) => &FIREWALL,
+        (View::Network, _) => &[],
     }
 }
 
 /// The column that takes the leftover width.
 pub fn growing(view: View, nested: bool) -> usize {
     match (view, nested) {
+        (View::Connections, false) => 4,
+        (View::Connections, true) => 3,
         (View::Ports, false) => 4,
         (View::Firewall, _) => 6,
         _ => 0,
@@ -214,8 +218,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         cells: vec![
             Cell {
                 indent: f32::from(row.depth) * 14.0,
-                note: row.services.join(", "),
-                ..row.name.into()
+                ..name(Some(row.name), &row.services)
             },
             row.key.pid.to_string().into(),
             speed(row.down_rate, Tone::Down),
@@ -234,6 +237,14 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
     }
 }
 
+/// `svchost.exe` says nothing: its services do.
+fn name(name: Option<String>, services: &[String]) -> Cell {
+    Cell {
+        note: services.join(", "),
+        ..name.unwrap_or(UNKNOWN.into()).into()
+    }
+}
+
 fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line {
     let t = lang.t();
     let (mark, help) = match row.scope {
@@ -243,7 +254,7 @@ fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line
     };
     let rtt = |us: u32| format!("{} ms", number(f64::from(us) / 1_000.0, 0, lang));
     let mut cells = vec![
-        row.process_name.unwrap_or(UNKNOWN.into()).into(),
+        name(row.process_name, &row.services),
         format!("{:?}", row.proto).to_uppercase().into(),
         Cell {
             mark,
@@ -251,6 +262,15 @@ fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line
             ..endpoint(&row.local).into()
         },
         endpoint(&row.remote).into(),
+        row.host.map_or(UNKNOWN.into(), |host| Cell {
+            tone: if host.guess {
+                Tone::Quiet
+            } else {
+                Tone::Normal
+            },
+            help: host.guess.then_some(t.host_guess_help),
+            ..host.name.into()
+        }),
         row.tcp_state.map_or(UNKNOWN.into(), netstat).into(),
         bytes(row.down_bytes, lang).into(),
         bytes(row.up_bytes, lang).into(),
@@ -258,7 +278,9 @@ fn connection(row: ConnectionRow, nested: bool, lang: Lang, now_ms: u64) -> Line
         row.retransmits
             .map_or(UNKNOWN.into(), |count| count.to_string())
             .into(),
-        age(row.first_seen_ms, now_ms).into(),
+        row.since_ms
+            .map_or(UNKNOWN.into(), |since| age(since, now_ms))
+            .into(),
     ];
     if nested {
         cells.remove(0);
@@ -286,7 +308,7 @@ fn port(row: PortRow, nested: bool, lang: Lang) -> Line {
         format!("{:?}", row.proto).to_uppercase().into(),
         row.address.clone().into(),
         exposure,
-        row.process_name.unwrap_or(UNKNOWN.into()).into(),
+        name(row.process_name, &row.services),
         row.process
             .map_or(UNKNOWN.into(), |key| key.pid.to_string())
             .into(),

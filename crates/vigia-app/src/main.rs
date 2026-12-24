@@ -9,6 +9,7 @@ mod fake;
 mod firewall;
 mod format;
 mod look;
+mod network;
 mod notice;
 mod overlay;
 mod poll;

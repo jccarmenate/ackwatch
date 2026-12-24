@@ -35,6 +35,8 @@ pub struct Table {
     /// Inside the detail: only what belongs to this process.
     process: Option<ProcessKey>,
     pub sort: Option<Sort>,
+    /// Only the processes that use the network.
+    pub only_network: bool,
     poll: Poll<(Query, Lang), Page>,
     top: f32,
     height: f32,
@@ -62,6 +64,7 @@ impl Table {
             view,
             process,
             sort: None,
+            only_network: false,
             poll: Poll::new(EVERY),
             top: 0.0,
             height: 0.0,
@@ -127,6 +130,7 @@ impl Table {
             filter: filter.into(),
             sort: self.sort,
             process: self.process,
+            active: self.only_network,
             offset: offset as u32,
             limit: limit as u32,
         };
@@ -343,7 +347,9 @@ impl Table {
             let t = lang.t();
             let text = match filter.trim() {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
+                "" if self.only_network => t.empty_network.into(),
                 "" => t.empty.to_string(),
+                _ if self.only_network => t.no_match_network.replace("{filter}", filter),
                 _ => t.no_match.replace("{filter}", filter),
             };
             let place = UiBuilder::new().max_rect(body.shrink(24.0));
@@ -380,10 +386,14 @@ impl Table {
         }
         if let (true, Some(column)) = (head.clicked(), def.id) {
             self.sort = match sort {
-                None => Some(Sort { column, desc: true }),
-                Some(Sort { desc: true, .. }) => Some(Sort {
+                // Text, from A to Z; figures, the largest first.
+                None => Some(Sort {
                     column,
-                    desc: false,
+                    desc: def.end,
+                }),
+                Some(Sort { desc, .. }) if desc == def.end => Some(Sort {
+                    column,
+                    desc: !desc,
                 }),
                 Some(_) => None,
             };
@@ -596,7 +606,7 @@ mod tests {
             (
                 View::Connections,
                 "Retransm.",
-                "chrome.exe TCP 10.8.0.2:50000 VPN 93.184.216.34:443 ESTABLISHED",
+                "chrome.exe TCP 10.8.0.2:50000 VPN 93.184.216.34:443 example.com ESTABLISHED",
             ),
             (View::Ports, "Alcance", "445 TCP 0.0.0.0 Red System 4"),
             (
@@ -634,6 +644,15 @@ mod tests {
         }
         let column = Column::DownRate;
         assert_eq!(sorts, [Some((column, true)), Some((column, false)), None]);
+        // Text starts at A.
+        harness.get_by_label("Nombre").click();
+        harness.run_steps(3);
+        let sort = harness.state().fake.last_query().sort.unwrap();
+        assert_eq!((sort.column, sort.desc), (Column::Name, false));
+        for _ in 0..2 {
+            harness.get_by_label("Nombre").click();
+            harness.run_steps(3);
+        }
         harness.get_by_label("Último minuto").click();
         harness.run_steps(3);
         assert_eq!(harness.state().fake.last_query().sort, None);
@@ -714,7 +733,7 @@ mod tests {
         press(&mut harness, Key::ArrowDown);
         press(&mut harness, Key::ArrowDown);
         harness.state_mut().fake.many = Some(20);
-        harness.get_by_label("Nombre").click();
+        harness.get_by_label("PID").click();
         harness.run_steps(4);
         assert_eq!(chosen(&harness), ["1-1"]);
         harness.state_mut().table.take_focus();
@@ -734,5 +753,8 @@ mod tests {
         harness.state_mut().filter = "zzz".into();
         harness.run_steps(3);
         harness.get_by_label("Nada coincide con «zzz»");
+        harness.state_mut().table.only_network = true;
+        harness.run_steps(3);
+        harness.get_by_label("Nada coincide con «zzz» entre los que usan la red");
     }
 }

@@ -151,6 +151,7 @@ fn query() -> Query {
         filter: String::new(),
         sort: None,
         process: None,
+        active: false,
         offset: 0,
         limit: 50,
     }

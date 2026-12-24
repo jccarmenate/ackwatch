@@ -34,13 +34,16 @@ pub struct ConnectionRow {
     pub id: u64,
     pub process: Option<ProcessKey>,
     pub process_name: Option<String>,
+    pub services: Vec<String>,
     pub proto: Proto,
     pub local: Endpoint,
     pub remote: Endpoint,
+    pub host: Option<Host>,
     pub tcp_state: Option<TcpState>,
     pub state: RowState,
     pub scope: Scope,
-    pub first_seen_ms: u64,
+    /// `None`: it was already open and Windows does not say since when.
+    pub since_ms: Option<u64>,
     pub down_bytes: Option<u64>,
     pub up_bytes: Option<u64>,
     pub rtt_us: Option<u32>,
@@ -51,6 +54,7 @@ pub struct ConnectionRow {
 pub struct PortRow {
     pub process: Option<ProcessKey>,
     pub process_name: Option<String>,
+    pub services: Vec<String>,
     pub proto: Proto,
     pub address: String,
     pub port: u16,
@@ -76,6 +80,15 @@ pub enum AppStatus {
     Pending,
     Allowed,
     Blocked,
+}
+
+/// The domain name behind a remote address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Host {
+    pub name: String,
+    /// It comes from the memory of the whole machine: another program may have asked for it,
+    /// and several names can share an address.
+    pub guess: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

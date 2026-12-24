@@ -22,6 +22,20 @@ use crate::{
 const EVERY: f64 = 0.5;
 const LISTS: [View; 2] = [View::Connections, View::Ports];
 
+/// Something known, with its name in front.
+pub fn fact(ui: &mut Ui, name: &str, value: String) {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui(vec2(165.0, 18.0), |ui| {
+                ui.set_min_width(165.0);
+                ui.add(Label::new(RichText::new(name).color(palette(ui).quiet)).truncate());
+            });
+            ui.add(Label::new(value).wrap());
+        });
+    });
+}
+
 pub struct Detail {
     process: ProcessKey,
     /// Once the engine no longer knows it, the last thing known is still shown.
@@ -108,18 +122,9 @@ impl Detail {
         if !row.services.is_empty() {
             facts.insert(3, (t.services, row.services.join(", ")));
         }
-        ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = 18.0;
-            for (name, value) in facts {
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui(vec2(165.0, 18.0), |ui| {
-                        ui.set_min_width(165.0);
-                        ui.colored_label(colors.quiet, name);
-                    });
-                    ui.add(Label::new(value).wrap());
-                });
-            }
-        });
+        for (name, value) in facts {
+            fact(ui, name, value);
+        }
         if let Some(command_line) = command_line {
             CollapsingHeader::new(t.command_line).show(ui, |ui| {
                 ui.colored_label(colors.quiet, t.command_line_help);

@@ -11,23 +11,28 @@ use vigia_protocol::{Proto, TcpState};
 use windows::Win32::{
     Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR},
     NetworkManagement::IpHelper::{
-        GetExtendedTcpTable, GetExtendedUdpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID,
-        MIB_UDP6ROW_OWNER_PID, MIB_UDPROW_OWNER_PID, TCP_TABLE_OWNER_PID_ALL, UDP_TABLE_OWNER_PID,
+        GetExtendedTcpTable, GetExtendedUdpTable, MIB_TCP6ROW_OWNER_MODULE,
+        MIB_TCPROW_OWNER_MODULE, MIB_UDP6ROW_OWNER_PID, MIB_UDPROW_OWNER_PID,
+        TCP_TABLE_OWNER_MODULE_ALL, UDP_TABLE_OWNER_PID,
     },
     Networking::WinSock::{AF_INET, AF_INET6},
 };
 
+use crate::process::unix_ms;
+
 pub fn sockets() -> io::Result<Vec<Socket>> {
     let mut sockets = Vec::new();
-    for row in tcp_rows::<MIB_TCPROW_OWNER_PID>(AF_INET.0)? {
+    for row in tcp_rows::<MIB_TCPROW_OWNER_MODULE>(AF_INET.0)? {
         let local = v4(row.dwLocalAddr, row.dwLocalPort);
         let remote = v4(row.dwRemoteAddr, row.dwRemotePort);
-        sockets.extend(tcp(local, remote, row.dwState, row.dwOwningPid));
+        let opened = row.liCreateTimestamp;
+        sockets.extend(tcp(local, remote, row.dwState, row.dwOwningPid, opened));
     }
-    for row in tcp_rows::<MIB_TCP6ROW_OWNER_PID>(AF_INET6.0)? {
+    for row in tcp_rows::<MIB_TCP6ROW_OWNER_MODULE>(AF_INET6.0)? {
         let local = v6(row.ucLocalAddr, row.dwLocalPort);
         let remote = v6(row.ucRemoteAddr, row.dwRemotePort);
-        sockets.extend(tcp(local, remote, row.dwState, row.dwOwningPid));
+        let opened = row.liCreateTimestamp;
+        sockets.extend(tcp(local, remote, row.dwState, row.dwOwningPid, opened));
     }
     for row in udp_rows::<MIB_UDPROW_OWNER_PID>(AF_INET.0)? {
         sockets.push(udp(v4(row.dwLocalAddr, row.dwLocalPort), row.dwOwningPid));
@@ -38,7 +43,7 @@ pub fn sockets() -> io::Result<Vec<Socket>> {
     Ok(sockets)
 }
 
-fn tcp(local: SocketAddr, remote: SocketAddr, state: u32, pid: u32) -> Option<Socket> {
+fn tcp(local: SocketAddr, remote: SocketAddr, state: u32, pid: u32, opened: i64) -> Option<Socket> {
     let state = tcp_state(state)?;
     Some(Socket {
         proto: Proto::Tcp,
@@ -46,6 +51,8 @@ fn tcp(local: SocketAddr, remote: SocketAddr, state: u32, pid: u32) -> Option<So
         remote: (state != TcpState::Listen).then_some(remote),
         state: Some(state),
         pid: owner(pid),
+        // 0 when Windows does not know, as in `TIME_WAIT`.
+        opened_ms: Some(unix_ms(opened as u64)).filter(|ms| *ms > 0),
     })
 }
 
@@ -56,6 +63,7 @@ fn udp(local: SocketAddr, pid: u32) -> Socket {
         remote: None,
         state: None,
         pid: owner(pid),
+        opened_ms: None,
     }
 }
 
@@ -103,7 +111,7 @@ fn tcp_rows<Row: Copy>(family: u16) -> io::Result<Vec<Row>> {
             size,
             false,
             family.into(),
-            TCP_TABLE_OWNER_PID_ALL,
+            TCP_TABLE_OWNER_MODULE_ALL,
             0,
         )
     })
@@ -116,29 +124,31 @@ fn udp_rows<Row: Copy>(family: u16) -> io::Result<Vec<Row>> {
     })
 }
 
-/// The four tables are a u32 counter followed by the rows, aligned to 4 bytes.
+/// The four tables are a u32 counter followed by the rows, each table with its own alignment.
 fn rows<Row: Copy>(fetch: impl Fn(Option<*mut c_void>, *mut u32) -> u32) -> io::Result<Vec<Row>> {
-    const { assert!(align_of::<Row>() == 4) };
-    let mut buffer = vec![0_u32; 16 * 1024];
+    const { assert!(align_of::<Row>() == 4 || align_of::<Row>() == 8) };
+    let mut buffer = vec![0_u64; 16 * 1024];
     // The table may grow between asking for the size and reading it.
     for _ in 0..5 {
-        let mut size = (buffer.len() * 4) as u32;
+        let mut size = (buffer.len() * 8) as u32;
         let code = fetch(Some(buffer.as_mut_ptr().cast()), &mut size);
         if code == ERROR_INSUFFICIENT_BUFFER.0 {
-            buffer.resize(size as usize / 4 + 1024, 0);
+            buffer.resize(size as usize / 8 + 1024, 0);
             continue;
         }
         if code != NO_ERROR.0 {
             return Err(io::Error::from_raw_os_error(code as i32));
         }
-        let count = buffer[0] as usize;
-        let room = (buffer.len() - 1) * 4 / size_of::<Row>();
+        let start = buffer.as_ptr().cast::<u8>();
+        // SAFETY: the buffer is never empty.
+        let count = unsafe { start.cast::<u32>().read() } as usize;
+        let room = (buffer.len() * 8 - align_of::<Row>()) / size_of::<Row>();
         if count > room {
             return Err(io::Error::other("the connection table does not add up"));
         }
         // SAFETY: `count` rows fit in the buffer, are aligned and were written by Windows.
-        let rows =
-            unsafe { std::slice::from_raw_parts(buffer.as_ptr().add(1).cast::<Row>(), count) };
+        let rows: &[Row] =
+            unsafe { std::slice::from_raw_parts(start.add(align_of::<Row>()).cast(), count) };
         return Ok(rows.to_vec());
     }
     Err(io::Error::other("the connection table keeps growing"))

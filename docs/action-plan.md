@@ -11,7 +11,8 @@
 | 0 | Finished ([results](spikes/SUMMARY.md)) | [phase-0-plan.md](plans/phase-0-plan.md) |
 | 1 | Built; a week of real use is missing | [phase-1-plan.md](plans/phase-1-plan.md), [rust-ui-plan.md](plans/rust-ui-plan.md) |
 | 8, firewall only | Built; turning it on and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
-| 2 to 7, 9 and 10 | Not started | Written when each one starts |
+| 2 | Built, except the firewall state per port; testing it with a real proxy and PAC is missing | — |
+| 3 to 7, 9 and 10 | Not started | Written when each one starts |
 
 ## The decision
 
@@ -384,7 +385,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using 0.1 instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Then, Phase 2.
+Finish [Phase 1](plans/phase-1-plan.md): a week using 0.1 instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, Phase 3.
 
 ## Sources
 

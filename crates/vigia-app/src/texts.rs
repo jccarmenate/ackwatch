@@ -451,4 +451,127 @@ texts! {
     chart_label:
         "Bajada y subida de los últimos 5 minutos. Máximo: {max}",
         "Down and up over the last 5 minutes. Peak: {max}";
+    network:
+        "Red",
+        "Network";
+    host:
+        "Dominio",
+        "Domain";
+    host_guess_help:
+        "Un nombre que Windows recuerda para esta dirección. Varios sitios pueden compartirla: puede que este programa pidiera otro.",
+        "A name Windows remembers for this address. Several sites can share it: this program may have asked for another.";
+    only_network:
+        "Solo los que usan la red",
+        "Only those using the network";
+    only_network_help:
+        "Oculta los procesos sin conexiones, puertos ni tráfico. Los que abrieron a otros que sí usan la red se siguen viendo.",
+        "Hides processes without connections, ports or traffic. Those that started others that do use the network are still shown.";
+    empty_network:
+        "Ningún proceso usa la red ahora mismo",
+        "No process is using the network right now";
+    no_match_network:
+        "Nada coincide con «{filter}» entre los que usan la red",
+        "Nothing matches “{filter}” among those using the network";
+    port_free:
+        "libre",
+        "free";
+    port_taken:
+        "lo usa {names}",
+        "used by {names}";
+    port_taken_unknown:
+        "ocupado, pero Windows no dice por quién",
+        "taken, but Windows does not say by whom";
+    port_excluded:
+        "nadie lo usa, pero Windows no lo presta: está en un rango reservado (suele ser por Hyper-V, WSL o Docker)",
+        "nobody uses it, but Windows does not lend it: it is in a reserved range (usually because of Hyper-V, WSL or Docker)";
+    port_reserved:
+        "Direcciones web que Windows reserva en este puerto: {urls}",
+        "Web addresses Windows reserves on this port: {urls}";
+    net_adapters:
+        "Adaptadores de red",
+        "Network adapters";
+    net_adapters_help:
+        "Por dónde se conecta este equipo.",
+        "How this computer connects.";
+    net_offline:
+        "Sin conexión: no hay ningún adaptador activo",
+        "Offline: there is no active adapter";
+    net_way_out:
+        "Salida a Internet",
+        "Way out to the Internet";
+    net_addresses:
+        "Direcciones",
+        "Addresses";
+    net_gateway:
+        "Puerta de enlace",
+        "Gateway";
+    net_dns:
+        "Servidores DNS",
+        "DNS servers";
+    proxies:
+        "Proxies configurados",
+        "Configured proxies";
+    proxies_help:
+        "Cada programa mira en un sitio distinto. Aquí están todos.",
+        "Each program looks in a different place. These are all of them.";
+    proxies_none:
+        "Ningún proxy configurado",
+        "No proxy configured";
+    proxy_user:
+        "Ajustes de Windows",
+        "Windows Settings";
+    proxy_machine:
+        "Servicios (WinHTTP)",
+        "Services (WinHTTP)";
+    proxy_environment:
+        "Variable de entorno",
+        "Environment variable";
+    proxy_chrome:
+        "Política de Chrome",
+        "Chrome policy";
+    proxy_edge:
+        "Política de Edge",
+        "Edge policy";
+    proxy_except:
+        "Salvo: {value}",
+        "Except: {value}";
+    proxy_script:
+        "Instrucciones en {value}",
+        "Instructions at {value}";
+    proxy_detect:
+        "Se busca uno en la red (WPAD)",
+        "Looks for one on the network (WPAD)";
+    lookup:
+        "¿Qué proxy se usaría?",
+        "Which proxy would be used?";
+    lookup_help:
+        "Lo que Windows elegiría para una dirección. No se visita; si la red da instrucciones, Windows puede descargarlas.",
+        "What Windows would choose for an address. It is not visited; if the network gives instructions, Windows may download them.";
+    lookup_ask:
+        "Preguntar",
+        "Ask";
+    lookup_direct:
+        "directa, sin proxy",
+        "direct, no proxy";
+    lookup_through:
+        "pasa por {proxy}",
+        "goes through {proxy}";
+    lookup_failed:
+        "Windows no pudo averiguarlo. Comprueba la dirección.",
+        "Windows could not find out. Check the address.";
+    checking:
+        "Comprobando…",
+        "Checking…";
+    scan:
+        "Proxies en este equipo",
+        "Proxies on this computer";
+    scan_help:
+        "Pregunta a cada programa que escucha aquí si es un proxy. Nada sale del equipo.",
+        "Asks each program listening here whether it is a proxy. Nothing leaves the computer.";
+    scan_ask:
+        "Buscar proxies",
+        "Find proxies";
+    scan_none:
+        "Ningún programa de este equipo responde como proxy",
+        "No program on this computer answers as a proxy";
 }

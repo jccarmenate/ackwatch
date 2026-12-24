@@ -8,7 +8,7 @@ use std::{
 use ferrisetw::{
     EventRecord,
     parser::Parser,
-    provider::Provider,
+    provider::{EventFilter, Provider},
     schema_locator::SchemaLocator,
     trace::{TraceProperties, UserTrace, stop_trace_by_name},
 };
@@ -34,6 +34,9 @@ use crate::process;
 const SESSION: &str = "vigia-monitor";
 const KERNEL_NETWORK: &str = "7DD42A49-5329-4832-8DFD-43D979153A88";
 const KERNEL_PROCESS: &str = "22FB2CD6-0E7B-422B-A0C7-2FAD1FD0E716";
+const DNS_CLIENT: &str = "1C95126E-7EEA-49A9-A3FE-A378B03DDB4D";
+/// A name was resolved, successfully or not. The process that asked is the one that reports it.
+const DNS_DONE: u16 = 3008;
 
 /// Dropping it stops it. Fields are dropped in order: first the session and then the
 /// mutex, so that another Vigía does not take it for orphaned while it closes.
@@ -60,6 +63,15 @@ impl EtwSession {
                 }
             })
             .build();
+        let names_sink = sink.clone();
+        let names = Provider::by_guid(DNS_CLIENT)
+            .add_filter(EventFilter::ByEventIds(vec![DNS_DONE]))
+            .add_callback(move |record: &EventRecord, schemas: &SchemaLocator| {
+                if let Some(event) = name_event(record, schemas) {
+                    names_sink(event);
+                }
+            })
+            .build();
         let processes = Provider::by_guid(KERNEL_PROCESS)
             .any(0x10) // processes, without threads or libraries
             .add_callback(move |record: &EventRecord, schemas: &SchemaLocator| {
@@ -77,6 +89,7 @@ impl EtwSession {
                 ..Default::default()
             })
             .enable(network)
+            .enable(names)
             .enable(processes)
             .start_and_process()
             .map_err(|_| BasicReason::EtwFailed)?;
@@ -189,6 +202,27 @@ fn network_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
     })
 }
 
+fn name_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<SourceEvent> {
+    if record.event_id() != DNS_DONE {
+        return None;
+    }
+    let schema = schemas.event_schema(record).ok()?;
+    let parser = Parser::create(record, &schema);
+    let results: String = parser.try_parse("QueryResults").ok()?;
+    let addresses = addresses(&results);
+    (!addresses.is_empty()).then_some(SourceEvent::Resolved {
+        pid: record.process_id(),
+        name: parser.try_parse("QueryName").ok()?,
+        addresses,
+    })
+}
+
+/// From `type:  5 other.name;::ffff:93.184.216.34;`, the addresses.
+fn addresses(results: &str) -> Vec<IpAddr> {
+    let parts = results.split(';');
+    parts.filter_map(|part| part.trim().parse().ok()).collect()
+}
+
 fn process_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<SourceEvent> {
     let started = match record.event_id() {
         1 => true,
@@ -218,4 +252,20 @@ fn process_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
     };
     process::enrich(&mut process);
     Some(SourceEvent::ProcessStarted(process))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_addresses_of_an_answer() {
+        let expected: [IpAddr; 2] = [
+            "::ffff:93.184.216.34".parse().unwrap(),
+            "2606:2800:21f::1".parse().unwrap(),
+        ];
+        let answer = "type:  5 cdn.example.net;::ffff:93.184.216.34;2606:2800:21f::1;";
+        assert_eq!(addresses(answer), expected);
+        assert!(addresses("").is_empty());
+    }
 }

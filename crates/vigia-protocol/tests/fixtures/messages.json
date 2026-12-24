@@ -1,26 +1,31 @@
 {
   "commands": [
-    { "cmd": "hello", "protocol": 4 },
+    { "cmd": "hello", "protocol": 5 },
     { "cmd": "open_capture", "path": "C:\\capturas\\a.pcapng" },
     { "cmd": "monitor_status" },
-    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "offset": 0, "limit": 50 },
     {
       "cmd": "query",
       "view": "connections",
       "filter": "chrome 443",
       "sort": { "column": "down_rate", "desc": true },
       "process": { "pid": 4242, "started_ms": 1766360000000 },
+      "active": false,
       "offset": 100,
       "limit": 50
     },
     { "cmd": "process_detail", "process": { "pid": 4242, "started_ms": 1766360000000 } },
     {
       "cmd": "export_csv",
-      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "offset": 0, "limit": 0 },
+      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "offset": 0, "limit": 0 },
       "path": "C:\\Users\\José\\ports.csv",
       "separator": ";"
     },
-    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "offset": 0, "limit": 50 },
+    { "cmd": "network" },
+    { "cmd": "proxy_for", "url": "https://example.com/" },
+    { "cmd": "find_proxies" },
+    { "cmd": "port_check", "port": 8080 },
     { "cmd": "firewall_status" },
     { "cmd": "firewall", "do": "enable" },
     { "cmd": "firewall", "do": "disable" },
@@ -30,10 +35,10 @@
     { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 4, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 5, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
-    { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 4" },
+    { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 5" },
     { "evt": "error", "code": "unavailable", "message": "the monitor is not running" },
     {
       "evt": "monitor_status", "level": "full", "reason": null, "lost_events": 0,
@@ -70,15 +75,16 @@
       "offset": 0,
       "rows": [
         {
-          "id": 7, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "chrome.exe", "proto": "tcp",
+          "id": 7, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "chrome.exe", "services": [], "proto": "tcp",
           "local": { "ip": "10.8.0.2", "port": 50000 }, "remote": { "ip": "93.184.216.34", "port": 443 },
-          "tcp_state": "established", "state": "normal", "scope": "tunnel", "first_seen_ms": 1766360005000,
+          "host": { "name": "example.com", "guess": false },
+          "tcp_state": "established", "state": "normal", "scope": "tunnel", "since_ms": 1766360005000,
           "down_bytes": 1048576, "up_bytes": 2048, "rtt_us": 23000, "retransmits": 1
         },
         {
-          "id": 8, "process": null, "process_name": null, "proto": "udp",
-          "local": { "ip": "::1", "port": 5353 }, "remote": { "ip": "::1", "port": 53 },
-          "tcp_state": null, "state": "closed", "scope": "loopback", "first_seen_ms": 1766360005000,
+          "id": 8, "process": null, "process_name": null, "services": [], "proto": "udp",
+          "local": { "ip": "::1", "port": 5353 }, "remote": { "ip": "::1", "port": 53 }, "host": null,
+          "tcp_state": null, "state": "closed", "scope": "loopback", "since_ms": null,
           "down_bytes": null, "up_bytes": null, "rtt_us": null, "retransmits": null
         }
       ]
@@ -89,11 +95,11 @@
       "offset": 0,
       "rows": [
         {
-          "process": { "pid": 4, "started_ms": 1766350000000 }, "process_name": "System", "proto": "tcp",
+          "process": { "pid": 4, "started_ms": 1766350000000 }, "process_name": "System", "services": [], "proto": "tcp",
           "address": "0.0.0.0", "port": 445, "exposure": "exposed", "state": "normal"
         },
         {
-          "process": null, "process_name": null, "proto": "udp",
+          "process": null, "process_name": null, "services": ["SSDPSRV"], "proto": "udp",
           "address": "::1", "port": 1900, "exposure": "local", "state": "new"
         }
       ]
@@ -146,6 +152,38 @@
     {
       "evt": "firewall", "on": false, "available": false, "simplewall": false, "windows": [], "waiting": 0,
       "notice": null, "problem": "damaged"
-    }
+    },
+    {
+      "evt": "network",
+      "adapters": [
+        {
+          "name": "Wi-Fi", "description": "Intel(R) Wi-Fi 6E AX211 160MHz", "tunnel": false, "default_route": false,
+          "addresses": ["192.168.1.10"], "gateways": ["192.168.1.1"], "dns": ["192.168.1.1"]
+        },
+        {
+          "name": "ExpressVPN", "description": "ExpressVPN TUN Driver", "tunnel": true, "default_route": true,
+          "addresses": ["10.8.0.2"], "gateways": [], "dns": ["10.8.0.1"]
+        }
+      ],
+      "proxies": [
+        { "origin": "user", "kind": "server", "value": "127.0.0.1:8080" },
+        { "origin": "user", "kind": "exceptions", "value": "<local>" },
+        { "origin": "machine", "kind": "script", "value": "http://proxy.example/proxy.pac" },
+        { "origin": "environment", "kind": "server", "value": "HTTPS_PROXY=http://proxy.example:3128" }
+      ],
+      "lookup": { "url": "https://example.com/", "answer": { "through": ["http://127.0.0.1:8080/"] } },
+      "scan": {
+        "done": true,
+        "found": [
+          { "port": 8080, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "fiddler.exe", "speaks": ["http", "socks5"] }
+        ]
+      }
+    },
+    {
+      "evt": "network", "adapters": null, "proxies": null,
+      "lookup": { "url": "https://example.com/", "answer": null }, "scan": null
+    },
+    { "evt": "port_check", "port": 8080, "tcp": { "taken": ["fiddler.exe"] }, "udp": "free", "reserved": ["http://+:8080/app/"] },
+    { "evt": "port_check", "port": 50000, "tcp": "excluded", "udp": "free", "reserved": [] }
   ]
 }

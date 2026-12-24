@@ -1,32 +1,36 @@
 //! The main window: toolbar, notices, views and status bar.
 
 use eframe::egui::{
-    Align, CentralPanel, ComboBox, Frame, Key, Layout, Margin, Modifiers, Panel, Response, Role,
-    Sense, Stroke, StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText,
-    pos2,
+    Align, CentralPanel, ComboBox, Frame, Key, Label, Layout, Margin, Modifiers, Panel, Response,
+    Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo,
+    WidgetText, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
-use vigia_protocol::{BasicReason, Command, Event, Level, Query, TopProcess, View};
+use vigia_protocol::{BasicReason, Command, Event, Level, PortUse, Query, TopProcess, View};
 
 use crate::{
     detail::Detail,
     firewall::Firewall,
     format::rate,
     look::{palette, signs},
+    network::Network,
     poll::Poll,
     settings::Settings,
     table::{Ask, Table},
     texts::{Lang, Texts},
 };
 
-const VIEWS: [View; 4] = [
+const VIEWS: [View; 5] = [
     View::Processes,
     View::Connections,
     View::Ports,
     View::Firewall,
+    View::Network,
 ];
 const STATUS_EVERY: f64 = 0.5;
+/// To check a port it has to be taken for an instant: not too often.
+const PORT_EVERY: f64 = 2.0;
 pub const MIN_SIZE: [f32; 2] = [1020.0, 600.0];
 
 /// What the window asks for and cannot do itself.
@@ -38,8 +42,11 @@ pub enum Action {
 
 pub struct Window {
     view: View,
-    tables: [Table; 4],
+    /// One per view; the network's is not used.
+    tables: [Table; 5],
     firewall: Firewall,
+    network: Network,
+    port: Poll<u16, Event>,
     filter: String,
     status: Poll<(), Event>,
     detail: Option<Detail>,
@@ -54,6 +61,7 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::Connections => t.connections,
         View::Ports => t.ports,
         View::Firewall => t.firewall,
+        View::Network => t.network,
     }
 }
 
@@ -63,6 +71,8 @@ impl Window {
             view: View::Processes,
             tables: VIEWS.map(|view| Table::new(view, None)),
             firewall: Firewall::new(),
+            network: Network::new(),
+            port: Poll::new(PORT_EVERY),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
             detail: None,
@@ -139,6 +149,11 @@ impl Window {
             );
             return action.or(asked);
         }
+        if self.view == View::Network {
+            self.network.show(ui, ask, settings.lang);
+            return action;
+        }
+        self.tables[View::Processes as usize].only_network = settings.only_network;
         if let Some(detail) = &mut self.detail {
             let side = Frame::new().fill(colors.paper).inner_margin(12);
             let panel = Panel::right("detail").resizable(false).exact_size(440.0);
@@ -150,6 +165,24 @@ impl Window {
                 self.detail = None;
                 self.tables[self.view as usize].take_focus(); // back to the row
             }
+        }
+        if self.view == View::Ports
+            && let Some(port) = self.filter.trim().parse().ok().filter(|port| *port > 0)
+        {
+            self.port.refresh(port, now, |&port| {
+                ask(Command::PortCheck { port }).into_iter().next()
+            });
+            let strip = Frame::new().fill(colors.paper);
+            let strip = strip.inner_margin(Margin::symmetric(12, 6));
+            Panel::top("port").frame(strip).show(ui, |ui| {
+                for line in self
+                    .port
+                    .value()
+                    .map_or(vec![], |event| about_port(event, t))
+                {
+                    ui.add(Label::new(line).wrap());
+                }
+            });
         }
         CentralPanel::default()
             .frame(Frame::new().fill(colors.paper))
@@ -169,6 +202,7 @@ impl Window {
         for view in VIEWS {
             let count = match view {
                 View::Firewall => self.firewall.waiting(),
+                View::Network => None,
                 _ => status.counts.map(|counts| counts[view as usize]),
             };
             if tab(ui, view_name(view, t), count, view == self.view).clicked() {
@@ -177,20 +211,18 @@ impl Window {
         }
         ui.add_space(16.0);
         ui.spacing_mut().item_spacing.x = 12.0;
-        self.search(ui, t);
+        let rows = self.view != View::Network;
+        if rows {
+            self.search(ui, t);
+        }
         let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let themes = [
-                (ThemePreference::System, t.theme_system),
-                (ThemePreference::Light, t.theme_light),
-                (ThemePreference::Dark, t.theme_dark),
-            ];
-            choose(ui, t.theme, &mut settings.theme, &themes);
-            if ui.button(t.export).clicked() {
+            if rows && ui.button(t.export).clicked() {
                 action = Some(Action::Export(Query {
                     view: self.view,
                     filter: self.filter.clone(),
                     sort: self.tables[self.view as usize].sort,
                     process: None,
+                    active: self.tables[self.view as usize].only_network,
                     offset: 0,
                     limit: 0,
                 }));
@@ -258,14 +290,53 @@ impl Window {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let langs = [(Lang::Es, "Español"), (Lang::En, "English")];
             choose(ui, t.language, &mut settings.lang, &langs);
+            let themes = [
+                (ThemePreference::System, t.theme_system),
+                (ThemePreference::Light, t.theme_light),
+                (ThemePreference::Dark, t.theme_dark),
+            ];
+            choose(ui, t.theme, &mut settings.theme, &themes);
             ui.checkbox(&mut settings.overlay, t.overlay)
                 .on_hover_text(t.overlay_help);
-            let told = ui.label(&self.message);
+            if self.view == View::Processes {
+                ui.checkbox(&mut settings.only_network, t.only_network)
+                    .on_hover_text(t.only_network_help);
+            }
+            let told = ui.add(Label::new(&self.message).truncate());
             ui.ctx().accesskit_node_builder(told.id, |node| {
                 node.set_live(eframe::egui::accesskit::Live::Polite)
             });
         });
     }
+}
+
+/// Whether a program can use it and, if not, who has it.
+fn about_port(event: &Event, t: &'static Texts) -> Vec<String> {
+    let Event::PortCheck {
+        port,
+        tcp,
+        udp,
+        reserved,
+    } = event
+    else {
+        return Vec::new();
+    };
+    let mut lines: Vec<_> = [("TCP", tcp), ("UDP", udp)]
+        .into_iter()
+        .map(|(proto, usage)| {
+            let usage = match usage {
+                PortUse::Free => t.port_free.to_string(),
+                PortUse::Taken(names) if names.is_empty() => t.port_taken_unknown.into(),
+                PortUse::Taken(names) => t.port_taken.replace("{names}", &names.join(", ")),
+                PortUse::Excluded => t.port_excluded.into(),
+            };
+            format!("{proto} {port}: {usage}")
+        })
+        .collect();
+    if !reserved.is_empty() {
+        lines.push(t.port_reserved.replace("{urls}", &reserved.join(", ")));
+    }
+    lines
 }
 
 /// Whether it shows figures that are missing without administrator.
@@ -396,6 +467,7 @@ mod tests {
                 theme: ThemePreference::Light,
                 overlay: false,
                 corner: Corner::TopLeft,
+                only_network: true,
             },
             actions: Vec::new(),
         };
@@ -568,6 +640,61 @@ mod tests {
         assert_eq!((query.view, &*query.filter), (View::Ports, "tcp"));
         assert_eq!(query.sort, harness.state().fake.last_query().sort);
         assert!(query.sort.is_some());
+    }
+
+    #[test]
+    fn processes_are_those_that_use_the_network_unless_told() {
+        let mut harness = stage(Fake::default());
+        assert!(harness.state().fake.last_query().active);
+        click(&mut harness, "Solo los que usan la red");
+        assert!(!harness.state().settings.only_network);
+        assert!(!harness.state().fake.last_query().active);
+        click(&mut harness, "Exportar a CSV");
+        let Some(Action::Export(query)) = harness.state().actions.first() else {
+            panic!("no export was requested");
+        };
+        assert!(!query.active);
+        // Elsewhere it means nothing.
+        click(&mut harness, "Conexiones 88");
+        assert!(harness.query_by_label("Solo los que usan la red").is_none());
+    }
+
+    #[test]
+    fn a_port_in_the_search_says_whether_it_is_free() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Puertos 58");
+        let checks = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter();
+            let ports = asked.filter_map(|command| match command {
+                Command::PortCheck { port } => Some(*port),
+                _ => None,
+            });
+            ports.collect::<Vec<_>>()
+        };
+        for (text, expected) in [
+            ("tcp", &[][..]),
+            ("0", &[]),
+            ("70000", &[]),
+            ("8080", &[8080]),
+        ] {
+            harness.state_mut().window.filter = text.into();
+            harness.run_steps(4);
+            assert_eq!(checks(&harness), expected, "{text}");
+        }
+        harness.get_by_label("TCP 8080: lo usa fiddler.exe");
+        harness.get_by_label("UDP 8080: libre");
+        harness.get_by_label_contains("http://+:8080/app/");
+    }
+
+    #[test]
+    fn the_network_has_nothing_to_search_or_export() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Red");
+        harness.get_by_label("Adaptadores de red");
+        assert!(harness.query_by_label("Exportar a CSV").is_none());
+        assert!(harness.query_by_label("Buscar").is_none());
+        click(&mut harness, "Procesos 312");
+        harness.get_by_label("Buscar");
     }
 
     fn open_chrome(fake: Fake) -> Harness<'static, Stage> {

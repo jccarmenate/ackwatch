@@ -51,6 +51,7 @@ fn a_million_events_and_a_hundred_queries() {
         filter: "program".into(),
         sort: Some(Sort { column, desc: true }),
         process: None,
+        active: false,
         offset: 0,
         limit: 50,
     };

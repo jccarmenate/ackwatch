@@ -1,18 +1,19 @@
 //! The state of the live monitor. No threads or clock: everything comes in as parameters.
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
-    net::SocketAddr,
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
+    net::{IpAddr, SocketAddr},
 };
 
 use vigia_protocol::{
-    Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, PortRow, ProcessKey,
-    ProcessRow, Proto, Query, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess,
-    View,
+    AdapterRow, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy,
+    NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
+    ProxySetting, Query, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess, View,
 };
 
 use crate::{
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
+    names::Names,
     processes::{Process, Processes},
     system::{Adapter, Counters, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
     view::{self, Cell, Table},
@@ -22,6 +23,8 @@ pub struct Monitor {
     coverage: Coverage,
     flows: Flows,
     processes: Processes,
+    names: Names,
+    network: NetworkStatus,
     /// Last reading of the adapters and when it was taken.
     counters: Option<(Counters, u64)>,
     /// Download and upload per second between the last readings, oldest first.
@@ -46,6 +49,8 @@ impl Monitor {
             coverage,
             flows: Flows::default(),
             processes: Processes::default(),
+            names: Names::default(),
+            network: NetworkStatus::default(),
             counters: None,
             totals: VecDeque::new(),
             has_tunnel: false,
@@ -83,6 +88,15 @@ impl Monitor {
                 }
             }
             SourceEvent::TcpClosed { local, remote } => self.flows.close(local, remote, now_ms),
+            SourceEvent::Resolved {
+                pid,
+                name,
+                addresses,
+            } => {
+                if let Some(owner) = self.processes.current(pid) {
+                    self.names.asked(owner, &name, &addresses, now_ms);
+                }
+            }
             SourceEvent::ProcessStarted(info) => {
                 self.note_path(&info);
                 self.processes.started(info, now_ms);
@@ -124,6 +138,25 @@ impl Monitor {
         self.has_tunnel = adapters.iter().any(|adapter| adapter.tunnel);
         self.tunnel_seen &= self.has_tunnel;
         self.flows.set_adapters(adapters);
+        // The machine's own is always there and leads nowhere.
+        let real = |adapter: &&Adapter| {
+            !adapter
+                .addresses
+                .iter()
+                .all(|address| address.is_loopback())
+        };
+        let texts = |list: &[IpAddr]| list.iter().map(IpAddr::to_string).collect();
+        let row = |adapter: &Adapter| AdapterRow {
+            name: adapter.name.clone(),
+            description: adapter.description.clone(),
+            tunnel: adapter.tunnel,
+            default_route: adapter.default_route,
+            addresses: texts(&adapter.addresses),
+            gateways: texts(&adapter.gateways),
+            dns: texts(&adapter.dns),
+        };
+        let rows = adapters.iter().filter(real).map(row);
+        self.network.adapters = Some(rows.collect());
     }
 
     /// Without adapters the speed is unknown: repeating the last one would be a lie.
@@ -159,6 +192,26 @@ impl Monitor {
                 process.services = services.remove(&process.key.pid).unwrap_or_default();
             }
         }
+    }
+
+    pub fn set_proxies(&mut self, proxies: Vec<ProxySetting>) {
+        self.network.proxies = Some(proxies);
+    }
+
+    /// An answer to something no longer asked is dropped.
+    pub fn set_lookup(&mut self, lookup: ProxyLookup) {
+        let current = self.network.lookup.as_ref().map(|lookup| &lookup.url);
+        if lookup.answer.is_none() || current == Some(&lookup.url) {
+            self.network.lookup = Some(lookup);
+        }
+    }
+
+    pub fn set_scan(&mut self, scan: ProxyScan) {
+        self.network.scan = Some(scan);
+    }
+
+    pub fn set_names(&mut self, names: HashMap<IpAddr, String>) {
+        self.names.remember(names);
     }
 
     pub fn set_signature(&mut self, path: &str, signature: Signature) {
@@ -212,6 +265,18 @@ impl Monitor {
     pub fn tick(&mut self, now_ms: u64) {
         self.processes.sample(now_ms);
         self.flows.expire(now_ms);
+        // Kept once known: the same address may have another name later.
+        let nameless = |flow: &&mut Flow| {
+            flow.scope != Scope::Loopback && flow.host.as_ref().is_none_or(|host| host.guess)
+        };
+        for flow in self.flows.iter_mut().filter(nameless) {
+            let host = self
+                .names
+                .of(flow.owner, flow.remote.ip(), flow.first_seen_ms);
+            if host.as_ref().is_some_and(|host| !host.guess) || flow.host.is_none() {
+                flow.host = host;
+            }
+        }
         let in_use: HashSet<_> = self.flows.iter().filter_map(|flow| flow.owner).collect();
         self.processes.expire(now_ms, |key| in_use.contains(&key));
     }
@@ -278,6 +343,62 @@ impl Monitor {
         })
     }
 
+    pub fn network(&self) -> Event {
+        Event::Network(Box::new(self.network.clone()))
+    }
+
+    /// The TCP ports that can be reached from this machine as 127.0.0.1, and whose they are.
+    pub fn local_ports(&self) -> BTreeMap<u16, Option<ProcessKey>> {
+        let reachable = |port: &&Listener| {
+            let ip = port.local.ip();
+            let open = port.closed_ms.is_none() && port.proto == Proto::Tcp;
+            open && (ip.is_unspecified() || ip == IpAddr::from([127, 0, 0, 1]))
+        };
+        let ports = self.flows.listening().iter().filter(reachable);
+        ports.map(|port| (port.local.port(), port.owner)).collect()
+    }
+
+    pub fn local_proxy(
+        &self,
+        port: u16,
+        process: Option<ProcessKey>,
+        speaks: Vec<ProxyProtocol>,
+    ) -> LocalProxy {
+        LocalProxy {
+            port,
+            process,
+            process_name: self.name(process).map(Into::into),
+            speaks,
+        }
+    }
+
+    /// The programs that hold a port, by name. `None`: nobody.
+    pub fn holders(&self, proto: Proto, port: u16) -> Option<Vec<String>> {
+        let listeners = self.flows.listening().iter();
+        let listeners = listeners
+            .filter(|held| held.closed_ms.is_none())
+            .map(|held| (held.proto, held.local, held.owner));
+        // An outgoing connection also takes its local port, for as long as it lasts.
+        let flows = self.flows.iter().filter(|flow| flow.closed_ms.is_none());
+        let flows = flows.map(|flow| (flow.proto, flow.local, flow.owner));
+        let holds = |(of, local, _): &(Proto, SocketAddr, Option<ProcessKey>)| {
+            *of == proto && local.port() == port
+        };
+        let mut held = false;
+        let mut names = BTreeSet::new();
+        for (_, _, owner) in listeners.chain(flows).filter(holds) {
+            held = true;
+            if let Some(name) = self.name(owner) {
+                let services = self.services(owner);
+                names.insert(match services.is_empty() {
+                    true => name.into(),
+                    false => format!("{name} ({})", services.join(", ")),
+                });
+            }
+        }
+        held.then(|| names.into_iter().collect())
+    }
+
     pub fn query(&self, query: &Query, now_ms: u64) -> Event {
         let event = match query.view {
             View::Processes => {
@@ -303,7 +424,7 @@ impl Monitor {
                     offset: query.offset,
                     rows: table.rows(view::page(&items, query)),
                 }),
-            View::Firewall => Err(not_here()),
+            View::Firewall | View::Network => Err(not_here(query.view)),
         };
         event.unwrap_or_else(|error| error)
     }
@@ -341,7 +462,7 @@ impl Monitor {
                 let (table, items) = self.select_ports(query, now_ms)?;
                 (view::csv(&table, &items, separator), items.len() as u32)
             }
-            View::Firewall => return Err(not_here()),
+            View::Firewall | View::Network => return Err(not_here(query.view)),
         })
     }
 
@@ -354,11 +475,26 @@ impl Monitor {
         let table = ProcessTable::new(self, now_ms);
         let flat = query.sort.is_some() || !query.filter.trim().is_empty();
         let tree = self.processes.tree(now_ms).into_iter();
-        let items = tree
-            .filter_map(|(key, depth)| {
-                Some((self.processes.get(key)?, if flat { 0 } else { depth }))
-            })
+        let mut items: Vec<_> = tree
+            .filter_map(|(key, depth)| Some((self.processes.get(key)?, depth)))
             .collect();
+        if query.active {
+            // From the bottom up, so that by the time a parent is reached it is known whether
+            // it is needed: it is the first one less deep than the last one kept.
+            let mut last = 0;
+            items.reverse();
+            items.retain(|(process, depth)| {
+                let kept = table.uses_network(process) || (!flat && *depth < last);
+                if kept {
+                    last = *depth;
+                }
+                kept
+            });
+            items.reverse();
+        }
+        if flat {
+            items.iter_mut().for_each(|(_, depth)| *depth = 0);
+        }
         let items = view::select(&table, items, query)?;
         Ok((table, items))
     }
@@ -404,6 +540,20 @@ impl Monitor {
         Some(self.processes.get(owner?)?.info.name.as_str())
     }
 
+    fn services(&self, owner: Option<ProcessKey>) -> &[String] {
+        let process = owner.and_then(|owner| self.processes.get(owner));
+        process.map_or(&[], |process| &process.services)
+    }
+
+    /// `None`: it was there before Vigía and the system does not say since when.
+    fn since(&self, flow: &Flow) -> Option<u64> {
+        let seen_opening = self
+            .first_sockets_ms
+            .is_some_and(|first| flow.first_seen_ms > first);
+        flow.opened_ms
+            .or(seen_opening.then_some(flow.first_seen_ms))
+    }
+
     fn signature(&self, process: &Process) -> Signature {
         let known = |status| Signature {
             status,
@@ -419,11 +569,17 @@ impl Monitor {
     }
 }
 
-/// The firewall is not the monitor's business.
-fn not_here() -> Event {
-    Event::Error {
-        code: ErrorCode::Unavailable,
-        message: "the firewall is not running".into(),
+/// The firewall is not the monitor's business, and the network has no rows.
+fn not_here(view: View) -> Event {
+    match view {
+        View::Network => Event::Error {
+            code: ErrorCode::BadRequest,
+            message: "this view has no rows".into(),
+        },
+        _ => Event::Error {
+            code: ErrorCode::Unavailable,
+            message: "the firewall is not running".into(),
+        },
     }
 }
 
@@ -479,6 +635,11 @@ impl<'a> ProcessTable<'a> {
 
     fn counts(&self, process: &Process) -> (u32, u32) {
         self.counts.get(&process.key).copied().unwrap_or_default()
+    }
+
+    fn uses_network(&self, process: &Process) -> bool {
+        let bytes = process.down_bytes + process.up_bytes + process.loopback_bytes;
+        self.counts(process) != (0, 0) || bytes > 0
     }
 
     fn rows(&self, items: &[(&Process, u16)]) -> Vec<ProcessRow> {
@@ -575,9 +736,11 @@ impl FlowTable<'_> {
             id: flow.id,
             process: flow.owner,
             process_name: self.monitor.name(flow.owner).map(Into::into),
+            services: self.monitor.services(flow.owner).to_vec(),
             proto: flow.proto,
             local: endpoint(flow.local),
             remote: endpoint(flow.remote),
+            host: flow.host.clone(),
             tcp_state: flow.tcp_state,
             state: state(
                 flow.first_seen_ms,
@@ -586,7 +749,7 @@ impl FlowTable<'_> {
                 self.now_ms,
             ),
             scope: flow.scope,
-            first_seen_ms: flow.first_seen_ms,
+            since_ms: self.monitor.since(flow),
             down_bytes: self.monitor.measured(flow.down_bytes),
             up_bytes: self.monitor.measured(flow.up_bytes),
             rtt_us: flow.stats.and_then(|stats| stats.rtt_us),
@@ -604,6 +767,7 @@ impl<'a> Table for FlowTable<'a> {
         Column::Proto,
         Column::Local,
         Column::Remote,
+        Column::Host,
         Column::State,
         Column::DownBytes,
         Column::UpBytes,
@@ -620,25 +784,31 @@ impl<'a> Table for FlowTable<'a> {
             Column::Proto => Some(Cell::label(flow.proto)),
             Column::Local => Some(Cell::Address(flow.local)),
             Column::Remote => Some(Cell::Address(flow.remote)),
+            Column::Host => flow.host.as_ref().map(|host| Cell::text(&host.name)),
             Column::State => flow.tcp_state.map(Cell::label),
             Column::DownBytes => measured(flow.down_bytes),
             Column::UpBytes => measured(flow.up_bytes),
             Column::Rtt => Some(Cell::Number(flow.stats?.rtt_us?.into())),
             Column::Retransmits => Some(Cell::Number(flow.stats?.retransmits.into())),
-            Column::Age => Some(Cell::Number(
-                self.now_ms.saturating_sub(flow.first_seen_ms) / 1_000,
-            )),
+            Column::Age => {
+                let since = self.monitor.since(flow)?;
+                Some(Cell::Number(self.now_ms.saturating_sub(since) / 1_000))
+            }
             _ => None,
         }
     }
 
     fn haystack(&self, flow: &Self::Item) -> String {
-        owned_haystack(
+        let mut text = owned_haystack(
             self.monitor,
             flow.owner,
             flow.proto,
             &[flow.local, flow.remote],
-        )
+        );
+        if let Some(host) = &flow.host {
+            text += &format!("\n{}", host.name);
+        }
+        text
     }
 
     fn tie(&self, flow: &Self::Item) -> u64 {
@@ -664,6 +834,7 @@ impl PortTable<'_> {
         let row = |port: &&Listener| PortRow {
             process: port.owner,
             process_name: self.monitor.name(port.owner).map(Into::into),
+            services: self.monitor.services(port.owner).to_vec(),
             proto: port.proto,
             address: port.local.ip().to_string(),
             port: port.local.port(),
@@ -722,7 +893,8 @@ fn owned_haystack(
         Proto::Udp => String::from("udp"),
     };
     if let Some(process) = owner.and_then(|owner| monitor.processes.get(owner)) {
-        text += &format!("\n{}\n{}", process.info.name, process.key.pid);
+        let services = process.services.join("\n");
+        text += &format!("\n{}\n{}\n{services}", process.info.name, process.key.pid);
     }
     for end in ends {
         text += &format!("\n{end}");

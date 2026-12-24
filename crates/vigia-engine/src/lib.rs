@@ -5,6 +5,7 @@ pub mod flows;
 pub mod guard;
 mod history;
 pub mod monitor;
+mod names;
 pub mod processes;
 pub mod replay;
 mod runner;
@@ -64,6 +65,16 @@ impl Engine {
                 Err(error) => vec![error_event(error)],
             },
             Command::MonitorStatus => self.ask(|monitor, _| monitor.status()),
+            Command::Network => self.ask(|monitor, _| monitor.network()),
+            Command::ProxyFor { url } => self.run(|runner| {
+                runner.look_up(url);
+                runner.ask(|monitor, _| monitor.network())
+            }),
+            Command::FindProxies => self.run(|runner| {
+                runner.find_proxies();
+                runner.ask(|monitor, _| monitor.network())
+            }),
+            Command::PortCheck { port } => self.run(|runner| runner.check_port(port)),
             Command::FirewallStatus => self.guard(Guard::status),
             Command::Firewall(command) => self.guard(|guard| guard.command(command)),
             Command::Query(query) if query.view == View::Firewall => {
@@ -82,10 +93,11 @@ impl Engine {
     }
 
     fn ask(&self, question: impl FnOnce(&Monitor, u64) -> Event) -> Vec<Event> {
-        vec![match &self.runner {
-            Some(runner) => runner.ask(question),
-            None => unavailable(),
-        }]
+        self.run(|runner| runner.ask(question))
+    }
+
+    fn run(&self, question: impl FnOnce(&Runner) -> Event) -> Vec<Event> {
+        vec![self.runner.as_ref().map_or_else(unavailable, question)]
     }
 
     fn guard(&self, question: impl FnOnce(&Guard) -> Event) -> Vec<Event> {

@@ -10,18 +10,20 @@ use windows::Win32::{
     Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR},
     NetworkManagement::{
         IpHelper::{
-            FreeMibTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
-            GetAdaptersAddresses, GetIfTable2, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
+            FreeMibTable, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
+            GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, GetBestInterfaceEx, GetIfTable2,
+            IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
         },
         Ndis::IfOperStatusUp,
     },
     Networking::WinSock::{
-        AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR_IN, SOCKADDR_IN6, SOCKET_ADDRESS,
+        AF_INET, AF_INET6, AF_UNSPEC, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0, SOCKADDR_IN,
+        SOCKADDR_IN6, SOCKET_ADDRESS,
     },
 };
 
 pub fn adapters() -> io::Result<Vec<Adapter>> {
-    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_INCLUDE_GATEWAYS;
     // As u64 so that it is aligned like the structure.
     let mut buffer = vec![0_u64; 4 * 1024];
     for _ in 0..5 {
@@ -71,22 +73,38 @@ pub fn counters() -> io::Result<Counters> {
 
 /// SAFETY: `next` is null or the start of a list written by `GetAdaptersAddresses`.
 unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
+    let way_out = way_out();
     let mut adapters = Vec::new();
     while let Some(adapter) = unsafe { next.as_ref() } {
         next = adapter.Next;
         if adapter.OperStatus != IfOperStatusUp {
             continue;
         }
-        let mut addresses = Vec::new();
-        let mut unicast = adapter.FirstUnicastAddress.cast_const();
-        while let Some(entry) = unsafe { unicast.as_ref() } {
-            unicast = entry.Next;
-            addresses.extend(unsafe { ip(&entry.Address) });
+        /// All three lists have the same shape and different types.
+        macro_rules! ips {
+            ($first:expr) => {{
+                let mut found = Vec::new();
+                let mut next = $first.cast_const();
+                while let Some(entry) = unsafe { next.as_ref() } {
+                    next = entry.Next;
+                    found.extend(unsafe { ip(&entry.Address) });
+                }
+                found
+            }};
         }
         let description = unsafe { adapter.Description.to_string() }.unwrap_or_default();
+        let mut dns = ips!(adapter.FirstDnsServerAddress);
+        dns.retain(|address| !is_filler(*address));
+        // SAFETY: Windows fills in the whole union.
+        let index = unsafe { adapter.Anonymous1.Anonymous.IfIndex };
         adapters.push(Adapter {
-            addresses,
+            name: unsafe { adapter.FriendlyName.to_string() }.unwrap_or_default(),
+            addresses: ips!(adapter.FirstUnicastAddress),
+            gateways: ips!(adapter.FirstGatewayAddress),
+            dns,
             tunnel: is_tunnel(adapter.IfType, &description),
+            default_route: way_out.is_some_and(|way| way == index || way == adapter.Ipv6IfIndex),
+            description,
         });
     }
     adapters
@@ -106,6 +124,42 @@ unsafe fn ip(address: &SOCKET_ADDRESS) -> Option<IpAddr> {
         }
         _ => None,
     }
+}
+
+/// The adapter through which one reaches an address on the Internet. It only looks at the routes:
+/// nothing is sent.
+fn way_out() -> Option<u32> {
+    let mut index = 0;
+    let v4 = SOCKADDR_IN {
+        sin_family: AF_INET,
+        sin_addr: IN_ADDR {
+            S_un: IN_ADDR_0 {
+                S_addr: u32::from_ne_bytes([1, 1, 1, 1]),
+            },
+        },
+        ..Default::default()
+    };
+    // SAFETY: the address lives during the call and its family says how large it is.
+    if unsafe { GetBestInterfaceEx((&raw const v4).cast(), &mut index) } == NO_ERROR.0 {
+        return Some(index);
+    }
+    let v6 = SOCKADDR_IN6 {
+        sin6_family: AF_INET6,
+        sin6_addr: IN6_ADDR {
+            u: IN6_ADDR_0 {
+                Byte: Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111).octets(),
+            },
+        },
+        ..Default::default()
+    };
+    // SAFETY: same as above.
+    let code = unsafe { GetBestInterfaceEx((&raw const v6).cast(), &mut index) };
+    (code == NO_ERROR.0).then_some(index)
+}
+
+/// Windows lists `fec0:0:0:ffff::1` and the like when there is no DNS over IPv6.
+fn is_filler(address: IpAddr) -> bool {
+    matches!(address, IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfec0)
 }
 
 /// PPP, proprietary virtual (WireGuard, ExpressVPN...) and tunnel. OpenVPN announces itself as

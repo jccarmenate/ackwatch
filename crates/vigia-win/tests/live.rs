@@ -3,16 +3,32 @@
 use std::{
     collections::HashSet,
     net::{TcpListener, TcpStream, UdpSocket},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use vigia_engine::system::{Adapter, Socket};
-use vigia_protocol::{Proto, Signature, SignatureStatus, TcpState};
-use vigia_win::{adapters, desktop, process, services, signature, single, tables};
+use vigia_engine::{
+    Engine,
+    system::{Adapter, Probe, Socket},
+};
+use vigia_protocol::{Command, Event, Proto, Signature, SignatureStatus, TcpState};
+use vigia_win::{
+    WindowsSource, adapters, desktop, dns, probe::WindowsProbe, process, proxies, services,
+    signature, single, tables,
+};
 
 fn mine() -> Vec<Socket> {
     let mut sockets = tables::sockets().unwrap();
     sockets.retain(|socket| socket.pid == Some(std::process::id()));
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    for socket in &mut sockets {
+        // Windows says when each TCP one opened, and it was during these tests.
+        let age = socket
+            .opened_ms
+            .take()
+            .map(|ms| now.as_millis() as u64 - ms);
+        assert_eq!(age.is_some(), socket.proto == Proto::Tcp, "{socket:?}");
+        assert!(age.unwrap_or(0) < 60_000, "{age:?}");
+    }
     sockets
 }
 
@@ -26,6 +42,7 @@ fn assert_sees_listener_and_connection(address: &str) {
         remote: None,
         state: Some(TcpState::Listen),
         pid: Some(std::process::id()),
+        opened_ms: None,
     };
     assert!(sockets.contains(&waiting), "{sockets:?}");
     let connected = Socket {
@@ -56,8 +73,18 @@ fn sees_its_own_udp_socket() {
         remote: None,
         state: None,
         pid: Some(std::process::id()),
+        opened_ms: None,
     };
     assert!(mine().contains(&expected));
+}
+
+#[test]
+fn remembers_the_names_it_resolved() {
+    // No network needed: a name nobody has is remembered only if it has an address.
+    let start = std::time::Instant::now();
+    let names = dns::remembered().unwrap();
+    println!("{} names in {:?}", names.len(), start.elapsed());
+    assert!(names.values().all(|name| !name.is_empty()));
 }
 
 #[test]
@@ -65,6 +92,68 @@ fn adapters_include_the_loopback_address() {
     let adapters = adapters::adapters().unwrap();
     let local = |adapter: &&Adapter| adapter.addresses.iter().any(|a| a.is_loopback());
     assert!(!adapters.iter().find(local).unwrap().tunnel);
+    assert!(adapters.iter().all(|adapter| !adapter.name.is_empty()));
+    // Without a network there is no way out; with one, only one.
+    assert!(
+        adapters
+            .iter()
+            .filter(|adapter| adapter.default_route)
+            .count()
+            <= 1
+    );
+}
+
+#[test]
+fn a_port_can_be_tried() {
+    let taken = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let port = taken.local_addr().unwrap().port();
+    let probe = WindowsProbe;
+    assert!(probe.listen(Proto::Udp, port).is_err());
+    drop(taken);
+    probe.listen(Proto::Udp, port).unwrap();
+}
+
+#[test]
+fn every_windows_reserves_web_addresses() {
+    let urls = WindowsProbe.reserved_urls();
+    assert!(urls.iter().any(|url| url.starts_with("http")), "{urls:?}");
+}
+
+#[test]
+fn asks_windows_for_a_proxy() {
+    // This machine's own never goes through a proxy.
+    let proxies = WindowsProbe.proxies_for("http://localhost/").unwrap();
+    assert!(proxies.is_empty(), "{proxies:?}");
+    assert!(WindowsProbe.proxies_for("what?").is_err());
+}
+
+/// What there is, to look at it.
+#[test]
+#[ignore = "to look at"]
+fn prints_the_network() {
+    println!("{:#?}", adapters::adapters().unwrap());
+    println!("{:#?}", proxies::settings());
+    println!("{:#?}", WindowsProbe.reserved_urls());
+    println!("{:?}", WindowsProbe.proxies_for("https://example.com/"));
+    let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));
+    std::thread::sleep(Duration::from_secs(2));
+    for port in [135, 5357, 27_339, 50_010, 3_000] {
+        println!("{:?}", engine.handle(Command::PortCheck { port }));
+    }
+    engine.handle(Command::FindProxies);
+    let start = Instant::now();
+    loop {
+        let Event::Network(status) = engine.handle(Command::Network).remove(0) else {
+            panic!("no network");
+        };
+        let scan = status.scan.unwrap();
+        if scan.done {
+            println!("{:#?} in {:?}", scan.found, start.elapsed());
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 #[test]

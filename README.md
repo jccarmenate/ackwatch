@@ -6,11 +6,15 @@ Network diagnostics for Windows: which process talks to whom, through where, and
 
 ## What 0.1 does
 
-It shows live which programs use the network: speed and bytes per process, connections with their RTT and retransmissions, and listening ports, marked as visible from the network or only from this machine. Each program shows its signature, its user and the services it hosts. The interface is in English and Spanish.
+It shows live which programs use the network: speed and bytes per process, connections with their RTT and retransmissions, and listening ports, marked as visible from the network or only from this machine. Each program shows its signature, its user and the services it hosts, and each connection, its domain name and how long it has really been open. The interface is in English and Spanish.
 
 - **On-screen speed**: a small window, always on top, with the total speed and the application using the most. Clicks go through it. Its corner is chosen from the icon by the clock; it is hidden from there or from the bottom of the window.
 - **Closing** the main window leaves the overlay and the icon running. With the overlay hidden, the program ends, unless the firewall is on: then it stays in the icon so it can notify.
-- **Double click or Enter** on a row opens the detail of its process. **Ctrl+F** searches by name, PID, address or port. A click on a header sorts. **Ctrl+C** copies the row.
+- **Processes** starts with only those using the network; the box at the bottom shows them all.
+- **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Vigía opened, may have none.
+- **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
+- **"Why can't I use this port?"**: in Ports, search for its number. It says whether it is free, who has it or whether Windows reserves it.
+- **Double click or Enter** on a row opens the detail of its process. **Ctrl+F** searches by name, PID, address, port, domain or service. A click on a header sorts. **Ctrl+C** copies the row.
 - **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
 - **Without administrator** you see processes, connections, ports and the total speed, but not each program's bytes, speeds or RTT: Windows does not give them. "Restart as administrator" turns them on.
 
@@ -40,9 +44,10 @@ Before turning it on:
 - With a VPN on, traffic appears in each program and again in the tunnel's process. The total does not count it twice: it comes from the physical adapters, headers included, so it does not match the sum of the programs to the byte.
 - Opening it again brings the running one to the front.
 - The overlay is not visible over games in exclusive full screen.
+- Ports does not say whether the Windows firewall blocks each one. Proxies set inside a program, such as Firefox's, are not read.
 - Nothing is saved on closing: history arrives in Phase 5.
 - The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
-- It does not see the contents of packets, and nothing leaves the machine.
+- It does not see the contents of packets, and nothing leaves the machine. The one exception is asking which proxy an address would use: if the network gives instructions (PAC), Windows may download them.
 
 ## Build
 

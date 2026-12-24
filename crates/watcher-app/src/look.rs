@@ -105,31 +105,31 @@ pub struct Palette {
 }
 
 static LIGHT: Palette = Palette {
-    base: rgb(0xe9eef2),
-    paper: rgb(0xfbfcfd),
-    stripe: rgb(0xf2f5f8),
-    line: rgb(0xcfd8e0),
-    ink: rgb(0x15212c),
-    quiet: rgb(0x556472),
-    pick: rgb(0xcddcea),
-    down: rgb(0x075f8a),
+    base: rgb(0xececed),
+    paper: rgb(0xfcfcfc),
+    stripe: rgb(0xf4f4f5),
+    line: rgb(0xd3d4d7),
+    ink: rgb(0x1b1c1f),
+    quiet: rgb(0x5a5d63),
+    pick: rgb(0xd5dbe3),
+    down: rgb(0x1562a8),
     up: rgb(0x8f4b00),
     born: rgb(0xd9f0dc),
     gone: rgb(0xf8dbdb),
 };
 
 pub static DARK: Palette = Palette {
-    base: rgb(0x16212b),
-    paper: rgb(0x1c2934),
-    stripe: rgb(0x202e3a),
-    line: rgb(0x31414f),
-    ink: rgb(0xe2e9ef),
-    quiet: rgb(0x97a7b5),
-    pick: rgb(0x35506a),
-    down: rgb(0x42a9dc),
+    base: rgb(0x1b1c1e),
+    paper: rgb(0x222427),
+    stripe: rgb(0x282a2e),
+    line: rgb(0x3b3e43),
+    ink: rgb(0xececee),
+    quiet: rgb(0xa9adb3),
+    pick: rgb(0x3d4856),
+    down: rgb(0x4a9be2),
     up: rgb(0xcc8526),
-    born: rgb(0x1d4231),
-    gone: rgb(0x4d2a30),
+    born: rgb(0x1f4030),
+    gone: rgb(0x4d2b2e),
 };
 
 const fn rgb(hex: u32) -> Color32 {

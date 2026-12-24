@@ -20,6 +20,7 @@ Changed:
 - The open detail follows the selected row and closes when changing tab.
 - Without administrator, the columns that would be empty are not shown.
 - Theme, language and on-screen speed are behind the *Settings* button.
+- New colors: a neutral gray in place of the bluish one, so that icons and the chart stand out.
 
 ## 0.2.1 — 2026-12-23
 

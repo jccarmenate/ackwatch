@@ -9,6 +9,11 @@ pub struct ProcessKey {
     pub started_ms: u64,
 }
 
+/// `svchost.exe` says nothing about who it is: its services do.
+pub fn goes_by_services(name: &str, services: &[String]) -> bool {
+    name.eq_ignore_ascii_case("svchost.exe") && !services.is_empty()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProcessRow {
     pub key: ProcessKey,
@@ -34,6 +39,7 @@ pub struct ConnectionRow {
     pub id: u64,
     pub process: Option<ProcessKey>,
     pub process_name: Option<String>,
+    pub path: Option<String>,
     pub services: Vec<String>,
     pub proto: Proto,
     pub local: Endpoint,
@@ -50,13 +56,15 @@ pub struct ConnectionRow {
     pub retransmits: Option<u32>,
 }
 
+/// A port of a program, however many addresses it listens on.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PortRow {
     pub process: Option<ProcessKey>,
     pub process_name: Option<String>,
+    pub path: Option<String>,
     pub services: Vec<String>,
     pub proto: Proto,
-    pub address: String,
+    pub addresses: Vec<String>,
     pub port: u16,
     pub exposure: Exposure,
     pub state: RowState,
@@ -126,6 +134,17 @@ pub enum RowState {
 pub enum Proto {
     Tcp,
     Udp,
+}
+
+/// Where a connection leads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    Internet,
+    /// The local network.
+    Lan,
+    /// It never leaves the machine.
+    Machine,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

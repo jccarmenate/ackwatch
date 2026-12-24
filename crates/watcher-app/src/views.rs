@@ -306,7 +306,7 @@ fn port(row: PortRow, nested: bool, lang: Lang) -> Line {
     let mut cells = vec![
         row.port.to_string().into(),
         format!("{:?}", row.proto).to_uppercase().into(),
-        row.address.clone().into(),
+        row.addresses.join(", ").into(),
         exposure,
         name(row.process_name, &row.services),
         row.process
@@ -317,7 +317,12 @@ fn port(row: PortRow, nested: bool, lang: Lang) -> Line {
         cells.truncate(4);
     }
     Line {
-        id: format!("{:?},{},{},{owner}", row.proto, row.address, row.port),
+        id: format!(
+            "{:?},{},{},{owner}",
+            row.proto,
+            row.addresses.join(","),
+            row.port
+        ),
         process: row.process,
         state: row.state,
         cells,

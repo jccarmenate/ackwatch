@@ -8,8 +8,12 @@ use std::{
 use watcher_protocol::{
     AdapterRow, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy,
     NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
-    ProxySetting, Query, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess, View,
+    ProxySetting, Query, Reach, RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess,
+    View, goes_by_services,
 };
+
+/// Seconds of the whole machine that are kept.
+const MINUTE: usize = 60;
 
 use crate::{
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
@@ -27,7 +31,7 @@ pub struct Monitor {
     network: NetworkStatus,
     /// Last reading of the adapters and when it was taken.
     counters: Option<(Counters, u64)>,
-    /// Download and upload per second between the last readings, oldest first.
+    /// Download and upload per second in the last minute, oldest first.
     totals: VecDeque<(u64, u64)>,
     has_tunnel: bool,
     /// The tunnel reports what goes on inside it. Kernel ones do not.
@@ -179,7 +183,7 @@ impl Monitor {
         }
         let elapsed_ms = now_ms.saturating_sub(last_ms).max(1);
         let per_second = |bytes: u64| bytes.saturating_mul(1_000) / elapsed_ms;
-        if self.totals.len() == 2 {
+        if self.totals.len() == MINUTE {
             self.totals.pop_front();
         }
         self.totals
@@ -298,18 +302,20 @@ impl Monitor {
 impl Monitor {
     pub fn status(&self) -> Event {
         let open_flows = self.flows.iter().filter(|flow| flow.closed_ms.is_none());
-        let open_ports = self
-            .flows
-            .listening()
-            .iter()
-            .filter(|port| port.closed_ms.is_none());
+        let ports = self.ports();
+        let open_ports = ports.iter().filter(|port| port.closed_ms.is_none());
         let alive = self.processes.iter().filter(|p| p.stopped_ms.is_none());
+        let clamp = |bytes: u64| u32::try_from(bytes).unwrap_or(u32::MAX);
+        let history = self.totals.iter();
+        let (down, up) = history.map(|&(down, up)| (clamp(down), clamp(up))).unzip();
         Event::MonitorStatus {
             level: self.coverage.level,
             reason: self.coverage.reason,
             lost_events: self.lost_events,
             down_rate: self.total(|(down, _)| *down),
             up_rate: self.total(|(_, up)| *up),
+            down,
+            up,
             top: self.top(),
             tunnel: self.has_tunnel,
             processes: alive.count() as u32,
@@ -320,8 +326,9 @@ impl Monitor {
 
     /// Average of the last two readings, like that of each process.
     fn total(&self, side: impl Fn(&(u64, u64)) -> u64) -> Option<u64> {
-        let count = self.totals.len() as u64;
-        let sum: u64 = self.totals.iter().map(side).sum();
+        let last = self.totals.iter().rev().take(2);
+        let count = last.len() as u64;
+        let sum: u64 = last.map(side).sum();
         sum.checked_div(count)
     }
 
@@ -508,7 +515,10 @@ impl Monitor {
             monitor: self,
             now_ms,
         };
-        let wanted = |flow: &&Flow| query.process.is_none() || flow.owner == query.process;
+        let wanted = |flow: &&Flow| {
+            (query.process.is_none() || flow.owner == query.process)
+                && query.reach.is_none_or(|wanted| reach(flow) == wanted)
+        };
         let mut items: Vec<_> = self.flows.iter().filter(wanted).collect();
         items.sort_unstable_by_key(|flow| flow.id);
         let items = view::select(&table, items, query)?;
@@ -519,16 +529,41 @@ impl Monitor {
         &self,
         query: &Query,
         now_ms: u64,
-    ) -> Result<(PortTable<'_>, Vec<&Listener>), Event> {
+    ) -> Result<(PortTable<'_>, Vec<Port>), Event> {
         let table = PortTable {
             monitor: self,
             now_ms,
         };
-        let wanted = |port: &&Listener| query.process.is_none() || port.owner == query.process;
-        let mut items: Vec<_> = self.flows.listening().iter().filter(wanted).collect();
-        items.sort_unstable_by_key(|port| (port.local.port(), port.proto, port.local, port.owner));
+        let mut items = self.ports();
+        items.retain(|port| query.process.is_none() || port.owner == query.process);
         let items = view::select(&table, items, query)?;
         Ok((table, items))
+    }
+
+    /// What listens, by port: one for each protocol and program.
+    fn ports(&self) -> Vec<Port> {
+        let mut all: BTreeMap<_, Vec<&Listener>> = BTreeMap::new();
+        for held in self.flows.listening() {
+            let key = (held.local.port(), held.proto, held.owner);
+            all.entry(key).or_default().push(held);
+        }
+        let port = |((number, proto, owner), mut held): (_, Vec<&Listener>)| {
+            // As long as one address is open, the closed ones no longer matter.
+            if held.iter().any(|one| one.closed_ms.is_none()) {
+                held.retain(|one| one.closed_ms.is_none());
+            }
+            let addresses: BTreeSet<_> = held.iter().map(|one| one.local.ip()).collect();
+            let first = held.iter().map(|one| one.first_seen_ms).min();
+            Port {
+                number,
+                proto,
+                owner,
+                addresses: addresses.into_iter().collect(),
+                first_seen_ms: first.unwrap_or_default(),
+                closed_ms: held.iter().filter_map(|one| one.closed_ms).max(),
+            }
+        };
+        all.into_iter().map(port).collect()
     }
 
     /// Without ETW bytes are not measured: it says unknown, not zero.
@@ -538,6 +573,19 @@ impl Monitor {
 
     fn name(&self, owner: Option<ProcessKey>) -> Option<&str> {
         Some(self.processes.get(owner?)?.info.name.as_str())
+    }
+
+    fn path(&self, owner: Option<ProcessKey>) -> Option<String> {
+        self.processes.get(owner?)?.info.path.clone()
+    }
+
+    fn name_cell(&self, owner: Option<ProcessKey>) -> Option<Cell> {
+        let process = self.processes.get(owner?)?;
+        let (name, services) = (&process.info.name, &process.services);
+        Some(match goes_by_services(name, services) {
+            true => Cell::Text(format!("{} ({name})", services.join(", "))),
+            false => Cell::text(name),
+        })
     }
 
     fn services(&self, owner: Option<ProcessKey>) -> &[String] {
@@ -601,6 +649,38 @@ pub(crate) fn endpoint(address: SocketAddr) -> Endpoint {
     }
 }
 
+struct Port {
+    number: u16,
+    proto: Proto,
+    owner: Option<ProcessKey>,
+    addresses: Vec<IpAddr>,
+    first_seen_ms: u64,
+    closed_ms: Option<u64>,
+}
+
+fn reach(flow: &Flow) -> Reach {
+    let near = match flow.remote.ip() {
+        IpAddr::V4(ip) => {
+            ip.is_private()
+                || ip.is_link_local()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || ip.is_unspecified()
+        }
+        IpAddr::V6(ip) => {
+            ip.is_unique_local()
+                || ip.is_unicast_link_local()
+                || ip.is_multicast()
+                || ip.is_unspecified()
+        }
+    };
+    match flow.scope {
+        Scope::Loopback => Reach::Machine,
+        _ if near => Reach::Lan,
+        _ => Reach::Internet,
+    }
+}
+
 struct ProcessTable<'a> {
     monitor: &'a Monitor,
     now_ms: u64,
@@ -616,12 +696,8 @@ impl<'a> ProcessTable<'a> {
                 counts.entry(owner).or_default().0 += 1;
             }
         }
-        for port in monitor
-            .flows
-            .listening()
-            .iter()
-            .filter(|port| port.closed_ms.is_none())
-        {
+        let ports = monitor.ports();
+        for port in ports.iter().filter(|port| port.closed_ms.is_none()) {
             if let Some(owner) = port.owner {
                 counts.entry(owner).or_default().1 += 1;
             }
@@ -685,6 +761,7 @@ impl<'a> Table for ProcessTable<'a> {
         Column::Signature,
         Column::DownRate,
         Column::UpRate,
+        Column::Recent,
         Column::DownBytes,
         Column::UpBytes,
         Column::Connections,
@@ -694,12 +771,13 @@ impl<'a> Table for ProcessTable<'a> {
     fn cell(&self, (process, _): &Self::Item, column: Column) -> Option<Cell> {
         let measured = |value| self.monitor.measured(value).map(Cell::Number);
         match column {
-            Column::Name => Some(Cell::text(&process.info.name)),
+            Column::Name => self.monitor.name_cell(Some(process.key)),
             Column::Pid => Some(Cell::Number(process.key.pid.into())),
             Column::User => process.info.user.as_deref().map(Cell::text),
             Column::Signature => Some(Cell::label(self.monitor.signature(process).status)),
             Column::DownRate => measured(process.rates().0),
             Column::UpRate => measured(process.rates().1),
+            Column::Recent => measured(process.spark().into_iter().map(u64::from).sum()),
             Column::DownBytes => measured(process.down_bytes),
             Column::UpBytes => measured(process.up_bytes),
             Column::Connections => Some(Cell::Number(self.counts(process).0.into())),
@@ -736,6 +814,7 @@ impl FlowTable<'_> {
             id: flow.id,
             process: flow.owner,
             process_name: self.monitor.name(flow.owner).map(Into::into),
+            path: self.monitor.path(flow.owner),
             services: self.monitor.services(flow.owner).to_vec(),
             proto: flow.proto,
             local: endpoint(flow.local),
@@ -779,7 +858,7 @@ impl<'a> Table for FlowTable<'a> {
     fn cell(&self, flow: &Self::Item, column: Column) -> Option<Cell> {
         let measured = |value| self.monitor.measured(value).map(Cell::Number);
         match column {
-            Column::Name => self.monitor.name(flow.owner).map(Cell::text),
+            Column::Name => self.monitor.name_cell(flow.owner),
             Column::Pid => flow.owner.map(|owner| Cell::Number(owner.pid.into())),
             Column::Proto => Some(Cell::label(flow.proto)),
             Column::Local => Some(Cell::Address(flow.local)),
@@ -821,8 +900,8 @@ struct PortTable<'a> {
     now_ms: u64,
 }
 
-fn exposure(port: &Listener) -> Exposure {
-    if port.local.ip().is_loopback() {
+fn exposure(port: &Port) -> Exposure {
+    if port.addresses.iter().all(IpAddr::is_loopback) {
         Exposure::Local
     } else {
         Exposure::Exposed
@@ -830,14 +909,15 @@ fn exposure(port: &Listener) -> Exposure {
 }
 
 impl PortTable<'_> {
-    fn rows(&self, items: &[&Listener]) -> Vec<PortRow> {
-        let row = |port: &&Listener| PortRow {
+    fn rows(&self, items: &[Port]) -> Vec<PortRow> {
+        let row = |port: &Port| PortRow {
             process: port.owner,
             process_name: self.monitor.name(port.owner).map(Into::into),
+            path: self.monitor.path(port.owner),
             services: self.monitor.services(port.owner).to_vec(),
             proto: port.proto,
-            address: port.local.ip().to_string(),
-            port: port.local.port(),
+            addresses: port.addresses.iter().map(IpAddr::to_string).collect(),
+            port: port.number,
             exposure: exposure(port),
             state: state(
                 port.first_seen_ms,
@@ -850,8 +930,8 @@ impl PortTable<'_> {
     }
 }
 
-impl<'a> Table for PortTable<'a> {
-    type Item = &'a Listener;
+impl Table for PortTable<'_> {
+    type Item = Port;
     const COLUMNS: &'static [Column] = &[
         Column::Port,
         Column::Proto,
@@ -863,22 +943,27 @@ impl<'a> Table for PortTable<'a> {
 
     fn cell(&self, port: &Self::Item, column: Column) -> Option<Cell> {
         match column {
-            Column::Port => Some(Cell::Number(port.local.port().into())),
+            Column::Port => Some(Cell::Number(port.number.into())),
             Column::Proto => Some(Cell::label(port.proto)),
-            Column::Address => Some(Cell::text(&port.local.ip().to_string())),
+            Column::Address => {
+                let texts: Vec<_> = port.addresses.iter().map(IpAddr::to_string).collect();
+                Some(Cell::Text(texts.join(", ")))
+            }
             Column::Exposure => Some(Cell::label(exposure(port))),
-            Column::Name => self.monitor.name(port.owner).map(Cell::text),
+            Column::Name => self.monitor.name_cell(port.owner),
             Column::Pid => port.owner.map(|owner| Cell::Number(owner.pid.into())),
             _ => None,
         }
     }
 
     fn haystack(&self, port: &Self::Item) -> String {
-        owned_haystack(self.monitor, port.owner, port.proto, &[port.local])
+        let ends = port.addresses.iter();
+        let ends: Vec<_> = ends.map(|&ip| SocketAddr::new(ip, port.number)).collect();
+        owned_haystack(self.monitor, port.owner, port.proto, &ends)
     }
 
     fn tie(&self, port: &Self::Item) -> u64 {
-        port.local.port().into()
+        port.number.into()
     }
 }
 

@@ -1,9 +1,9 @@
 {
   "commands": [
-    { "cmd": "hello", "protocol": 5 },
+    { "cmd": "hello", "protocol": 6 },
     { "cmd": "open_capture", "path": "C:\\capturas\\a.pcapng" },
     { "cmd": "monitor_status" },
-    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "reach": null, "offset": 0, "limit": 50 },
     {
       "cmd": "query",
       "view": "connections",
@@ -11,17 +11,18 @@
       "sort": { "column": "down_rate", "desc": true },
       "process": { "pid": 4242, "started_ms": 1766360000000 },
       "active": false,
+      "reach": "internet",
       "offset": 100,
       "limit": 50
     },
     { "cmd": "process_detail", "process": { "pid": 4242, "started_ms": 1766360000000 } },
     {
       "cmd": "export_csv",
-      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "offset": 0, "limit": 0 },
+      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "offset": 0, "limit": 0 },
       "path": "C:\\Users\\José\\ports.csv",
       "separator": ";"
     },
-    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "offset": 0, "limit": 50 },
     { "cmd": "network" },
     { "cmd": "proxy_for", "url": "https://example.com/" },
     { "cmd": "find_proxies" },
@@ -35,18 +36,18 @@
     { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 5, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 6, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
-    { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 5" },
+    { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
     { "evt": "error", "code": "unavailable", "message": "the monitor is not running" },
     {
       "evt": "monitor_status", "level": "full", "reason": null, "lost_events": 0,
-      "down_rate": 1536, "up_rate": 0, "top": { "name": "chrome.exe", "rate": 1536 }, "tunnel": true, "processes": 312, "connections": 88, "ports": 58
+      "down_rate": 1536, "up_rate": 0, "down": [0, 1024, 2048], "up": [0, 0, 0], "top": { "name": "chrome.exe", "rate": 1536 }, "tunnel": true, "processes": 312, "connections": 88, "ports": 58
     },
     {
       "evt": "monitor_status", "level": "basic", "reason": "not_elevated", "lost_events": 0,
-      "down_rate": null, "up_rate": null, "top": null, "tunnel": false, "processes": 312, "connections": 88, "ports": 58
+      "down_rate": null, "up_rate": null, "down": [], "up": [], "top": null, "tunnel": false, "processes": 312, "connections": 88, "ports": 58
     },
     {
       "evt": "process_rows",
@@ -75,14 +76,15 @@
       "offset": 0,
       "rows": [
         {
-          "id": 7, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "chrome.exe", "services": [], "proto": "tcp",
+          "id": 7, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "chrome.exe",
+          "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [], "proto": "tcp",
           "local": { "ip": "10.8.0.2", "port": 50000 }, "remote": { "ip": "93.184.216.34", "port": 443 },
           "host": { "name": "example.com", "guess": false },
           "tcp_state": "established", "state": "normal", "scope": "tunnel", "since_ms": 1766360005000,
           "down_bytes": 1048576, "up_bytes": 2048, "rtt_us": 23000, "retransmits": 1
         },
         {
-          "id": 8, "process": null, "process_name": null, "services": [], "proto": "udp",
+          "id": 8, "process": null, "process_name": null, "path": null, "services": [], "proto": "udp",
           "local": { "ip": "::1", "port": 5353 }, "remote": { "ip": "::1", "port": 53 }, "host": null,
           "tcp_state": null, "state": "closed", "scope": "loopback", "since_ms": null,
           "down_bytes": null, "up_bytes": null, "rtt_us": null, "retransmits": null
@@ -95,12 +97,12 @@
       "offset": 0,
       "rows": [
         {
-          "process": { "pid": 4, "started_ms": 1766350000000 }, "process_name": "System", "services": [], "proto": "tcp",
-          "address": "0.0.0.0", "port": 445, "exposure": "exposed", "state": "normal"
+          "process": { "pid": 4, "started_ms": 1766350000000 }, "process_name": "System", "path": null, "services": [], "proto": "tcp",
+          "addresses": ["0.0.0.0", "::"], "port": 445, "exposure": "exposed", "state": "normal"
         },
         {
-          "process": null, "process_name": null, "services": ["SSDPSRV"], "proto": "udp",
-          "address": "::1", "port": 1900, "exposure": "local", "state": "new"
+          "process": null, "process_name": null, "path": null, "services": ["SSDPSRV"], "proto": "udp",
+          "addresses": ["::1"], "port": 1900, "exposure": "local", "state": "new"
         }
       ]
     },

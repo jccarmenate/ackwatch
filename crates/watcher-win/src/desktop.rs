@@ -1,5 +1,7 @@
 //! What the small windows need from the desktop.
 
+use std::{io, os::windows::process::CommandExt, path::PathBuf, process::Command};
+
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, RECT},
@@ -40,6 +42,16 @@ pub fn fullscreen() -> bool {
         QUNS_PRESENTATION_MODE,
     ];
     state.is_ok_and(|state| busy.contains(&state))
+}
+
+/// Opens the file's folder with it selected.
+pub fn show_in_folder(path: &str) -> io::Result<()> {
+    // By its full path: looking it up could find another one with the same name.
+    let windows = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
+    let explorer = PathBuf::from(windows).join("explorer.exe");
+    // It does not understand the usual quoting. A path cannot contain quotes.
+    let argument = format!("/select,\"{path}\"");
+    Command::new(explorer).raw_arg(argument).spawn().map(drop)
 }
 
 /// The notification sound the user has set.

@@ -131,6 +131,7 @@ impl Table {
             sort: self.sort,
             process: self.process,
             active: self.only_network,
+            reach: None,
             offset: offset as u32,
             limit: limit as u32,
         };
@@ -608,7 +609,7 @@ mod tests {
                 "Retransm.",
                 "chrome.exe TCP 10.8.0.2:50000 VPN 93.184.216.34:443 example.com ESTABLISHED",
             ),
-            (View::Ports, "Alcance", "445 TCP 0.0.0.0 Red System 4"),
+            (View::Ports, "Alcance", "445 TCP 0.0.0.0, :: Red System 4"),
             (
                 View::Firewall,
                 "Intentos",

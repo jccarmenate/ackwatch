@@ -20,6 +20,7 @@ pub mod elevation;
 pub mod etw;
 pub mod firewall;
 mod folders;
+pub mod icons;
 pub mod install;
 pub mod probe;
 pub mod process;

@@ -54,6 +54,7 @@ fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
             sort: None,
             process: None,
             active: false,
+            reach: None,
             offset: 0,
             limit: 500,
         })

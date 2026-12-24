@@ -152,6 +152,7 @@ fn query() -> Query {
         sort: None,
         process: None,
         active: false,
+        reach: None,
         offset: 0,
         limit: 50,
     }

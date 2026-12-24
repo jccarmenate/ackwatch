@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     net::SocketAddr,
     sync::{Arc, mpsc},
@@ -82,6 +82,7 @@ fn query(view: View) -> Query {
         sort: None,
         process: None,
         active: false,
+        reach: None,
         offset: 0,
         limit: 50,
     }
@@ -867,4 +868,180 @@ fn monitor_commands_without_monitor() {
             ..
         }]
     ));
+}
+
+#[test]
+fn the_last_minute_of_the_whole_machine() {
+    let mut monitor = monitor_with(FULL);
+    let history = |monitor: &Monitor| match monitor.status() {
+        Event::MonitorStatus { down, up, .. } => (down, up),
+        other => panic!("{other:?}"),
+    };
+    for second in 0..70_u64 {
+        let read = HashMap::from([(1, (second * 1_000, second * 10))]);
+        monitor.set_counters(read, second * 1_000);
+    }
+    assert_eq!(history(&monitor), (vec![1_000; 60], vec![10; 60]));
+    monitor.set_counters(Counters::default(), 70_000);
+    assert_eq!(history(&monitor), (vec![], vec![]), "unknown, not zero");
+}
+
+#[test]
+fn the_heaviest_of_the_last_minute_goes_first() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(traffic(10, WIFI, WEB, 100), 1_500);
+    monitor.apply(traffic(20, WIFI, "203.0.113.1:1194", 900), 1_500);
+    monitor.tick(3_000);
+    let names = |monitor: &Monitor| {
+        let query = sorted(View::Processes, Column::Recent, true);
+        let rows = processes(monitor, &query, 3_000).into_iter();
+        rows.map(|row| row.name).take(2).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&monitor), ["lightway.exe", "chrome.exe"]);
+    // A minute later it no longer counts.
+    monitor.tick(70_000);
+    monitor.apply(traffic(10, WIFI, WEB, 1), 70_000);
+    monitor.tick(71_500);
+    assert_eq!(names(&monitor)[0], "chrome.exe");
+}
+
+#[test]
+fn connections_by_where_they_lead() {
+    let mut monitor = monitor_with(FULL);
+    let expected = [
+        ("93.184.216.34:443", Reach::Internet),
+        ("[2606:4700::1111]:443", Reach::Internet),
+        ("172.32.0.1:1", Reach::Internet),
+        ("192.168.1.1:53", Reach::Lan),
+        ("10.0.0.7:445", Reach::Lan),
+        ("172.16.0.1:1", Reach::Lan),
+        ("169.254.1.1:1", Reach::Lan),
+        ("239.255.255.250:1900", Reach::Lan),
+        ("255.255.255.255:67", Reach::Lan),
+        ("[fe80::1]:1", Reach::Lan),
+        ("[fd00::1]:1", Reach::Lan),
+        ("[ff02::fb]:5353", Reach::Lan),
+        ("127.0.0.1:9000", Reach::Machine),
+    ];
+    for (remote, reach) in expected {
+        let local = if reach == Reach::Machine {
+            "127.0.0.1:50000"
+        } else {
+            WIFI
+        };
+        monitor.apply(traffic(10, local, remote, 1), 1_500);
+    }
+    for reach in [Reach::Internet, Reach::Lan, Reach::Machine] {
+        let query = Query {
+            reach: Some(reach),
+            ..query(View::Connections)
+        };
+        let rows = connections(&monitor, &query, 1_500).into_iter();
+        let found: HashSet<_> = rows.map(|row| (row.remote.ip, row.remote.port)).collect();
+        let wanted = expected.iter().filter(|(_, of)| *of == reach);
+        let wanted = wanted.map(|(remote, _)| {
+            let remote = addr(remote);
+            (remote.ip().to_string(), remote.port())
+        });
+        assert_eq!(found, wanted.collect(), "{reach:?}");
+    }
+    assert_eq!(
+        connections(&monitor, &query(View::Connections), 1_500).len(),
+        expected.len()
+    );
+}
+
+#[test]
+fn a_port_is_one_row_per_program() {
+    let mut monitor = monitor_with(FULL);
+    let listen = |proto, local, pid| Socket {
+        proto,
+        local: addr(local),
+        remote: None,
+        state: None,
+        pid: Some(pid),
+        opened_ms: None,
+    };
+    let sockets = [
+        listen(Proto::Tcp, "127.0.0.1:445", 4),
+        listen(Proto::Tcp, "0.0.0.0:445", 4),
+        listen(Proto::Tcp, "[::]:445", 4),
+        listen(Proto::Udp, "0.0.0.0:445", 4),
+        listen(Proto::Tcp, "127.0.0.1:445", 10),
+    ];
+    monitor.set_sockets(&sockets, 1_500);
+    let rows = |now| {
+        let rows = ports(&monitor, &query(View::Ports), now).into_iter();
+        rows.map(|row| {
+            (
+                row.proto,
+                row.process.unwrap().pid,
+                row.addresses,
+                row.exposure,
+            )
+        })
+        .collect::<Vec<_>>()
+    };
+    let texts = |list: &[&str]| list.iter().map(|text| text.to_string()).collect::<Vec<_>>();
+    let expected = [
+        (
+            Proto::Tcp,
+            4,
+            texts(&["0.0.0.0", "127.0.0.1", "::"]),
+            Exposure::Exposed,
+        ),
+        (Proto::Tcp, 10, texts(&["127.0.0.1"]), Exposure::Local),
+        (Proto::Udp, 4, texts(&["0.0.0.0"]), Exposure::Exposed),
+    ];
+    assert_eq!(rows(1_500), expected);
+    let system = &processes(
+        &monitor,
+        &sorted(View::Processes, Column::Ports, true),
+        1_500,
+    )[0];
+    assert_eq!((&*system.name, system.ports), ("System", 2));
+    assert!(matches!(
+        monitor.status(),
+        Event::MonitorStatus { ports: 3, .. }
+    ));
+
+    // One of its addresses closes: the row goes on without it.
+    monitor.set_sockets(&sockets[1..], 2_000);
+    let query = Query {
+        process: Some(key(4)),
+        ..sorted(View::Ports, Column::Proto, false)
+    };
+    let row = &ports(&monitor, &query, 2_000)[0];
+    assert_eq!(
+        (&row.addresses, row.state),
+        (&texts(&["0.0.0.0", "::"]), RowState::New)
+    );
+    monitor.set_sockets(&[], 2_500);
+    let row = &ports(&monitor, &query, 2_500)[0];
+    assert_eq!(row.state, RowState::Closed);
+    assert_eq!(
+        row.addresses,
+        texts(&["0.0.0.0", "127.0.0.1", "::"]),
+        "what it had"
+    );
+}
+
+#[test]
+fn svchost_is_known_by_its_services() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(
+        SourceEvent::ProcessStarted(info(30, "svchost.exe", 1)),
+        1_200,
+    );
+    monitor.set_services(HashMap::from([(30, vec!["DNS Client".into()])]));
+    let query = sorted(View::Processes, Column::Name, false);
+    let rows = processes(&monitor, &query, 1_500).into_iter();
+    let names: Vec<_> = rows.map(|row| row.name).collect();
+    let place = |name| names.iter().position(|other| other == name).unwrap();
+    assert!(
+        place("svchost.exe") < place("explorer.exe"),
+        "sorted as D: {names:?}"
+    );
+    let (csv, _) = monitor.csv(&query, ',', 1_500).unwrap();
+    assert!(csv.contains("\nDNS Client (svchost.exe),"), "{csv}");
 }

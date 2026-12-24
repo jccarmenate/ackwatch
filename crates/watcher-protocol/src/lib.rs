@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub use network::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -82,6 +82,8 @@ pub struct Query {
     pub process: Option<ProcessKey>,
     /// Among the processes, only those that use the network, and their parents.
     pub active: bool,
+    /// Among the connections, only those that lead there.
+    pub reach: Option<Reach>,
     pub offset: u32,
     pub limit: u32,
 }
@@ -112,6 +114,8 @@ pub enum Column {
     Signature,
     DownRate,
     UpRate,
+    /// Download plus upload in the last minute.
+    Recent,
     DownBytes,
     UpBytes,
     Connections,
@@ -154,6 +158,9 @@ pub enum Event {
         /// What goes through the physical adapters: also known without administrator.
         down_rate: Option<u64>,
         up_rate: Option<u64>,
+        /// The last minute, one sample per second, oldest first.
+        down: Vec<u32>,
+        up: Vec<u32>,
         /// The application using the network the most now. `None`: none, or not measured.
         top: Option<TopProcess>,
         tunnel: bool,

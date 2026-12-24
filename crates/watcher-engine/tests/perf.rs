@@ -52,6 +52,7 @@ fn a_million_events_and_a_hundred_queries() {
         sort: Some(Sort { column, desc: true }),
         process: None,
         active: false,
+        reach: None,
         offset: 0,
         limit: 50,
     };

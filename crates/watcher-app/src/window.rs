@@ -223,6 +223,7 @@ impl Window {
                     sort: self.tables[self.view as usize].sort,
                     process: None,
                     active: self.tables[self.view as usize].only_network,
+                    reach: None,
                     offset: 0,
                     limit: 0,
                 }));
@@ -371,6 +372,7 @@ impl Status {
             connections,
             ports,
             ref top,
+            .. // the last minute: pending the new header
         }) = event
         else {
             return Self::default();

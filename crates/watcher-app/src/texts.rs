@@ -499,6 +499,9 @@ texts! {
     tcp_closed:
         "Cerrada",
         "Closed";
+    search_clear:
+        "Borrar la búsqueda",
+        "Clear the search";
     settings:
         "Ajustes",
         "Settings";

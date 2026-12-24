@@ -2738,7 +2738,7 @@ dependencies = [
 
 [[package]]
 name = "the-watcher"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "eframe",
  "egui_kittest",
@@ -3057,7 +3057,7 @@ dependencies = [
 
 [[package]]
 name = "watcher-cli"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -3068,11 +3068,11 @@ dependencies = [
 
 [[package]]
 name = "watcher-dissect"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "watcher-engine"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "pcap-file",
  "serde",
@@ -3085,11 +3085,11 @@ dependencies = [
 
 [[package]]
 name = "watcher-filter"
-version = "0.2.1"
+version = "0.2.2"
 
 [[package]]
 name = "watcher-protocol"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -3097,7 +3097,7 @@ dependencies = [
 
 [[package]]
 name = "watcher-win"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ferrisetw",
  "serde_json",

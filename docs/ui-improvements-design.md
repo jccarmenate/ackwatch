@@ -17,7 +17,7 @@ information, in a better order. No density is removed.
 5. **Connections.** Internet first, with buttons for the local network, this computer and all.
    The domain and the address share a cell. States in plain words; the `netstat` one, on hover.
 6. **Ports.** One row per port, protocol and program, with all its addresses. Those that can be
-   reached from the network go first and stand out.
+   reached from the network go first; the others are gray.
 7. **Settings.** Theme, language and on-screen speed go in one button; the bottom bar only tells.
 
 ## Decisions
@@ -28,7 +28,7 @@ information, in a better order. No density is removed.
   What stays in the machine keeps being `Scope::Loopback`.
 - *Its connections* writes the name and the PID in the search box: it can be seen and cleared.
 - Block is only offered with the firewall on; it never turns it on.
-- Icons are read from the program's file on another thread. Without one, a plain square.
+- Icons are read from the program's file on another thread. Without one, a gray square.
 - Protocol 6: `Query.reach`, `Column::Recent`, the last minute in `MonitorStatus`, `path` in
   connections and ports, and `PortRow.addresses`.
 

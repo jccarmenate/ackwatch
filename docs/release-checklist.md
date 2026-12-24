@@ -53,11 +53,12 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Set `HTTPS_PROXY` with a user and password, open The Watcher again: the proxy shows and the password does not.
 - [ ] With a local proxy running (Fiddler, mitmproxy, `ssh -D`), "Find proxies" names it.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
-- [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Domain, not in gray.
+- [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
 
 ## Use
 
-- [ ] Keyboard only: change view, sort, search (Ctrl+F), move through the rows, open the detail with Enter and close it with Escape.
+- [ ] Keyboard only: change view, sort, search (Ctrl+F), move through the rows, open the menu with Shift+F10, the detail with Enter and close it with Escape.
+- [ ] As administrator, during a download, its program goes first in Processes; blocking it from the menu with the firewall on cuts it.
 - [ ] The five views, the detail and the notice in light and dark, in Spanish and English.
 - [ ] At 150% scale and with the window at its minimum (1020 × 600), nothing is cut off without a scroll bar.
 - [ ] Export with a search active and open the CSV in Excel with a double click: accents and columns are right.

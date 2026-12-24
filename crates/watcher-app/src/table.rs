@@ -660,10 +660,8 @@ fn paint_cell(
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         match icons::of(ui.ctx(), path) {
             Some(icon) => painter.image(icon, square, whole, Color32::WHITE),
-            None => {
-                let line = Stroke::new(1.0, colors.line);
-                painter.rect_stroke(square.shrink(2.0), 2.0, line, StrokeKind::Inside)
-            }
+            // Filled: an empty box looks like something to tick.
+            None => painter.rect_filled(square.shrink(3.0), 2.0, colors.line),
         };
         indent += ICON + 6.0;
     }
@@ -899,7 +897,7 @@ mod tests {
             harness.get_by_label("Recibido");
             harness.state_mut().table.measured = false;
             harness.run_steps(3);
-            for column in ["Bajada", "Subida", "Último minuto", "Recibido", "Enviado"] {
+            for column in ["Bajada", "Recibido", "Enviado", "RTT", "Retransm."] {
                 assert!(harness.query_by_label(column).is_none(), "{column}");
             }
         }

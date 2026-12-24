@@ -291,7 +291,7 @@ impl Window {
         let edit = TextEdit::singleline(&mut self.filter)
             .id(id)
             .hint_text(t.search_hint)
-            .desired_width((ui.available_width() - self.right - 24.0).clamp(60.0, 300.0));
+            .desired_width((ui.available_width() - self.right - 64.0).clamp(60.0, 300.0));
         let mut edit = edit.show(ui);
         ui.ctx()
             .accesskit_node_builder(id, |node| node.set_label(t.search));
@@ -300,6 +300,14 @@ impl Window {
             let all = CCursorRange::two(CCursor::new(0), CCursor::new(self.filter.chars().count()));
             edit.state.cursor.set_char_range(Some(all));
             edit.state.store(ui.ctx(), id);
+        }
+        if !self.filter.is_empty() {
+            let clear = ui.button("×").on_hover_text(t.search_clear);
+            clear.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.search_clear));
+            if clear.clicked() {
+                self.filter.clear();
+                edit.response.request_focus();
+            }
         }
     }
 
@@ -791,6 +799,10 @@ mod tests {
         let query = harness.state().fake.last_query();
         assert_eq!((query.view, query.reach), (View::Connections, None));
         assert_eq!(query.filter, "chrome.exe 4242");
+        click(&mut harness, "Borrar la búsqueda");
+        assert_eq!(harness.state().fake.last_query().filter, "");
+        assert!(harness.query_by_label("Borrar la búsqueda").is_none());
+        assert!(harness.get_by_role(Role::TextInput).is_focused());
     }
 
     #[test]

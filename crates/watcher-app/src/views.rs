@@ -80,8 +80,17 @@ pub struct ColumnDef {
 impl ColumnDef {
     /// Whether it is empty when traffic is not measured.
     fn measured(&self) -> bool {
-        use Column::{DownBytes, DownRate, Recent, UpBytes, UpRate};
-        [DownRate, UpRate, Recent, DownBytes, UpBytes].contains(&self.id)
+        use Column::{DownBytes, DownRate, Recent, Retransmits, Rtt, UpBytes, UpRate};
+        let ids = [
+            DownRate,
+            UpRate,
+            Recent,
+            DownBytes,
+            UpBytes,
+            Rtt,
+            Retransmits,
+        ];
+        ids.contains(&self.id)
     }
 }
 
@@ -116,7 +125,8 @@ static PROCESSES: [ColumnDef; 11] = [
 static CONNECTIONS: [ColumnDef; 10] = [
     column(Column::Name, |t| t.program, 200.0, false),
     // It also carries the address, but it sorts by the domain.
-    column(Column::Host, |t| t.remote, 320.0, false),
+    // With the state, it fits in a process's detail.
+    column(Column::Host, |t| t.remote, 270.0, false),
     column(Column::State, |t| t.state, 140.0, false),
     column(Column::DownBytes, |t| t.down_bytes, 80.0, true),
     column(Column::UpBytes, |t| t.up_bytes, 80.0, true),
@@ -353,11 +363,9 @@ fn port(row: PortRow, lang: Lang) -> Line {
             tone: Tone::Quiet,
             ..t.exposure_local.into()
         },
-        // In a box, so it stands out: it is what matters here.
         Exposure::Exposed => Cell {
-            mark: Some(t.exposure_exposed),
             help: Some(t.exposure_exposed_help),
-            ..Cell::default()
+            ..t.exposure_exposed.into()
         },
     };
     let owner = key_id(row.process);

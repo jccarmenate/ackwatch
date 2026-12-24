@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.1, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.2, being tested, for personal use only. It shows who is using the network and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -10,7 +10,9 @@ It shows live which programs use the network: speed and bytes per process, conne
 
 - **On-screen speed**: a small window, always on top, with the total speed and the application using the most. Clicks go through it. Its corner is chosen from the icon by the clock; it is hidden from there or from the bottom of the window.
 - **Closing** the main window leaves the overlay and the icon running. With the overlay hidden, the program ends, unless the firewall is on: then it stays in the icon so it can notify.
-- **Processes** starts with only those using the network; the box at the bottom shows them all.
+- **Processes** puts first what used the network the most in the last minute. The buttons above show all of them, or the tree of who started whom.
+- **Connections** starts with those to the Internet; the buttons above show the local network, this computer or all.
+- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its folder, copy, and block in the firewall if it is on.
 - **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before The Watcher opened, may have none.
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **"Why can't I use this port?"**: in Ports, search for its number. It says whether it is free, who has it or whether Windows reserves it.

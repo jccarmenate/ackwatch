@@ -2,6 +2,25 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.2 — unreleased
+
+New:
+
+- **Processes** puts first what used the network the most in the last minute, with each program's icon. *Using the network*, *All* and *Tree* replace the box at the bottom.
+- The **header** charts the last minute of the whole machine, on every tab.
+- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its folder, copy, and block in the firewall.
+- **Connections** starts with those to the Internet. Buttons show those of the local network, of this computer, or all.
+- A button clears the search.
+
+Changed:
+
+- `svchost.exe` goes by the name of its services.
+- The domain and the address share a cell, and states are in plain words; the `netstat` one appears on hover.
+- **Ports** has one row per port and program, with those visible from the network first.
+- The open detail follows the selected row and closes when changing tab.
+- Without administrator, the columns that would be empty are not shown.
+- Theme, language and on-screen speed are behind the *Settings* button.
+
 ## 0.2.1 — 2026-12-23
 
 - The application is now called **The Watcher**; until 0.2.0 it was Vigía. The program is `the-watcher.exe` and the crates, `watcher-*`. The preferences start again from the defaults.

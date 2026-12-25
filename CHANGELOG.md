@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.16 — unreleased
+## 0.2.16 — 2026-12-25
 
 - **The on-screen speed can be edited**, from Settings or from the icon by the clock: whether it shows the download, the upload and the program using the most; its size; a dark or a light background and how opaque it is. Every change shows at once, and *Reset* puts it back.
 - While it is being edited, **it can be dragged** wherever you want, also to another screen. If that screen is unplugged, it goes back to its corner.

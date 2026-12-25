@@ -5,9 +5,9 @@ use controller_protocol::{
     TopProcess, View,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Frame, Key, Label, Layout, Margin, Modifiers, Panel, Popup,
-    PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle,
-    ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
+    Align, Button, CentralPanel, Checkbox, Frame, Key, Label, Layout, Margin, Modifiers, Panel,
+    Popup, PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit,
+    TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -18,6 +18,7 @@ use crate::{
     firewall::{self, Firewall},
     format::bytes,
     history::History,
+    link::Service,
     look::{palette, signs},
     network::Network,
     overlay,
@@ -55,6 +56,8 @@ pub enum Action {
     /// Opening this address in the browser.
     Site(String),
     SavePackets,
+    /// Installing the Windows service, or updating it, or removing it.
+    Service(bool),
 }
 
 pub struct Window {
@@ -72,6 +75,9 @@ pub struct Window {
     quota: Option<Dialog>,
     chart: Chart,
     pub message: String,
+    pub service: Service,
+    /// This window has administrator. With a service, things may work without it.
+    pub elevated: bool,
     /// What the right side of the bar took up in the previous frame.
     right: f32,
 }
@@ -105,6 +111,8 @@ impl Window {
             quota: None,
             chart: Chart::default(),
             message: String::new(),
+            service: Service::Off,
+            elevated: true,
             right: 0.0,
         }
     }
@@ -133,10 +141,12 @@ impl Window {
         ui.ctx().set_theme(settings.theme);
         let now = ui.input(|input| input.time);
         self.status
-            .refresh((), now, |()| ask(Command::MonitorStatus).into_iter().next());
+            .refresh((), now, |()| status(ask(Command::MonitorStatus)));
         let status = Status::of(self.status.value());
         self.firewall.refresh(now, &mut *ask);
-        self.packets.refresh(now, &mut *ask);
+        if self.view == View::Packets || self.packets.running() {
+            self.packets.refresh(now, &mut *ask);
+        }
         let colors = palette(ui);
         let frame = Frame::new().fill(colors.base);
 
@@ -167,6 +177,7 @@ impl Window {
                 });
             });
         }
+        action = action.or(self.service_notice(ui, t));
         Panel::bottom("status")
             .exact_size(28.0)
             .frame(bar)
@@ -194,7 +205,7 @@ impl Window {
         table.measured =
             matches!(self.view, View::Usage | View::History) || status.level != Some(Level::Basic);
         table.can_block = self.firewall.active();
-        table.can_limit = status.level == Some(Level::Full);
+        table.can_limit = status.level == Some(Level::Full) && self.elevated;
         // An application may be many processes, or none by now.
         let side = !matches!(self.view, View::Usage | View::History | View::Packets);
         let side = side.then(|| {
@@ -372,6 +383,34 @@ impl Window {
         action
     }
 
+    /// What there is to say about the service, and what can be done.
+    fn service_notice(&self, ui: &mut Ui, t: &'static Texts) -> Option<Action> {
+        let turn_on = Action::Service(true);
+        let (text, button) = match self.service {
+            Service::Silent => (t.service_silent, Some((t.service_start, turn_on))),
+            Service::Other => (t.service_other, Some((t.service_update, turn_on))),
+            Service::Moving => (t.service_moving, None),
+            // The rest of the views do not need it.
+            Service::On if self.view == View::History && !self.elevated => (t.history_admin, None),
+            Service::On | Service::Off => return None,
+        };
+        let button = match self.elevated || self.service == Service::Moving {
+            true => button,
+            false => Some((t.relaunch, Action::Elevate)),
+        };
+        let strip = Frame::new().fill(palette(ui).paper);
+        let strip = strip.inner_margin(Margin::symmetric(12, 6));
+        let shown = Panel::top("service").frame(strip).show(ui, |ui| {
+            let line = ui.horizontal(|ui| {
+                ui.label(text);
+                let (name, action) = button?;
+                ui.button(name).clicked().then_some(action)
+            });
+            line.inner
+        });
+        shown.inner
+    }
+
     /// The dialog of the quota, if it is open.
     fn limit(&mut self, ui: &Ui, ask: Ask, lang: Lang) {
         let active = self.firewall.active();
@@ -466,7 +505,17 @@ impl Window {
             let button = ui.button(t.settings);
             Popup::menu(&button)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| preferences(ui, settings));
+                .show(|ui| {
+                    preferences(ui, settings);
+                    ui.separator();
+                    let mut on = self.service != Service::Off;
+                    let able = self.elevated && self.service != Service::Moving;
+                    let keep = ui.add_enabled(able, Checkbox::new(&mut on, t.service_keep));
+                    let keep = keep.on_hover_text(t.service_help);
+                    if keep.on_disabled_hover_text(t.history_admin).changed() {
+                        action = Some(Action::Service(on));
+                    }
+                });
             if rows && ui.button(t.export).clicked() {
                 let table = &self.tables[self.view as usize];
                 action = Some(Action::Export(table.query(&self.filter, 0, 0)));
@@ -513,6 +562,10 @@ impl Window {
             Some(Level::Basic) => ui.colored_label(quiet, t.level_basic),
             None => return,
         };
+        if self.service == Service::On {
+            ui.colored_label(quiet, t.service_on)
+                .on_hover_text(t.service_done);
+        }
         if status.tunnel {
             ui.colored_label(quiet, t.vpn_on).on_hover_text(t.vpn_help);
         }
@@ -533,6 +586,12 @@ impl Window {
             });
         });
     }
+}
+
+/// Without an answer, what was known stands.
+pub fn status(events: Vec<Event>) -> Option<Event> {
+    let mut events = events.into_iter();
+    events.find(|event| matches!(event, Event::MonitorStatus { .. }))
 }
 
 /// Gives the order to the firewall. What there is to say about it.
@@ -841,7 +900,7 @@ mod tests {
         assert!(harness.query_by_label_contains("Sin permisos").is_none());
 
         let harness = stage(basic(BasicReason::AlreadyRunning));
-        harness.get_by_label_contains("Hay otra ventana de Net Controller");
+        harness.get_by_label_contains("Otro Net Controller está midiendo");
         assert!(
             harness
                 .query_by_label("Reiniciar como administrador")
@@ -906,9 +965,12 @@ mod tests {
     #[test]
     fn it_is_always_in_view_that_it_is_capturing() {
         let mut harness = stage(Fake::default());
-        harness.get_by_label("Capturando paquetes");
         click(&mut harness, "Paquetes");
         harness.get_by_label("Capturando paquetes");
+        // It can only be started there, and is said everywhere.
+        click(&mut harness, "Puertos 58");
+        harness.get_by_label("Capturando paquetes");
+        click(&mut harness, "Paquetes");
         click(&mut harness, "Detener");
         let stop = Command::Capture(CaptureCommand::Stop);
         assert!(harness.state().fake.asked.contains(&stop));
@@ -1621,6 +1683,109 @@ mod tests {
         harness.get_by_label_contains("chrome.exe 1,5").click();
         harness.run_steps(60);
         assert_eq!(harness.get_by_label("Ruta").rect(), before);
+    }
+
+    #[test]
+    fn the_service_is_turned_on_and_off_from_the_settings() {
+        let mut harness = stage(Fake::default());
+        let keep = "Seguir contando con la ventana cerrada";
+        harness.get_by_label("Ajustes").click();
+        harness.run_steps(3);
+        harness.get_by_label(keep).click();
+        harness.run_steps(3);
+        harness.state_mut().window.service = Service::On;
+        harness.run_steps(3);
+        harness.get_by_label("Servicio activo");
+        harness.get_by_label(keep).click();
+        harness.run_steps(3);
+        let asked = [Action::Service(true), Action::Service(false)];
+        assert_eq!(harness.state().actions, asked);
+        // Without administrator, or while it is changing, it cannot.
+        for (service, elevated) in [(Service::Off, false), (Service::Moving, true)] {
+            let window = &mut harness.state_mut().window;
+            (window.service, window.elevated) = (service, elevated);
+            harness.run_steps(3);
+            assert!(harness.get_by_label(keep).accesskit_node().is_disabled());
+        }
+    }
+
+    #[test]
+    fn says_what_is_wrong_with_the_service() {
+        let mut harness = stage(Fake::default());
+        for (service, elevated, told, button, action) in [
+            (
+                Service::Silent,
+                true,
+                "no responde",
+                "Iniciarlo de nuevo",
+                Action::Service(true),
+            ),
+            (
+                Service::Other,
+                true,
+                "otra versión",
+                "Actualizar el servicio",
+                Action::Service(true),
+            ),
+            (
+                Service::Other,
+                false,
+                "otra versión",
+                "Reiniciar como administrador",
+                Action::Elevate,
+            ),
+        ] {
+            let stage = harness.state_mut();
+            (stage.window.service, stage.window.elevated) = (service, elevated);
+            stage.actions.clear();
+            harness.run_steps(3);
+            harness.get_by_label_contains(told);
+            harness.get_by_label(button).click();
+            harness.run_steps(3);
+            assert_eq!(harness.state().actions, [action]);
+        }
+        harness.state_mut().window.service = Service::Moving;
+        harness.run_steps(3);
+        harness.get_by_label_contains("Cambiando el servicio");
+        assert!(
+            harness
+                .query_by_label("Reiniciar como administrador")
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn with_the_service_and_without_administrator_it_only_looks() {
+        let mut harness = stage(Fake::default());
+        let window = &mut harness.state_mut().window;
+        (window.service, window.elevated) = (Service::On, false);
+        harness.get_by_label_contains("Consumo").click();
+        harness.run_steps(4);
+        assert!(
+            harness
+                .get_by_label("Cuota…")
+                .accesskit_node()
+                .is_disabled()
+        );
+        harness.get_by_label_contains("Historial").click();
+        harness.run_steps(4);
+        harness.get_by_label("Hacen falta permisos de administrador.");
+        harness.get_by_label("Reiniciar como administrador").click();
+        harness.run_steps(3);
+        assert_eq!(harness.state().actions, [Action::Elevate]);
+    }
+
+    #[test]
+    fn the_window_keeps_what_it_knew_and_does_not_ask_about_packets() {
+        let mut harness = stage(Fake::default());
+        harness.get_by_label("Vigilancia completa");
+        let fake = &mut harness.state_mut().fake;
+        assert!(!fake.asked.contains(&Command::CaptureStatus), "not in view");
+        let error = Event::Error {
+            code: ErrorCode::Unavailable,
+            message: String::new(),
+        };
+        assert_eq!(super::status(vec![error]), None);
     }
 
     #[test]

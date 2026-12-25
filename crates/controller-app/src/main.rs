@@ -11,6 +11,7 @@ mod format;
 mod history;
 mod hours;
 mod icons;
+mod link;
 mod look;
 mod network;
 mod notice;
@@ -36,11 +37,11 @@ use std::{
 };
 
 use controller_engine::Engine;
-use controller_protocol::{CaptureCommand, Command, Event, FirewallStatus, Query, QuotaNotice};
+use controller_protocol::{Command, Event, FirewallStatus, Query, QuotaNotice};
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    install, single,
+    install, service, single,
 };
 use desk::Desk;
 use eframe::{
@@ -49,6 +50,7 @@ use eframe::{
         Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, Visuals, WindowLevel,
     },
 };
+use link::{Link, Service};
 use notice::{Notices, Shown};
 use poll::Poll;
 use settings::Settings;
@@ -69,7 +71,7 @@ const FIREWALL_EVERY: f64 = 0.5;
 
 /// The root window is the main one: it is the only one eframe makes accessible.
 struct App {
-    engine: Engine,
+    link: Link,
     window: Window,
     settings: Settings,
     desk: Desk,
@@ -112,7 +114,7 @@ struct Card {
 
 impl App {
     fn main(&mut self, ui: &mut Ui, frame: &eframe::Frame) {
-        let ask = &mut |command| self.engine.handle(command);
+        let ask = &mut |command| self.link.ask(command);
         let lang = self.settings.lang;
         match self.window.show(ui, ask, &mut self.settings) {
             // If the Windows prompt is cancelled, everything stays the same.
@@ -129,6 +131,14 @@ impl App {
                 let name = lang.t().packets.to_lowercase();
                 let file = pick_file(name, "pcapng", frame, ui.ctx().clone());
                 self.saving = Some((Save::Packets, file));
+            }
+            Some(Action::Service(on)) => {
+                self.link.change(match on {
+                    true => service::turn_on,
+                    false => service::turn_off,
+                });
+                self.window.service = self.link.service();
+                return;
             }
             Some(Action::Site(address)) => {
                 // If it does not open, the address is on the button.
@@ -175,8 +185,8 @@ impl App {
         let now = ui.input(|input| input.time);
         overlay.status.refresh(lang, now, |_| {
             ui.request_repaint_of(id);
-            let event = self.engine.handle(Command::MonitorStatus).pop();
-            Some(Arc::new(Status::of(event.as_ref())))
+            let event = window::status(self.link.ask(Command::MonitorStatus))?;
+            Some(Arc::new(Status::of(Some(&event))))
         });
         let Some(status) = overlay.status.value().cloned() else {
             return;
@@ -240,7 +250,7 @@ impl App {
     /// Asks the engine whether there is anything to notify. For the quotas, asking is also what
     /// keeps them.
     fn guard(&mut self, ctx: &Context) {
-        let ask = &mut |command| self.engine.handle(command);
+        let ask = &mut |command| self.link.ask(command);
         let before = self.notices.shown.clone();
         for order in self.answers.1.try_iter() {
             let answer = ask(order).pop();
@@ -299,17 +309,28 @@ impl eframe::App for App {
         if let Some(tray) = &mut self.tray {
             tray.update(self.settings);
         }
+        if let Some(done) = self.link.turn() {
+            let t = self.settings.lang.t();
+            self.window.message = match done {
+                Err(why) => t.service_failed.replace("{why}", &why.to_string()),
+                Ok(()) if self.link.service() == Service::Off => t.service_removed.into(),
+                Ok(()) => t.service_done.into(),
+            };
+        }
+        self.window.service = self.link.service();
         self.guard(ctx);
         if ctx.input(|input| input.viewport().close_requested()) && !self.desk.quit {
-            // With the firewall on, or with quotas, it has to keep going to be able to notify.
+            // With the firewall on it has to keep going to be able to notify, and with quotas to
+            // count, unless there is a service.
             let status = self.firewall.value();
             let guarding = status.is_some_and(|status| status.on && status.available);
             let watching = self.quotas.value().is_some_and(|(watching, _)| *watching);
-            let busy = self.settings.overlay || guarding || watching;
+            let counting = watching && self.link.service() == Service::Off;
+            let busy = self.settings.overlay || guarding || counting;
             self.desk.closed(busy, self.tray.is_some());
             if !self.desk.quit {
                 // It is never captured without it being in view.
-                let _ = self.engine.handle(Command::Capture(CaptureCommand::Stop));
+                self.link.stop_capture();
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(ViewportCommand::Visible(false));
             }
@@ -389,9 +410,13 @@ fn pick_file(
 
 fn main() -> eframe::Result {
     let argument = std::env::args().nth(1).unwrap_or_default();
+    if argument == service::ARGUMENT {
+        std::process::exit(service::run().is_err().into());
+    }
     if argument == TURN_OFF {
         let done = match etw::is_elevated() {
-            true => turn_off(),
+            // It would put the filters back.
+            true => service::paused(turn_off),
             false => elevation::relaunch(TURN_OFF),
         };
         std::process::exit(done.is_err().into());
@@ -437,10 +462,14 @@ fn main() -> eframe::Result {
                 desk.open = true; // there would be no other way to open it
                 desk.front = true;
             }
+            let mut window = Window::new();
+            window.elevated = etw::is_elevated();
             Ok(Box::new(App {
-                engine: Engine::with_monitor(Box::new(WindowsSource::new()))
-                    .with_firewall(Box::new(WindowsWall::new())),
-                window: Window::new(),
+                link: Link::new(link::find, || {
+                    Engine::with_monitor(Box::new(WindowsSource::new()))
+                        .with_firewall(Box::new(WindowsWall::new()))
+                }),
+                window,
                 settings,
                 desk,
                 claim,

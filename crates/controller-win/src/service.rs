@@ -64,6 +64,11 @@ fn may(administrator: bool, command: &Command) -> bool {
     }
 }
 
+/// What the service does for nobody.
+pub fn leaves_out(command: &Command) -> bool {
+    !may(true, command)
+}
+
 fn answer(engine: &mut Engine, administrator: bool, command: Command) -> Vec<Event> {
     if !may(administrator, &command) {
         return vec![Event::Error {

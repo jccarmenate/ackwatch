@@ -560,14 +560,47 @@ texts! {
         "Sin permisos de administrador no se puede medir cuánto baja y sube cada programa.",
         "Without administrator rights, Net Controller cannot measure how much each program downloads and uploads.";
     basic_already_running:
-        "Hay otra ventana de Net Controller midiendo el tráfico. Para medirlo aquí, ciérrala y vuelve a abrir esta.",
-        "Another window of Net Controller is measuring traffic. To measure here, close it and open this one again.";
+        "Otro Net Controller está midiendo el tráfico, quizá el de otra cuenta. Cuando se cierre, se medirá aquí.",
+        "Another Net Controller is measuring traffic, maybe the one of another account. Once it closes, this one will measure.";
     basic_etw_failed:
         "Windows no ha permitido medir el tráfico. Reinicia el equipo si continúa.",
         "Windows did not allow traffic to be measured. Restart the computer if this continues.";
     relaunch:
         "Reiniciar como administrador",
         "Restart as administrator";
+    service_keep:
+        "Seguir contando con la ventana cerrada",
+        "Keep counting with the window closed";
+    service_help:
+        "Instala un servicio de Windows que cuenta, guarda el historial y mantiene las cuotas desde que se enciende el equipo, sin ninguna ventana abierta. Se quita aquí mismo.",
+        "Installs a Windows service that counts, keeps the history and applies the quotas from the moment the computer starts, with no window open. It is removed from here.";
+    service_on:
+        "Servicio activo",
+        "Service on";
+    service_silent:
+        "El servicio de Net Controller no responde. Se vuelve a intentar solo; mientras, esto es lo último que se supo.",
+        "The Net Controller service does not answer. It is tried again by itself; meanwhile, this is the last that was known.";
+    service_start:
+        "Iniciarlo de nuevo",
+        "Start it again";
+    service_other:
+        "El servicio instalado es de otra versión de Net Controller y no se puede usar desde esta ventana.",
+        "The installed service is of another version of Net Controller and cannot be used from this window.";
+    service_update:
+        "Actualizar el servicio",
+        "Update the service";
+    service_moving:
+        "Cambiando el servicio de Windows…",
+        "Changing the Windows service…";
+    service_done:
+        "El servicio sigue contando aunque cierres la ventana",
+        "The service goes on counting even if you close the window";
+    service_removed:
+        "El servicio se ha quitado. Lo que contó sigue ahí",
+        "The service has been removed. What it counted is still there";
+    service_failed:
+        "No se ha podido cambiar el servicio: {why}",
+        "The service could not be changed: {why}";
     overlay:
         "Velocidad en pantalla",
         "On-screen speed";
@@ -785,8 +818,8 @@ texts! {
         "Avisa, y si quieres bloquea, cuando una aplicación llega a un tope.",
         "Tells you, and blocks if you want, when an application reaches a limit.";
     quota_admin:
-        "Para poner cuotas hacen falta permisos de administrador: sin ellos no se cuenta el consumo.",
-        "Setting quotas needs administrator permissions: without them usage is not counted.";
+        "Para poner cuotas hacen falta permisos de administrador.",
+        "Setting quotas needs administrator permissions.";
     quota_title:
         "Cuota de {name}",
         "Quota for {name}";

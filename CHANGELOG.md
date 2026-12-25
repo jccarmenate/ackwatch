@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.12 — unreleased
+## 0.2.12 — 2026-12-25
 
 - **Keep counting with the window closed**, in Settings: a Windows service that counts usage, applies the quotas and keeps the history from the moment Windows starts, with no window open. It is off by default, needs administrator to turn on and off, and removing it leaves what it counted.
 - With the service, the window shows the speed and usage of each program **without administrator**. The history, and changing anything, still need it.

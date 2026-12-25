@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.17 — unreleased
+
+- The on-screen speed no longer has a thin line on top.
+
 ## 0.2.16 — 2026-12-25
 
 - **The on-screen speed can be edited**, from Settings or from the icon by the clock: whether it shows the download, the upload and the program using the most; its size; a dark or a light background and how opaque it is. Every change shows at once, and *Reset* puts it back.

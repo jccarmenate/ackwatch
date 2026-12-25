@@ -4,19 +4,23 @@ use std::{io, os::windows::process::CommandExt, path::PathBuf, process::Command}
 
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, POINT, RECT},
-        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
+        Graphics::Gdi::{
+            ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
+        },
         System::{Diagnostics::Debug::MessageBeep, Threading::GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::GetDoubleClickTime,
             Shell::{
-                QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
-                SHQueryUserNotificationState,
+                DefSubclassProc, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+                SHQueryUserNotificationState, SetWindowSubclass,
             },
             WindowsAndMessaging::{
-                EnumThreadWindows, GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowTextW,
-                MB_ICONINFORMATION, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-                SetWindowLongPtrW, SystemParametersInfoW, WS_CAPTION, WS_EX_APPWINDOW,
+                EnumThreadWindows, GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowRect,
+                GetWindowTextW, MB_ICONINFORMATION, SPI_GETWORKAREA, SWP_FRAMECHANGED,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW, SetWindowPos,
+                SystemParametersInfoW, WM_NCCALCSIZE, WS_CAPTION, WS_EX_APPWINDOW,
                 WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_SYSMENU,
             },
         },
@@ -92,9 +96,9 @@ pub fn chime() {
 }
 
 /// Out of the taskbar and Alt+Tab, without taking anyone's focus, unless it can be `grabbed`:
-/// Windows does not show how a window without focus moves until it is let go. And without the close button of a
-/// hidden title bar, which would show through: this thread's window with that title. It has to be
-/// repeated: the windowing library restores its own styles.
+/// Windows does not show how a window without focus moves until it is let go. And without the
+/// close button of a hidden title bar nor a border, which would show through: this thread's window
+/// with that title. It has to be repeated: the windowing library restores its own styles.
 pub fn keep_in_background(title: &str, grabbed: bool) {
     let window = (title, grabbed);
     let title = LPARAM((&raw const window) as isize);
@@ -124,13 +128,85 @@ unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
             if style != wanted {
                 SetWindowLongPtrW(window, GWL_STYLE, wanted);
             }
+            let (mut whole, mut inside) = (RECT::default(), POINT::default());
+            let _ = GetWindowRect(window, &raw mut whole);
+            let _ = ClientToScreen(window, &raw mut inside);
+            if (whole.left, whole.top) != (inside.x, inside.y)
+                && SetWindowSubclass(window, Some(borderless), 0, 0).as_bool()
+            {
+                let only_frame = SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE;
+                let only_frame = only_frame | SWP_NOZORDER | SWP_NOACTIVATE;
+                let _ = SetWindowPos(window, None, 0, 0, 0, 0, only_frame);
+            }
         }
     }
     true.into()
 }
 
+/// All of the window is for its content. The windowing library leaves Windows one pixel on top,
+/// for the shadow, and Windows paints a line there.
+unsafe extern "system" fn borderless(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    if message == WM_NCCALCSIZE && wparam.0 != 0 {
+        return LRESULT(0);
+    }
+    // SAFETY: the same that Windows has just passed.
+    unsafe { DefSubclassProc(window, message, wparam, lparam) }
+}
+
 #[cfg(test)]
 mod tests {
+    use windows::{
+        Win32::{
+            Foundation::RECT,
+            UI::WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, WINDOW_EX_STYLE,
+                WS_POPUP, WS_THICKFRAME,
+            },
+        },
+        core::w,
+    };
+
+    #[test]
+    fn nothing_of_the_window_is_left_to_windows() {
+        let (title, style) = (w!("no border"), WS_POPUP | WS_THICKFRAME);
+        let (mut whole, mut inside) = (RECT::default(), RECT::default());
+        // SAFETY: a hidden window of this thread, which is destroyed here.
+        unsafe {
+            let none = WINDOW_EX_STYLE(0);
+            let window = CreateWindowExW(
+                none,
+                w!("STATIC"),
+                title,
+                style,
+                10,
+                10,
+                200,
+                100,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            super::keep_in_background("no border", false);
+            GetWindowRect(window, &mut whole).unwrap();
+            GetClientRect(window, &mut inside).unwrap();
+            DestroyWindow(window).unwrap();
+        }
+        assert_eq!((inside.right, inside.bottom), (200, 100));
+        assert_eq!(
+            (whole.right - whole.left, whole.bottom - whole.top),
+            (200, 100)
+        );
+    }
+
     #[test]
     fn a_point_out_of_every_screen_has_none() {
         let main = super::work_area().unwrap();

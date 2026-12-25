@@ -21,6 +21,7 @@ What the automated tests do not cover. Done with `target\release\net-controller.
 - [ ] Click on the icon: opens Net Controller in front. Menu: corners, show or hide, quit.
 - [ ] With two screens at different scales, and when the scale changes, it stays in its corner of the main one.
 - [ ] *Edit the on-screen speed…*, from Settings and from the icon with the window closed: every change shows at once. Drag it several times in a row, to the middle, past an edge and to the other screen: it follows the mouse, no part is left out of the screen and it stays there after closing and after opening Net Controller again, and clicks go through it. Unplug that screen: it goes back to its corner.
+- [ ] With the background opacity at 0 % only the letters show: no line around, nor on top.
 - [ ] When Windows Explorer restarts, the icon comes back.
 
 ## Firewall

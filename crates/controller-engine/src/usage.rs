@@ -23,6 +23,9 @@ pub struct Usage {
     /// Those not to be counted.
     #[serde(default)]
     pub ignored: BTreeSet<String>,
+    /// Where each one connects is not kept either.
+    #[serde(default)]
+    pub no_history: bool,
 }
 
 /// How many days it covers, with today.
@@ -72,6 +75,7 @@ impl Usage {
             self.quotas.entry(name).or_insert(quota);
         }
         self.ignored.extend(saved.ignored);
+        self.no_history |= saved.no_history;
     }
 
     pub fn set_quota(&mut self, name: &str, quota: Option<Quota>) {
@@ -79,6 +83,10 @@ impl Usage {
             Some(quota) => drop(self.quotas.insert(name.into(), (quota, None))),
             None => drop(self.quotas.remove(name)),
         }
+    }
+
+    pub fn path(&self, name: &str) -> Option<String> {
+        self.paths.get(name).cloned()
     }
 
     pub fn has_quotas(&self) -> bool {

@@ -54,6 +54,7 @@ fn query(filter: &str) -> Query {
         process: None,
         active: false,
         reach: None,
+        past: None,
         offset: 0,
         limit: 50,
     }

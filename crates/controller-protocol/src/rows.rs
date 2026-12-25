@@ -91,6 +91,27 @@ pub struct UsageRow {
     pub ignored: bool,
 }
 
+/// What has gone between a program and a place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryRow {
+    /// `None`: not known, or it is added up.
+    pub name: Option<String>,
+    pub path: Option<String>,
+    /// The domain or, without it, the address. `None`: it is added up. Empty: the rest of a day
+    /// with too many.
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    /// The port is this machine's: the others came to it.
+    pub inbound: bool,
+    pub proto: Option<Proto>,
+    pub connections: u32,
+    pub down_bytes: u64,
+    pub up_bytes: u64,
+    /// The last time, like `first_day`, and its hour.
+    pub last_day: u32,
+    pub last_hour: u8,
+}
+
 impl UsageRow {
     /// What counts for its quota.
     pub fn against(&self, quota: Quota) -> Option<u64> {

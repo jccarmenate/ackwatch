@@ -8,6 +8,7 @@ use std::{
 };
 
 use controller_engine::{
+    journal::Archive,
     system::{
         Adapter, Counters, Coverage, EventSink, Probe, ProcessInfo, Socket, SystemSource, TcpStats,
         Verifier,
@@ -17,6 +18,7 @@ use controller_engine::{
 use controller_protocol::{Level, ProxySetting};
 
 pub mod adapters;
+mod archive;
 pub mod clock;
 pub mod desktop;
 pub mod dns;
@@ -138,6 +140,15 @@ impl SystemSource for WindowsSource {
 
     fn day(&self) -> u32 {
         clock::day()
+    }
+
+    fn hour(&self) -> u8 {
+        (clock::moment().1 / 60) as u8
+    }
+
+    fn archive(&self) -> Arc<dyn Archive> {
+        let folder = install::folder().ok();
+        Arc::new(archive::Folder(folder.map(|folder| folder.join("history"))))
     }
 
     fn load_usage(&self) -> io::Result<Usage> {

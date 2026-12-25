@@ -1,7 +1,7 @@
 //! The thread that asks the system and feeds the `Monitor`.
 
 use std::{
-    io::ErrorKind,
+    io::{self, ErrorKind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -11,12 +11,16 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use controller_protocol::{Event, Level, PortUse, Proto, ProxyAnswer, ProxyLookup, ProxyScan};
+use controller_protocol::{
+    By, ErrorCode, Event, Level, Past, PortUse, Proto, ProxyAnswer, ProxyLookup, ProxyScan, Query,
+};
 
 use crate::{
+    journal::{Archive, Found, HistoryTable, KEPT, Shelf, Want},
     monitor::Monitor,
     system::{Coverage, EventSink, Probe, SystemSource, Verifier},
     usage::Usage,
+    view,
 };
 
 const BEAT: Duration = Duration::from_millis(500);
@@ -26,6 +30,12 @@ const STATS_EVERY: u64 = 4;
 const SLOW_EVERY: u64 = 10;
 /// A minute: it is the most that is lost if the machine goes out.
 const SAVE_EVERY: u64 = 120;
+/// The history of a whole day is written each time: five minutes.
+const HISTORY_EVERY: u64 = 600;
+/// What is found in the history holds for this long.
+const FOUND_MS: u64 = 2_000;
+/// Reading a few days takes less than this: that way it does not flicker.
+const READ_WAIT: Duration = Duration::from_millis(80);
 /// With ETW, the process list only serves to correct missed notices.
 const PROCESSES_EVERY: (u64, u64) = (20, 4);
 const STATS_PER_TURN: usize = 500;
@@ -53,11 +63,24 @@ impl Clock {
     }
 }
 
+/// What was last asked of the history.
+#[derive(Default)]
+struct Asked {
+    want: Option<Want>,
+    /// `None`: it is being read.
+    shelf: Option<Arc<Shelf>>,
+    found: Option<(Query, u64, Arc<Found>)>,
+}
+
 pub struct Runner {
     pub(crate) monitor: Arc<Mutex<Monitor>>,
     clock: Clock,
     pub(crate) probe: Arc<dyn Probe>,
     scanning: Arc<AtomicBool>,
+    archive: Arc<dyn Archive>,
+    /// Held while the history is written or deleted.
+    writing: Arc<Mutex<()>>,
+    asked: Arc<Mutex<Asked>>,
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -70,14 +93,19 @@ impl Runner {
         })));
         let clock = Clock::new();
         let probe = source.probe();
+        let archive = source.archive();
+        let writing = Arc::default();
         let (stop, stopped) = mpsc::channel();
-        let shared = monitor.clone();
-        let thread = thread::spawn(move || run(source, &shared, clock, &stopped));
+        let (shared, busy) = (monitor.clone(), Arc::clone(&writing));
+        let thread = thread::spawn(move || run(source, &shared, &busy, clock, &stopped));
         Self {
             monitor,
             clock,
             probe,
             scanning: Arc::default(),
+            archive,
+            writing,
+            asked: Arc::default(),
             stop: Some(stop),
             thread: Some(thread),
         }
@@ -89,6 +117,100 @@ impl Runner {
 
     pub fn change<T>(&self, edit: impl FnOnce(&mut Monitor) -> T) -> T {
         edit(&mut lock(&self.monitor))
+    }
+
+    pub fn history(&self, query: &Query) -> Event {
+        let (found, loading) = match self.find(query) {
+            Ok(found) => found,
+            Err(error) => return error,
+        };
+        Event::HistoryRows {
+            total: found.rows.len() as u32,
+            offset: query.offset,
+            rows: view::page(&found.rows, query).to_vec(),
+            bars: found.bars.clone(),
+            first_day: found.first_day,
+            loading,
+            keeping: lock(&self.monitor).keeps_history(),
+        }
+    }
+
+    pub fn history_csv(&self, query: &Query, separator: char) -> Result<(String, u32), Event> {
+        let (found, loading) = self.find(query)?;
+        if loading {
+            return Err(Event::Error {
+                code: ErrorCode::Unavailable,
+                message: "it is still being read".into(),
+            });
+        }
+        let csv = view::csv(&HistoryTable, &found.rows, separator);
+        Ok((csv, found.rows.len() as u32))
+    }
+
+    pub fn clear_history(&self) -> io::Result<()> {
+        let _writing = lock(&self.writing);
+        for day in self.archive.days()? {
+            self.archive.remove(day)?;
+        }
+        lock(&self.monitor).journal().clear();
+        Ok(())
+    }
+
+    /// What there is so far, and whether it is still being read.
+    fn find(&self, query: &Query) -> Result<(Arc<Found>, bool), Event> {
+        let past = query.past.unwrap_or(Past {
+            days: 1,
+            back: 0,
+            by: By::Connection,
+        });
+        let want = lock(&self.monitor).history_wanted(past);
+        if lock(&self.asked).want.as_ref() != Some(&want) {
+            self.read(&want);
+        }
+        // The page is not part of the question.
+        let question = Query {
+            offset: 0,
+            limit: 0,
+            ..query.clone()
+        };
+        let now = self.clock.now_ms();
+        let mut asked = lock(&self.asked);
+        if let Some((last, at, found)) = &asked.found
+            && *last == question
+            && now - at < FOUND_MS
+        {
+            return Ok((found.clone(), false));
+        }
+        let shelf = asked.shelf.clone();
+        let loading = shelf.is_none();
+        let shelf = shelf.unwrap_or_default();
+        let found = lock(&self.monitor).find_history(&shelf, &want, past.by, query)?;
+        let found = Arc::new(found);
+        asked.found = (!loading).then(|| (question, now, found.clone()));
+        Ok((found, loading))
+    }
+
+    /// On its own thread: a year takes a while.
+    fn read(&self, want: &Want) {
+        *lock(&self.asked) = Asked {
+            want: Some(want.clone()),
+            ..Asked::default()
+        };
+        let (archive, want) = (self.archive.clone(), want.clone());
+        let asked = Arc::downgrade(&self.asked);
+        let (done, wait) = mpsc::channel();
+        thread::spawn(move || {
+            let shelf = Shelf::read(&*archive, &want);
+            if let Some(asked) = asked.upgrade() {
+                let mut asked = lock(&asked);
+                // Something else may have been asked meanwhile.
+                if asked.want.as_ref() == Some(&want) {
+                    asked.shelf = Some(Arc::new(shelf));
+                }
+            }
+            let _ = done.send(());
+        });
+        let _ = wait.recv_timeout(READ_WAIT);
     }
 
     /// On its own thread: Windows may have to download the instructions.
@@ -204,6 +326,7 @@ pub(crate) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 fn run(
     mut source: Box<dyn SystemSource>,
     monitor: &Arc<Mutex<Monitor>>,
+    writing: &Mutex<()>,
     clock: Clock,
     stopped: &mpsc::Receiver<()>,
 ) {
@@ -220,11 +343,15 @@ fn run(
     };
     let signatures = spawn_verifier(source.verifier(), monitor);
     let mut saved = None;
+    let archive = source.archive();
 
     // No lock while asking. If something fails, what was known stands, except the speed.
     for beat in 0_u64.. {
         if beat % SAVE_EVERY == 0 {
             keep_usage(&*source, monitor, &mut saved);
+        }
+        if beat % HISTORY_EVERY == 0 {
+            keep_history(&*archive, monitor, writing, source.day());
         }
         if beat % SLOW_EVERY == 0
             && let Ok(adapters) = source.adapters()
@@ -266,10 +393,11 @@ fn run(
             lock(monitor).set_stats(&targets, stats);
         }
 
-        let today = source.day();
+        let (today, hour) = (source.day(), source.hour());
         let mut monitor = lock(monitor);
         monitor.set_lost_events(source.lost_events());
         monitor.count_usage(today);
+        monitor.note_history(hour, clock.now_ms(), false);
         monitor.tick(clock.now_ms());
         for path in monitor.take_pending_paths() {
             let _ = signatures.send(path);
@@ -280,8 +408,34 @@ fn run(
             break;
         }
     }
-    lock(monitor).count_usage(source.day());
+    let today = source.day();
+    lock(monitor).count_usage(today);
+    lock(monitor).note_history(source.hour(), clock.now_ms(), true);
     keep_usage(&*source, monitor, &mut saved);
+    keep_history(&*archive, monitor, writing, today);
+}
+
+/// Saves what is new and removes what is too old.
+fn keep_history(archive: &dyn Archive, monitor: &Mutex<Monitor>, writing: &Mutex<()>, today: u32) {
+    let _writing = lock(writing);
+    let pending = lock(monitor).journal().pending();
+    for (day, read) in pending {
+        if !read {
+            // Until it can be read nothing is written, so as not to lose it.
+            let Ok(found) = archive.load(day) else {
+                continue;
+            };
+            lock(monitor).journal().merge(day, found);
+        }
+        let rows = lock(monitor).journal().rows(day);
+        if archive.save(day, &rows).is_ok() {
+            lock(monitor).journal().saved(day, &rows, today);
+        }
+    }
+    let kept = archive.days().unwrap_or_default().into_iter();
+    for day in kept.filter(|day| day + KEPT <= today) {
+        let _ = archive.remove(day); // it is tried again the next time
+    }
 }
 
 /// Saves it if it has changed. `saved` is what the disk has: until it can be read nothing is

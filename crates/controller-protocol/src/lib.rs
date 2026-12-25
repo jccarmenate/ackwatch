@@ -12,7 +12,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 11;
+pub const PROTOCOL_VERSION: u32 = 12;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -75,6 +75,12 @@ pub enum Command {
         name: String,
         on: bool,
     },
+    /// Whether what happens from now on goes into the history. It also answers like `QuotaStatus`.
+    KeepHistory {
+        on: bool,
+    },
+    /// Deletes all of it. The same.
+    ClearHistory,
 }
 
 /// They answer with the resulting state, or with an error and everything as it was.
@@ -127,8 +133,29 @@ pub struct Query {
     pub active: bool,
     /// Among the connections, only those that lead there.
     pub reach: Option<Reach>,
+    /// Of the history, which part. Without it, today's.
+    pub past: Option<Past>,
     pub offset: u32,
     pub limit: u32,
+}
+
+/// A stretch of the history, and what makes a row of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    /// How many, up to 364.
+    pub days: u32,
+    /// How many days ago it ends.
+    pub back: u32,
+    pub by: By,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum By {
+    /// The same program to the same port of the same place.
+    Connection,
+    Application,
+    Destination,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -147,6 +174,8 @@ pub enum View {
     Packets,
     /// What each application has used, also those that are not running.
     Usage,
+    /// Who connected to where, also what is no longer open.
+    History,
     Firewall,
     /// It has no rows: it is asked for with `Command::Network`.
     Network,
@@ -258,6 +287,20 @@ pub enum Event {
         offset: u32,
         rows: Vec<UsageRow>,
     },
+    HistoryRows {
+        total: u32,
+        offset: u32,
+        rows: Vec<HistoryRow>,
+        /// Received and sent by everything that matches: by hour if it is one day, by day up to
+        /// 31, and by week beyond that.
+        bars: Vec<(u64, u64)>,
+        /// The first day it covers, counted from 1 January 1601.
+        first_day: u32,
+        /// It is still being read: there will be more.
+        loading: bool,
+        /// What happens now is being kept.
+        keeping: bool,
+    },
     FirewallRows {
         total: u32,
         offset: u32,
@@ -292,6 +335,22 @@ pub enum Event {
         code: ErrorCode,
         message: String,
     },
+}
+
+/// Year, month and day of one counted from 1 January 1601.
+pub fn date(day: u32) -> (u32, u32, u32) {
+    // From 1 March of year 0: that way the leap day is the last one of its year.
+    let day = day + 584_694;
+    let (era, day) = (day / 146_097, day % 146_097);
+    let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * day + 2) / 153;
+    let day = day - (153 * month + 2) / 5 + 1;
+    let (month, next) = match month {
+        0..10 => (month + 3, 0),
+        _ => (month - 9, 1),
+    };
+    (era * 400 + year + next, month, day)
 }
 
 /// What can be done with a program that wants to connect.

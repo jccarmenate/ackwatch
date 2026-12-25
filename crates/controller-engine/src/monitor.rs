@@ -6,17 +6,22 @@ use std::{
 };
 
 use controller_protocol::{
-    AdapterRow, CaptureAdapter, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event,
-    Exposure, Level, LocalProxy, NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto,
+    AdapterRow, By, CaptureAdapter, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event,
+    Exposure, Level, LocalProxy, NetworkStatus, Past, PortRow, ProcessKey, ProcessRow, Proto,
     ProxyLookup, ProxyProtocol, ProxyScan, ProxySetting, Query, Quota, QuotaNotice, Reach,
     RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess, UsageRow, View, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
 const MINUTE: usize = 60;
+/// A connection goes into the history with its address if its name has not arrived by then.
+const NAME_WAIT_MS: u64 = 10_000;
+/// From here on, Windows hands ports out to whoever connects.
+const PASSING: u16 = 49_152;
 
 use crate::{
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
+    journal::{Found, Journal, Route, Shelf, Sum, Want},
     names::Names,
     packets::{Ends, Program},
     processes::{Process, Processes},
@@ -32,6 +37,7 @@ pub struct Monitor {
     processes: Processes,
     names: Names,
     usage: Usage,
+    journal: Journal,
     today: u32,
     network: NetworkStatus,
     /// Last reading of the adapters and when it was taken.
@@ -63,6 +69,7 @@ impl Monitor {
             processes: Processes::default(),
             names: Names::default(),
             usage: Usage::default(),
+            journal: Journal::default(),
             today: 0,
             network: NetworkStatus::default(),
             counters: None,
@@ -352,6 +359,83 @@ impl Monitor {
         }
     }
 
+    /// Puts in the history what each connection has moved since the last time. Before `tick`,
+    /// which forgets those that ended. `all`: also those whose name could still arrive.
+    pub fn note_history(&mut self, hour: u8, now_ms: u64, all: bool) {
+        if self.coverage.level != Level::Full {
+            return;
+        }
+        let listening = self.flows.listening().iter();
+        let listening = listening.filter(|held| held.proto == Proto::Tcp);
+        let listening: HashSet<_> = listening.map(|held| held.local.port()).collect();
+        for flow in self.flows.iter_mut() {
+            let now = (flow.down_bytes, flow.up_bytes);
+            let before = flow.noted.unwrap_or_default();
+            let named = flow.host.as_ref().is_some_and(|host| !host.guess);
+            let waited = now_ms.saturating_sub(flow.first_seen_ms) >= NAME_WAIT_MS;
+            let ready = all || named || waited || flow.closed_ms.is_some();
+            if now == before || flow.scope == Scope::Loopback || !ready {
+                continue;
+            }
+            let new = flow.noted.replace(now).is_none();
+            let owner = flow.owner.and_then(|owner| self.processes.get(owner));
+            let name = owner.map(Process::full_name).unwrap_or_default();
+            if self.usage.no_history || self.usage.ignored.contains(&name) {
+                continue;
+            }
+            let (local, remote) = (flow.local.port(), flow.remote.port());
+            let inbound = match flow.proto {
+                Proto::Tcp => listening.contains(&local),
+                // It is not said who started: the port that is not one of the passing ones is
+                // that of the service.
+                Proto::Udp => remote >= PASSING && local < PASSING,
+            };
+            let host = flow.host.as_ref().map(|host| host.name.clone());
+            let route = Route {
+                name,
+                host: host.unwrap_or_else(|| flow.remote.ip().to_string()),
+                port: if inbound { local } else { remote },
+                inbound,
+                proto: flow.proto,
+            };
+            let sum = Sum {
+                down: now.0 - before.0,
+                up: now.1 - before.1,
+                connections: new.into(),
+            };
+            self.journal.add(self.today, hour, route, sum);
+        }
+    }
+
+    pub fn journal(&mut self) -> &mut Journal {
+        &mut self.journal
+    }
+
+    pub fn keep_history(&mut self, on: bool) -> Result<(), Event> {
+        self.counting()?;
+        self.usage.no_history = !on;
+        Ok(())
+    }
+
+    pub fn keeps_history(&self) -> bool {
+        self.coverage.level == Level::Full && !self.usage.no_history
+    }
+
+    pub fn history_wanted(&self, past: Past) -> Want {
+        self.journal.want(past, self.today)
+    }
+
+    pub fn find_history(
+        &self,
+        shelf: &Shelf,
+        want: &Want,
+        by: By,
+        query: &Query,
+    ) -> Result<Found, Event> {
+        let path = |name: &str| self.usage.path(name);
+        self.journal.find(shelf, want, by, query, path)
+    }
+
     pub fn merge_usage(&mut self, saved: Usage) {
         self.usage.merge(saved);
     }
@@ -587,7 +671,9 @@ impl Monitor {
                     }
                 })
             }
-            View::Packets | View::Firewall | View::Network => Err(not_here(query.view)),
+            View::Packets | View::History | View::Firewall | View::Network => {
+                Err(not_here(query.view))
+            }
         };
         event.unwrap_or_else(|error| error)
     }
@@ -630,7 +716,7 @@ impl Monitor {
                 let csv = view::csv(&UsageTable, &items, separator);
                 (csv, items.len() as u32)
             }
-            View::Packets | View::Firewall | View::Network => {
+            View::Packets | View::History | View::Firewall | View::Network => {
                 return Err(not_here(query.view));
             }
         })

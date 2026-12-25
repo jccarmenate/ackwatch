@@ -37,23 +37,29 @@ pub trait Table {
     fn tie(&self, item: &Self::Item) -> u64;
 }
 
+/// What is searched for: each one has to be somewhere.
+pub fn words(filter: &str) -> Vec<String> {
+    let words = filter.split_whitespace();
+    words.map(str::to_lowercase).collect()
+}
+
+pub fn fits(words: &[String], haystack: &str) -> bool {
+    words.is_empty() || {
+        let haystack = haystack.to_lowercase();
+        words.iter().all(|word| haystack.contains(word))
+    }
+}
+
 /// What matches the query, in order. Without `sort` the input order is kept.
 pub fn select<T: Table>(
     table: &T,
     items: Vec<T::Item>,
     query: &Query,
 ) -> Result<Vec<T::Item>, Event> {
-    let words: Vec<_> = query
-        .filter
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect();
+    let words = words(&query.filter);
     let mut items = items;
     if !words.is_empty() {
-        items.retain(|item| {
-            let haystack = table.haystack(item).to_lowercase();
-            words.iter().all(|word| haystack.contains(word))
-        });
+        items.retain(|item| fits(&words, &table.haystack(item)));
     }
     let Some(sort) = query.sort else {
         return Ok(items);

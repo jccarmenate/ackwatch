@@ -47,7 +47,7 @@ fn write(name: &str, value: &impl Serialize) -> io::Result<()> {
     replace(&folder.join(name), |new| fs::write(new, text))
 }
 
-fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
+pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
     let text = match fs::read(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(T::default()),
         read => read?,
@@ -59,7 +59,7 @@ fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
 }
 
 /// It must never end up half done.
-fn replace(file: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+pub fn replace(file: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     let new = file.with_extension("nuevo");
     write(&new)?;
     fs::rename(new, file)

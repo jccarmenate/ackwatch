@@ -32,8 +32,8 @@ fn unknown_command_is_rejected() {
 #[test]
 fn hello_serializes_exactly() {
     assert_eq!(
-        serde_json::to_string(&Command::Hello { protocol: 11 }).unwrap(),
-        r#"{"cmd":"hello","protocol":11}"#
+        serde_json::to_string(&Command::Hello { protocol: 12 }).unwrap(),
+        r#"{"cmd":"hello","protocol":12}"#
     );
 }
 
@@ -77,7 +77,22 @@ fn hours_may_end_the_next_day() {
 
 #[test]
 fn query_is_flat_json() {
-    let json = r#"{"cmd":"query","view":"ports","filter":"","sort":{"column":"port","desc":false},"process":null,"active":false,"reach":null,"offset":0,"limit":50}"#;
+    let json = r#"{"cmd":"query","view":"ports","filter":"","sort":{"column":"port","desc":false},"process":null,"active":false,"reach":null,"past":null,"offset":0,"limit":50}"#;
     let cmd: Command = serde_json::from_str(json).unwrap();
     assert_eq!(serde_json::to_string(&cmd).unwrap(), json);
+}
+
+#[test]
+fn dates_come_from_the_number_of_the_day() {
+    for (day, date) in [
+        (0, (1601, 1, 1)),
+        (134_774, (1970, 1, 1)),
+        (145_790, (2000, 2, 29)),
+        (145_791, (2000, 3, 1)),
+        (155_585, (2026, 12, 24)),
+        (155_592, (2026, 12, 31)),
+        (155_593, (2027, 1, 1)),
+    ] {
+        assert_eq!(controller_protocol::date(day), date);
+    }
 }

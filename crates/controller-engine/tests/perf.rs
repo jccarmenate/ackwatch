@@ -3,12 +3,19 @@
 
 use std::{
     collections::HashSet,
+    io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
     time::{Duration, Instant},
 };
 
 use controller_dissect::{RAW_IP, dissect};
-use controller_engine::{monitor::Monitor, packets::Packets, source::RawPacket, system::*};
+use controller_engine::{
+    journal::{Archive, Day, Journal, KEPT, Route, Shelf, Sum},
+    monitor::Monitor,
+    packets::Packets,
+    source::RawPacket,
+    system::*,
+};
 use controller_protocol::*;
 
 const PROCESSES: u32 = 300;
@@ -55,6 +62,7 @@ fn a_million_events_and_a_hundred_queries() {
         process: None,
         active: false,
         reach: None,
+        past: None,
         offset: 0,
         limit: 50,
     };
@@ -114,6 +122,7 @@ fn a_full_memory_of_packets() {
         process: None,
         active: false,
         reach: None,
+        past: None,
         offset: 0,
         limit: 50,
     };
@@ -136,4 +145,81 @@ fn a_full_memory_of_packets() {
     );
     assert!(read < Duration::from_secs(4), "{read:?}");
     assert!(searches < Duration::from_millis(100), "{searches:?}");
+}
+
+/// A year of 3,000 rows a day, as they come from the disk, to 100,000 different places.
+struct Year(Vec<Vec<u8>>);
+
+impl Archive for Year {
+    fn days(&self) -> io::Result<Vec<u32>> {
+        Ok((1..=self.0.len() as u32).collect())
+    }
+    fn load(&self, day: u32) -> io::Result<Day> {
+        Ok(serde_json::from_slice(&self.0[day as usize - 1])?)
+    }
+    fn save(&self, _: u32, _: &Day) -> io::Result<()> {
+        unreachable!()
+    }
+    fn remove(&self, _: u32) -> io::Result<()> {
+        unreachable!()
+    }
+}
+
+#[test]
+#[ignore = "release"]
+fn a_year_of_history() {
+    let day = |day: u32| {
+        let mut rows = Day::default();
+        for n in 0..3_000 {
+            let place = (day * 3_000 + n) % 100_000;
+            let route = Route {
+                name: format!("program-{}.exe", place % 50),
+                host: format!("server-{place}.example.com"),
+                port: 443,
+                inbound: false,
+                proto: Proto::Tcp,
+            };
+            let sum = Sum {
+                down: 10_000,
+                up: 500,
+                connections: 3,
+            };
+            rows.add((n % 24) as u8, route, sum);
+        }
+        serde_json::to_vec(&rows).unwrap()
+    };
+    let year = Year((1..=KEPT).map(day).collect());
+    let size = year.0.iter().map(Vec::len).sum::<usize>() >> 20;
+    let past = Past {
+        days: KEPT,
+        back: 0,
+        by: By::Connection,
+    };
+    let journal = Journal::default();
+    let want = journal.want(past, KEPT);
+    let start = Instant::now();
+    let shelf = Shelf::read(&year, &want);
+    let read = start.elapsed();
+    let query = Query {
+        view: View::History,
+        filter: "example".into(),
+        sort: Some(Sort {
+            column: Column::Total,
+            desc: true,
+        }),
+        process: None,
+        active: false,
+        reach: None,
+        past: Some(past),
+        offset: 0,
+        limit: 50,
+    };
+    let start = Instant::now();
+    let found = journal.find(&shelf, &want, past.by, &query, |_| None);
+    let search = start.elapsed();
+    assert_eq!(found.ok().map(|found| found.rows.len()), Some(100_000));
+    println!("{size} MB, read {read:?}, search {search:?}");
+    // Four times what was measured on 2026-12-24 on a Core Ultra 9 185H: 620 and 124 ms.
+    assert!(read < Duration::from_millis(2_500));
+    assert!(search < Duration::from_millis(500));
 }

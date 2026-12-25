@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     io,
     net::SocketAddr,
     sync::Mutex,
@@ -9,6 +9,7 @@ use std::{
 
 use controller_engine::{
     Engine,
+    journal::{Archive, Day, Found, Journal, Route, Shelf, Sum},
     monitor::Monitor,
     source::{LinkType, PacketSource, RawPacket, SourceError},
     system::*,
@@ -90,6 +91,7 @@ fn query(view: View) -> Query {
         process: None,
         active: false,
         reach: None,
+        past: None,
         offset: 0,
         limit: 50,
     }
@@ -706,8 +708,34 @@ fn without_measuring_nothing_goes_into_the_account() {
 #[derive(Clone, Default)]
 struct Disk {
     usage: Arc<Mutex<Usage>>,
+    days: Arc<Mutex<BTreeMap<u32, Day>>>,
     broken: bool,
 }
+
+impl Archive for Disk {
+    fn days(&self) -> io::Result<Vec<u32>> {
+        Ok(self.days.lock().unwrap().keys().copied().collect())
+    }
+    fn load(&self, day: u32) -> io::Result<Day> {
+        match self.broken {
+            true => Err(io::Error::other("busy")),
+            false => {
+                let days = self.days.lock().unwrap();
+                Ok(days.get(&day).cloned().unwrap_or_default())
+            }
+        }
+    }
+    fn save(&self, day: u32, rows: &Day) -> io::Result<()> {
+        self.days.lock().unwrap().insert(day, rows.clone());
+        Ok(())
+    }
+    fn remove(&self, day: u32) -> io::Result<()> {
+        self.days.lock().unwrap().remove(&day);
+        Ok(())
+    }
+}
+
+const TODAY: u32 = 1_000;
 
 struct Counting(FakeSystem, Disk);
 
@@ -755,7 +783,13 @@ impl SystemSource for Counting {
         self.0.lost_events()
     }
     fn day(&self) -> u32 {
-        self.0.day()
+        TODAY
+    }
+    fn hour(&self) -> u8 {
+        self.0.hour()
+    }
+    fn archive(&self) -> Arc<dyn Archive> {
+        Arc::new(self.1.clone())
     }
     fn verifier(&self) -> Verifier {
         self.0.verifier()
@@ -771,7 +805,7 @@ fn the_account_survives_closing() {
         disk.usage
             .lock()
             .unwrap()
-            .rows(100)
+            .rows(TODAY)
             .first()
             .map(|row| row.total)
     };
@@ -867,6 +901,344 @@ fn quotas_are_only_set_while_measuring_and_with_sense() {
     ));
 }
 
+fn past(days: u32, back: u32, by: By) -> Query {
+    Query {
+        past: Some(Past { days, back, by }),
+        ..query(View::History)
+    }
+}
+
+/// What it finds without reading any disk.
+fn found(monitor: &Monitor, query: &Query) -> Found {
+    let past = query.past.unwrap();
+    let want = monitor.history_wanted(past);
+    let found = monitor.find_history(&Shelf::default(), &want, past.by, query);
+    found.unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+/// Name, place, port, whether it is this machine's, connections, received and sent.
+type Trip<'a> = (
+    Option<&'a str>,
+    Option<&'a str>,
+    Option<u16>,
+    bool,
+    u32,
+    u64,
+    u64,
+);
+
+fn trips(found: &Found) -> Vec<Trip<'_>> {
+    let trip = |row| {
+        let row: &HistoryRow = row;
+        let (name, host) = (row.name.as_deref(), row.host.as_deref());
+        let (down, up) = (row.down_bytes, row.up_bytes);
+        (name, host, row.port, row.inbound, row.connections, down, up)
+    };
+    found.rows.iter().map(trip).collect()
+}
+
+#[test]
+fn the_history_says_who_connected_where() {
+    let mut monitor = monitor_with(FULL);
+    monitor.count_usage(100);
+    monitor.apply(resolved(10, "example.com"), 1_000);
+    monitor.apply(traffic(10, WIFI, WEB, 300), 1_000);
+    monitor.tick(1_000);
+    monitor.note_history(14, 1_000, false);
+    // The same connection, an hour later: it is not another one.
+    monitor.apply(traffic(10, WIFI, WEB, 200), 2_000);
+    monitor.note_history(15, 2_000, false);
+    monitor.note_history(15, 2_000, false);
+    let all = found(&monitor, &past(1, 0, By::Connection));
+    let chrome = Some("chrome.exe");
+    let expected = (chrome, Some("example.com"), Some(443), false, 1, 500, 0);
+    assert_eq!(trips(&all), [expected]);
+    assert_eq!((all.bars[14], all.bars[15]), ((300, 0), (200, 0)));
+    assert_eq!((all.bars.len(), all.first_day), (24, 100));
+    assert_eq!((all.rows[0].last_day, all.rows[0].last_hour), (100, 15));
+    // Yesterday there was nothing.
+    assert!(found(&monitor, &past(1, 1, By::Connection)).rows.is_empty());
+}
+
+#[test]
+fn a_connection_waits_for_its_name_but_not_forever() {
+    let mut monitor = monitor_with(FULL);
+    monitor.count_usage(100);
+    let hosts = |monitor: &Monitor| {
+        let found = found(monitor, &past(1, 0, By::Destination));
+        found
+            .rows
+            .iter()
+            .filter_map(|row| row.host.clone())
+            .collect::<Vec<_>>()
+    };
+    monitor.apply(traffic(10, WIFI, WEB, 300), 1_000);
+    monitor.note_history(15, 1_500, false);
+    assert!(hosts(&monitor).is_empty());
+    monitor.note_history(15, 12_000, false);
+    assert_eq!(hosts(&monitor), [addr(WEB).ip().to_string()]);
+    // Neither does the one that is over, nor any when closing the program.
+    let other = "9.9.9.9:443";
+    monitor.apply(traffic(10, WIFI, other, 300), 12_000);
+    monitor.note_history(15, 12_000, true);
+    assert!(hosts(&monitor).contains(&"9.9.9.9".to_string()));
+}
+
+#[test]
+fn what_others_open_goes_by_the_port_of_this_machine() {
+    let mut monitor = monitor_with(FULL);
+    monitor.count_usage(100);
+    let listening = Socket {
+        proto: Proto::Tcp,
+        local: addr("0.0.0.0:3389"),
+        remote: None,
+        state: Some(TcpState::Listen),
+        pid: Some(4),
+        opened_ms: None,
+    };
+    monitor.set_sockets(&[listening], 1_000);
+    let here = "192.168.1.10:3389";
+    monitor.apply(traffic(4, here, "192.168.1.20:40000", 10), 1_000);
+    monitor.apply(traffic(4, here, "192.168.1.20:40001", 10), 1_000);
+    monitor.note_history(15, 1_000, true);
+    let all = found(&monitor, &past(1, 0, By::Connection));
+    let expected = (
+        Some("System"),
+        Some("192.168.1.20"),
+        Some(3389),
+        true,
+        2,
+        20,
+        0,
+    );
+    assert_eq!(trips(&all), [expected]);
+}
+
+#[test]
+fn neither_what_is_inside_nor_the_ignored_nor_when_it_is_off() {
+    let mut monitor = monitor_with(FULL);
+    monitor.count_usage(100);
+    monitor.ignore("lightway.exe", true).unwrap();
+    monitor.apply(traffic(20, WIFI, WEB, 300), 1_000);
+    monitor.apply(traffic(10, "127.0.0.1:5000", "127.0.0.1:80", 300), 1_000);
+    monitor.note_history(15, 1_000, true);
+    monitor.keep_history(false).unwrap();
+    monitor.apply(traffic(10, WIFI, "9.9.9.9:443", 300), 1_000);
+    monitor.note_history(15, 1_000, true);
+    assert!(found(&monitor, &past(1, 0, By::Connection)).rows.is_empty());
+    // What went on meanwhile does not come back.
+    monitor.keep_history(true).unwrap();
+    monitor.apply(traffic(10, WIFI, "9.9.9.9:443", 5), 1_000);
+    monitor.note_history(15, 1_000, true);
+    let all = found(&monitor, &past(1, 0, By::Application));
+    assert_eq!(
+        trips(&all),
+        [(Some("chrome.exe"), None, None, false, 0, 5, 0)]
+    );
+    assert!(monitor_with(BASIC).keep_history(false).is_err());
+}
+
+fn route(name: &str, host: &str, port: u16) -> Route {
+    Route {
+        name: name.into(),
+        host: host.into(),
+        port,
+        inbound: false,
+        proto: Proto::Tcp,
+    }
+}
+
+fn day(rows: &[(u8, &str, &str, u16, u64)]) -> Day {
+    let mut day = Day::default();
+    for &(hour, name, host, port, down) in rows {
+        let sum = Sum {
+            down,
+            up: 1,
+            connections: 1,
+        };
+        day.add(hour, route(name, host, port), sum);
+    }
+    day
+}
+
+/// The engine with these days on the disk, once it has read them.
+fn history(disk: &Disk, query: &Query) -> (Vec<HistoryRow>, Vec<(u64, u64)>, u32) {
+    let system = FakeSystem(mpsc::channel().0);
+    let mut engine = Engine::with_monitor(Box::new(Counting(system, disk.clone())));
+    let limit = Instant::now() + Duration::from_secs(10);
+    loop {
+        match engine.handle(Command::Query(query.clone())).remove(0) {
+            Event::HistoryRows {
+                rows,
+                bars,
+                first_day,
+                loading: false,
+                ..
+            } if first_day > 0 => {
+                return (rows, bars, first_day);
+            }
+            Event::HistoryRows { .. } => assert!(Instant::now() < limit, "it never comes"),
+            other => panic!("{other:?}"),
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn the_history_of_other_days_is_read_added_up_and_searched() {
+    let disk = Disk::default();
+    let days = [
+        (
+            995,
+            day(&[
+                (3, "a.exe", "one.com", 443, 10),
+                (9, "a.exe", "one.com", 443, 20),
+            ]),
+        ),
+        (
+            997,
+            day(&[
+                (1, "a.exe", "two.com", 80, 100),
+                (2, "b.exe", "one.com", 443, 7),
+            ]),
+        ),
+        (990, day(&[(1, "old.exe", "old.com", 1, 1)])),
+    ];
+    *disk.days.lock().unwrap() = BTreeMap::from(days);
+    // From 994 to 998.
+    let week = |by, filter: &str| Query {
+        filter: filter.into(),
+        sort: Some(Sort {
+            column: Column::Total,
+            desc: true,
+        }),
+        ..past(5, 2, by)
+    };
+    let (rows, bars, first) = history(&disk, &week(By::Application, ""));
+    let names: Vec<_> = rows
+        .iter()
+        .map(|row| (row.name.as_deref(), row.down_bytes))
+        .collect();
+    assert_eq!(names, [(Some("a.exe"), 130), (Some("b.exe"), 7)]);
+    assert_eq!((rows[0].last_day, rows[0].last_hour), (997, 1));
+    assert_eq!(first, 994);
+    assert_eq!(bars, [(0, 0), (30, 2), (0, 0), (107, 2), (0, 0)]);
+    // The search goes before adding up: also in the bars.
+    let (rows, bars, _) = history(&disk, &week(By::Destination, "A.EXE 443"));
+    let hosts: Vec<_> = rows
+        .iter()
+        .map(|row| (row.host.as_deref(), row.connections))
+        .collect();
+    assert_eq!(hosts, [(Some("one.com"), 2)]);
+    assert_eq!(bars[1..4], [(30, 2), (0, 0), (0, 0)]);
+}
+
+#[test]
+fn the_history_survives_closing_and_can_be_deleted() {
+    let total = |disk: &Disk| {
+        let day = disk
+            .days
+            .lock()
+            .unwrap()
+            .get(&TODAY)
+            .cloned()
+            .unwrap_or_default();
+        let mut journal = Journal::default();
+        journal.merge(TODAY, day);
+        let today = past(1, 0, By::Application);
+        let want = journal.want(today.past.unwrap(), TODAY);
+        let found = journal.find(&Shelf::default(), &want, By::Application, &today, |_| None);
+        found
+            .ok()
+            .and_then(|found| Some(found.rows.first()?.down_bytes))
+    };
+    let start = |disk: &Disk| {
+        let system = FakeSystem(mpsc::channel().0);
+        Engine::with_monitor(Box::new(Counting(system, disk.clone())))
+    };
+    let mut disk = Disk::default();
+    let old = day(&[(1, "chrome.exe", "one.com", 443, 50)]);
+    for day in [TODAY - 364, TODAY - 363, TODAY] {
+        disk.days.lock().unwrap().insert(day, old.clone());
+    }
+    drop(start(&disk));
+    // 364 days are kept, with today.
+    assert_eq!(disk.days().unwrap(), [TODAY - 363, TODAY]);
+    assert_eq!(total(&disk), Some(150));
+    disk.broken = true;
+    drop(start(&disk));
+    assert_eq!(
+        total(&disk),
+        Some(150),
+        "what cannot be read is not overwritten"
+    );
+    disk.broken = false;
+
+    let mut engine = start(&disk);
+    let limit = Instant::now() + Duration::from_secs(10);
+    while history_total(&mut engine) != Some(250) {
+        assert!(Instant::now() < limit);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let done = engine.handle(Command::ClearHistory).remove(0);
+    assert!(matches!(done, Event::QuotaStatus { .. }), "{done:?}");
+    assert_eq!(history_total(&mut engine), None);
+    drop(engine);
+    assert!(disk.days().unwrap().is_empty());
+}
+
+fn history_total(engine: &mut Engine) -> Option<u64> {
+    match engine
+        .handle(Command::Query(past(1, 0, By::Application)))
+        .remove(0)
+    {
+        Event::HistoryRows { rows, .. } => Some(rows.first()?.down_bytes),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn midnight_starts_another_day_and_the_oldest_goes() {
+    let mut journal = Journal::default();
+    journal.add(100, 23, route("a.exe", "one.com", 443), Sum::default());
+    journal.add(101, 0, route("a.exe", "one.com", 443), Sum::default());
+    assert_eq!(journal.pending(), [(100, false), (101, false)]);
+    for day in [100, 101] {
+        journal.merge(day, Day::default());
+        let rows = journal.rows(day);
+        journal.saved(day, &rows, 101);
+    }
+    assert!(journal.pending().is_empty());
+    // Only today's stays in memory: the other is read from the disk.
+    assert_eq!(journal.rows(100), Day::default());
+    assert_ne!(journal.rows(101), Day::default());
+}
+
+#[test]
+fn a_day_with_too_many_places_adds_up_the_rest() {
+    let mut day = Day::default();
+    let sum = Sum {
+        down: 1,
+        up: 0,
+        connections: 1,
+    };
+    for n in 0..30_000 {
+        day.add(15, route("scan.exe", &n.to_string(), 80), sum);
+    }
+    let mut journal = Journal::default();
+    journal.merge(100, day);
+    let query = past(1, 0, By::Connection);
+    let want = journal.want(query.past.unwrap(), 100);
+    let found = journal.find(&Shelf::default(), &want, By::Connection, &query, |_| None);
+    let found = found.unwrap_or_else(|error| panic!("{error:?}"));
+    assert_eq!(found.rows.len(), 20_000);
+    assert_eq!(
+        (found.rows[0].host.as_deref(), found.rows[0].down_bytes),
+        (Some(""), 10_001)
+    );
+    assert_eq!(found.bars[15], (30_000, 0));
+}
+
 /// A fake system with a single process.
 struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>);
 
@@ -917,6 +1289,12 @@ impl SystemSource for FakeSystem {
     }
     fn day(&self) -> u32 {
         100
+    }
+    fn hour(&self) -> u8 {
+        15
+    }
+    fn archive(&self) -> Arc<dyn Archive> {
+        Arc::new(Disk::default())
     }
     fn load_usage(&self) -> io::Result<Usage> {
         Ok(Usage::default())

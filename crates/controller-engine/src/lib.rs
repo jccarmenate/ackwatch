@@ -5,6 +5,7 @@ pub mod firewall;
 pub mod flows;
 pub mod guard;
 mod history;
+pub mod journal;
 pub mod monitor;
 mod names;
 pub mod packets;
@@ -106,12 +107,20 @@ impl Engine {
                 self.account(|monitor| monitor.set_quota(&name, quota))
             }
             Command::Ignore { name, on } => self.account(|monitor| monitor.ignore(&name, on)),
+            Command::KeepHistory { on } => self.account(|monitor| monitor.keep_history(on)),
+            Command::ClearHistory => self.run(|runner| match runner.clear_history() {
+                Ok(()) => self.quotas(runner),
+                Err(error) => error_event(SourceError::Io(error)),
+            }),
             Command::QuotaSeen { name } => self.run(|runner| {
                 runner.change(|monitor| monitor.quota_seen(&name));
                 self.quotas(runner)
             }),
             Command::Query(query) if query.view == View::Firewall => {
                 self.guard(|guard| guard.query(&query))
+            }
+            Command::Query(query) if query.view == View::History => {
+                self.run(|runner| runner.history(&query))
             }
             Command::Query(query) => self.ask(|monitor, now| monitor.query(&query, now)),
             Command::ProcessDetail { process } => {
@@ -167,6 +176,9 @@ impl Engine {
         let csv = match (&self.runner, &self.guard) {
             (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
             _ if query.view == View::Packets => Ok(self.capture.packets().csv(query, separator)),
+            (Some(runner), _) if query.view == View::History => {
+                runner.history_csv(query, separator)
+            }
             (Some(runner), _) => runner.ask(|monitor, now| monitor.csv(query, separator, now)),
             _ => Err(unavailable()),
         };

@@ -35,6 +35,8 @@ pub struct Flow {
     pub closed_ms: Option<u64>,
     pub down_bytes: u64,
     pub up_bytes: u64,
+    /// Of those, how many are already in the history. `None`: not even that it exists.
+    pub noted: Option<(u64, u64)>,
     pub stats: Option<TcpStats>,
 }
 
@@ -217,6 +219,7 @@ impl Flows {
                     closed_ms: None,
                     down_bytes: 0,
                     up_bytes: 0,
+                    noted: None,
                     stats: None,
                 })
             }

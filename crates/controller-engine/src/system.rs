@@ -13,6 +13,7 @@ use controller_protocol::{
 
 use crate::{
     firewall::{Attempt, Presence, Rules},
+    journal::Archive,
     source::PacketSource,
     usage::Usage,
 };
@@ -77,9 +78,12 @@ pub trait SystemSource: Send {
     fn lost_events(&self) -> u64;
     /// The number of the day, by the local time.
     fn day(&self) -> u32;
+    /// The hour, by the same clock.
+    fn hour(&self) -> u8;
     /// With nothing saved, empty.
     fn load_usage(&self) -> io::Result<Usage>;
     fn save_usage(&self, usage: &Usage) -> io::Result<()>;
+    fn archive(&self) -> Arc<dyn Archive>;
     /// Checks a file's signature. It is slow: called from another thread.
     fn verifier(&self) -> Verifier;
     fn probe(&self) -> Arc<dyn Probe>;

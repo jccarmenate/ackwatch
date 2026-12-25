@@ -63,6 +63,7 @@ fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
             active: false,
             reach: None,
             past: None,
+            traffic: None,
             offset: 0,
             limit: 500,
         })

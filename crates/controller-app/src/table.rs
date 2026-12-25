@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use controller_protocol::{
     By, Column, Command, CustomRule, Decision, Event, Past, ProcessKey, Query, Quota, Reach,
-    RowState, Sort, View,
+    RowState, Sort, Traffic, View,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -78,6 +78,11 @@ pub enum Chosen {
         path: String,
         name: String,
     },
+    /// Seeing only this conversation, and what is said in it.
+    Talk {
+        id: u32,
+        name: String,
+    },
     /// Writing a rule, starting with this.
     Rule(CustomRule),
     /// The panel with its details is no longer wanted.
@@ -96,6 +101,8 @@ pub struct Table {
     pub reach: Option<Reach>,
     /// Of the history, which part.
     pub past: Option<Past>,
+    /// Of the packets, which ones, or by what they are added up.
+    pub traffic: Option<Traffic>,
     /// Traffic is measured.
     pub measured: bool,
     /// The firewall is on.
@@ -112,6 +119,10 @@ pub struct Table {
     /// Among the packets: whether it is at the end, and whether it stays there as they come.
     at_end: bool,
     following: bool,
+    /// How many times it has changed to other rows: each one scrolls from the start.
+    turn: u32,
+    /// Its row was opened, with a double click or Enter.
+    entered: bool,
     /// The selected rows and, in case they go out of view, their text.
     selected: Vec<(String, String)>,
     active: Option<Active>,
@@ -143,6 +154,7 @@ impl Table {
             list: List::All,
             reach: (view == View::Connections && process.is_none()).then_some(Reach::Internet),
             past: None,
+            traffic: None,
             measured: true,
             can_block: false,
             can_limit: false,
@@ -154,6 +166,8 @@ impl Table {
             scroll_to: None,
             at_end: false,
             following: view == View::Packets,
+            turn: 0,
+            entered: false,
             selected: Vec::new(),
             active: None,
             followed: None,
@@ -168,7 +182,28 @@ impl Table {
             nested: self.process.is_some(),
             measured: self.measured,
             by: self.past.map_or(By::Connection, |past| past.by),
+            sums: self
+                .traffic
+                .filter(|by| !matches!(by, Traffic::Conversation(_))),
         }
+    }
+
+    /// Packets one by one, as they arrived.
+    pub fn arriving(&self) -> bool {
+        self.view == View::Packets && self.shape().sums.is_none()
+    }
+
+    /// Other rows. With `follow`, at the end, as they come.
+    pub fn change(&mut self, traffic: Option<Traffic>, follow: bool) {
+        *self = Self {
+            traffic,
+            following: follow,
+            at_end: !follow,
+            turn: self.turn + 1,
+            sort: self.sort,
+            can_block: self.can_block,
+            ..Self::new(self.view, self.process)
+        };
     }
 
     pub fn story(&self) -> Option<&Story> {
@@ -194,6 +229,7 @@ impl Table {
         };
         let usual = match self.view {
             _ if self.process.is_some() => None,
+            View::Packets if !self.arriving() => Some((Column::Total, true)),
             View::Processes if self.list == List::Tree => None,
             // By the speed of the moment the rows would not stop jumping.
             View::Processes if self.measured => Some((Column::Recent, true)),
@@ -205,7 +241,8 @@ impl Table {
             View::Packets | View::Firewall | View::Network => None,
         };
         let usual = usual.map(|(column, desc)| Sort { column, desc });
-        self.sort.filter(shown).or(usual)
+        let own = self.sort.filter(|_| !self.arriving());
+        own.filter(shown).or(usual)
     }
 
     pub fn query(&self, filter: &str, offset: u32, limit: u32) -> Query {
@@ -217,6 +254,7 @@ impl Table {
             active: self.view == View::Processes && self.list == List::Network,
             reach: self.reach,
             past: self.past,
+            traffic: self.traffic,
             offset,
             limit,
         }
@@ -242,7 +280,7 @@ impl Table {
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, filter: &str, lang: Lang) -> Option<Chosen> {
         let id = ui
             .scope_id()
-            .with(("table", self.view as u8, self.process.is_some()));
+            .with(("table", self.view as u8, self.process.is_some(), self.turn));
         self.refresh(ui, ask, filter, lang);
         if std::mem::take(&mut self.focus) {
             ui.memory_mut(|memory| memory.request_focus(id));
@@ -278,7 +316,7 @@ impl Table {
             self.height = visible.height();
             let total = self.total();
             let end = visible.bottom() >= total as f32 * ROW + HEAD - 1.0;
-            self.following |= end && !self.at_end && self.view == View::Packets;
+            self.following |= end && !self.at_end && self.arriving();
             self.at_end = end;
             self.contents(ui, visible, id, focused, menu_key, filter, lang)
         });
@@ -286,13 +324,18 @@ impl Table {
         let new_menu = self.menu.is_some();
         self.menu = self.menu.take().or(before);
         let chosen = self.menu(ui, id, new_menu, menu_key, lang);
+        let entered = std::mem::take(&mut self.entered) && !self.arriving();
+        let talk = self.current().filter(|_| entered);
+        let talk = talk.and_then(|line| line.talk.clone());
+        let talk = talk.map(|(id, name)| Chosen::Talk { id, name });
         // What a packet says is already in view: its program is only asked for in the menu.
         let opened = opened
             .or(clicked.inner)
             .filter(|_| self.view != View::Packets);
         let opened = opened.map(Chosen::Open);
         let elevate = std::mem::take(&mut self.elevate).then_some(Chosen::Elevate);
-        chosen.or(elevate).or(opened).or(self.follow())
+        let chosen = chosen.or(elevate).or(talk);
+        chosen.or(opened).or(self.follow())
     }
 
     /// Whether the selected row has changed.
@@ -332,6 +375,12 @@ impl Table {
         let shown = popup.show(|ui| {
             // Inside a process's detail, the rest is already there.
             let own = self.process.is_none();
+            if let Some((id, name)) = line.talk.clone()
+                && self.traffic != Some(Traffic::Conversation(id))
+                && item(ui, t.talk_follow, true).clicked()
+            {
+                chosen = Some(Chosen::Talk { id, name });
+            }
             if let (true, Some(process)) = (own, line.process) {
                 if item(ui, t.menu_details, true).clicked() {
                     chosen = Some(Chosen::Open(process));
@@ -511,6 +560,7 @@ impl Table {
             self.copy(ui);
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter)) {
+            self.entered = true;
             return self.active.as_ref()?.process;
         }
         None
@@ -666,6 +716,7 @@ impl Table {
         // The row of the first click: by the second one there may be another in its place.
         let active = self.active.as_ref();
         let opened = double.and_then(|below| active.map_or(below, |active| active.process));
+        self.entered |= double.is_some();
         if touched.is_some() || double.is_some() || back.clicked() {
             back.request_focus();
         }
@@ -717,6 +768,7 @@ impl Table {
             let text = match filter.trim() {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
                 "" if self.view == View::Usage => t.empty_usage.into(),
+                "" if matches!(self.traffic, Some(Traffic::Conversation(_))) => t.talk_gone.into(),
                 "" if self.view == View::Packets => t.empty_packets.into(),
                 _ if self.story().is_some_and(|story| story.loading) => t.history_loading.into(),
                 "" if self.view == View::History => t.empty_history.into(),
@@ -753,7 +805,7 @@ impl Table {
                 .accesskit_node_builder(id, |node| node.set_sort_direction(direction));
         }
         // The packets go as they arrived.
-        if head.clicked() && self.view != View::Packets {
+        if head.clicked() && !self.arriving() {
             let column = def.id;
             // A sorted tree is no longer one.
             if self.list == List::Tree {

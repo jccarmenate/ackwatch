@@ -12,7 +12,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 13;
+pub const PROTOCOL_VERSION: u32 = 14;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -28,6 +28,10 @@ pub enum Command {
     /// What a packet says, and its bytes.
     Packet {
         id: u64,
+    },
+    /// What each side said, put back together.
+    Conversation {
+        id: u32,
     },
     /// Saves every packet, in pcapng.
     SaveCapture {
@@ -135,6 +139,8 @@ pub struct Query {
     pub reach: Option<Reach>,
     /// Of the history, which part. Without it, today's.
     pub past: Option<Past>,
+    /// Of the packets, which ones, or how they add up. Without it, all of them, one by one.
+    pub traffic: Option<Traffic>,
     pub offset: u32,
     pub limit: u32,
 }
@@ -156,6 +162,17 @@ pub enum By {
     Connection,
     Application,
     Destination,
+}
+
+/// All but the first one are answered with `Event::TrafficRows`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Traffic {
+    /// Only the packets of this one.
+    Conversation(u32),
+    Conversations,
+    Applications,
+    Protocols,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -223,6 +240,8 @@ pub enum Column {
     Destination,
     Bytes,
     Info,
+    Packets,
+    Duration,
 }
 
 // u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.
@@ -250,6 +269,17 @@ pub enum Event {
         data: Vec<u8>,
         /// From the outermost one.
         layers: Vec<PacketLayer>,
+    },
+    TrafficRows {
+        total: u32,
+        offset: u32,
+        rows: Vec<TrafficRow>,
+    },
+    Conversation {
+        parts: Vec<TalkPart>,
+        sealed: Option<Sealed>,
+        /// It is longer than what is given.
+        more: bool,
     },
     MonitorStatus {
         level: Level,

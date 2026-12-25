@@ -232,7 +232,7 @@ impl Monitor {
     pub fn program(&self, pid: u32) -> Option<Program> {
         let process = self.processes.get(self.processes.current(pid)?)?;
         Some(Program {
-            key: process.key,
+            key: Some(process.key),
             name: process.info.name.clone(),
             path: process.info.path.clone(),
             services: process.services.clone(),

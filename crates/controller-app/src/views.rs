@@ -3,11 +3,11 @@
 use controller_protocol::{
     AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure, FirewallRow,
     HistoryRow, Hours, PacketRow, Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope,
-    Signature, SignatureStatus, TcpState, UsageRow, View, goes_by_services,
+    Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow, View, goes_by_services,
 };
 
 use crate::{
-    format::{UNKNOWN, age, bytes, number, rate},
+    format::{UNKNOWN, age, bytes, duration, number, rate},
     history::{self, Story},
     rules::blank,
     texts::{Lang, Texts},
@@ -69,6 +69,8 @@ pub struct Line {
     pub hours: Option<Hours>,
     /// The rule that would block a connection like this one.
     pub rule: Option<CustomRule>,
+    /// The conversation it is, or is part of, and what it is called.
+    pub talk: Option<(u32, String)>,
     pub state: RowState,
     pub cells: Vec<Cell>,
 }
@@ -169,6 +171,18 @@ static PACKETS: [ColumnDef; 8] = [
     column(Column::Info, |t| t.contents, 200.0, false),
 ];
 
+/// Packets added up. Which ones are shown depends on by what.
+static TRAFFIC: [ColumnDef; 8] = [
+    column(Column::Name, |t| t.program, 210.0, false),
+    column(Column::Remote, |t| t.talk_remote, 250.0, false),
+    column(Column::Proto, |t| t.proto, 90.0, false),
+    column(Column::Packets, |t| t.packets, 90.0, true),
+    column(Column::DownBytes, |t| t.received, 90.0, true),
+    column(Column::UpBytes, |t| t.sent, 90.0, true),
+    column(Column::Total, |t| t.history_total, 90.0, true),
+    column(Column::Duration, |t| t.duration, 90.0, true),
+];
+
 // They fit in the narrowest window.
 static USAGE: [ColumnDef; 6] = [
     column(Column::Name, |t| t.program, 240.0, false),
@@ -213,6 +227,8 @@ pub struct Shape {
     pub measured: bool,
     /// What makes a row of the history: what it adds up is not a column.
     pub by: By,
+    /// The same, when packets are added up.
+    pub sums: Option<Traffic>,
 }
 
 impl Shape {
@@ -221,6 +237,7 @@ impl Shape {
             View::Processes => &PROCESSES,
             View::Connections => &CONNECTIONS,
             View::Ports => &PORTS,
+            View::Packets if self.sums.is_some() => &TRAFFIC,
             View::Packets => &PACKETS,
             View::Usage => &USAGE,
             View::History => &HISTORY,
@@ -231,8 +248,14 @@ impl Shape {
 
     fn shows(self, column: &ColumnDef) -> bool {
         let who = matches!(column.id, Column::Name | Column::Pid);
-        let added = self.view == View::History
-            && match self.by {
+        let added = match (self.view, self.sums) {
+            (View::Packets, Some(Traffic::Applications)) => {
+                matches!(column.id, Column::Remote | Column::Proto)
+            }
+            (View::Packets, Some(Traffic::Protocols)) => {
+                matches!(column.id, Column::Name | Column::Remote)
+            }
+            (View::History, _) => match self.by {
                 By::Connection => false,
                 By::Application => {
                     matches!(column.id, Column::Host | Column::Port | Column::Proto)
@@ -240,7 +263,9 @@ impl Shape {
                 By::Destination => {
                     matches!(column.id, Column::Name | Column::Port | Column::Proto)
                 }
-            };
+            },
+            _ => false,
+        };
         !(self.nested && who) && !added && (self.measured || !column.measured())
     }
 
@@ -256,7 +281,12 @@ impl Shape {
             View::History if self.by != By::Application => Column::Host,
             View::Ports if self.nested => Column::Address,
             View::Firewall => Column::Path,
-            View::Packets => Column::Info,
+            View::Packets => match self.sums {
+                None => Column::Info,
+                Some(Traffic::Applications) => Column::Name,
+                Some(Traffic::Protocols) => Column::Proto,
+                Some(_) => Column::Remote,
+            },
             _ => Column::Name,
         }
     }
@@ -289,6 +319,11 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => (total, offset, lines(rows, |row| packet(row, lang))),
+        Event::TrafficRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| traffic(row, lang))),
         Event::UsageRows {
             total,
             offset,
@@ -359,6 +394,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         ignored: false,
         hours: None,
         rule: None,
+        talk: None,
         state: row.state,
         cells: vec![
             Cell {
@@ -465,6 +501,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         ignored: false,
         hours: None,
         rule,
+        talk: None,
         state: row.state,
         cells,
     }
@@ -488,6 +525,11 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         None => UNKNOWN.into(),
     };
     let or_unknown = |text: Option<String>| Cell::from(text.unwrap_or(UNKNOWN.into()));
+    let remote = match row.inbound {
+        Some(true) => &row.source,
+        _ => &row.destination,
+    };
+    let talk = row.conversation.map(|id| (id, with(known, remote, t)));
     let cells = vec![
         match lang {
             Lang::Es => time.replace('.', ","),
@@ -511,6 +553,57 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         ignored: false,
         hours: None,
         rule: None,
+        talk,
+        state: RowState::Normal,
+        cells,
+    }
+}
+
+/// What a conversation is called.
+fn with(name: Option<&str>, remote: &Option<String>, t: &'static Texts) -> String {
+    let remote = remote.as_deref().unwrap_or(UNKNOWN);
+    match name {
+        Some(name) => t
+            .talk_with
+            .replace("{name}", name)
+            .replace("{remote}", remote),
+        None => remote.into(),
+    }
+}
+
+fn traffic(row: TrafficRow, lang: Lang) -> Line {
+    let known = row.process_name.as_deref();
+    let pid = row.pid.map(|pid| format!("PID {pid}"));
+    let or_unknown = |text: Option<String>| Cell::from(text.unwrap_or(UNKNOWN.into()));
+    // Not every packet says which way it goes.
+    let sided = row.down_bytes + row.up_bytes > 0;
+    let side = |value| Cell::from(bytes(sided.then_some(value), lang));
+    let talk = row.conversation;
+    let talk = talk.map(|id| (id, with(known, &row.remote, lang.t())));
+    let id = match row.conversation {
+        Some(id) => id.to_string(),
+        None => format!("{known:?},{pid:?},{}", row.protocol),
+    };
+    let cells = vec![
+        program(known.or(pid.as_deref()), &row.services, &row.path),
+        or_unknown(row.remote),
+        or_unknown(Some(row.protocol).filter(|name| !name.is_empty())),
+        row.packets.to_string().into(),
+        side(row.down_bytes),
+        side(row.up_bytes),
+        bytes(Some(row.bytes), lang).into(),
+        duration(row.duration_us, lang).into(),
+    ];
+    Line {
+        id,
+        process: None,
+        name: row.process_name,
+        path: row.path,
+        quota: None,
+        ignored: false,
+        hours: None,
+        rule: None,
+        talk,
         state: RowState::Normal,
         cells,
     }
@@ -548,6 +641,7 @@ fn port(row: PortRow, lang: Lang) -> Line {
         ignored: false,
         hours: None,
         rule: None,
+        talk: None,
         state: row.state,
         cells,
     }
@@ -610,6 +704,7 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
         ignored: row.ignored,
         hours: None,
         rule: None,
+        talk: None,
         state: RowState::Normal,
         cells,
     }
@@ -657,6 +752,7 @@ fn past(row: HistoryRow, lang: Lang) -> Line {
         ignored: false,
         hours: None,
         rule: None,
+        talk: None,
         state: RowState::Normal,
         cells,
     }
@@ -716,6 +812,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         ignored: false,
         hours: row.hours,
         rule: None,
+        talk: None,
         state: RowState::Normal,
     }
 }
@@ -796,7 +893,15 @@ mod tests {
             View::History,
             View::Firewall,
         ] {
-            for (nested, measured) in [(false, true), (false, false), (true, true), (true, false)] {
+            for (nested, measured, sums) in [
+                (false, true, None),
+                (false, false, None),
+                (true, true, None),
+                (true, false, None),
+                (false, true, Some(Traffic::Conversations)),
+                (false, true, Some(Traffic::Applications)),
+                (false, true, Some(Traffic::Protocols)),
+            ] {
                 let query = controller_protocol::Query {
                     view,
                     filter: String::new(),
@@ -805,6 +910,7 @@ mod tests {
                     active: false,
                     reach: None,
                     past: None,
+                    traffic: sums,
                     offset: 0,
                     limit: 10,
                 };
@@ -813,6 +919,7 @@ mod tests {
                     nested,
                     measured,
                     by: By::Connection,
+                    sums,
                 };
                 let mut fake = crate::fake::Fake::default();
                 let event = fake

@@ -15,6 +15,7 @@ pub mod rule;
 mod runner;
 pub mod source;
 pub mod system;
+mod talk;
 pub mod usage;
 mod view;
 
@@ -76,10 +77,19 @@ impl Engine {
                 let Some(runner) = &self.runner else {
                     return vec![unavailable()];
                 };
-                self.capture.command(command, runner);
-                vec![self.capture.status(runner)]
+                match self.capture.command(command, runner) {
+                    Ok(()) => vec![self.capture.status(runner)],
+                    Err(error) => vec![error_event(error)],
+                }
             }
             Command::Packet { id } => vec![self.capture.packets().packet(id)],
+            Command::Conversation { id } => vec![self.capture.packets().conversation(id)],
+            Command::SaveCapture { path } if self.capture.would_lose(Path::new(&path)) => {
+                vec![Event::Error {
+                    code: ErrorCode::Refused,
+                    message: "not all of that file is here".into(),
+                }]
+            }
             Command::SaveCapture { path } => {
                 vec![match self.capture.packets().save(Path::new(&path)) {
                     Ok(rows) => Event::Exported { rows },
@@ -170,7 +180,7 @@ impl Engine {
     fn export(&self, query: &Query, separator: char) -> Event {
         let csv = match (&self.runner, &self.guard) {
             (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
-            _ if query.view == View::Packets => Ok(self.capture.packets().csv(query, separator)),
+            _ if query.view == View::Packets => self.capture.packets().csv(query, separator),
             (Some(runner), _) if query.view == View::History => {
                 runner.history_csv(query, separator)
             }

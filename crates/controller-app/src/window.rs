@@ -1,8 +1,8 @@
 //! The main window: toolbar, notices, views and status bar.
 
 use controller_protocol::{
-    AdapterRow, BasicReason, Command, Decision, Event, Exposure, FirewallCommand, FirewallStatus,
-    Level, PortUse, Query, Reach, TopProcess, View,
+    AdapterRow, BasicReason, CaptureCommand, Command, Decision, ErrorCode, Event, Exposure,
+    FirewallCommand, FirewallStatus, Level, PortUse, Query, Reach, TopProcess, View,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Key, Label, Layout, Margin, Modifiers,
@@ -94,6 +94,7 @@ pub enum Action {
     /// Opening this address in the browser.
     Site(String),
     SavePackets,
+    OpenPackets,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
 }
@@ -173,7 +174,30 @@ impl Window {
                 let rows = rows.to_string();
                 Told::Done(lang.t().capture_saved.replace("{rows}", &rows))
             }
+            Some(Event::Error { code, .. }) if *code == ErrorCode::Refused => {
+                Told::Failed(lang.t().capture_would_lose.into())
+            }
             _ => Told::Failed(lang.t().export_failed.into()),
+        };
+    }
+
+    pub fn open_packets(&mut self, ask: Ask, path: String, lang: Lang) {
+        let order = CaptureCommand::Open { path };
+        self.message = match ask(Command::Capture(order)).pop() {
+            Some(Event::Error {
+                code: ErrorCode::BadFormat,
+                ..
+            }) => Told::Failed(lang.t().capture_unreadable.into()),
+            Some(Event::Error { message, .. }) => {
+                Told::Failed(lang.t().capture_unopened.replace("{why}", &message))
+            }
+            _ => {
+                let table = &mut self.tables[View::Packets as usize];
+                self.packets.replaced(table, false);
+                // What was searched for among the others would hide these.
+                self.filter.clear();
+                Told::Nothing
+            }
         };
     }
 
@@ -210,8 +234,8 @@ impl Window {
         let table = &mut self.tables[self.view as usize];
         table.list = settings.list;
         // What has been counted before is still known.
-        table.measured =
-            matches!(self.view, View::Usage | View::History) || status.level != Some(Level::Basic);
+        let known = matches!(self.view, View::Usage | View::History | View::Packets);
+        table.measured = known || status.level != Some(Level::Basic);
         table.can_block = self.firewall.active();
         table.can_limit = status.level == Some(Level::Full) && self.elevated;
         table.missing = match self.view {
@@ -297,10 +321,12 @@ impl Window {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
             let strip = Panel::top("capture").frame(row).show(ui, |ui| {
-                let bar = |ui: &mut Ui| self.packets.bar(ui, &mut *ask, settings.lang);
+                let bar = |ui: &mut Ui| self.packets.bar(ui, &mut *ask, table, settings.lang);
                 ui.horizontal_wrapped(bar).inner
             });
             action = action.or(strip.inner);
+        }
+        if self.view == View::Packets && table.arriving() {
             let id = table.selected().last().and_then(|id| id.parse().ok());
             Panel::bottom("packet")
                 .resizable(true)
@@ -393,7 +419,14 @@ impl Window {
             }
             Some(Chosen::Packets { name, pid }) => {
                 self.go(View::Packets);
+                let table = &mut self.tables[View::Packets as usize];
+                self.packets.choose(None, table);
                 self.filter = format!("{name} {pid}"); // same shortcut
+            }
+            Some(Chosen::Talk { id, name }) => {
+                let table = &mut self.tables[View::Packets as usize];
+                self.packets.follow(id, name, table);
+                self.filter.clear(); // all of it, and not only what was searched for
             }
             Some(Chosen::Folder(path)) => action = Some(Action::Folder(path)),
             Some(Chosen::Decide {
@@ -631,11 +664,14 @@ impl Window {
     ) -> (Option<Action>, Option<Chosen>) {
         let t = settings.lang.t();
         let (mut action, mut asked) = (None, None);
-        let some = matches!(self.view, View::Processes | View::Connections | View::Usage);
+        let some = matches!(
+            self.view,
+            View::Processes | View::Connections | View::Usage | View::Packets
+        );
         let apart = some && ui.available_width() < ONE_ROW;
         ui.horizontal(|ui| {
             if some && !apart {
-                asked = choices(ui, self.view, &mut self.tables[self.view as usize], t);
+                asked = self.choices(ui, t);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -660,11 +696,20 @@ impl Window {
         });
         if apart {
             ui.horizontal(|ui| {
-                asked = choices(ui, self.view, &mut self.tables[self.view as usize], t);
+                asked = self.choices(ui, t);
             });
         }
         settings.list = self.tables[self.view as usize].list;
         (action, asked)
+    }
+
+    fn choices(&mut self, ui: &mut Ui, t: &'static Texts) -> Option<Chosen> {
+        let table = &mut self.tables[self.view as usize];
+        if self.view == View::Packets {
+            self.packets.choices(ui, table, t);
+            return None;
+        }
+        choices(ui, self.view, table, t)
     }
 
     pub fn go(&mut self, view: View) {
@@ -1076,7 +1121,7 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{CaptureCommand, CaptureStatus, ErrorCode, RowState};
+    use controller_protocol::{CaptureStatus, RowState, Traffic};
     use egui_kittest::{
         Harness,
         kittest::{NodeT, Queryable},
@@ -1237,14 +1282,17 @@ mod tests {
         click(&mut harness, "Guardar…");
         assert_eq!(harness.state().actions, [Action::SavePackets]);
 
-        // Clearing leaves nothing of it.
+        // Those that made room for others, and clearing, leave nothing of it.
         let gone = Event::Error {
             code: ErrorCode::NotFound,
             message: String::new(),
         };
         harness.state_mut().fake.no_packet = Some(gone);
-        click(&mut harness, "Vaciar");
+        harness.get_by_label_contains("TCP 60 B").click();
+        harness.run_steps(4);
         harness.get_by_label_contains("ya no se guarda");
+        click(&mut harness, "Vaciar");
+        harness.get_by_label_contains("Elige un paquete");
         // Its program, in its own tab.
         harness.get_by_label_contains("DNS 71 B").click_secondary();
         harness.run_steps(4);
@@ -1271,6 +1319,7 @@ mod tests {
     fn without_npcap_it_says_where_to_get_it() {
         let mut harness = stage(capture(|status| {
             status.available = false;
+            status.unsaved = false;
             status.running = false;
         }));
         click(&mut harness, "Paquetes");
@@ -1279,6 +1328,209 @@ mod tests {
         click(&mut harness, "Abrir npcap.com");
         let site = Action::Site("https://npcap.com/#download".into());
         assert_eq!(harness.state().actions, [site]);
+        // What was captured before, or elsewhere, can still be looked at.
+        click(&mut harness, "Abrir…");
+        assert_eq!(harness.state().actions.last(), Some(&Action::OpenPackets));
+    }
+
+    #[test]
+    fn opening_a_capture_does_not_lose_what_is_not_saved() {
+        let mut harness = stage(capture(|status| {
+            status.running = false;
+            status.unsaved = true;
+        }));
+        click(&mut harness, "Paquetes");
+        click(&mut harness, "Abrir…");
+        harness.get_by_label_contains("no se han guardado");
+        // Enter does no harm.
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        assert!(harness.state().actions.is_empty());
+        assert!(harness.query_by_label("Abrir sin guardarlos").is_none());
+        click(&mut harness, "Abrir…");
+        click(&mut harness, "Abrir sin guardarlos");
+        assert_eq!(harness.state().actions, [Action::OpenPackets]);
+    }
+
+    fn open(harness: &mut Harness<Stage>, path: &str) {
+        let Stage { window, fake, .. } = harness.state_mut();
+        window.open_packets(&mut |command| fake.ask(command), path.into(), Lang::Es);
+        harness.run_steps(4);
+    }
+
+    #[test]
+    fn an_open_capture_says_where_it_comes_from_and_what_is_missing() {
+        let file = |running| {
+            let mut opened = canonical().into_iter().filter_map(|event| match event {
+                Event::Capture(status) if status.file.is_some() => Some(status),
+                _ => None,
+            });
+            let mut status = opened.next().unwrap();
+            status.running = running;
+            let name = "ñ".repeat(60);
+            status.file.as_mut().unwrap().path = format!(r"C:\capturas\{name}.pcapng");
+            Event::Capture(status)
+        };
+        let mut harness = stage(Fake {
+            answers: vec![file(true)],
+            ..Fake::default()
+        });
+        click(&mut harness, "Paquetes");
+        open(&mut harness, "other.pcap");
+        harness.get_by_label("leyendo…");
+        assert!(harness.query_by_label("Capturando paquetes").is_none());
+        assert!(
+            harness
+                .query_by_label_contains("hace falta Npcap")
+                .is_none()
+        );
+        for name in ["Abrir…", "Guardar…"] {
+            let button = harness.get_by_label(name);
+            assert!(button.accesskit_node().is_disabled(), "{name}");
+        }
+        harness.state_mut().fake.answers = vec![file(false)];
+        harness.run_steps(40);
+        for width in [MIN_SIZE[0], USUAL[0]] {
+            harness.set_size(vec2(width, 700.0));
+            harness.run_steps(4);
+            for name in ["ñññ", "solo el principio"] {
+                let rect = harness.get_by_label_contains(name).rect();
+                assert!(rect.right() <= width, "{name} {rect}");
+            }
+        }
+        let why = |code| Event::Error {
+            code,
+            message: "acceso denegado".into(),
+        };
+        for (code, said) in [
+            (ErrorCode::BadFormat, "tiene que ser pcap"),
+            (ErrorCode::Io, "acceso denegado"),
+        ] {
+            harness.state_mut().fake.refusal = Some(why(code));
+            open(&mut harness, "photo.jpg");
+            harness.get_by_label_contains(said);
+        }
+        harness.state_mut().fake.refusal = Some(why(ErrorCode::Refused));
+        let Stage { window, fake, .. } = harness.state_mut();
+        window.save_packets(&mut |command| fake.ask(command), "a".into(), Lang::Es);
+        harness.run_steps(4);
+        harness.get_by_label_contains("Elige otro nombre");
+    }
+
+    #[test]
+    fn a_conversation_is_followed_and_read() {
+        let mut harness = stage(capture(|status| status.running = false));
+        click(&mut harness, "Paquetes");
+        harness.get_by_role(Role::TextInput).focus();
+        harness.get_by_role(Role::TextInput).type_text("dns");
+        harness.run_steps(4);
+        menu(&mut harness, "DNS 71 B", "Seguir la conversación");
+        let query = harness.state().fake.last_query();
+        let Some(Traffic::Conversation(id)) = query.traffic else {
+            panic!("{query:?}");
+        };
+        assert_eq!(query.filter, "", "all of it");
+        let asked = &harness.state().fake.asked;
+        assert!(asked.contains(&Command::Conversation { id }));
+        harness.get_by_label("GET /");
+        harness.get_by_label_contains("Faltan 5 bytes");
+        harness.get_by_label("Sitio: example.com");
+        click(&mut harness, "Bytes");
+        let line = "0000  47 45 54 20 2f 0d 0a                              GET /··";
+        assert!(harness.query_all_by_value(line).next().is_some());
+        // Its packets, one by one, are next to it.
+        click(&mut harness, "Paquete");
+        harness.get_by_label_contains("Elige un paquete");
+        harness.get_by_label_contains("Dejar de seguir").click();
+        harness.run_steps(4);
+        assert_eq!(harness.state().fake.last_query().traffic, None);
+        assert!(harness.query_by_label("Conversación").is_none());
+
+        // Clearing leaves nothing to follow.
+        menu(&mut harness, "DNS 71 B", "Seguir la conversación");
+        click(&mut harness, "Vaciar");
+        assert_eq!(harness.state().fake.last_query().traffic, None);
+    }
+
+    #[test]
+    fn packets_are_added_up() {
+        let mut harness = stage(capture(|status| status.running = false));
+        // Adding them up does not need permissions.
+        let basic = basic(BasicReason::NotElevated).answers;
+        harness.state_mut().fake.answers.extend(basic);
+        harness.run_steps(80);
+        click(&mut harness, "Paquetes");
+        click(&mut harness, "Protocolos");
+        assert!(harness.query_by_label("Con quién").is_none());
+        harness.get_by_label_contains("ARP");
+        harness.get_by_label("Recibido");
+        // There is no packet to look into.
+        assert!(
+            harness
+                .query_by_label_contains("Elige un paquete")
+                .is_none()
+        );
+        click(&mut harness, "Conversaciones");
+        harness.get_by_label_contains("Con quién");
+        let query = harness.state().fake.last_query();
+        assert_eq!(query.traffic, Some(Traffic::Conversations));
+        assert_eq!(
+            query.sort.unwrap().column,
+            controller_protocol::Column::Total
+        );
+        click(&mut harness, "Exportar a CSV");
+        let Some(Action::Export(query)) = harness.state().actions.last() else {
+            panic!();
+        };
+        assert_eq!(query.traffic, Some(Traffic::Conversations));
+        // With the keyboard, like opening any other row.
+        harness.get_by_label_contains("1.2.3.4:80").click();
+        harness.run_steps(4);
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        let query = harness.state().fake.last_query();
+        assert!(matches!(query.traffic, Some(Traffic::Conversation(_))));
+        harness.get_by_label("Dejar de seguir chrome.exe con 1.2.3.4:80");
+        click(&mut harness, "Conversaciones");
+        harness.run_steps(40); // or it would be the third click
+        for _ in 0..2 {
+            harness.get_by_label_contains("1.2.3.4:80").click();
+            harness.run_steps(4);
+        }
+        harness.get_by_label("Dejar de seguir chrome.exe con 1.2.3.4:80");
+        // From a program, its packets, and not what they add up to.
+        click(&mut harness, "Programas");
+        harness.state_mut().fake.answers.clear();
+        harness.run_steps(80);
+        click(&mut harness, "Procesos 312");
+        menu(&mut harness, "chrome.exe 1,5", "Ver sus paquetes");
+        assert_eq!(harness.state().fake.last_query().traffic, None);
+    }
+
+    #[test]
+    fn packets_fit_in_the_smallest_window() {
+        for lang in [Lang::Es, Lang::En] {
+            let mut harness = stage(capture(|status| status.running = false));
+            harness.state_mut().settings.lang = lang;
+            harness.state_mut().window.view = View::Packets;
+            narrow(&mut harness);
+            let t = lang.t();
+            menu(&mut harness, "DNS 71 B", t.talk_follow);
+            let names = [t.traffic_protocols, t.export, t.capture_open, t.talk_copy];
+            for name in names {
+                let rect = harness.get_by_label(name).rect();
+                assert!(rect.right() <= MIN_SIZE[0], "{name} {rect}");
+            }
+            let leave = t.talk_leave.split('{').next().unwrap();
+            let tag = harness.get_by_label_contains(leave).rect();
+            assert!(tag.right() <= MIN_SIZE[0] && tag.width() > 80.0, "{tag}");
+            harness.set_size(vec2(960.0, 700.0));
+            harness.run_steps(4);
+            let tag = harness.get_by_label_contains(leave).rect();
+            let search = harness.get_by_label(t.search).rect();
+            let apart = tag.top() > search.bottom() || tag.right() < search.left();
+            assert!(search.width() > 120.0 && apart, "{tag} {search}");
+        }
     }
 
     #[test]

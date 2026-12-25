@@ -63,6 +63,7 @@ fn a_million_events_and_a_hundred_queries() {
         active: false,
         reach: None,
         past: None,
+        traffic: None,
         offset: 0,
         limit: 50,
     };
@@ -123,6 +124,7 @@ fn a_full_memory_of_packets() {
         active: false,
         reach: None,
         past: None,
+        traffic: None,
         offset: 0,
         limit: 50,
     };
@@ -211,6 +213,7 @@ fn a_year_of_history() {
         active: false,
         reach: None,
         past: Some(past),
+        traffic: None,
         offset: 0,
         limit: 50,
     };

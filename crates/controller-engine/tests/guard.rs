@@ -165,6 +165,7 @@ fn query() -> Query {
         active: false,
         reach: None,
         past: None,
+        traffic: None,
         offset: 0,
         limit: 50,
     }

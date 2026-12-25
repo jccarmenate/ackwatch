@@ -1,6 +1,6 @@
 //! What programs say to each other. Here running out of bytes is normal: the rest comes in
 //! another packet.
-//! shortcut: each packet is read on its own, join them when following a whole conversation.
+//! shortcut: each packet is read on its own; only the site of a TLS conversation is read joined.
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
@@ -144,7 +144,7 @@ impl Reading<'_> {
         None
     }
 
-    fn tls(&mut self, start: usize) {
+    pub(crate) fn tls(&mut self, start: usize) {
         self.layer("TLS", start..self.data.len());
         let mut parts: Vec<String> = Vec::new();
         let mut at = start;

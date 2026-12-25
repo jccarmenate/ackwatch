@@ -1,6 +1,8 @@
 //! A fake engine for the tests: it answers with the protocol's canonical messages.
 
-use controller_protocol::{Column, Command, ErrorCode, Event, ProcessKey, View};
+use controller_protocol::{
+    CaptureCommand, Column, Command, ErrorCode, Event, ProcessKey, Traffic, View,
+};
 
 #[derive(Default)]
 pub struct Fake {
@@ -14,7 +16,7 @@ pub struct Fake {
     pub no_history: bool,
     /// What it answers when asked for a packet.
     pub no_packet: Option<Event>,
-    /// What it answers to any firewall command and to any quota.
+    /// What it answers to any firewall command, to any quota, and to opening or saving packets.
     pub refusal: Option<Event>,
 }
 
@@ -45,7 +47,9 @@ impl Fake {
             | Command::SetQuota { .. }
             | Command::Ignore { .. }
             | Command::KeepHistory { .. }
-            | Command::ClearHistory,
+            | Command::ClearHistory
+            | Command::Capture(CaptureCommand::Open { .. })
+            | Command::SaveCapture { .. },
             Some(refusal),
         ) = (&command, &self.refusal)
         {
@@ -69,6 +73,7 @@ impl Fake {
             Command::PortCheck { .. } => matches!(event, Event::PortCheck { .. }),
             Command::CaptureStatus | Command::Capture(_) => matches!(event, Event::Capture(_)),
             Command::Packet { .. } => matches!(event, Event::Packet { .. }),
+            Command::Conversation { .. } => matches!(event, Event::Conversation { .. }),
             Command::SaveCapture { .. } => matches!(event, Event::Exported { .. }),
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),
@@ -77,7 +82,12 @@ impl Fake {
                 View::Processes => matches!(event, Event::ProcessRows { .. }),
                 View::Connections => matches!(event, Event::ConnectionRows { .. }),
                 View::Ports => matches!(event, Event::PortRows { .. }),
-                View::Packets => matches!(event, Event::PacketRows { .. }),
+                View::Packets => match query.traffic {
+                    None | Some(Traffic::Conversation(_)) => {
+                        matches!(event, Event::PacketRows { .. })
+                    }
+                    Some(_) => matches!(event, Event::TrafficRows { .. }),
+                },
                 View::Usage => matches!(event, Event::UsageRows { .. }),
                 View::History => matches!(event, Event::HistoryRows { .. }),
                 View::Firewall => matches!(event, Event::FirewallRows { .. }),

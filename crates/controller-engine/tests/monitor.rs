@@ -92,6 +92,7 @@ fn query(view: View) -> Query {
         active: false,
         reach: None,
         past: None,
+        traffic: None,
         offset: 0,
         limit: 50,
     }
@@ -904,6 +905,7 @@ fn quotas_are_only_set_while_measuring_and_with_sense() {
 fn past(days: u32, back: u32, by: By) -> Query {
     Query {
         past: Some(Past { days, back, by }),
+        traffic: None,
         ..query(View::History)
     }
 }
@@ -1847,4 +1849,75 @@ fn svchost_is_known_by_its_services() {
     );
     let (csv, _) = monitor.csv(&query, ',', 1_500).unwrap();
     assert!(csv.contains("\nDNS Client (svchost.exe),"), "{csv}");
+}
+
+#[test]
+fn opens_a_file_instead_of_what_there_was() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let start = CaptureCommand::Start {
+        adapter: "wifi".into(),
+    };
+    capture(&mut engine, start.clone());
+    let some = |event: &Event| matches!(event, Event::Capture(status) if status.packets > 2);
+    wait_for(&mut engine, &Command::CaptureStatus, some);
+    let taken = capture(&mut engine, CaptureCommand::Stop);
+    assert!(taken.unsaved);
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    let open = |name: &str| CaptureCommand::Open { path: path(name) };
+    let whole = path("whole.pcapng");
+    let saved = engine.handle(Command::SaveCapture {
+        path: whole.clone(),
+    });
+    let rows = taken.packets;
+    assert_eq!(saved, [Event::Exported { rows }]);
+    let bytes = std::fs::read(&whole).unwrap();
+    std::fs::write(path("cut.pcapng"), &bytes[..bytes.len() - 10]).unwrap();
+    std::fs::write(path("other.pcapng"), "hello world").unwrap();
+
+    // What cannot be opened takes nothing away.
+    for (name, expected) in [
+        ("other.pcapng", ErrorCode::BadFormat),
+        ("missing.pcapng", ErrorCode::NotFound),
+    ] {
+        let answer = engine.handle(Command::Capture(open(name))).remove(0);
+        assert!(matches!(answer, Event::Error { code, .. } if code == expected));
+        let status = capture(&mut engine, CaptureCommand::Stop);
+        assert_eq!((status.packets, status.file), (rows, None));
+    }
+
+    let read = |engine: &mut Engine, name: &str| {
+        capture(engine, open(name));
+        let done = |event: &Event| matches!(event, Event::Capture(status) if !status.running);
+        wait_for(engine, &Command::CaptureStatus, done);
+        let status = capture(engine, CaptureCommand::Stop);
+        (status.packets, status.file.unwrap().short, status.unsaved)
+    };
+    assert_eq!(read(&mut engine, "whole.pcapng"), (rows, None, false));
+    let short = Some(Short::Damaged);
+    assert_eq!(read(&mut engine, "cut.pcapng"), (rows - 1, short, false));
+    // Over itself, what could not be read would be lost.
+    let over = Command::SaveCapture {
+        path: path("cut.pcapng"),
+    };
+    let refused = engine.handle(over).remove(0);
+    let code = match refused {
+        Event::Error { code, .. } => code,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(code, ErrorCode::Refused);
+    let left = std::fs::read(path("cut.pcapng")).unwrap();
+    assert_eq!(left.len(), bytes.len() - 10);
+
+    // What is captured now does not mix with it.
+    capture(&mut engine, start);
+    wait_for(&mut engine, &Command::CaptureStatus, some);
+    let status = capture(&mut engine, CaptureCommand::Stop);
+    assert!(status.unsaved && status.file.is_none());
+    let packets = Command::Query(query(View::Packets));
+    let Event::PacketRows { rows, .. } = engine.handle(packets).remove(0) else {
+        panic!()
+    };
+    assert_eq!(rows[0].at_us, 0);
 }

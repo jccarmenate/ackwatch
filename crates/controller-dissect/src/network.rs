@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use crate::{Ports, Reading};
+use crate::{Ports, Reading, Segment};
 
 const IPV4: u16 = 0x0800;
 const IPV6: u16 = 0x86dd;
@@ -236,12 +236,18 @@ impl Reading<'_> {
         self.field("Flags", &flags, at + 13..at + 14);
         self.field("Window", window, at + 14..at + 16);
         self.packet.opens = on(&1) && !on(&4);
+        self.packet.segment = Some(Segment {
+            sequence,
+            answered: on(&4).then_some(answered),
+            opens: on(&1),
+        });
         let ack = match on(&4) {
             true => format!(" ack={answered}"),
             false => String::new(),
         };
         let data = at + header;
         let length = self.data.len() - data;
+        self.packet.payload = data..self.data.len();
         self.packet.info = format!("{flags} seq={sequence}{ack} win={window} len={length}");
         if length > 0 {
             self.over_tcp(ports, data);
@@ -256,6 +262,7 @@ impl Reading<'_> {
         self.array::<8>(at)?;
         self.field("Length", self.u16(at + 4)?, at + 4..at + 6);
         let length = self.data.len() - (at + 8);
+        self.packet.payload = at + 8..self.data.len();
         self.packet.info = format!("len={length}");
         if length > 0 {
             self.over_udp(ports, at + 8);

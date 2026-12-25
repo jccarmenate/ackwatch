@@ -12,7 +12,7 @@ use std::{
 use controller_dissect::{Packet, Ports, dissect};
 use controller_protocol::{
     CaptureStatus, Column, ErrorCode, Event, PacketField, PacketLayer, PacketRow, ProcessKey,
-    Proto, Query,
+    Proto, Query, Traffic, TrafficRow,
 };
 use pcap_file::{
     DataLink, PcapError,
@@ -26,7 +26,9 @@ use pcap_file::{
 };
 
 use crate::{
+    replay::Saved,
     source::RawPacket,
+    talk::Talk,
     view::{self, Cell, Table},
 };
 
@@ -46,7 +48,8 @@ pub type Ends = (Proto, SocketAddr, SocketAddr);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
-    pub key: ProcessKey,
+    /// Without it, it comes from a file: by now its PID may belong to something else.
+    pub key: Option<ProcessKey>,
     pub name: String,
     pub path: Option<String>,
     pub services: Vec<String>,
@@ -65,6 +68,7 @@ pub struct Packets {
     next_flow: u32,
     /// Without a known program, for now.
     pending: Vec<u32>,
+    unsaved: bool,
 }
 
 struct Kept {
@@ -93,6 +97,24 @@ struct Flow {
     packets: u32,
     first_us: u64,
     last_us: u64,
+    /// The first flow of its conversation: within this machine, each side has its own.
+    talk: u32,
+    /// Its local side is not the one that began it.
+    turned: bool,
+    /// So far it has only been asked for.
+    opening: bool,
+    /// The first one it was seen to speak, over TCP or UDP.
+    protocol: &'static str,
+}
+
+/// What is added up together.
+#[derive(PartialEq, Eq, Hash)]
+enum Shared<'a> {
+    Conversation(u32),
+    Program(&'a str),
+    Pid(u32),
+    Protocol(&'static str),
+    Unknown,
 }
 
 impl Default for Packets {
@@ -114,6 +136,7 @@ impl Packets {
             current: HashMap::new(),
             next_flow: 0,
             pending: Vec::new(),
+            unsaved: false,
         }
     }
 
@@ -129,6 +152,43 @@ impl Packets {
     /// `ours` are the addresses of this machine.
     pub fn add(&mut self, raw: RawPacket, link: u32, packet: Packet, ours: &HashSet<IpAddr>) {
         let inbound = packet.source.map(|source| !ours.contains(&source));
+        self.keep(raw, link, packet, inbound);
+        self.unsaved = true;
+        while self.kept.len() > self.room.0 || self.bytes > self.room.1 {
+            self.discard();
+        }
+    }
+
+    /// From a file, which has more after it: when there is no room it is not kept, and it says so.
+    pub fn restore(&mut self, saved: Saved, packet: Packet) -> bool {
+        let bytes = self.bytes + saved.raw.data.len() + OVERHEAD;
+        if self.kept.len() >= self.room.0 || bytes > self.room.1 {
+            return false;
+        }
+        let flow = self.keep(saved.raw, saved.link, packet, saved.inbound);
+        self.pending.clear(); // whose it was cannot be asked now
+        if let Some(id) = flow
+            && self.flows[&id].pid.is_none()
+            && let Some((pid, name)) = saved.comment.as_deref().and_then(owner)
+        {
+            let program = name.map(|name| Program {
+                key: None,
+                name: name.into(),
+                path: None,
+                services: Vec::new(),
+            });
+            self.belongs(id, pid, program);
+        }
+        true
+    }
+
+    fn keep(
+        &mut self,
+        raw: RawPacket,
+        link: u32,
+        packet: Packet,
+        inbound: Option<bool>,
+    ) -> Option<u32> {
         let flow = self.flow(&packet, inbound, raw.ts_us);
         self.first_us.get_or_insert(raw.ts_us);
         let mut kept = Kept {
@@ -152,43 +212,67 @@ impl Packets {
         self.next_id += 1;
         self.bytes += kept.data.len() + OVERHEAD;
         self.kept.push_back(kept);
-        while self.kept.len() > self.room.0 || self.bytes > self.room.1 {
-            self.discard();
-        }
+        flow
     }
 
     fn flow(&mut self, packet: &Packet, inbound: Option<bool>, now_us: u64) -> Option<u32> {
-        let (ports, inbound) = (packet.ports?, inbound?);
+        let ports = packet.ports?;
         let proto = if ports.tcp { Proto::Tcp } else { Proto::Udp };
         let from = SocketAddr::new(packet.source?, ports.source);
         let to = SocketAddr::new(packet.destination?, ports.destination);
-        let ends = match inbound {
-            true => (proto, to, from),
-            false => (proto, from, to),
+        let (there, back) = ((proto, from, to), (proto, to, from));
+        let turned = inbound.unwrap_or_else(|| {
+            // It is not said: as before or, if it is new, who opens it or has the higher port.
+            let known = |ends| self.current.contains_key(ends);
+            let higher = ports.source >= ports.destination;
+            !packet.opens && !known(&there) && (known(&back) || !higher)
+        });
+        let (ends, other) = if turned { (back, there) } else { (there, back) };
+        let current = |ends| {
+            let id = *self.current.get(ends)?;
+            let flow = self.flows.get(&id)?;
+            let quiet = now_us.saturating_sub(flow.last_us) > IDLE_US;
+            // Asked for again without an answer, it is the same one.
+            let same = !quiet && (!packet.opens || flow.opening);
+            same.then_some(id)
         };
-        let current = self.current.get(&ends).copied().filter(|id| {
-            let flow = self.flows.get(id);
-            let quiet = |flow: &Flow| now_us.saturating_sub(flow.last_us) > IDLE_US;
-            !packet.opens && flow.is_some_and(|flow| !quiet(flow))
-        });
-        let id = current.unwrap_or_else(|| {
-            let id = self.next_flow;
-            self.next_flow = id.wrapping_add(1);
-            self.current.insert(ends, id);
-            self.pending.push(id);
-            id
-        });
-        let flow = self.flows.entry(id).or_insert_with(|| Flow {
-            ends,
-            pid: None,
-            program: None,
-            text: String::new(),
-            packets: 0,
-            first_us: now_us,
-            last_us: now_us,
-        });
+        let id = match current(&ends) {
+            Some(id) => id,
+            None => {
+                let id = self.next_flow;
+                self.next_flow = id.wrapping_add(1);
+                let twin = current(&other).filter(|_| !packet.opens);
+                let twin = twin.map(|twin| &self.flows[&twin]);
+                let flow = Flow {
+                    ends,
+                    pid: None,
+                    program: None,
+                    text: String::new(),
+                    packets: 0,
+                    first_us: now_us,
+                    last_us: now_us,
+                    talk: twin.map_or(id, |twin| twin.talk),
+                    turned: twin.is_some_and(|twin| !twin.turned),
+                    opening: true,
+                    protocol: packet.protocol,
+                };
+                self.flows.insert(id, flow);
+                self.current.insert(ends, id);
+                self.pending.push(id);
+                if packet.opens {
+                    // What answered the previous one is not of this one.
+                    self.current.remove(&other);
+                }
+                id
+            }
+        };
+        let flow = self.flows.get_mut(&id)?;
         flow.packets += 1;
         flow.last_us = now_us;
+        flow.opening &= packet.opens;
+        if bare(flow.protocol) {
+            flow.protocol = packet.protocol;
+        }
         Some(id)
     }
 
@@ -242,22 +326,33 @@ impl Packets {
         CaptureStatus {
             packets: self.kept.len() as u32,
             discarded: self.discarded,
+            unsaved: self.unsaved,
             ..CaptureStatus::default()
         }
     }
 
-    /// Always as they arrived: `sort` is not looked at.
+    /// Packets always go as they arrived: only what adds them up can be sorted.
     pub fn query(&self, query: &Query) -> Event {
+        if let Some(by) = sums(query) {
+            return match view::select(&TrafficTable, self.sums(query, by), &unfiltered(query)) {
+                Ok(rows) => Event::TrafficRows {
+                    total: rows.len() as u32,
+                    offset: query.offset,
+                    rows: view::page(&rows, query).to_vec(),
+                },
+                Err(refused) => refused,
+            };
+        }
         let (from, limit) = (query.offset as usize, query.limit as usize);
         let limit = limit.min(view::MAX_PAGE);
-        let (total, rows) = match words(query) {
-            words if words.is_empty() => {
+        let (total, rows) = match view::words(&query.filter) {
+            words if words.is_empty() && query.traffic.is_none() => {
                 let shown = self.kept.iter().skip(from).take(limit);
                 (self.kept.len(), shown.map(|kept| self.row(kept)).collect())
             }
             words => {
                 let (mut total, mut rows) = (0, Vec::new());
-                for kept in self.matching(&words) {
+                for kept in self.matching(&words, query.traffic) {
                     if total >= from && rows.len() < limit {
                         rows.push(self.row(kept));
                     }
@@ -273,8 +368,13 @@ impl Packets {
         }
     }
 
-    fn matching(&self, words: &[String]) -> impl Iterator<Item = &Kept> {
+    fn matching(&self, words: &[String], of: Option<Traffic>) -> impl Iterator<Item = &Kept> {
         self.kept.iter().filter(move |kept| {
+            if let Some(Traffic::Conversation(id)) = of
+                && self.whose(kept).is_none_or(|flow| flow.talk != id)
+            {
+                return false;
+            }
             let found = |word: &String| {
                 let owner = || kept.flow.and_then(|flow| self.flows.get(&flow));
                 kept.text.contains(word) || owner().is_some_and(|flow| flow.text.contains(word))
@@ -283,21 +383,156 @@ impl Packets {
         })
     }
 
-    pub fn csv(&self, query: &Query, separator: char) -> (String, u32) {
-        let items: Vec<_> = self.matching(&words(query)).collect();
-        (
-            view::csv(&PacketTable(self), &items, separator),
-            items.len() as u32,
-        )
+    pub fn csv(&self, query: &Query, separator: char) -> Result<(String, u32), Event> {
+        if let Some(by) = sums(query) {
+            let rows = view::select(&TrafficTable, self.sums(query, by), &unfiltered(query))?;
+            let text = view::csv(&TrafficTable, &rows, separator);
+            return Ok((text, rows.len() as u32));
+        }
+        let words = view::words(&query.filter);
+        let items: Vec<_> = self.matching(&words, query.traffic).collect();
+        let text = view::csv(&PacketTable(self), &items, separator);
+        Ok((text, items.len() as u32))
+    }
+
+    fn whose(&self, kept: &Kept) -> Option<&Flow> {
+        self.flows.get(&kept.flow?)
+    }
+
+    /// Whether it is said by the one that began the conversation.
+    fn sent(kept: &Kept, flow: &Flow) -> bool {
+        let port = kept.ports.map(|ports| ports.source);
+        let from = kept.source.zip(port).map(SocketAddr::from);
+        (from == Some(flow.ends.1)) != flow.turned
+    }
+
+    /// Of the packets the search finds, what each one adds up to.
+    fn sums(&self, query: &Query, by: Traffic) -> Vec<TrafficRow> {
+        let mut rows: Vec<(TrafficRow, u64)> = Vec::new();
+        let mut places = HashMap::new();
+        // What it is about does not depend on what was searched for.
+        let mut spoken = HashMap::new();
+        for flow in self.flows.values().filter(|flow| !bare(flow.protocol)) {
+            let known = spoken.entry(flow.talk).or_insert(flow.protocol);
+            if !flow.turned {
+                *known = flow.protocol;
+            }
+        }
+        for kept in self.matching(&view::words(&query.filter), None) {
+            let flow = self.whose(kept);
+            let named = flow.and_then(|flow| flow.program.as_ref());
+            let pid = flow.and_then(|flow| flow.pid);
+            let spoken = flow.and_then(|flow| spoken.get(&flow.talk));
+            let protocol = spoken.copied().unwrap_or(kept.protocol);
+            let shared = match (by, flow) {
+                (Traffic::Protocols, _) => Shared::Protocol(protocol),
+                (Traffic::Applications, _) => match (named, pid) {
+                    (Some(program), _) => Shared::Program(&program.name),
+                    (None, Some(pid)) => Shared::Pid(pid),
+                    (None, None) => Shared::Unknown,
+                },
+                (_, Some(flow)) => Shared::Conversation(flow.talk),
+                // Without ports there is no conversation.
+                (_, None) => continue,
+            };
+            let at = self.at_us(kept);
+            let place = *places.entry(shared).or_insert_with(|| {
+                rows.push((self.sum(protocol, flow, by), at));
+                rows.len() - 1
+            });
+            let (row, first) = &mut rows[place];
+            row.packets += 1;
+            let bytes = u64::from(kept.orig_len);
+            row.bytes += bytes;
+            let sent = match (by, flow) {
+                (Traffic::Conversations, Some(flow)) => Some(Self::sent(kept, flow)),
+                // shortcut: within this machine all of it is sent, by whoever sends it; count it
+                // for the one that receives it too if that is missed.
+                (_, flow) => kept
+                    .inbound
+                    .map(|inbound| !inbound)
+                    .or(flow.map(|flow| Self::sent(kept, flow))),
+            };
+            match sent {
+                Some(true) => row.up_bytes += bytes,
+                Some(false) => row.down_bytes += bytes,
+                None => {}
+            }
+            // They may come slightly out of order.
+            let last = (*first + row.duration_us).max(at);
+            *first = at.min(*first);
+            row.duration_us = last - *first;
+        }
+        rows.into_iter().map(|(row, _)| row).collect()
+    }
+
+    /// Still with nothing in it.
+    fn sum(&self, protocol: &str, flow: Option<&Flow>, by: Traffic) -> TrafficRow {
+        let talk = flow.filter(|_| by == Traffic::Conversations);
+        // Of the one that began.
+        let owner = flow.filter(|flow| match by {
+            Traffic::Protocols => false,
+            Traffic::Applications => true,
+            _ => !flow.turned,
+        });
+        let program = owner.and_then(|flow| flow.program.as_ref());
+        let ends = talk.map(|flow| match flow.turned {
+            true => (flow.ends.2, flow.ends.1),
+            false => (flow.ends.1, flow.ends.2),
+        });
+        // A program may be many processes.
+        let alone = talk.is_some() || program.is_none();
+        TrafficRow {
+            conversation: talk.map(|flow| flow.talk),
+            pid: owner.and_then(|flow| flow.pid).filter(|_| alone),
+            process_name: program.map(|program| program.name.clone()),
+            path: program.and_then(|program| program.path.clone()),
+            services: match (talk, program) {
+                (Some(_), Some(program)) => program.services.clone(),
+                _ => Vec::new(),
+            },
+            local: ends.map(|(local, _)| local.to_string()),
+            remote: ends.map(|(_, remote)| remote.to_string()),
+            protocol: match by {
+                Traffic::Applications => String::new(),
+                _ => protocol.into(),
+            },
+            packets: 0,
+            down_bytes: 0,
+            up_bytes: 0,
+            bytes: 0,
+            duration_us: 0,
+        }
+    }
+
+    pub fn conversation(&self, id: u32) -> Event {
+        let (mut talk, mut any) = (Talk::default(), false);
+        for kept in self.matching(&[], Some(Traffic::Conversation(id))) {
+            let Some(flow) = self.whose(kept) else {
+                continue;
+            };
+            any = true;
+            let packet = dissect(kept.link, &kept.data);
+            if !talk.add(Self::sent(kept, flow), &packet, &kept.data) {
+                break;
+            }
+        }
+        match any {
+            true => talk.end(),
+            false => Event::Error {
+                code: ErrorCode::NotFound,
+                message: "the conversation is no longer kept".into(),
+            },
+        }
     }
 
     fn row(&self, kept: &Kept) -> PacketRow {
-        let flow = kept.flow.and_then(|flow| self.flows.get(&flow));
+        let flow = self.whose(kept);
         let program = flow.and_then(|flow| flow.program.as_ref());
         PacketRow {
             id: kept.id,
             at_us: self.at_us(kept),
-            process: program.map(|program| program.key),
+            process: program.and_then(|program| program.key),
             pid: flow.and_then(|flow| flow.pid),
             process_name: program.map(|program| program.name.clone()),
             path: program.and_then(|program| program.path.clone()),
@@ -308,6 +543,7 @@ impl Packets {
             destination: kept.destination(),
             bytes: kept.orig_len,
             info: kept.info.clone(),
+            conversation: flow.map(|flow| flow.talk),
         }
     }
 
@@ -349,8 +585,9 @@ impl Packets {
         }
     }
 
-    /// In pcapng, with the program of each packet in its comment. How many there were.
-    pub fn save(&self, path: &Path) -> io::Result<u32> {
+    /// In pcapng, with the direction of each packet, and its program in the comment. How many there
+    /// were.
+    pub fn save(&mut self, path: &Path) -> io::Result<u32> {
         let failed = |error: PcapError| match error {
             PcapError::IoError(error) => error,
             error => io::Error::other(error),
@@ -365,26 +602,31 @@ impl Packets {
                 let block = InterfaceDescriptionBlock::new(DataLink::from(kept.link), 0);
                 writer.write_pcapng_block(block).map_err(failed)?;
             }
-            let flow = kept.flow.and_then(|flow| self.flows.get(&flow));
+            let flow = self.whose(kept);
             let owner = flow.and_then(|flow| Some((flow.pid?, flow.program.as_ref())));
             let comment = owner.map(|(pid, program)| match program {
                 Some(program) => format!("{} ({pid})", program.name),
                 None => format!("PID {pid}"),
             });
-            let block = EnhancedPacketBlock {
-                interface_id: interface as u32,
-                // pcap-file 2 writes the nanoseconds as if they were the file's microseconds.
-                timestamp: Duration::from_nanos(kept.ts_us),
-                original_len: kept.orig_len,
-                data: (&kept.data).into(),
-                options: comment
-                    .map(|comment| EnhancedPacketOption::Comment(comment.into()))
-                    .into_iter()
-                    .collect(),
-            };
+            let block =
+                EnhancedPacketBlock {
+                    interface_id: interface as u32,
+                    // pcap-file 2 writes the nanoseconds as if they were the file's microseconds.
+                    timestamp: Duration::from_nanos(kept.ts_us),
+                    original_len: kept.orig_len,
+                    data: (&kept.data).into(),
+                    options: comment
+                        .map(|comment| EnhancedPacketOption::Comment(comment.into()))
+                        .into_iter()
+                        .chain(kept.inbound.map(|inbound| {
+                            EnhancedPacketOption::Flags(if inbound { 1 } else { 2 })
+                        }))
+                        .collect(),
+                };
             writer.write_pcapng_block(block).map_err(failed)?;
         }
         writer.into_inner().flush()?;
+        self.unsaved = false;
         Ok(self.kept.len() as u32)
     }
 }
@@ -407,9 +649,76 @@ fn end(address: Option<IpAddr>, port: Option<u16>) -> Option<String> {
     })
 }
 
-fn words(query: &Query) -> Vec<String> {
-    let words = query.filter.split_whitespace();
-    words.map(str::to_lowercase).collect()
+/// What `save` writes in the comment. Anyone can write there: what does not look like it is not taken.
+fn owner(comment: &str) -> Option<(u32, Option<&str>)> {
+    if let Some(pid) = comment.strip_prefix("PID ") {
+        return Some((pid.parse().ok()?, None));
+    }
+    let (name, pid) = comment.strip_suffix(')')?.rsplit_once(" (")?;
+    let program = name == "System" || name.to_lowercase().ends_with(".exe");
+    let sane = name.len() < 260 && !name.contains(char::is_control);
+    (program && sane).then_some((pid.parse().ok()?, Some(name)))
+}
+
+/// Only what carries it, and not what is said.
+fn bare(protocol: &str) -> bool {
+    matches!(protocol, "TCP" | "UDP")
+}
+
+fn sums(query: &Query) -> Option<Traffic> {
+    let one = |by: &Traffic| matches!(by, Traffic::Conversation(_));
+    query.traffic.filter(|by| !one(by))
+}
+
+/// The search is done packet by packet, before adding them up.
+fn unfiltered(query: &Query) -> Query {
+    Query {
+        filter: String::new(),
+        ..query.clone()
+    }
+}
+
+struct TrafficTable;
+
+impl Table for TrafficTable {
+    type Item = TrafficRow;
+    const COLUMNS: &'static [Column] = &[
+        Column::Name,
+        Column::Pid,
+        Column::Local,
+        Column::Remote,
+        Column::Proto,
+        Column::Packets,
+        Column::DownBytes,
+        Column::UpBytes,
+        Column::Total,
+        Column::Duration,
+    ];
+
+    fn cell(&self, row: &TrafficRow, column: Column) -> Option<Cell> {
+        let end = |end: &Option<String>| Some(Cell::Address(end.as_ref()?.parse().ok()?));
+        Some(match column {
+            Column::Name => Cell::text(row.process_name.as_ref()?),
+            Column::Pid => Cell::Number(row.pid?.into()),
+            Column::Local => end(&row.local)?,
+            Column::Remote => end(&row.remote)?,
+            Column::Proto => Cell::text(Some(&*row.protocol).filter(|name| !name.is_empty())?),
+            Column::Packets => Cell::Number(row.packets.into()),
+            Column::DownBytes => Cell::Number(row.down_bytes),
+            Column::UpBytes => Cell::Number(row.up_bytes),
+            Column::Total => Cell::Number(row.bytes),
+            Column::Duration => Cell::Number(row.duration_us),
+            _ => return None,
+        })
+    }
+
+    fn haystack(&self, _: &TrafficRow) -> String {
+        String::new()
+    }
+
+    fn tie(&self, row: &TrafficRow) -> u64 {
+        row.conversation.unwrap_or(0).into()
+    }
 }
 
 struct PacketTable<'a>(&'a Packets);

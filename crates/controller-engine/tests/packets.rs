@@ -3,7 +3,7 @@ use std::{collections::HashSet, net::IpAddr, path::Path};
 use controller_dissect::{RAW_IP, dissect};
 use controller_engine::{
     packets::{Packets, Program},
-    replay::PcapFileSource,
+    replay::{PcapFileSource, Saved},
     source::{PacketSource, RawPacket},
 };
 use controller_protocol::*;
@@ -11,18 +11,94 @@ use controller_protocol::*;
 const SYN: u8 = 0x02;
 const ACK: u8 = 0x10;
 
+const OURS: [u8; 4] = [192, 168, 1, 10];
+const THEIRS: [u8; 4] = [1, 2, 3, 4];
+
 /// Between 192.168.1.10, which is this machine, and 1.2.3.4:443.
 fn tcp(port: u16, flags: u8, inbound: bool) -> Vec<u8> {
-    let mut data = vec![0x45, 0, 0, 40, 0, 0, 0, 0, 64, 6, 0, 0];
-    let (ours, theirs) = ([192, 168, 1, 10], [1, 2, 3, 4]);
-    let (port, web) = (port.to_be_bytes(), 443_u16.to_be_bytes());
-    let ends = match inbound {
-        true => [theirs, ours].concat().into_iter().chain(web).chain(port),
-        false => [ours, theirs].concat().into_iter().chain(port).chain(web),
-    };
-    data.extend(ends);
-    data.extend([0, 0, 0, 5, 0, 0, 0, 9, 0x50, flags, 0x10, 0, 0, 0, 0, 0]);
+    match inbound {
+        true => piece((THEIRS, 443), (OURS, port), flags, (5, 9), b""),
+        false => piece((OURS, port), (THEIRS, 443), flags, (5, 9), b""),
+    }
+}
+
+type End = ([u8; 4], u16);
+
+fn piece(from: End, to: End, flags: u8, numbers: (u32, u32), said: &[u8]) -> Vec<u8> {
+    let length = 40 + said.len() as u16;
+    let mut data = vec![0x45, 0];
+    data.extend(length.to_be_bytes());
+    data.extend([0, 0, 0, 0, 64, 6, 0, 0]);
+    data.extend([from.0, to.0].concat());
+    data.extend([from.1.to_be_bytes(), to.1.to_be_bytes()].concat());
+    data.extend([numbers.0.to_be_bytes(), numbers.1.to_be_bytes()].concat());
+    data.extend([0x50, flags, 0x10, 0, 0, 0, 0, 0]);
+    data.extend(said);
     data
+}
+
+fn datagram(from: End, to: End, said: &[u8]) -> Vec<u8> {
+    let length = 28 + said.len() as u16;
+    let mut data = vec![0x45, 0];
+    data.extend(length.to_be_bytes());
+    data.extend([0, 0, 0, 0, 64, 17, 0, 0]);
+    data.extend([from.0, to.0].concat());
+    data.extend([from.1.to_be_bytes(), to.1.to_be_bytes()].concat());
+    data.extend((length - 20).to_be_bytes());
+    data.extend([0, 0]);
+    data.extend(said);
+    data
+}
+
+const PROGRAM: End = (OURS, 50_000);
+const WEB: End = (THEIRS, 80);
+
+/// What each side said, and how much is missing before each part.
+fn talk(packets: &Packets, id: u32) -> (Vec<(bool, u64, String)>, Option<Sealed>) {
+    match packets.conversation(id) {
+        Event::Conversation {
+            parts,
+            sealed,
+            more: false,
+        } => {
+            let said = |part: TalkPart| {
+                let text = String::from_utf8_lossy(&part.data).into_owned();
+                (part.sent, part.missing, text)
+            };
+            (parts.into_iter().map(said).collect(), sealed)
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+fn sums(packets: &Packets, by: Traffic, filter: &str) -> Vec<TrafficRow> {
+    let query = Query {
+        traffic: Some(by),
+        ..query(filter)
+    };
+    match packets.query(&query) {
+        Event::TrafficRows { total, rows, .. } => {
+            assert_eq!(total as usize, rows.len());
+            rows
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// From a file, without saying which way it goes.
+fn restore(packets: &mut Packets, ts_us: u64, data: Vec<u8>, comment: Option<&str>) -> bool {
+    let read = dissect(RAW_IP, &data);
+    let saved = Saved {
+        raw: RawPacket {
+            ts_us,
+            orig_len: data.len() as u32,
+            data,
+        },
+        link: RAW_IP,
+        inbound: None,
+        comment: comment.map(String::from),
+    };
+    packets.restore(saved, read)
 }
 
 fn add(packets: &mut Packets, ts_us: u64, data: Vec<u8>) {
@@ -39,7 +115,7 @@ fn add(packets: &mut Packets, ts_us: u64, data: Vec<u8>) {
 
 fn program(pid: u32, name: &str) -> Program {
     Program {
-        key: ProcessKey { pid, started_ms: 1 },
+        key: Some(ProcessKey { pid, started_ms: 1 }),
         name: name.into(),
         path: None,
         services: vec![],
@@ -55,6 +131,7 @@ fn query(filter: &str) -> Query {
         active: false,
         reach: None,
         past: None,
+        traffic: None,
         offset: 0,
         limit: 50,
     }
@@ -215,7 +292,7 @@ fn what_a_packet_says() {
 
 #[test]
 fn saved_with_the_program_in_the_comment() {
-    let packets = sample();
+    let mut packets = sample();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("José.pcapng");
     assert_eq!(packets.save(&path).unwrap(), 3);
@@ -233,7 +310,7 @@ fn saved_with_the_program_in_the_comment() {
 
 #[test]
 fn as_a_table() {
-    let (csv, count) = sample().csv(&query("chrome"), ';');
+    let (csv, count) = sample().csv(&query("chrome"), ';').unwrap();
     assert_eq!(count, 2);
     let lines: Vec<_> = csv.trim_start_matches('\u{feff}').lines().collect();
     assert_eq!(
@@ -244,4 +321,441 @@ fn as_a_table() {
         lines[2],
         "0.000250;Chrome.exe;10;in;1.2.3.4:443;192.168.1.10:50000;TCP;40;SYN ACK seq=5 ack=9 win=4096 len=0"
     );
+}
+
+#[test]
+fn a_conversation_is_put_back_together() {
+    let mut packets = Packets::default();
+    let mut now = 0;
+    let mut say = |sent: bool, flags, numbers, said: &[u8]| {
+        now += 10;
+        let data = match sent {
+            true => piece(PROGRAM, WEB, flags, numbers, said),
+            false => piece(WEB, PROGRAM, flags, numbers, said),
+        };
+        add(&mut packets, now, data);
+    };
+    // The numbers go round in the middle of it.
+    let (here, there) = (u32::MAX - 2, 700);
+    say(true, SYN, (here, 0), b"");
+    say(true, SYN, (here, 0), b"");
+    say(false, SYN | ACK, (there, here.wrapping_add(1)), b"");
+    say(true, ACK, (here.wrapping_add(1), there + 1), b"GET /");
+    say(true, ACK, (here.wrapping_add(6), there + 1), b" now");
+    say(true, ACK, (here.wrapping_add(1), there + 1), b"GET /"); // again
+    say(false, ACK, (there + 4, here.wrapping_add(10)), b"lo "); // before its turn
+    say(false, ACK, (there + 1, here.wrapping_add(10)), b"hel");
+    say(false, ACK, (there + 1, here.wrapping_add(10)), b"hello you"); // again, and more
+    // Four that nobody saw, but the other side has them.
+    say(false, ACK, (there + 14, here.wrapping_add(10)), b"end");
+    say(true, ACK, (here.wrapping_add(10), there + 17), b"bye");
+    add(
+        &mut packets,
+        500,
+        piece((OURS, 50_001), WEB, SYN, (1, 0), b""),
+    );
+
+    let (_, all) = rows(&packets, &query(""));
+    let id = all[0].conversation.unwrap();
+    let (said, sealed) = talk(&packets, id);
+    let part = |sent, missing, text: &str| (sent, missing, text.to_string());
+    let expected = [
+        part(true, 0, "GET / now"),
+        part(false, 0, "hello you"),
+        part(false, 4, "end"),
+        part(true, 0, "bye"),
+    ];
+    assert_eq!(said, expected);
+    assert_eq!(sealed, None);
+
+    let only = Query {
+        traffic: Some(Traffic::Conversation(id)),
+        ..query("")
+    };
+    assert_eq!(rows(&packets, &only).0, 11);
+    let gone = packets.conversation(99);
+    assert!(matches!(gone, Event::Error { .. }), "{gone:?}");
+}
+
+#[test]
+fn what_is_missing_at_the_end_is_also_said() {
+    let mut packets = Packets::default();
+    add(&mut packets, 1, piece(PROGRAM, WEB, ACK, (1, 1), b"a"));
+    add(&mut packets, 2, piece(PROGRAM, WEB, ACK, (12, 1), b"b"));
+    let (said, _) = talk(&packets, 0);
+    assert_eq!(said, [(true, 0, "a".into()), (true, 10, "b".into())]);
+}
+
+#[test]
+fn from_where_it_is_encrypted_and_with_whom() {
+    // A hello that takes two packets, with the site in the second one, after asking a proxy.
+    let site = b"example.com";
+    let mut hello = vec![3, 3];
+    hello.extend([7; 32]);
+    hello.extend([0, 0, 2, 0x13, 1, 1, 0]);
+    let mut asked = vec![0, 0, 0, 16, 0, 14, 0, 0, 11];
+    asked.extend(site);
+    let mut extensions = vec![0, 0xff, 0, 200];
+    extensions.extend([0; 200]);
+    extensions.extend(asked);
+    hello.extend((extensions.len() as u16).to_be_bytes());
+    hello.extend(extensions);
+    let mut record = vec![1, 0];
+    record.extend((hello.len() as u16).to_be_bytes());
+    record.extend(hello);
+    let mut said = vec![22, 3, 1];
+    said.extend((record.len() as u16).to_be_bytes());
+    said.extend(record);
+    let (first, second) = said.split_at(100);
+
+    let mut packets = Packets::default();
+    let proxy = (THEIRS, 8080);
+    let start = b"CONNECT example.com:443 HTTP/1.1\r\n\r\n";
+    let at = 1 + start.len() as u32;
+    add(&mut packets, 1, piece(PROGRAM, proxy, ACK, (1, 1), start));
+    add(&mut packets, 2, piece(PROGRAM, proxy, ACK, (at, 1), first));
+    add(
+        &mut packets,
+        3,
+        piece(PROGRAM, proxy, ACK, (at + 100, 1), second),
+    );
+    add(
+        &mut packets,
+        4,
+        piece(proxy, PROGRAM, ACK, (1, at), &[23, 3, 3, 0, 1, 9]),
+    );
+    let (said, sealed) = talk(&packets, 0);
+    assert_eq!((said.len(), said[0].2.as_bytes()), (3, &start[..]));
+    let expected = Sealed {
+        from: 1,
+        protocol: "TLS".into(),
+        host: Some("example.com".into()),
+    };
+    assert_eq!(sealed, Some(expected));
+}
+
+#[test]
+fn a_long_conversation_is_cut() {
+    let mut packets = Packets::default();
+    let long = vec![b'a'; 60_000];
+    for n in 0..20 {
+        add(
+            &mut packets,
+            n.into(),
+            piece(PROGRAM, WEB, ACK, (1 + n * 60_000, 1), &long),
+        );
+    }
+    let Event::Conversation { parts, more, .. } = packets.conversation(0) else {
+        panic!()
+    };
+    assert_eq!((parts.len(), parts[0].data.len(), more), (1, 1 << 20, true));
+}
+
+#[test]
+fn within_this_machine_both_sides_are_one_conversation() {
+    let mut packets = Packets::default();
+    let (one, other) = ((OURS, 50_000), (OURS, 3000));
+    add(&mut packets, 1, piece(one, other, SYN, (1, 0), b""));
+    add(&mut packets, 2, piece(other, one, SYN | ACK, (1, 2), b""));
+    add(&mut packets, 3, piece(one, other, ACK, (2, 2), b"ping"));
+    add(&mut packets, 4, piece(other, one, ACK, (2, 6), b"pong"));
+    for (flow, _, _) in packets.pending() {
+        let name = ["client.exe", "server.exe"][flow as usize];
+        packets.belongs(flow, 10 + flow, Some(program(10 + flow, name)));
+    }
+    let (said, _) = talk(&packets, 0);
+    assert_eq!(said, [(true, 0, "ping".into()), (false, 0, "pong".into())]);
+    let rows = sums(&packets, Traffic::Conversations, "");
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row.process_name.as_deref(), Some("client.exe"));
+    assert_eq!(row.remote.as_deref(), Some("192.168.1.10:3000"));
+    assert_eq!((row.packets, row.up_bytes, row.down_bytes), (4, 84, 84));
+    // Opened again, it is another one, and so is what answers.
+    add(&mut packets, 5, piece(one, other, SYN, (90, 0), b""));
+    add(&mut packets, 6, piece(other, one, SYN | ACK, (1, 91), b""));
+    let rows = sums(&packets, Traffic::Conversations, "");
+    let counts: Vec<_> = rows.iter().map(|row| row.packets).collect();
+    assert_eq!(counts, [4, 2]);
+}
+
+/// The ones that only confirm, and those with the rest of what one began, are of it too.
+#[test]
+fn every_packet_is_of_the_protocol_of_its_conversation() {
+    let mut packets = Packets::default();
+    let get = b"GET / HTTP/1.1\r\n\r\n";
+    add(&mut packets, 1, piece(PROGRAM, WEB, SYN, (0, 0), b""));
+    add(&mut packets, 2, piece(PROGRAM, WEB, ACK, (1, 1), get));
+    add(
+        &mut packets,
+        3,
+        piece(WEB, PROGRAM, ACK, (1, 19), b"the rest"),
+    );
+    let other = (OURS, 50_009);
+    add(&mut packets, 4, piece(other, WEB, SYN, (0, 0), b""));
+    let rows = sums(&packets, Traffic::Protocols, "");
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (&*row.protocol, row.packets))
+        .collect();
+    assert_eq!(seen, [("HTTP", 3), ("TCP", 1)]);
+    let rows = sums(&packets, Traffic::Conversations, "");
+    let seen: Vec<_> = rows.iter().map(|row| &*row.protocol).collect();
+    assert_eq!(seen, ["HTTP", "TCP"]);
+}
+
+#[test]
+fn how_it_adds_up() {
+    let mut packets = sample();
+    let dns = datagram((OURS, 50_002), (THEIRS, 53), &[0; 12]);
+    add(&mut packets, 3_000_000, dns);
+    let arp = [&[0, 1, 8, 0, 6, 4, 0, 1][..], &[0; 20]].concat();
+    let frame = [&[0; 12][..], &[8, 6], &arp].concat();
+    let raw = RawPacket {
+        ts_us: 3_500_000,
+        orig_len: 60,
+        data: frame.clone(),
+    };
+    packets.add(raw, 1, dissect(1, &frame), &HashSet::new());
+
+    let rows = sums(&packets, Traffic::Conversations, "");
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (row.process_name.as_deref(), &*row.protocol, row.packets))
+        .collect();
+    let chrome = Some("Chrome.exe");
+    assert_eq!(
+        seen,
+        [(chrome, "TCP", 2), (None, "TCP", 1), (None, "DNS", 1)]
+    );
+    let first = &rows[0];
+    assert_eq!(
+        (first.up_bytes, first.down_bytes, first.bytes),
+        (40, 40, 80)
+    );
+    assert_eq!((first.duration_us, first.pid), (250, Some(10)));
+
+    let rows = sums(&packets, Traffic::Applications, "");
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (row.process_name.as_deref(), row.packets))
+        .collect();
+    assert_eq!(seen, [(chrome, 2), (None, 3)]);
+
+    let rows = sums(&packets, Traffic::Protocols, "");
+    let seen: Vec<_> = rows.iter().map(|row| (&*row.protocol, row.bytes)).collect();
+    assert_eq!(seen, [("TCP", 120), ("DNS", 40), ("ARP", 60)]);
+    // The search goes before adding up.
+    assert_eq!(sums(&packets, Traffic::Protocols, "chrome")[0].bytes, 80);
+
+    let sorted = Query {
+        traffic: Some(Traffic::Protocols),
+        sort: Some(Sort {
+            column: Column::Packets,
+            desc: false,
+        }),
+        ..query("tcp")
+    };
+    let (csv, count) = packets.csv(&sorted, ';').unwrap();
+    assert_eq!(count, 1);
+    let lines: Vec<_> = csv.trim_start_matches('\u{feff}').lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "name;pid;local;remote;proto;packets;down_bytes;up_bytes;total;duration",
+            ";;;;TCP;3;40;80;120;300"
+        ]
+    );
+}
+
+#[test]
+fn of_another_computer_the_one_that_opens_it_goes_first() {
+    let mut packets = Packets::default();
+    // It was already open: the higher port is not the server's.
+    assert!(restore(
+        &mut packets,
+        1,
+        piece(WEB, PROGRAM, ACK, (1, 1), b"a"),
+        None
+    ));
+    assert!(restore(
+        &mut packets,
+        2,
+        piece(PROGRAM, WEB, ACK, (1, 2), b"b"),
+        None
+    ));
+    // Whoever asks for it, even with the lower one.
+    let (low, high) = ((OURS, 40_000), (THEIRS, 60_000));
+    assert!(restore(
+        &mut packets,
+        3,
+        piece(low, high, SYN, (1, 0), b""),
+        None
+    ));
+    assert!(restore(
+        &mut packets,
+        4,
+        piece(high, low, SYN | ACK, (1, 2), b""),
+        None
+    ));
+    assert!(restore(
+        &mut packets,
+        5,
+        piece(low, high, ACK, (2, 2), b"c"),
+        None
+    ));
+    let rows = sums(&packets, Traffic::Conversations, "");
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|row| (row.remote.as_deref().unwrap(), row.packets, row.up_bytes))
+        .collect();
+    assert_eq!(seen, [("1.2.3.4:80", 2, 41), ("1.2.3.4:60000", 3, 81)]);
+    let (_, all) = self::rows(&packets, &query(""));
+    assert!(all.iter().all(|row| row.inbound.is_none()));
+}
+
+#[test]
+fn a_program_from_a_file_is_only_a_name() {
+    let of = |comment| {
+        let mut packets = Packets::default();
+        restore(&mut packets, 1, tcp(50_000, ACK, false), Some(comment));
+        assert!(packets.pending().is_empty(), "nobody is asked whose it is");
+        let row = rows(&packets, &query("")).1.remove(0);
+        assert_eq!(row.process, None);
+        (row.process_name, row.pid)
+    };
+    let name = |name: &str| Some(name.to_string());
+    assert_eq!(
+        of("My app (x86).exe (12)"),
+        (name("My app (x86).exe"), Some(12))
+    );
+    assert_eq!(of("System (4)"), (name("System"), Some(4)));
+    assert_eq!(of("PID 77"), (None, Some(77)));
+    for other in [
+        "retransmission (3)",
+        "a.exe",
+        "PID x",
+        "a\nb.exe (3)",
+        ")",
+        "",
+    ] {
+        assert_eq!(of(other), (None, None), "{other}");
+    }
+}
+
+#[test]
+fn of_a_file_that_does_not_fit_the_beginning_stays() {
+    let mut packets = Packets::with_room(2, usize::MAX);
+    let fits = [0, 1, 2].map(|n| restore(&mut packets, n, tcp(50_000, ACK, false), None));
+    assert_eq!(fits, [true, true, false]);
+    let status = packets.status();
+    assert_eq!(
+        (status.packets, status.discarded, status.unsaved),
+        (2, 0, false)
+    );
+    assert_eq!(rows(&packets, &query("")).1[0].id, 1);
+}
+
+#[test]
+fn it_is_known_whether_they_are_saved() {
+    let mut packets = sample();
+    assert!(packets.status().unsaved);
+    let dir = tempfile::tempdir().unwrap();
+    packets.save(&dir.path().join("a.pcapng")).unwrap();
+    assert!(!packets.status().unsaved);
+    add(&mut packets, 9_000_000, tcp(50_000, ACK, false));
+    assert!(packets.status().unsaved);
+}
+
+/// Everything in the file, as opening it does.
+fn reopened(bytes: &[u8]) -> Packets {
+    let mut packets = Packets::default();
+    if let Ok(mut source) = PcapFileSource::from_reader(bytes) {
+        while let Ok(Some(saved)) = source.next_saved() {
+            let read = dissect(saved.link, &saved.raw.data);
+            packets.restore(saved, read);
+        }
+    }
+    packets
+}
+
+fn saved(packets: &mut Packets) -> Vec<u8> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.pcapng");
+    packets.save(&path).unwrap();
+    std::fs::read(path).unwrap()
+}
+
+#[test]
+fn opened_again_it_is_the_same() {
+    let mut packets = sample();
+    // Of another kind: each one is read as those of its own interface.
+    let data = [&[2, 0, 0, 0][..], &tcp(50_003, SYN, false)].concat();
+    let raw = RawPacket {
+        ts_us: 1_000_400,
+        orig_len: 99,
+        data: data.clone(),
+    };
+    let ours = HashSet::from([IpAddr::from(OURS)]);
+    packets.add(raw, 0, dissect(0, &data), &ours);
+    let unlinked = |packets: &Packets| {
+        let (_, mut rows) = rows(packets, &query(""));
+        rows.iter_mut().for_each(|row| row.process = None);
+        rows
+    };
+    let again = reopened(&saved(&mut packets));
+    assert_eq!(unlinked(&again), unlinked(&packets));
+    assert_eq!(rows(&again, &query("50003")).1[0].bytes, 99);
+}
+
+/// They come from anyone: whatever is in them, it is read or left.
+#[test]
+fn a_damaged_file_breaks_nothing() {
+    let mut packets = sample();
+    let mut say = |n, said: &[u8]| {
+        add(
+            &mut packets,
+            n,
+            piece(PROGRAM, WEB, ACK, (n as u32 * 50, 1), said),
+        );
+        add(&mut packets, n, datagram((OURS, 6000), (THEIRS, 53), said));
+        add(&mut packets, n, datagram((OURS, 6001), (THEIRS, 443), said));
+    };
+    say(1, b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n");
+    say(
+        2,
+        &[22, 3, 1, 0, 60, 1, 0, 0, 56, 3, 3, 1, 2, 3, 4, 5, 6, 7],
+    );
+    let whole = saved(&mut packets);
+    // Always the same ones: a failure can be repeated.
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    let mut random = |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    for _ in 0..3_000 {
+        let cut = random(2) * random(whole.len());
+        let mut bytes = whole[..whole.len() - cut].to_vec();
+        for _ in 0..=random(4) {
+            let at = random(bytes.len());
+            bytes[at] = random(256) as u8;
+        }
+        let packets = reopened(&bytes);
+        for by in [
+            Traffic::Conversations,
+            Traffic::Applications,
+            Traffic::Protocols,
+        ] {
+            for row in sums(&packets, by, "") {
+                if let Some(id) = row.conversation {
+                    assert!(matches!(
+                        packets.conversation(id),
+                        Event::Conversation { .. }
+                    ));
+                }
+            }
+        }
+    }
 }

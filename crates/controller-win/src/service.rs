@@ -57,6 +57,7 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::CaptureStatus
         | Command::Capture(_)
         | Command::Packet { .. }
+        | Command::Conversation { .. }
         | Command::SaveCapture { .. }
         | Command::Network
         | Command::ProxyFor { .. }
@@ -387,6 +388,7 @@ mod tests {
         let nobody = [
             "capture",
             "capture_status",
+            "conversation",
             "find_proxies",
             "network",
             "open_capture",

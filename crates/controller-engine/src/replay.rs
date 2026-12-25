@@ -9,7 +9,13 @@ use std::{
 use pcap_file::{
     DataLink, PcapError, TsResolution,
     pcap::PcapReader,
-    pcapng::{Block, PcapNgReader, blocks::interface_description::InterfaceDescriptionOption},
+    pcapng::{
+        Block, PcapNgReader,
+        blocks::{
+            enhanced_packet::EnhancedPacketOption,
+            interface_description::InterfaceDescriptionOption,
+        },
+    },
 };
 
 use crate::source::{LinkType, PacketSource, RawPacket, SourceError};
@@ -23,7 +29,17 @@ enum Reader<R: Read> {
 
 pub struct PcapFileSource<R: Read> {
     reader: Reader<R>,
+    /// Of the first interface.
     link_type: LinkType,
+}
+
+/// A packet, and what the file says about it.
+pub struct Saved {
+    pub raw: RawPacket,
+    /// Of its own interface.
+    pub link: u32,
+    pub inbound: Option<bool>,
+    pub comment: Option<String>,
 }
 
 impl PcapFileSource<BufReader<File>> {
@@ -67,6 +83,13 @@ impl<R: Read> PcapFileSource<R> {
         };
         Ok(Self { reader, link_type })
     }
+
+    pub fn next_saved(&mut self) -> Result<Option<Saved>, SourceError> {
+        match &mut self.reader {
+            Reader::Pcap(reader) => next_pcap(reader),
+            Reader::PcapNg(reader) => next_pcapng(reader),
+        }
+    }
 }
 
 impl<R: Read> PacketSource for PcapFileSource<R> {
@@ -75,14 +98,12 @@ impl<R: Read> PacketSource for PcapFileSource<R> {
     }
 
     fn next_packet(&mut self) -> Result<Option<RawPacket>, SourceError> {
-        match &mut self.reader {
-            Reader::Pcap(reader) => next_pcap(reader),
-            Reader::PcapNg(reader) => next_pcapng(reader),
-        }
+        Ok(self.next_saved()?.map(|saved| saved.raw))
     }
 }
 
-fn next_pcap<R: Read>(reader: &mut PcapReader<R>) -> Result<Option<RawPacket>, SourceError> {
+fn next_pcap<R: Read>(reader: &mut PcapReader<R>) -> Result<Option<Saved>, SourceError> {
+    let link = reader.header().datalink.into();
     let ticks_per_us = match reader.header().ts_resolution {
         TsResolution::MicroSecond => 1,
         TsResolution::NanoSecond => 1000,
@@ -91,14 +112,19 @@ fn next_pcap<R: Read>(reader: &mut PcapReader<R>) -> Result<Option<RawPacket>, S
     let Some(packet) = reader.next_raw_packet().transpose()? else {
         return Ok(None);
     };
-    Ok(Some(RawPacket {
-        ts_us: u64::from(packet.ts_sec) * 1_000_000 + u64::from(packet.ts_frac / ticks_per_us),
-        orig_len: packet.orig_len,
-        data: packet.data.into_owned(),
+    Ok(Some(Saved {
+        raw: RawPacket {
+            ts_us: u64::from(packet.ts_sec) * 1_000_000 + u64::from(packet.ts_frac / ticks_per_us),
+            orig_len: packet.orig_len,
+            data: packet.data.into_owned(),
+        },
+        link,
+        inbound: None,
+        comment: None,
     }))
 }
 
-fn next_pcapng<R: Read>(reader: &mut PcapNgReader<R>) -> Result<Option<RawPacket>, SourceError> {
+fn next_pcapng<R: Read>(reader: &mut PcapNgReader<R>) -> Result<Option<Saved>, SourceError> {
     while let Some(block) = reader.next_block().transpose()? {
         let packet = match block {
             Block::EnhancedPacket(packet) => packet,
@@ -111,6 +137,20 @@ fn next_pcapng<R: Read>(reader: &mut PcapNgReader<R>) -> Result<Option<RawPacket
         let ticks = packet.timestamp.as_nanos();
         let (interface_id, orig_len) = (packet.interface_id, packet.original_len);
         let data = packet.data.into_owned();
+        let (mut inbound, mut comment) = (None, None);
+        for option in packet.options {
+            match option {
+                EnhancedPacketOption::Flags(flags) => {
+                    inbound = match flags & 3 {
+                        1 => Some(true),
+                        2 => Some(false),
+                        _ => None,
+                    }
+                }
+                EnhancedPacketOption::Comment(text) => comment = Some(text.into_owned()),
+                _ => {}
+            }
+        }
 
         let interface = reader
             .interfaces()
@@ -121,10 +161,15 @@ fn next_pcapng<R: Read>(reader: &mut PcapNgReader<R>) -> Result<Option<RawPacket
             _ => None,
         });
         let ts_us = ticks_to_us(ticks, tsresol.unwrap_or(6)).ok_or(SourceError::BadFormat)?;
-        return Ok(Some(RawPacket {
-            ts_us,
-            orig_len,
-            data,
+        return Ok(Some(Saved {
+            raw: RawPacket {
+                ts_us,
+                orig_len,
+                data,
+            },
+            link: interface.linktype.into(),
+            inbound,
+            comment,
         }));
     }
     Ok(None)

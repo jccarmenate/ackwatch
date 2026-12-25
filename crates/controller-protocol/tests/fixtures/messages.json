@@ -3,7 +3,7 @@
     { "cmd": "hello", "protocol": 8 },
     { "cmd": "open_capture", "path": "C:\\capturas\\a.pcapng" },
     { "cmd": "monitor_status" },
-    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "reach": null, "past": null, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "reach": null, "past": null, "traffic": null, "offset": 0, "limit": 50 },
     {
       "cmd": "query",
       "view": "connections",
@@ -12,18 +12,18 @@
       "process": { "pid": 4242, "started_ms": 1766360000000 },
       "active": false,
       "reach": "internet",
-      "past": null,
+      "past": null, "traffic": null,
       "offset": 100,
       "limit": 50
     },
     { "cmd": "process_detail", "process": { "pid": 4242, "started_ms": 1766360000000 } },
     {
       "cmd": "export_csv",
-      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 0 },
+      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "offset": 0, "limit": 0 },
       "separator": ";"
     },
-    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 50 },
-    { "cmd": "query", "view": "usage", "filter": "", "sort": { "column": "total", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "usage", "filter": "", "sort": { "column": "total", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "offset": 0, "limit": 50 },
     { "cmd": "network" },
     { "cmd": "proxy_for", "url": "https://example.com/" },
     { "cmd": "find_proxies" },
@@ -53,17 +53,21 @@
     { "cmd": "ignore", "name": "lightway.exe", "on": true },
     { "cmd": "keep_history", "on": false },
     { "cmd": "clear_history" },
-    { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": { "days": 7, "back": 0, "by": "destination" }, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": { "days": 7, "back": 0, "by": "destination" }, "traffic": null, "offset": 0, "limit": 50 },
     { "cmd": "capture_status" },
     { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}" },
     { "cmd": "capture", "do": "stop" },
     { "cmd": "capture", "do": "clear" },
+    { "cmd": "capture", "do": "open", "path": "C:\\capturas\\a.pcapng" },
+    { "cmd": "conversation", "id": 3 },
+    { "cmd": "query", "view": "packets", "filter": "", "sort": { "column": "packets", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": "conversations", "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": { "conversation": 3 }, "offset": 0, "limit": 50 },
     { "cmd": "packet", "id": 7 },
     { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng" },
-    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 50 }
+    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "offset": 0, "limit": 50 }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 13, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 14, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
@@ -273,7 +277,12 @@
         { "id": "\\Device\\NPF_{A1}", "name": "Wi-Fi", "default_route": true },
         { "id": "\\Device\\NPF_Loopback", "name": null, "default_route": false }
       ],
-      "packets": 3, "missed": 0, "discarded": 0, "problem": null
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "file": null, "unsaved": true
+    },
+    {
+      "evt": "capture", "available": false, "running": false, "adapter": null, "adapters": [],
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null,
+      "file": { "path": "C:\\capturas\\a.pcapng", "short": "beginning" }, "unsaved": false
     },
     {
       "evt": "packet_rows", "total": 3, "offset": 0,
@@ -282,16 +291,16 @@
           "id": 7, "at_us": 0, "process": { "pid": 4242, "started_ms": 1766360000000 }, "pid": 4242,
           "process_name": "chrome.exe", "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [],
           "inbound": false, "protocol": "DNS", "source": "192.168.1.10:50000", "destination": "192.168.1.1:53",
-          "bytes": 71, "info": "A example.com"
+          "bytes": 71, "info": "A example.com", "conversation": 3
         },
         {
           "id": 8, "at_us": 1250300, "process": null, "pid": 77, "process_name": null, "path": null, "services": [],
           "inbound": true, "protocol": "TCP", "source": "1.2.3.4:443", "destination": "192.168.1.10:50001",
-          "bytes": 60, "info": "ACK seq=5 ack=9 win=4096 len=0"
+          "bytes": 60, "info": "ACK seq=5 ack=9 win=4096 len=0", "conversation": 4
         },
         {
           "id": 9, "at_us": 2000000, "process": null, "pid": null, "process_name": null, "path": null, "services": [],
-          "inbound": null, "protocol": "", "source": null, "destination": null, "bytes": 60, "info": ""
+          "inbound": null, "protocol": "", "source": null, "destination": null, "bytes": 60, "info": "", "conversation": null
         }
       ]
     },
@@ -304,6 +313,32 @@
         },
         { "name": "Data", "start": 2, "end": 5, "fields": [] }
       ]
-    }
+    },
+    {
+      "evt": "traffic_rows", "total": 2, "offset": 0,
+      "rows": [
+        {
+          "conversation": 3, "pid": 4242, "process_name": "chrome.exe",
+          "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [],
+          "local": "192.168.1.10:50000", "remote": "1.2.3.4:80", "protocol": "HTTP", "packets": 12,
+          "down_bytes": 1650, "up_bytes": 78, "bytes": 1728, "duration_us": 200000
+        },
+        {
+          "conversation": null, "pid": null, "process_name": null, "path": null, "services": [],
+          "local": null, "remote": null, "protocol": "ARP", "packets": 2,
+          "down_bytes": 0, "up_bytes": 0, "bytes": 84, "duration_us": 0
+        }
+      ]
+    },
+    {
+      "evt": "conversation",
+      "parts": [
+        { "sent": true, "missing": 0, "data": [71, 69, 84, 32, 47, 13, 10] },
+        { "sent": false, "missing": 5, "data": [72, 105, 10, 0] },
+        { "sent": true, "missing": 0, "data": [22, 3, 1] }
+      ],
+      "sealed": { "from": 2, "protocol": "TLS", "host": "example.com" }, "more": true
+    },
+    { "evt": "conversation", "parts": [], "sealed": null, "more": false }
   ]
 }

@@ -20,6 +20,10 @@ pub struct Packet {
     pub ports: Option<Ports>,
     /// It asks for a new connection.
     pub opens: bool,
+    /// Of what is sent by TCP, which piece this is.
+    pub segment: Option<Segment>,
+    /// Which bytes are what one program says to the other.
+    pub payload: Range<usize>,
     pub info: String,
     pub layers: Vec<Layer>,
     /// It ends before its headers do.
@@ -32,6 +36,16 @@ pub struct Ports {
     pub tcp: bool,
     pub source: u16,
     pub destination: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Segment {
+    /// The number of its first byte.
+    pub sequence: u32,
+    /// The next one expected from the other side: it has all those before it.
+    pub answered: Option<u32>,
+    /// It asks for a connection, or accepts it.
+    pub opens: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +76,21 @@ pub fn dissect(link: u32, data: &[u8]) -> Packet {
     };
     reading.packet.cut = whole.is_none();
     reading.packet
+}
+
+/// The site asked for at the beginning of a TLS conversation. In one packet it may not fit.
+pub fn site(said: &[u8]) -> Option<String> {
+    let mut reading = Reading {
+        data: said,
+        packet: Packet::default(),
+    };
+    reading.tls(0);
+    let mut fields = reading
+        .packet
+        .layers
+        .into_iter()
+        .flat_map(|layer| layer.fields);
+    Some(fields.find(|field| field.name == "Server name")?.value)
 }
 
 /// Each layer returns `None` if the bytes run out before it ends.

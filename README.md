@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.13, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.14, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -16,6 +16,9 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and, if the firewall is on, block it or write a rule for a connection.
 - **Packets** captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. It needs [Npcap](https://npcap.com/#download), not administrator. Choose where to listen and press *Capture*; the list follows the new ones until you choose one. Below, what it says field by field; pressing a field marks its bytes. The search also looks at what each packet says: `dns example`, `chrome 443`.
 - **What is captured** stays in memory, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it. **Save…** writes all of them to a file that Wireshark opens, with each program as a comment: it includes the contents, so be careful who you give it to.
+- **Open…** reads a saved capture, from Net Controller or from Wireshark (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
+- **Follow the conversation**, with a right click on a packet or a double click on a conversation, leaves only its packets in the list and shows below what each side said, in order, as text or as bytes. If it is encrypted it cannot be read, and the site is shown if it was seen.
+- **Conversations**, **Programs** and **Protocols**, next to *Packets*, add up what was captured: how many packets, how much was received and sent, and for how long. The search, the order and *Export to CSV* work the same.
 - **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **Usage** adds up what each application has used today and in the last 30 days, also with its processes closed. It only counts while Net Controller is open as administrator, or always with the [service](#windows-service). Traffic that never leaves the machine is not included. Applications are told apart by file name, so an updated one is still the same.
@@ -74,7 +77,7 @@ Before turning it on:
 - What each application has used per day, its quota and whether it is counted are kept in `Program Files\Net Controller\usage.json`, without where it connected. Every user of the machine can read it, unlike the history.
 - If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. It does not say the country of each destination yet.
 - The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
-- In Packets, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted, connections are not put back together, and saved captures cannot be opened: that is what Wireshark is for.
+- In Packets, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood: that is what Wireshark is for.
 - With a VPN on, its adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
 - Nothing leaves the machine. The one exception is asking which proxy an address would use: if the network gives instructions (PAC), Windows may download them.
 

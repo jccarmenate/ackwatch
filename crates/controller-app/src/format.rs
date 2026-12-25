@@ -48,6 +48,15 @@ pub fn age(from_ms: u64, now_ms: u64) -> String {
     }
 }
 
+pub fn duration(us: u64, lang: Lang) -> String {
+    match us {
+        0..10_000 => format!("{} ms", number(us as f64 / 1e3, 1, lang)),
+        10_000..1_000_000 => format!("{} ms", us / 1_000),
+        1_000_000..60_000_000 => format!("{} s", number(us as f64 / 1e6, 1, lang)),
+        _ => age(0, us / 1_000),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +81,14 @@ mod tests {
         assert_eq!(bytes(Some(1_536), Lang::Es), "1,5 KB");
         assert_eq!(bytes(Some(5 << 40), Lang::Es), "5 TB");
         assert_eq!(bytes(Some(u64::MAX), Lang::Es), "16777216 TB");
+    }
+
+    #[test]
+    fn durations() {
+        let text = |us| duration(us, Lang::Es);
+        assert_eq!([text(0), text(1_260)], ["0 ms", "1,3 ms"]);
+        assert_eq!(text(758_800), "758 ms");
+        assert_eq!([text(12_340_000), text(61_000_000)], ["12,3 s", "1 min"]);
     }
 
     #[test]

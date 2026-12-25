@@ -110,6 +110,8 @@ As administrator. It is turned on in *Settings*.
 - [ ] Capture while opening a page: its DNS query and its *Client hello* appear with the browser's name. With a VPN on, in the VPN's adapter.
 - [ ] Capture on Wi-Fi without a VPN, and *This computer to itself* with a local server.
 - [ ] Save and open it in Wireshark: the same packets, with the program in the comments. The fields of a DNS and a TLS one say the same in both.
+- [ ] Open that file here, on this computer and on one without Npcap: the same programs. With something captured and not saved, it asks first.
+- [ ] Double click on a conversation without encryption, in *Conversations*: what each side said, the same as *Follow* in Wireshark.
 - [ ] A large download while capturing: the window stays smooth and nothing is said to be missed.
 - [ ] Turn off the adapter while capturing: it stops and says why. Close the window while capturing: on opening it again it is not capturing, and what was captured is still there.
 

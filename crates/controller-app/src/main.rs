@@ -22,6 +22,7 @@ mod quota;
 mod rules;
 mod settings;
 mod table;
+mod talk;
 mod texts;
 mod tray;
 mod views;
@@ -53,6 +54,7 @@ use eframe::{
 use link::{Link, Service};
 use notice::{Notices, Shown};
 use poll::Poll;
+use rfd::FileDialog;
 use settings::Settings;
 use texts::Lang;
 use tray::{Act, Tray};
@@ -91,13 +93,15 @@ struct App {
     /// Where the answers given in it arrive.
     answers: (Sender<Command>, Receiver<Command>),
     started: Instant,
-    /// What is being saved, while the file is being chosen.
-    saving: Option<(Save, Receiver<Option<PathBuf>>)>,
+    /// What the file that is being chosen is for.
+    picking: Option<(Pick, Receiver<Option<PathBuf>>)>,
 }
 
-enum Save {
+enum Pick {
     Rows(Query),
     Packets,
+    /// To open it, not to save it.
+    Capture,
 }
 
 struct Overlay {
@@ -122,15 +126,22 @@ impl App {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
             }
-            Some(Action::Export(query)) if self.saving.is_none() => {
+            Some(Action::Export(query)) if self.picking.is_none() => {
                 let name = view_name(query.view, lang.t()).to_lowercase();
-                let file = pick_file(name, "csv", frame, ui.ctx().clone());
-                self.saving = Some((Save::Rows(query), file));
+                let dialog = save_as(name, "csv");
+                let file = pick_file(dialog, FileDialog::save_file, frame, ui.ctx().clone());
+                self.picking = Some((Pick::Rows(query), file));
             }
-            Some(Action::SavePackets) if self.saving.is_none() => {
+            Some(Action::SavePackets) if self.picking.is_none() => {
                 let name = lang.t().packets.to_lowercase();
-                let file = pick_file(name, "pcapng", frame, ui.ctx().clone());
-                self.saving = Some((Save::Packets, file));
+                let dialog = save_as(name, "pcapng");
+                let file = pick_file(dialog, FileDialog::save_file, frame, ui.ctx().clone());
+                self.picking = Some((Pick::Packets, file));
+            }
+            Some(Action::OpenPackets) if self.picking.is_none() => {
+                let dialog = FileDialog::new().add_filter("PCAP", &["pcapng", "pcap", "cap"]);
+                let file = pick_file(dialog, FileDialog::pick_file, frame, ui.ctx().clone());
+                self.picking = Some((Pick::Capture, file));
             }
             Some(Action::Service(on)) => {
                 self.link.change(match on {
@@ -149,7 +160,7 @@ impl App {
             }
             _ => {}
         }
-        let Some((what, answer)) = &self.saving else {
+        let Some((what, answer)) = &self.picking else {
             return;
         };
         match answer.try_recv() {
@@ -157,17 +168,18 @@ impl App {
             Ok(Some(path)) => {
                 let path = path.to_string_lossy().into_owned();
                 match what {
-                    Save::Rows(query) => {
+                    Pick::Rows(query) => {
                         let separator = controller_win::list_separator();
                         self.window
                             .export(ask, query.clone(), path, separator, lang);
                     }
-                    Save::Packets => self.window.save_packets(ask, path, lang),
+                    Pick::Packets => self.window.save_packets(ask, path, lang),
+                    Pick::Capture => self.window.open_packets(ask, path, lang),
                 }
             }
             Ok(None) | Err(TryRecvError::Disconnected) => {}
         }
-        self.saving = None;
+        self.picking = None;
     }
 
     fn overlay(&mut self, ui: &mut Ui) {
@@ -393,21 +405,24 @@ fn current(scale: &Scale, ui: &Ui) -> f32 {
 
 /// On its own thread, so everything else keeps up while choosing.
 fn pick_file(
-    name: String,
-    kind: &str,
+    dialog: FileDialog,
+    pick: fn(FileDialog) -> Option<PathBuf>,
     parent: &eframe::Frame,
     ctx: Context,
 ) -> Receiver<Option<PathBuf>> {
     let (tell, answer) = channel();
-    let dialog = rfd::FileDialog::new()
-        .add_filter(kind.to_uppercase(), &[kind])
-        .set_file_name(format!("net-controller-{name}.{kind}"))
-        .set_parent(parent);
+    let dialog = dialog.set_parent(parent);
     std::thread::spawn(move || {
-        let _ = tell.send(dialog.save_file());
+        let _ = tell.send(pick(dialog));
         ctx.request_repaint();
     });
     answer
+}
+
+fn save_as(name: String, kind: &str) -> FileDialog {
+    FileDialog::new()
+        .add_filter(kind.to_uppercase(), &[kind])
+        .set_file_name(format!("net-controller-{name}.{kind}"))
 }
 
 fn main() -> eframe::Result {
@@ -485,7 +500,7 @@ fn main() -> eframe::Result {
                 card: None,
                 answers: channel(),
                 started: Instant::now(),
-                saving: None,
+                picking: None,
             }))
         }),
     )

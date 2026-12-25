@@ -1181,8 +1181,8 @@ texts! {
         "Contenido",
         "Contents";
     empty_packets:
-        "Elige por dónde escuchar y pulsa Capturar. Lo que pase aparecerá aquí, cada paquete con su programa.",
-        "Choose where to listen and press Capture. What goes through will appear here, each packet with its program.";
+        "Elige por dónde escuchar y pulsa Capturar, o abre una captura guardada. Lo que pase aparecerá aquí, cada paquete con su programa.",
+        "Choose where to listen and press Capture, or open a saved capture. What goes through will appear here, each packet with its program.";
     packet_none:
         "Elige un paquete de la lista para ver qué dice.",
         "Choose a packet from the list to see what it says.";
@@ -1190,8 +1190,8 @@ texts! {
         "Este paquete ya no se guarda: hizo falta sitio para los nuevos.",
         "This packet is no longer kept: room was needed for the new ones.";
     capture_missing:
-        "Para ver los paquetes hace falta Npcap, un programa gratuito que Net Controller no puede incluir. Instálalo y vuelve aquí.",
-        "Seeing packets requires Npcap, a free program that Net Controller cannot include. Install it and come back here.";
+        "Para capturar paquetes hace falta Npcap, un programa gratuito que Net Controller no puede incluir. Instálalo y vuelve aquí.",
+        "Capturing packets requires Npcap, a free program that Net Controller cannot include. Install it and come back here.";
     capture_site:
         "Abrir npcap.com",
         "Open npcap.com";
@@ -1246,6 +1246,114 @@ texts! {
     capture_failed:
         "No se pudo capturar: {why}",
         "It could not capture: {why}";
+    capture_open:
+        "Abrir…",
+        "Open…";
+    capture_open_help:
+        "Una captura guardada con Net Controller o con Wireshark (pcap o pcapng), en lugar de lo que hay en la lista.",
+        "A capture saved with Net Controller or Wireshark (pcap or pcapng), instead of what is in the list.";
+    capture_open_title:
+        "Abrir otra captura",
+        "Open another capture";
+    capture_lose:
+        "Hay {count} paquetes capturados que no se han guardado. Si abres otra captura, se pierden.",
+        "There are {count} captured packets that have not been saved. If you open another capture, they are lost.";
+    capture_open_anyway:
+        "Abrir sin guardarlos",
+        "Open without saving them";
+    capture_reading:
+        "leyendo…",
+        "reading…";
+    capture_beginning:
+        "solo el principio",
+        "only the beginning";
+    capture_beginning_help:
+        "El archivo tiene más. Caben 300.000 paquetes o 256 MB.",
+        "There is more in the file. 300,000 packets or 256 MB fit.";
+    capture_damaged:
+        "archivo dañado o cortado",
+        "damaged or cut file";
+    capture_damaged_help:
+        "Se muestra lo que se ha podido leer, hasta donde falla.",
+        "What could be read is shown, up to where it fails.";
+    capture_unreadable:
+        "Ese archivo no es una captura que se pueda leer: tiene que ser pcap o pcapng.",
+        "That file is not a capture that can be read: it has to be pcap or pcapng.";
+    capture_unopened:
+        "No se pudo abrir el archivo: {why}",
+        "The file could not be opened: {why}";
+    capture_would_lose:
+        "No se ha guardado: ese archivo es del que salen estos paquetes y tiene más. Elige otro nombre.",
+        "Not saved: that file is where these packets come from, and it has more. Choose another name.";
+    traffic_conversations:
+        "Conversaciones",
+        "Conversations";
+    traffic_programs:
+        "Programas",
+        "Programs";
+    traffic_protocols:
+        "Protocolos",
+        "Protocols";
+    duration:
+        "Duración",
+        "Duration";
+    talk_remote:
+        "Con quién",
+        "With whom";
+    talk_with:
+        "{name} con {remote}",
+        "{name} with {remote}";
+    talk_follow:
+        "Seguir la conversación",
+        "Follow the conversation";
+    talk_leave:
+        "Dejar de seguir {name}",
+        "Stop following {name}";
+    talk_packet:
+        "Paquete",
+        "Packet";
+    talk:
+        "Conversación",
+        "Conversation";
+    talk_text:
+        "Texto",
+        "Text";
+    talk_bytes:
+        "Bytes",
+        "Bytes";
+    talk_copy:
+        "Copiar todo",
+        "Copy all";
+    talk_sum:
+        "Enviado {up}, recibido {down}",
+        "{up} sent, {down} received";
+    talk_sent:
+        "Enviado, {count}",
+        "Sent, {count}";
+    talk_received:
+        "Recibido, {count}",
+        "Received, {count}";
+    talk_missing:
+        "Faltan {count} bytes que no se capturaron.",
+        "{count} bytes that were not captured are missing.";
+    talk_sealed:
+        "Va cifrada ({protocol}): solo la pueden leer los dos extremos.",
+        "It is encrypted ({protocol}): only the two ends can read it.";
+    talk_sealed_here:
+        "Desde aquí va cifrada ({protocol}): solo la pueden leer los dos extremos.",
+        "From here on it is encrypted ({protocol}): only the two ends can read it.";
+    talk_site:
+        "Sitio: {host}",
+        "Site: {host}";
+    talk_silent:
+        "No se han dicho nada: solo hay paquetes de control.",
+        "Nothing was said: there are only control packets.";
+    talk_more:
+        "Es más larga: se muestra el primer MB.",
+        "It is longer: the first MB is shown.";
+    talk_gone:
+        "Esta conversación ya no se guarda.",
+        "This conversation is no longer kept.";
     capture_on:
         "Capturando paquetes",
         "Capturing packets";

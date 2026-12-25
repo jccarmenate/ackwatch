@@ -3,31 +3,44 @@
 use std::ops::Range;
 
 use controller_protocol::{
-    CaptureAdapter, CaptureCommand, CaptureStatus, Command, Event, PacketLayer,
+    CaptureAdapter, CaptureCommand, CaptureFile, CaptureStatus, Command, Event, PacketLayer, Short,
+    Traffic,
 };
 use eframe::egui::{
-    Button, CentralPanel, ComboBox, FontId, Frame, Label, Margin, Panel, RichText, ScrollArea, Ui,
+    Align, Button, CentralPanel, Color32, ComboBox, FontId, Frame, Id, Label, Layout, Margin,
+    Modal, Panel, RichText, Role, ScrollArea, Ui, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
 
 use crate::{
     look::palette,
     poll::Poll,
-    table::Ask,
+    table::{Ask, Table},
+    talk::Talk,
     texts::{Lang, Texts},
     window::Action,
 };
 
 const EVERY: f64 = 0.5;
+/// How wide the name of a conversation can be.
+const TAG: f32 = 240.0;
+/// How many letters of the name of a file are shown.
+const NAME: usize = 30;
 /// How many bytes go in each line.
-const LINE: usize = 16;
-const FONT: FontId = FontId::monospace(13.0);
+pub const LINE: usize = 16;
+pub const FONT: FontId = FontId::monospace(13.0);
 
 pub struct Packets {
     status: Poll<(), CaptureStatus>,
     /// The adapter chosen in the list.
     adapter: Option<String>,
     shown: Option<Shown>,
+    /// The conversation that is followed, and what it is called.
+    talk: Option<(Talk, String)>,
+    /// What is said in it is in view, and not the chosen packet.
+    talking: bool,
+    /// Whether to lose what is not saved is being asked.
+    losing: bool,
 }
 
 struct Shown {
@@ -52,6 +65,9 @@ impl Packets {
             status: Poll::new(EVERY),
             adapter: None,
             shown: None,
+            talk: None,
+            talking: false,
+            losing: false,
         }
     }
 
@@ -65,20 +81,149 @@ impl Packets {
         Some(self.shown.as_ref()?.picked.clone())
     }
 
+    /// It is capturing: reading a file is not.
     pub fn running(&self) -> bool {
-        self.status.value().is_some_and(|status| status.running)
+        let capturing = |status: &CaptureStatus| status.running && status.file.is_none();
+        self.status.value().is_some_and(capturing)
+    }
+
+    pub fn follow(&mut self, id: u32, name: String, table: &mut Table) {
+        self.talk = Some((Talk::new(id), name));
+        self.talking = true;
+        table.change(Some(Traffic::Conversation(id)), false);
+        table.take_focus();
+    }
+
+    /// Packets one by one, or what they add up to.
+    pub fn choose(&mut self, traffic: Option<Traffic>, table: &mut Table) {
+        if table.traffic != traffic {
+            self.talk = None;
+            table.change(traffic, self.running());
+        }
+    }
+
+    /// Other packets, or none, are in the place of those there were. With `follow`, more come.
+    pub fn replaced(&mut self, table: &mut Table, follow: bool) {
+        (self.shown, self.talk) = (None, None);
+        // So it is asked for in the next frame.
+        self.status = Poll::new(EVERY);
+        table.change(table.traffic.filter(|_| !table.arriving()), follow);
+    }
+
+    /// Which rows there are.
+    pub fn choices(&mut self, ui: &mut Ui, table: &mut Table, t: &'static Texts) {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (traffic, name) in [
+            (None, t.packets),
+            (Some(Traffic::Conversations), t.traffic_conversations),
+            (Some(Traffic::Applications), t.traffic_programs),
+            (Some(Traffic::Protocols), t.traffic_protocols),
+        ] {
+            // Those of a single conversation are packets too.
+            let on = table.traffic.filter(|_| !table.arriving()) == traffic;
+            if ui.selectable_label(on, name).clicked() {
+                self.choose(traffic, table);
+            }
+        }
+        let Some((_, name)) = &self.talk else {
+            return;
+        };
+        let help = t.talk_leave.replace("{name}", name);
+        let left = ui.scope(|ui| {
+            ui.set_max_width(TAG.min(ui.available_width()));
+            let tag = ui.add(Button::new(format!("×  {name}")).truncate());
+            tag.widget_info(|| WidgetInfo::labeled(Role::Button, true, &help));
+            tag.on_hover_text(&help).clicked()
+        });
+        if left.inner {
+            self.choose(None, table);
+        }
     }
 
     /// The strip above the list.
-    pub fn bar(&mut self, ui: &mut Ui, ask: Ask, lang: Lang) -> Option<Action> {
+    pub fn bar(&mut self, ui: &mut Ui, ask: Ask, table: &mut Table, lang: Lang) -> Option<Action> {
         let t = lang.t();
-        let quiet = palette(ui).quiet;
-        let status = self.status.value()?;
-        if !status.available {
+        let mut action = self.confirm(ui, t);
+        let status = self.status.value()?.clone();
+        let some = status.packets > 0;
+        let mut order = None;
+        if status.available {
+            order = self.source(ui, &status, t);
+        } else if status.file.is_none() {
             ui.add(Label::new(t.capture_missing).wrap());
-            let site = ui.button(t.capture_site).clicked();
-            return site.then(|| Action::Site(t.capture_url.into()));
+            if ui.button(t.capture_site).clicked() {
+                action = Some(Action::Site(t.capture_url.into()));
+            }
         }
+        let open = ui.add_enabled(!status.running, Button::new(t.capture_open));
+        if open.on_hover_text(t.capture_open_help).clicked() {
+            match status.unsaved {
+                true => self.losing = true,
+                false => action = Some(Action::OpenPackets),
+            }
+        }
+        let reading = status.running && status.file.is_some();
+        let save = ui.add_enabled(some && !reading, Button::new(t.capture_save));
+        if save.on_hover_text(t.capture_save_help).clicked() {
+            action = Some(Action::SavePackets);
+        }
+        if ui.add_enabled(some, Button::new(t.capture_clear)).clicked() {
+            order = Some(CaptureCommand::Clear);
+        }
+        about(ui, &status, t);
+        if let Some(order) = order {
+            // Capturing after opening a file starts afresh.
+            if order == CaptureCommand::Clear
+                || matches!(order, CaptureCommand::Start { .. }) && status.file.is_some()
+            {
+                let more = self.running() || order != CaptureCommand::Clear;
+                self.replaced(table, more);
+            }
+            // So it shows in the next frame.
+            self.status = Poll::new(EVERY);
+            let answer = self::status(ask(Command::Capture(order)).pop());
+            self.status
+                .refresh((), ui.input(|input| input.time), |()| answer);
+        }
+        action
+    }
+
+    /// Before losing what has not been saved.
+    fn confirm(&mut self, ui: &Ui, t: &'static Texts) -> Option<Action> {
+        if !self.losing {
+            return None;
+        }
+        let count = self.status.value().map_or(0, |status| status.packets);
+        let frame = Frame::popup(ui.style()).inner_margin(16);
+        let modal = Modal::new(Id::unique("lose packets")).frame(frame);
+        let modal = modal.show(ui.ctx(), |ui| {
+            ui.set_width(360.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.label(RichText::new(t.capture_open_title).size(16.0));
+            let text = t.capture_lose.replace("{count}", &count.to_string());
+            ui.add(Label::new(text).wrap());
+            ui.horizontal(|ui| {
+                let open = ui.button(t.capture_open_anyway).clicked();
+                let cancel = ui.button(t.cancel);
+                if ui.memory(|memory| memory.focused().is_none()) {
+                    cancel.request_focus();
+                }
+                (open, cancel.clicked())
+            })
+            .inner
+        });
+        let (open, cancel) = modal.inner;
+        self.losing = !(modal.should_close() || open || cancel);
+        open.then_some(Action::OpenPackets)
+    }
+
+    /// Where to listen, and whether it does.
+    fn source(
+        &mut self,
+        ui: &mut Ui,
+        status: &CaptureStatus,
+        t: &'static Texts,
+    ) -> Option<CaptureCommand> {
         let usual = |id: &String| status.adapters.iter().any(|adapter| adapter.id == *id);
         let way_out = || status.adapters.iter().find(|adapter| adapter.default_route);
         let mut adapter = self
@@ -107,53 +252,48 @@ impl Packets {
             self.adapter.clone_from(&adapter);
         }
 
-        let mut order = None;
         let text = match status.running {
             true => t.capture_stop,
             false => t.capture_start,
         };
         let button = ui.add_enabled(adapter.is_some(), Button::new(text));
-        if button.on_hover_text(t.capture_help).clicked() {
-            order = match (status.running, adapter) {
-                (false, Some(adapter)) => Some(CaptureCommand::Start { adapter }),
-                _ => Some(CaptureCommand::Stop),
-            };
+        if !button.on_hover_text(t.capture_help).clicked() {
+            return None;
         }
-        let some = status.packets > 0;
-        if ui.add_enabled(some, Button::new(t.capture_clear)).clicked() {
-            order = Some(CaptureCommand::Clear);
-            self.shown = None;
-        }
-        let save = ui.add_enabled(some, Button::new(t.capture_save));
-        let save = save.on_hover_text(t.capture_save_help).clicked();
-
-        let count = |text: &str, count: u64| text.replace("{count}", &count.to_string());
-        ui.colored_label(quiet, count(t.capture_count, status.packets.into()));
-        if status.missed > 0 {
-            let missed = ui.label(count(t.capture_missed, status.missed));
-            missed.on_hover_text(t.capture_missed_help);
-        }
-        if status.discarded > 0 {
-            let gone = ui.colored_label(quiet, count(t.capture_discarded, status.discarded));
-            gone.on_hover_text(t.capture_discarded_help);
-        }
-        if let Some(why) = &status.problem {
-            let text = t.capture_failed.replace("{why}", why);
-            ui.add(Label::new(text).truncate());
-        }
-        if let Some(order) = order {
-            // So it shows in the next frame.
-            self.status = Poll::new(EVERY);
-            let answer = self::status(ask(Command::Capture(order)).pop());
-            self.status
-                .refresh((), ui.input(|input| input.time), |()| answer);
-        }
-        save.then_some(Action::SavePackets)
+        Some(match (status.running, adapter) {
+            (false, Some(adapter)) => CaptureCommand::Start { adapter },
+            _ => CaptureCommand::Stop,
+        })
     }
 
-    /// What the chosen one says, and its bytes.
+    /// What the chosen one says, and its bytes, or what the whole conversation says.
     pub fn content(&mut self, ui: &mut Ui, ask: Ask, id: Option<u64>, lang: Lang) {
         let t = lang.t();
+        if let Some((talk, _)) = &mut self.talk {
+            let captured = self.status.value();
+            let captured = captured.map_or(0, |status| {
+                status.discarded + u64::from(status.packets) // it also changes when it is full
+            });
+            talk.refresh(captured, ui.input(|input| input.time), &mut *ask);
+            let row = Frame::new().inner_margin(Margin::symmetric(12, 4));
+            Panel::top("said").frame(row).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.talking, true, t.talk);
+                    ui.selectable_value(&mut self.talking, false, t.talk_packet);
+                    if self.talking {
+                        let right = Layout::right_to_left(Align::Center);
+                        ui.with_layout(right, |ui| talk.bar(ui, lang));
+                    }
+                });
+            });
+            if self.talking {
+                let inside = Frame::new().inner_margin(Margin::symmetric(12, 6));
+                CentralPanel::default()
+                    .frame(inside)
+                    .show(ui, |ui| talk.show(ui, lang));
+                return;
+            }
+        }
         if let Some(id) = id
             && self.shown.as_ref().is_none_or(|shown| shown.id != id)
         {
@@ -203,6 +343,47 @@ impl Packets {
     }
 }
 
+/// What there is, and what is missing.
+fn about(ui: &mut Ui, status: &CaptureStatus, t: &'static Texts) {
+    let quiet = palette(ui).quiet;
+    let count = |text: &str, count: u64| text.replace("{count}", &count.to_string());
+    let packets = count(t.capture_count, status.packets.into());
+    if let Some(file) = &status.file {
+        let CaptureFile { path, short } = &**file;
+        let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
+        let name = match name.char_indices().nth(NAME) {
+            Some((end, _)) => format!("{}…", &name[..end]),
+            None => name.into(),
+        };
+        ui.colored_label(quiet, name).on_hover_text(path);
+        ui.colored_label(quiet, packets);
+        let (text, help) = match short {
+            _ if status.running => (t.capture_reading, None),
+            None => return,
+            Some(Short::Beginning) => (t.capture_beginning, Some(t.capture_beginning_help)),
+            Some(Short::Damaged) => (t.capture_damaged, Some(t.capture_damaged_help)),
+        };
+        let text = ui.label(text);
+        if let Some(help) = help {
+            text.on_hover_text(help);
+        }
+        return;
+    }
+    ui.colored_label(quiet, packets);
+    if status.missed > 0 {
+        let missed = ui.label(count(t.capture_missed, status.missed));
+        missed.on_hover_text(t.capture_missed_help);
+    }
+    if status.discarded > 0 {
+        let gone = ui.colored_label(quiet, count(t.capture_discarded, status.discarded));
+        gone.on_hover_text(t.capture_discarded_help);
+    }
+    if let Some(why) = &status.problem {
+        let text = t.capture_failed.replace("{why}", why);
+        ui.add(Label::new(text).truncate());
+    }
+}
+
 fn name(adapter: &CaptureAdapter, t: &'static Texts) -> String {
     match &adapter.name {
         None => t.capture_machine.into(),
@@ -249,23 +430,23 @@ fn bytes(ui: &mut Ui, data: &[u8], picked: &Range<usize>, bring: &mut bool) {
     }
     area.show_rows(ui, height, data.len().div_ceil(LINE), |ui, rows| {
         for row in rows {
-            let job = dump(ui, data, row * LINE, picked);
+            let job = dump(ui, data, row * LINE, picked, palette(ui).ink);
             ui.add(Label::new(job).extend());
         }
     });
 }
 
 /// Where it is, the bytes and the same as text.
-fn dump(ui: &Ui, data: &[u8], start: usize, picked: &Range<usize>) -> LayoutJob {
+pub fn dump(ui: &Ui, data: &[u8], start: usize, picked: &Range<usize>, ink: Color32) -> LayoutJob {
     let colors = palette(ui);
     let mut job = LayoutJob::default();
     let plain = |color| TextFormat::simple(FONT, color);
     let format = |at: usize| TextFormat {
         background: match picked.contains(&at) {
             true => colors.pick,
-            false => eframe::egui::Color32::TRANSPARENT,
+            false => Color32::TRANSPARENT,
         },
-        ..plain(colors.ink)
+        ..plain(ink)
     };
     job.append(&format!("{start:04x}  "), 0.0, plain(colors.quiet));
     for at in start..start + LINE {

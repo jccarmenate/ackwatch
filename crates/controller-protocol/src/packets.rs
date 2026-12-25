@@ -15,6 +15,10 @@ pub enum CaptureCommand {
     Stop,
     /// Forgets the packets.
     Clear,
+    /// The packets of a file, instead of the ones there were. If it cannot be read, those stay.
+    Open {
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -32,6 +36,27 @@ pub struct CaptureStatus {
     pub discarded: u64,
     /// Why it could not start, or stopped.
     pub problem: Option<String>,
+    /// The one the packets come from, if they were not captured here. While `running`, it is being
+    /// read.
+    pub file: Option<Box<CaptureFile>>,
+    /// There are packets that are nowhere else.
+    pub unsaved: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureFile {
+    pub path: String,
+    /// Why not all of it is here.
+    pub short: Option<Short>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Short {
+    /// There is more in it.
+    Beginning,
+    /// It is cut or damaged from there on.
+    Damaged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +89,47 @@ pub struct PacketRow {
     /// On the wire.
     pub bytes: u32,
     pub info: String,
+    pub conversation: Option<u32>,
+}
+
+/// Packets added up. What does not apply to the kind of sum is empty.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrafficRow {
+    pub conversation: Option<u32>,
+    pub pid: Option<u32>,
+    pub process_name: Option<String>,
+    pub path: Option<String>,
+    pub services: Vec<String>,
+    /// The two ends, with their ports. The first one began, as far as is known.
+    pub local: Option<String>,
+    pub remote: Option<String>,
+    pub protocol: String,
+    pub packets: u32,
+    /// Together they may be less than `bytes`: not every packet says which way it goes.
+    pub down_bytes: u64,
+    pub up_bytes: u64,
+    pub bytes: u64,
+    pub duration_us: u64,
+}
+
+/// What one side said until the other one spoke.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkPart {
+    /// By the one that began.
+    pub sent: bool,
+    /// How many bytes were said right before it that were not captured.
+    pub missing: u64,
+    pub data: Vec<u8>,
+}
+
+/// From where it is encrypted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sealed {
+    /// The first part that is.
+    pub from: u32,
+    pub protocol: String,
+    /// The site that was asked for.
+    pub host: Option<String>,
 }
 
 /// `start` and `end` are the bytes of the packet it takes.

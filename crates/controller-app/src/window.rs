@@ -757,7 +757,7 @@ impl Window {
             90.0
         };
         // In a narrow window it has a row for itself.
-        let widest = if ui.max_rect().width() < ONE_ROW {
+        let widest = if ui.ctx().content_rect().width() < ONE_ROW {
             ONE_ROW
         } else {
             300.0
@@ -1301,7 +1301,7 @@ mod tests {
         harness.run_steps(4);
         let search = harness.get_by_role(Role::TextInput).rect();
         let export = harness.get_by_label("Exportar a CSV").rect();
-        assert!(search.width() > 200.0, "{search}");
+        assert!((200.0..320.0).contains(&search.width()), "{search}");
         assert!(search.right() < export.left(), "{search} {export}");
         let settings = harness.get_by_label("Ajustes").rect();
         assert!(settings.right() <= USUAL[0], "{settings}");

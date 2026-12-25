@@ -72,13 +72,13 @@ impl Settings {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::collections::HashMap;
 
     use super::*;
 
     #[derive(Default)]
-    struct Memory(HashMap<String, String>);
+    pub struct Memory(HashMap<String, String>);
 
     impl Storage for Memory {
         fn get_string(&self, key: &str) -> Option<String> {

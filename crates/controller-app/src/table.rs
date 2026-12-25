@@ -1515,6 +1515,17 @@ mod tests {
         harness.run_steps(2);
         harness.drop_at(edge + vec2(-60.0, 0.0));
         harness.run_steps(3);
+        // It is kept the way eframe does.
+        let mut kept = crate::settings::tests::Memory::default();
+        harness
+            .ctx
+            .memory(|memory| eframe::set_value(&mut kept, "egui", memory));
+        let mut later = stage(View::Processes, Fake::default());
+        assert_eq!(left(&later, "Bajada"), first);
+        let kept = eframe::get_value(&kept, "egui").unwrap();
+        later.ctx.memory_mut(|memory| *memory = kept);
+        later.run_steps(3);
+        assert_eq!(left(&later, "Bajada"), left(&harness, "Bajada"));
         // Only that one: the rest move along.
         assert!((left(&harness, "Bajada") - first + 60.0).abs() < 2.0);
         assert!((left(&harness, "Subida") - second + 60.0).abs() < 2.0);

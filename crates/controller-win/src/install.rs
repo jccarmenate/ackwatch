@@ -65,8 +65,8 @@ pub fn replace(file: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::
     fs::rename(new, file)
 }
 
-/// Copies this program and has Windows open it at sign-in, as administrator.
-pub fn enable(task: &str) -> io::Result<()> {
+/// Copies this program there. Where it is.
+pub fn copy() -> io::Result<PathBuf> {
     let folder = folder()?;
     fs::create_dir_all(&folder)?;
     let program = folder.join("net-controller.exe");
@@ -79,6 +79,13 @@ pub fn enable(task: &str) -> io::Result<()> {
         let _ = fs::rename(&program, &old);
         replace(&program, |new| fs::copy(&own, new).map(drop))?;
     }
+    Ok(program)
+}
+
+/// Copies this program and has Windows open it at sign-in, as administrator.
+pub fn enable(task: &str) -> io::Result<()> {
+    let program = copy()?;
+    let folder = folder()?;
     let file = folder.join("tarea.xml");
     let units = format!("\u{feff}{}", xml(&program));
     let bytes: Vec<_> = units.encode_utf16().flat_map(u16::to_le_bytes).collect();

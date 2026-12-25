@@ -488,4 +488,6 @@ pub enum ErrorCode {
     Io,
     /// The monitor is not running.
     Unavailable,
+    /// Whoever asks may not.
+    Refused,
 }

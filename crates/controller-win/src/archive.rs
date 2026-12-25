@@ -4,26 +4,19 @@
 use std::{
     ffi::OsStr,
     fs, io,
-    os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 
 use controller_engine::journal::{Archive, Day};
 use windows::{
-    Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, HLOCAL, LocalFree},
-        Security::{
-            Authorization::{
-                ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-            },
-            PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
-        },
-        Storage::FileSystem::CreateDirectoryW,
-    },
-    core::{PCWSTR, w},
+    Win32::{Foundation::ERROR_ALREADY_EXISTS, Storage::FileSystem::CreateDirectoryW},
+    core::HSTRING,
 };
 
-use crate::install::{read, replace};
+use crate::{
+    install::{read, replace},
+    security,
+};
 
 /// `None`: Windows does not say where it goes.
 pub struct Folder(pub Option<PathBuf>);
@@ -72,27 +65,14 @@ impl Folder {
 
 /// For the system and the administrators, and nobody else. What is put in it inherits that.
 fn create_private(folder: &Path) -> io::Result<()> {
-    let path: Vec<_> = folder.as_os_str().encode_wide().chain([0]).collect();
-    let mut who = PSECURITY_DESCRIPTOR::default();
-    // SAFETY: the text and the path end in zero, and the descriptor outlives its use.
-    unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            w!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"),
-            SDDL_REVISION_1,
-            &mut who,
-            None,
-        )?;
-        let security = SECURITY_ATTRIBUTES {
-            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: who.0,
-            bInheritHandle: false.into(),
-        };
-        let made = CreateDirectoryW(PCWSTR(path.as_ptr()), Some(&security));
-        LocalFree(Some(HLOCAL(who.0)));
-        match made {
-            Err(error) if error.code() == ERROR_ALREADY_EXISTS.to_hresult() => Ok(()),
-            made => Ok(made?),
-        }
+    let path = HSTRING::from(folder);
+    let made = security::with("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", |security| {
+        // SAFETY: the path and the permissions live during the call.
+        unsafe { CreateDirectoryW(&path, Some(security)) }
+    })?;
+    match made {
+        Err(error) if error.code() == ERROR_ALREADY_EXISTS.to_hresult() => Ok(()),
+        made => Ok(made?),
     }
 }
 

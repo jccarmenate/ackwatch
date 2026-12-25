@@ -5,14 +5,8 @@ use std::{io, thread};
 use windows::{
     Win32::{
         Foundation::{
-            CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HLOCAL,
-            LocalFree, WAIT_OBJECT_0,
-        },
-        Security::{
-            Authorization::{
-                ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-            },
-            PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
+            CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE,
+            WAIT_OBJECT_0,
         },
         System::Threading::{
             CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForSingleObject,
@@ -22,8 +16,10 @@ use windows::{
             WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow},
         },
     },
-    core::{HSTRING, PCWSTR, w},
+    core::{HSTRING, PCWSTR},
 };
+
+use crate::security;
 
 /// This is the copy in charge.
 pub struct Claim {
@@ -81,32 +77,23 @@ fn event_name(name: &str, elevated: bool) -> HSTRING {
 }
 
 fn create(name: &HSTRING) -> io::Result<HANDLE> {
-    let mut descriptor = PSECURITY_DESCRIPTOR::default();
     // Whoever is signed in can signal it even if a copy with administrator creates it.
-    let rules = w!("D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100002;;;IU)S:(ML;;NW;;;ME)");
-    // SAFETY: Windows allocates the descriptor, which is freed at the end.
-    unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            rules,
-            SDDL_REVISION_1,
-            &mut descriptor,
-            None,
-        )?;
-        let security = SECURITY_ATTRIBUTES {
-            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: descriptor.0,
-            bInheritHandle: false.into(),
+    let rules = "D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x100002;;;IU)S:(ML;;NW;;;ME)";
+    security::with(rules, |security| {
+        // SAFETY: the error is read before any other call.
+        let (event, code) = unsafe {
+            (
+                CreateEventW(Some(security), false, false, name),
+                GetLastError(),
+            )
         };
-        let event = CreateEventW(Some(&security), false, false, name);
-        let code = GetLastError();
-        LocalFree(Some(HLOCAL(descriptor.0)));
         // Without permission it also exists: that is how it tells those who did not create it.
         if code == ERROR_ALREADY_EXISTS || code == ERROR_ACCESS_DENIED {
             let _ = event.is_ok_and(close);
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         Ok(event?)
-    }
+    })?
 }
 
 fn open(name: &HSTRING) -> Option<HANDLE> {

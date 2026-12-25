@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ProcessKey;
+use crate::{Place, ProcessKey};
 
 /// They answer like `CaptureStatus`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -103,6 +103,8 @@ pub struct TrafficRow {
     /// The two ends, with their ports. The first one began, as far as is known.
     pub local: Option<String>,
     pub remote: Option<String>,
+    /// Of the remote one.
+    pub place: Option<Place>,
     pub protocol: String,
     pub packets: u32,
     /// Together they may be less than `bytes`: not every packet says which way it goes.

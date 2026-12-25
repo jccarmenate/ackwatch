@@ -19,6 +19,7 @@ use controller_protocol::{
 use crate::{
     journal::{Archive, Found, HistoryTable, KEPT, Shelf, Want},
     monitor::Monitor,
+    places::Places,
     system::{Coverage, EventSink, Probe, SystemSource, Verifier},
     usage::Usage,
     view,
@@ -82,6 +83,7 @@ pub struct Runner {
     /// Held while the history is written or deleted.
     writing: Arc<Mutex<()>>,
     asked: Arc<Mutex<Asked>>,
+    pub(crate) places: Arc<Places>,
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -95,6 +97,8 @@ impl Runner {
         let clock = Clock::new();
         let probe = source.probe();
         let archive = source.archive();
+        let places = Arc::new(Places::new(source.maps()));
+        lock(&monitor).set_places(places.clone());
         let writing = Arc::default();
         let (stop, stopped) = mpsc::channel();
         let (shared, busy) = (monitor.clone(), Arc::clone(&writing));
@@ -107,6 +111,7 @@ impl Runner {
             archive,
             writing,
             asked: Arc::default(),
+            places,
             stop: Some(stop),
             thread: Some(thread),
         }
@@ -363,6 +368,10 @@ fn run(
             && let Ok(adapters) = source.adapters()
         {
             lock(monitor).set_adapters(&adapters);
+        }
+        if beat % SLOW_EVERY == 0 {
+            let places = lock(monitor).places();
+            places.refresh();
         }
         if beat % SLOW_EVERY == 0
             && let Ok(proxies) = source.proxies()

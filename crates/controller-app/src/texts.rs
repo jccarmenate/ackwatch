@@ -745,6 +745,51 @@ texts! {
     menu_copy:
         "Copiar",
         "Copy";
+    menu_check:
+        "Ver en VirusTotal",
+        "Look up in VirusTotal";
+    menu_owner:
+        "Ver de quién es",
+        "See whose it is";
+    menu_site_help:
+        "Abre esa página en el navegador. Esta dirección sale del equipo.",
+        "Opens that page in the browser. This address leaves the computer.";
+    country:
+        "País",
+        "Country";
+    owner:
+        "Dueño",
+        "Owner";
+    places:
+        "País y dueño de cada dirección",
+        "Country and owner of each address";
+    places_none:
+        "Falta la lista de direcciones",
+        "The list of addresses is missing";
+    places_month:
+        "Lista de {month}",
+        "List of {month}";
+    places_get:
+        "Descargar la lista (12 MB)",
+        "Download the list (12 MB)";
+    places_update:
+        "Actualizar la lista",
+        "Update the list";
+    places_busy:
+        "Descargando…",
+        "Downloading…";
+    places_help:
+        "Se descarga de db-ip.com, solo cuando lo pides. Las direcciones se buscan en este equipo: ninguna sale de él. El país es aproximado.",
+        "It is downloaded from db-ip.com, only when you ask. The addresses are looked up on this computer: none of them leaves it. The country is approximate.";
+    places_done:
+        "Tienes la última lista de direcciones, la de {month}",
+        "You have the latest list of addresses, that of {month}";
+    places_problem:
+        "No se pudo: {why}",
+        "It failed: {why}";
+    places_failed:
+        "No se pudo preparar la lista de direcciones ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Net Controller.",
+        "The list of addresses could not be prepared ({why}). Check the connection, and that your firewall lets Net Controller out.";
     menu_block:
         "Bloquear en el cortafuegos",
         "Block in the firewall";

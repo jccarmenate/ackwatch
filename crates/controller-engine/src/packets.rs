@@ -26,6 +26,7 @@ use pcap_file::{
 };
 
 use crate::{
+    places::Atlas,
     replay::Saved,
     source::RawPacket,
     talk::Talk,
@@ -332,9 +333,10 @@ impl Packets {
     }
 
     /// Packets always go as they arrived: only what adds them up can be sorted.
-    pub fn query(&self, query: &Query) -> Event {
+    pub fn query(&self, query: &Query, atlas: &Atlas) -> Event {
         if let Some(by) = sums(query) {
-            return match view::select(&TrafficTable, self.sums(query, by), &unfiltered(query)) {
+            let (table, rows) = (TrafficTable(query.spanish), self.sums(query, by, atlas));
+            return match view::select(&table, rows, &unfiltered(query)) {
                 Ok(rows) => Event::TrafficRows {
                     total: rows.len() as u32,
                     offset: query.offset,
@@ -352,7 +354,7 @@ impl Packets {
             }
             words => {
                 let (mut total, mut rows) = (0, Vec::new());
-                for kept in self.matching(&words, query.traffic) {
+                for kept in self.matching(&words, query.traffic, &HashMap::new()) {
                     if total >= from && rows.len() < limit {
                         rows.push(self.row(kept));
                     }
@@ -368,7 +370,13 @@ impl Packets {
         }
     }
 
-    fn matching(&self, words: &[String], of: Option<Traffic>) -> impl Iterator<Item = &Kept> {
+    /// `also`: more to look for in each conversation.
+    fn matching(
+        &self,
+        words: &[String],
+        of: Option<Traffic>,
+        also: &HashMap<u32, String>,
+    ) -> impl Iterator<Item = &Kept> {
         self.kept.iter().filter(move |kept| {
             if let Some(Traffic::Conversation(id)) = of
                 && self.whose(kept).is_none_or(|flow| flow.talk != id)
@@ -376,21 +384,32 @@ impl Packets {
                 return false;
             }
             let found = |word: &String| {
-                let owner = || kept.flow.and_then(|flow| self.flows.get(&flow));
-                kept.text.contains(word) || owner().is_some_and(|flow| flow.text.contains(word))
+                kept.text.contains(word)
+                    || self.whose(kept).is_some_and(|flow| {
+                        let also = also.get(&flow.talk);
+                        flow.text.contains(word) || also.is_some_and(|text| text.contains(word))
+                    })
             };
             words.iter().all(found)
         })
     }
 
-    pub fn csv(&self, query: &Query, separator: char) -> Result<(String, u32), Event> {
+    pub fn csv(
+        &self,
+        query: &Query,
+        separator: char,
+        atlas: &Atlas,
+    ) -> Result<(String, u32), Event> {
         if let Some(by) = sums(query) {
-            let rows = view::select(&TrafficTable, self.sums(query, by), &unfiltered(query))?;
-            let text = view::csv(&TrafficTable, &rows, separator);
+            let (table, rows) = (TrafficTable(query.spanish), self.sums(query, by, atlas));
+            let rows = view::select(&table, rows, &unfiltered(query))?;
+            let text = view::csv(&table, &rows, separator);
             return Ok((text, rows.len() as u32));
         }
         let words = view::words(&query.filter);
-        let items: Vec<_> = self.matching(&words, query.traffic).collect();
+        let items: Vec<_> = self
+            .matching(&words, query.traffic, &HashMap::new())
+            .collect();
         let text = view::csv(&PacketTable(self), &items, separator);
         Ok((text, items.len() as u32))
     }
@@ -407,7 +426,7 @@ impl Packets {
     }
 
     /// Of the packets the search finds, what each one adds up to.
-    fn sums(&self, query: &Query, by: Traffic) -> Vec<TrafficRow> {
+    fn sums(&self, query: &Query, by: Traffic, atlas: &Atlas) -> Vec<TrafficRow> {
         let mut rows: Vec<(TrafficRow, u64)> = Vec::new();
         let mut places = HashMap::new();
         // What it is about does not depend on what was searched for.
@@ -418,7 +437,22 @@ impl Packets {
                 *known = flow.protocol;
             }
         }
-        for kept in self.matching(&view::words(&query.filter), None) {
+        let words = view::words(&query.filter);
+        let mut also = HashMap::new();
+        if by == Traffic::Conversations && !words.is_empty() {
+            for flow in self.flows.values() {
+                let place = atlas.of(flow.sides().1.ip());
+                let names = [Column::Country, Column::Owner]
+                    .map(|column| view::place(place.as_ref(), column, query.spanish));
+                let text: &mut String = also.entry(flow.talk).or_default();
+                for name in names {
+                    if let Some(Cell::Text(name)) = name {
+                        *text += &format!("\n{}", name.to_lowercase());
+                    }
+                }
+            }
+        }
+        for kept in self.matching(&words, None, &also) {
             let flow = self.whose(kept);
             let named = flow.and_then(|flow| flow.program.as_ref());
             let pid = flow.and_then(|flow| flow.pid);
@@ -437,7 +471,7 @@ impl Packets {
             };
             let at = self.at_us(kept);
             let place = *places.entry(shared).or_insert_with(|| {
-                rows.push((self.sum(protocol, flow, by), at));
+                rows.push((self.sum(protocol, flow, by, atlas), at));
                 rows.len() - 1
             });
             let (row, first) = &mut rows[place];
@@ -467,7 +501,7 @@ impl Packets {
     }
 
     /// Still with nothing in it.
-    fn sum(&self, protocol: &str, flow: Option<&Flow>, by: Traffic) -> TrafficRow {
+    fn sum(&self, protocol: &str, flow: Option<&Flow>, by: Traffic, atlas: &Atlas) -> TrafficRow {
         let talk = flow.filter(|_| by == Traffic::Conversations);
         // Of the one that began.
         let owner = flow.filter(|flow| match by {
@@ -476,10 +510,7 @@ impl Packets {
             _ => !flow.turned,
         });
         let program = owner.and_then(|flow| flow.program.as_ref());
-        let ends = talk.map(|flow| match flow.turned {
-            true => (flow.ends.2, flow.ends.1),
-            false => (flow.ends.1, flow.ends.2),
-        });
+        let ends = talk.map(Flow::sides);
         // A program may be many processes.
         let alone = talk.is_some() || program.is_none();
         TrafficRow {
@@ -493,6 +524,7 @@ impl Packets {
             },
             local: ends.map(|(local, _)| local.to_string()),
             remote: ends.map(|(_, remote)| remote.to_string()),
+            place: ends.and_then(|(_, remote)| atlas.of(remote.ip())),
             protocol: match by {
                 Traffic::Applications => String::new(),
                 _ => protocol.into(),
@@ -507,7 +539,7 @@ impl Packets {
 
     pub fn conversation(&self, id: u32) -> Event {
         let (mut talk, mut any) = (Talk::default(), false);
-        for kept in self.matching(&[], Some(Traffic::Conversation(id))) {
+        for kept in self.matching(&[], Some(Traffic::Conversation(id)), &HashMap::new()) {
             let Some(flow) = self.whose(kept) else {
                 continue;
             };
@@ -631,6 +663,16 @@ impl Packets {
     }
 }
 
+impl Flow {
+    /// The end that began, and the other one.
+    fn sides(&self) -> (SocketAddr, SocketAddr) {
+        match self.turned {
+            true => (self.ends.2, self.ends.1),
+            false => (self.ends.1, self.ends.2),
+        }
+    }
+}
+
 impl Kept {
     fn source(&self) -> Option<String> {
         end(self.source, self.ports.map(|ports| ports.source))
@@ -678,7 +720,8 @@ fn unfiltered(query: &Query) -> Query {
     }
 }
 
-struct TrafficTable;
+/// Whether the countries go in Spanish.
+struct TrafficTable(bool);
 
 impl Table for TrafficTable {
     type Item = TrafficRow;
@@ -687,6 +730,8 @@ impl Table for TrafficTable {
         Column::Pid,
         Column::Local,
         Column::Remote,
+        Column::Country,
+        Column::Owner,
         Column::Proto,
         Column::Packets,
         Column::DownBytes,
@@ -702,6 +747,7 @@ impl Table for TrafficTable {
             Column::Pid => Cell::Number(row.pid?.into()),
             Column::Local => end(&row.local)?,
             Column::Remote => end(&row.remote)?,
+            Column::Country | Column::Owner => view::place(row.place.as_ref(), column, self.0)?,
             Column::Proto => Cell::text(Some(&*row.protocol).filter(|name| !name.is_empty())?),
             Column::Packets => Cell::Number(row.packets.into()),
             Column::DownBytes => Cell::Number(row.down_bytes),

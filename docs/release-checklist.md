@@ -104,6 +104,9 @@ As administrator. It is turned on in *Settings*.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
 
+- [ ] Without the list of addresses, Connections has no Country. *Settings*, *Download the list*: the columns appear by themselves, also without administrator and with the service on. Without network it says why, above the table.
+- [ ] *Look up in VirusTotal* and *See whose it is* open the browser on that address. A connection inside the machine does not have them.
+
 ## Packets
 
 - [ ] Without Npcap, the tab says what is missing and opens npcap.com. After installing it, going back is enough.

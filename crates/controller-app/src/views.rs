@@ -1,9 +1,13 @@
 //! Which columns each view has and what goes in each cell.
 
+use std::net::{IpAddr, SocketAddr};
+
+use controller_engine::places::far;
 use controller_protocol::{
     AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure, FirewallRow,
-    HistoryRow, Hours, PacketRow, Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope,
-    Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow, View, goes_by_services,
+    HistoryRow, Hours, PacketRow, Period, Place, PortRow, ProcessKey, ProcessRow, Quota, RowState,
+    Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow, View,
+    goes_by_services,
 };
 
 use crate::{
@@ -71,6 +75,8 @@ pub struct Line {
     pub rule: Option<CustomRule>,
     /// The conversation it is, or is part of, and what it is called.
     pub talk: Option<(u32, String)>,
+    /// The address on the Internet that it is about.
+    pub site: Option<String>,
     pub state: RowState,
     pub cells: Vec<Cell>,
 }
@@ -135,12 +141,14 @@ static PROCESSES: [ColumnDef; 11] = [
     column(Column::User, |t| t.user, 150.0, false),
 ];
 
-static CONNECTIONS: [ColumnDef; 10] = [
+static CONNECTIONS: [ColumnDef; 12] = [
     column(Column::Name, |t| t.program, 200.0, false),
     // It also carries the address, but it sorts by the domain.
     // With the state, it fits in a process's detail.
     column(Column::Host, |t| t.remote, 270.0, false),
     column(Column::State, |t| t.state, 140.0, false),
+    column(Column::Country, |t| t.country, 120.0, false),
+    column(Column::Owner, |t| t.owner, 180.0, false),
     column(Column::DownBytes, |t| t.down_bytes, 80.0, true),
     column(Column::UpBytes, |t| t.up_bytes, 80.0, true),
     column(Column::Age, |t| t.age, 86.0, true),
@@ -172,9 +180,11 @@ static PACKETS: [ColumnDef; 8] = [
 ];
 
 /// Packets added up. Which ones are shown depends on by what.
-static TRAFFIC: [ColumnDef; 8] = [
+static TRAFFIC: [ColumnDef; 10] = [
     column(Column::Name, |t| t.program, 210.0, false),
     column(Column::Remote, |t| t.talk_remote, 250.0, false),
+    column(Column::Country, |t| t.country, 120.0, false),
+    column(Column::Owner, |t| t.owner, 180.0, false),
     column(Column::Proto, |t| t.proto, 90.0, false),
     column(Column::Packets, |t| t.packets, 90.0, true),
     column(Column::DownBytes, |t| t.received, 90.0, true),
@@ -225,6 +235,8 @@ pub struct Shape {
     pub nested: bool,
     /// Traffic is measured: otherwise some would be empty.
     pub measured: bool,
+    /// There are lists with the place of each address: the same.
+    pub placed: bool,
     /// What makes a row of the history: what it adds up is not a column.
     pub by: By,
     /// The same, when packets are added up.
@@ -248,12 +260,13 @@ impl Shape {
 
     fn shows(self, column: &ColumnDef) -> bool {
         let who = matches!(column.id, Column::Name | Column::Pid);
+        let place = matches!(column.id, Column::Country | Column::Owner);
         let added = match (self.view, self.sums) {
             (View::Packets, Some(Traffic::Applications)) => {
-                matches!(column.id, Column::Remote | Column::Proto)
+                place || matches!(column.id, Column::Remote | Column::Proto)
             }
             (View::Packets, Some(Traffic::Protocols)) => {
-                matches!(column.id, Column::Name | Column::Remote)
+                place || matches!(column.id, Column::Name | Column::Remote)
             }
             (View::History, _) => match self.by {
                 By::Connection => false,
@@ -266,7 +279,8 @@ impl Shape {
             },
             _ => false,
         };
-        !(self.nested && who) && !added && (self.measured || !column.measured())
+        let known = (self.measured || !column.measured()) && (self.placed || !place);
+        !(self.nested && who) && !added && known
     }
 
     pub fn columns(self) -> Vec<&'static ColumnDef> {
@@ -395,6 +409,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         hours: None,
         rule: None,
         talk: None,
+        site: None,
         state: row.state,
         cells: vec![
             Cell {
@@ -436,6 +451,19 @@ fn program(name: Option<&str>, services: &[String], path: &Option<String>) -> Ce
     }
 }
 
+/// The address, if it can be asked about outside. The machine itself or its network, nobody knows.
+fn site(address: Option<IpAddr>) -> Option<String> {
+    Some(far(address?)?.to_string())
+}
+
+/// The country and the owner.
+fn place(place: Option<&Place>, lang: Lang) -> [Cell; 2] {
+    let country = place.and_then(|place| place.country.as_ref());
+    let country = country.map(|country| country.name(lang == Lang::Es));
+    let owner = place.and_then(|place| place.owner.as_deref());
+    [country, owner].map(|name| name.unwrap_or(UNKNOWN).into())
+}
+
 fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
     let t = lang.t();
     let (mark, help) = match row.scope {
@@ -445,6 +473,8 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
     };
     let rtt = |us: u32| format!("{} ms", number(f64::from(us) / 1_000.0, 0, lang));
     let address = endpoint(&row.remote);
+    let site = site(row.remote.ip.parse().ok());
+    let [country, owner] = place(row.place.as_ref(), lang);
     // What stays inside the machine is not touched.
     let outside = row.scope != Scope::Loopback && row.remote.port > 0;
     let rule = outside.then(|| CustomRule {
@@ -476,6 +506,8 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         program(row.process_name.as_deref(), &row.services, &row.path),
         remote,
         state.unwrap_or(UNKNOWN.into()),
+        country,
+        owner,
         bytes(row.down_bytes, lang).into(),
         bytes(row.up_bytes, lang).into(),
         row.since_ms
@@ -502,6 +534,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         hours: None,
         rule,
         talk: None,
+        site,
         state: row.state,
         cells,
     }
@@ -554,6 +587,7 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         hours: None,
         rule: None,
         talk,
+        site: None,
         state: RowState::Normal,
         cells,
     }
@@ -578,6 +612,9 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
     // Not every packet says which way it goes.
     let sided = row.down_bytes + row.up_bytes > 0;
     let side = |value| Cell::from(bytes(sided.then_some(value), lang));
+    let remote = row.remote.as_ref().and_then(|end| end.parse().ok());
+    let site = site(remote.map(|end: SocketAddr| end.ip()));
+    let [country, owner] = place(row.place.as_ref(), lang);
     let talk = row.conversation;
     let talk = talk.map(|id| (id, with(known, &row.remote, lang.t())));
     let id = match row.conversation {
@@ -587,6 +624,8 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
     let cells = vec![
         program(known.or(pid.as_deref()), &row.services, &row.path),
         or_unknown(row.remote),
+        country,
+        owner,
         or_unknown(Some(row.protocol).filter(|name| !name.is_empty())),
         row.packets.to_string().into(),
         side(row.down_bytes),
@@ -604,6 +643,7 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
         hours: None,
         rule: None,
         talk,
+        site,
         state: RowState::Normal,
         cells,
     }
@@ -642,6 +682,7 @@ fn port(row: PortRow, lang: Lang) -> Line {
         hours: None,
         rule: None,
         talk: None,
+        site: None,
         state: row.state,
         cells,
     }
@@ -705,6 +746,7 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
         hours: None,
         rule: None,
         talk: None,
+        site: None,
         state: RowState::Normal,
         cells,
     }
@@ -753,6 +795,7 @@ fn past(row: HistoryRow, lang: Lang) -> Line {
         hours: None,
         rule: None,
         talk: None,
+        site: None,
         state: RowState::Normal,
         cells,
     }
@@ -790,6 +833,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
     let remote = row.remote.as_ref();
     let last = row.last_ms.map(|last| age(last, now_ms));
     let path = Some(row.path.clone());
+    let site = site(remote.and_then(|end| end.ip.parse().ok()));
     Line {
         cells: vec![
             program(Some(&row.name), &[], &path),
@@ -813,6 +857,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         hours: row.hours,
         rule: None,
         talk: None,
+        site,
         state: RowState::Normal,
     }
 }
@@ -893,14 +938,15 @@ mod tests {
             View::History,
             View::Firewall,
         ] {
-            for (nested, measured, sums) in [
-                (false, true, None),
-                (false, false, None),
-                (true, true, None),
-                (true, false, None),
-                (false, true, Some(Traffic::Conversations)),
-                (false, true, Some(Traffic::Applications)),
-                (false, true, Some(Traffic::Protocols)),
+            for (nested, measured, placed, sums) in [
+                (false, true, true, None),
+                (false, false, false, None),
+                (true, true, false, None),
+                (true, false, true, None),
+                (false, true, true, Some(Traffic::Conversations)),
+                (false, true, false, Some(Traffic::Conversations)),
+                (false, true, true, Some(Traffic::Applications)),
+                (false, true, true, Some(Traffic::Protocols)),
             ] {
                 let query = controller_protocol::Query {
                     view,
@@ -911,6 +957,7 @@ mod tests {
                     reach: None,
                     past: None,
                     traffic: sums,
+                    spanish: false,
                     offset: 0,
                     limit: 10,
                 };
@@ -918,6 +965,7 @@ mod tests {
                     view,
                     nested,
                     measured,
+                    placed,
                     by: By::Connection,
                     sums,
                 };

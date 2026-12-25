@@ -2,7 +2,7 @@
 
 use controller_protocol::{
     AdapterRow, BasicReason, CaptureCommand, Command, Decision, ErrorCode, Event, Exposure,
-    FirewallCommand, FirewallStatus, Level, PortUse, Query, Reach, TopProcess, View,
+    FirewallCommand, FirewallStatus, Level, Month, PortUse, Query, Reach, TopProcess, View,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Key, Label, Layout, Margin, Modifiers,
@@ -42,6 +42,7 @@ const VIEWS: [View; 8] = [
     View::Network,
 ];
 const STATUS_EVERY: f64 = 0.5;
+const PLACES_EVERY: f64 = 1.0;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
 /// Half of a Full HD screen at 150%.
@@ -110,6 +111,9 @@ pub struct Window {
     port: Poll<u16, Event>,
     filter: String,
     status: Poll<(), Event>,
+    places: Poll<(), Event>,
+    /// The lists of addresses were asked for here, and how it ended has not been told.
+    fetching: bool,
     detail: Option<Detail>,
     quota: Option<Dialog>,
     chart: Chart,
@@ -147,6 +151,8 @@ impl Window {
             port: Poll::new(PORT_EVERY),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
+            places: Poll::new(PLACES_EVERY),
+            fetching: false,
             detail: None,
             quota: None,
             chart: Chart::default(),
@@ -207,6 +213,9 @@ impl Window {
         self.status
             .refresh((), now, |()| status(ask(Command::MonitorStatus)));
         let status = Status::of(self.status.value());
+        self.places
+            .refresh((), now, |()| ask(Command::Places).into_iter().next());
+        self.told_places(settings.lang.t());
         self.firewall.refresh(now, &mut *ask);
         if self.view == View::Packets || self.packets.running() {
             self.packets.refresh(now, &mut *ask);
@@ -224,7 +233,7 @@ impl Window {
             .exact_size(48.0)
             .frame(bar)
             .show(ui, |ui| {
-                ui.horizontal_centered(|ui| self.bar(ui, &status, settings))
+                ui.horizontal_centered(|ui| self.bar(ui, &mut *ask, &status, settings))
                     .inner
             })
             .inner;
@@ -236,6 +245,7 @@ impl Window {
         // What has been counted before is still known.
         let known = matches!(self.view, View::Usage | View::History | View::Packets);
         table.measured = known || status.level != Some(Level::Basic);
+        table.placed = placed(self.places.value());
         table.can_block = self.firewall.active();
         table.can_limit = status.level == Some(Level::Full) && self.elevated;
         table.missing = match self.view {
@@ -429,6 +439,7 @@ impl Window {
                 self.filter.clear(); // all of it, and not only what was searched for
             }
             Some(Chosen::Folder(path)) => action = Some(Action::Folder(path)),
+            Some(Chosen::Site(address)) => action = Some(Action::Site(address)),
             Some(Chosen::Decide {
                 path,
                 name,
@@ -554,7 +565,10 @@ impl Window {
             });
         heading(ui, t.info);
         let inside = inside.show(ui, |ui| match &mut self.detail {
-            Some(detail) => detail.show(ui, ask, self.firewall.status(), lang),
+            Some(detail) => {
+                detail.placed = placed(self.places.value());
+                detail.show(ui, ask, self.firewall.status(), lang)
+            }
             None => {
                 self.about_machine(ui, ask, t);
                 None
@@ -566,7 +580,7 @@ impl Window {
     /// What there is to know at a glance, with no program chosen.
     fn about_machine(&mut self, ui: &mut Ui, ask: Ask, t: &'static Texts) {
         let now = ui.input(|input| input.time);
-        let every = Table::new(View::Ports, None).query("", 0, u32::MAX);
+        let every = Table::new(View::Ports, None).query("", 0, u32::MAX, Lang::En);
         self.machine.refresh((), now, |()| {
             let ways = match ask(Command::Network).into_iter().next() {
                 Some(Event::Network(network)) => network.adapters.map(|all| {
@@ -688,7 +702,12 @@ impl Window {
                 }
                 let table = &self.tables[self.view as usize];
                 if ui.button(t.export).clicked() {
-                    action = Some(Action::Export(table.query(&self.filter, 0, 0)));
+                    action = Some(Action::Export(table.query(
+                        &self.filter,
+                        0,
+                        0,
+                        settings.lang,
+                    )));
                 }
                 let rows = (table.total(), status.counts);
                 self.search(ui, rows, t);
@@ -719,7 +738,71 @@ impl Window {
         }
     }
 
-    fn bar(&mut self, ui: &mut Ui, status: &Status, settings: &mut Settings) -> Option<Action> {
+    /// How the download ended, once.
+    fn told_places(&mut self, t: &'static Texts) {
+        let Some(Event::Places {
+            month,
+            downloading: false,
+            problem,
+        }) = self.places.value()
+        else {
+            return;
+        };
+        if std::mem::take(&mut self.fetching) {
+            self.message = match (problem, month) {
+                (Some(why), _) => Told::Failed(t.places_failed.replace("{why}", why)),
+                (None, Some(month)) => {
+                    Told::Done(t.places_done.replace("{month}", &month_name(*month, t)))
+                }
+                (None, None) => Told::Nothing,
+            };
+        }
+    }
+
+    /// The lists with the country and the owner of each address.
+    fn lists(&mut self, ui: &mut Ui, ask: Ask, t: &'static Texts) -> Option<Action> {
+        let Some(Event::Places {
+            month,
+            downloading,
+            problem,
+        }) = self.places.value()
+        else {
+            return None;
+        };
+        let quiet = palette(ui).quiet;
+        ui.colored_label(quiet, t.places);
+        ui.label(match month {
+            Some(month) => t.places_month.replace("{month}", &month_name(*month, t)),
+            None => t.places_none.into(),
+        });
+        let text = match (downloading, month) {
+            (true, _) => t.places_busy,
+            (false, None) => t.places_get,
+            (false, Some(_)) => t.places_update,
+        };
+        if let Some(why) = problem {
+            ui.label(t.places_problem.replace("{why}", why));
+        }
+        let edge = Stroke::new(1.0, palette(ui).line);
+        let get = Button::new(text).stroke(edge).frame_when_inactive(true);
+        let get = ui.add_enabled(!downloading, get);
+        if get.on_hover_text(t.places_help).clicked() {
+            ask(Command::UpdatePlaces);
+            self.fetching = true;
+            self.places = Poll::new(PLACES_EVERY); // what it knew is no longer so
+        }
+        let credit = ui.link(RichText::new("IP Geolocation by DB-IP").underline());
+        let site = || Action::Site("https://db-ip.com".into());
+        credit.clicked().then(site)
+    }
+
+    fn bar(
+        &mut self,
+        ui: &mut Ui,
+        ask: Ask,
+        status: &Status,
+        settings: &mut Settings,
+    ) -> Option<Action> {
         let t = settings.lang.t();
         let mut action = None;
         ui.spacing_mut().item_spacing.x = 0.0;
@@ -778,6 +861,10 @@ impl Window {
                     let keep = keep.on_hover_text(t.service_help);
                     if keep.on_disabled_hover_text(t.history_admin).changed() {
                         action = Some(Action::Service(on));
+                    }
+                    ui.separator();
+                    if let Some(wanted) = self.lists(ui, ask, t) {
+                        action = Some(wanted);
                     }
                 });
         });
@@ -983,6 +1070,16 @@ fn preferences(ui: &mut Ui, settings: &mut Settings) {
     ui.separator();
     ui.checkbox(&mut settings.overlay, t.overlay)
         .on_hover_text(t.overlay_help);
+}
+
+fn placed(places: Option<&Event>) -> bool {
+    matches!(places, Some(Event::Places { month: Some(_), .. }))
+}
+
+/// Like `dic 2026`.
+fn month_name((year, month): Month, t: &'static Texts) -> String {
+    let name = t.months.split(' ').nth((month as usize).wrapping_sub(1));
+    format!("{} {year}", name.unwrap_or_default())
 }
 
 /// Whether a program can use it and, if not, who has it.
@@ -2174,6 +2271,85 @@ mod tests {
         harness.run_steps(4);
         harness.get_by_label("Copiar");
         assert!(harness.query_by_label("Crear una regla…").is_none());
+    }
+
+    #[test]
+    fn an_address_is_looked_up_outside_only_when_asked() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Conexiones 88");
+        harness.get_by_label_contains("Alemania Edgecast Inc.");
+        // Nobody outside knows about what stays here.
+        harness.get_by_label_contains("[::1]:53").click_secondary();
+        harness.run_steps(4);
+        harness.get_by_label("Copiar");
+        assert!(harness.query_by_label("Ver en VirusTotal").is_none());
+        for (item, page) in [
+            (
+                "Ver en VirusTotal",
+                "https://www.virustotal.com/gui/ip-address/",
+            ),
+            ("Ver de quién es", "https://bgp.he.net/ip/"),
+        ] {
+            assert!(harness.state().actions.is_empty());
+            menu(&mut harness, "chrome.exe example.com", item);
+            let site = Action::Site(format!("{page}93.184.216.34"));
+            assert_eq!(std::mem::take(&mut harness.state_mut().actions), [site]);
+        }
+        assert!(harness.state().fake.last_query().spanish);
+    }
+
+    #[test]
+    fn the_list_of_addresses_comes_only_when_asked() {
+        let places = |month, downloading, problem: Option<&str>| {
+            vec![Event::Places {
+                month,
+                downloading,
+                problem: problem.map(Into::into),
+            }]
+        };
+        let mut harness = stage(Fake {
+            answers: places(None, false, None),
+            ..Fake::default()
+        });
+        let later = |harness: &mut Harness<Stage>, answers| {
+            harness.state_mut().fake.answers = answers;
+            harness.run_steps(60);
+        };
+        click(&mut harness, "Conexiones 88");
+        assert!(
+            harness.query_by_label("País").is_none(),
+            "it would be empty"
+        );
+        click(&mut harness, "Ajustes");
+        harness.get_by_label("Falta la lista de direcciones");
+        let wanted = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter();
+            asked
+                .filter(|command| **command == Command::UpdatePlaces)
+                .count()
+        };
+        assert_eq!(wanted(&harness), 0);
+        harness.state_mut().fake.answers = places(None, true, None);
+        click(&mut harness, "Descargar la lista (12 MB)");
+        assert_eq!(wanted(&harness), 1);
+        harness.get_by_label("Descargando…").click();
+        harness.run_steps(4);
+        assert_eq!(wanted(&harness), 1, "one at a time");
+
+        later(&mut harness, places(None, false, Some("WinHTTP 12029")));
+        harness.get_by_label("No se pudo: WinHTTP 12029");
+        // And above, for when this closes.
+        harness.get_by_label_contains("No se pudo preparar la lista");
+        harness.state_mut().fake.answers = places(None, true, None);
+        click(&mut harness, "Descargar la lista (12 MB)");
+        later(&mut harness, places(Some((2026, 12)), false, None));
+        harness.get_by_label("Lista de dic 2026");
+        harness.get_by_label("Tienes la última lista de direcciones, la de dic 2026");
+        harness.get_by_label("Actualizar la lista");
+        harness.get_by_label("País");
+        click(&mut harness, "IP Geolocation by DB-IP");
+        let site = Action::Site("https://db-ip.com".into());
+        assert_eq!(harness.state().actions, [site]);
     }
 
     #[test]

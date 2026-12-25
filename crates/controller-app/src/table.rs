@@ -83,6 +83,8 @@ pub enum Chosen {
         id: u32,
         name: String,
     },
+    /// Opening this page.
+    Site(String),
     /// Writing a rule, starting with this.
     Rule(CustomRule),
     /// The panel with its details is no longer wanted.
@@ -105,6 +107,8 @@ pub struct Table {
     pub traffic: Option<Traffic>,
     /// Traffic is measured.
     pub measured: bool,
+    /// There are lists with the place of each address.
+    pub placed: bool,
     /// The firewall is on.
     pub can_block: bool,
     /// Usage is being counted.
@@ -156,6 +160,7 @@ impl Table {
             past: None,
             traffic: None,
             measured: true,
+            placed: false,
             can_block: false,
             can_limit: false,
             missing: None,
@@ -181,6 +186,7 @@ impl Table {
             view: self.view,
             nested: self.process.is_some(),
             measured: self.measured,
+            placed: self.placed,
             by: self.past.map_or(By::Connection, |past| past.by),
             sums: self
                 .traffic
@@ -202,6 +208,7 @@ impl Table {
             turn: self.turn + 1,
             sort: self.sort,
             can_block: self.can_block,
+            placed: self.placed,
             ..Self::new(self.view, self.process)
         };
     }
@@ -245,7 +252,7 @@ impl Table {
         own.filter(shown).or(usual)
     }
 
-    pub fn query(&self, filter: &str, offset: u32, limit: u32) -> Query {
+    pub fn query(&self, filter: &str, offset: u32, limit: u32, lang: Lang) -> Query {
         Query {
             view: self.view,
             filter: filter.into(),
@@ -255,6 +262,7 @@ impl Table {
             reach: self.reach,
             past: self.past,
             traffic: self.traffic,
+            spanish: lang == Lang::Es,
             offset,
             limit,
         }
@@ -424,6 +432,19 @@ impl Table {
             {
                 chosen = Some(Chosen::Folder(path.clone()));
             }
+            // The only thing that tells anyone else about an address.
+            for (text, page) in [
+                (t.menu_check, "https://www.virustotal.com/gui/ip-address/"),
+                (t.menu_owner, "https://bgp.he.net/ip/"),
+            ] {
+                if let Some(address) = &line.site
+                    && item(ui, text, true)
+                        .on_hover_text(t.menu_site_help)
+                        .clicked()
+                {
+                    chosen = Some(Chosen::Site(format!("{page}{address}")));
+                }
+            }
             copy = item(ui, t.menu_copy, true).clicked();
             // The firewall's tab has its own buttons.
             if let Some(path) = path.filter(|_| self.view != View::Firewall) {
@@ -473,7 +494,7 @@ impl Table {
         let top = self.scroll_to.unwrap_or(self.top);
         let offset = ((top / ROW) as usize / STEP * STEP).saturating_sub(EXTRA);
         let limit = (self.height / ROW).ceil() as usize + 2 * EXTRA + STEP;
-        let query = self.query(filter, offset as u32, limit as u32);
+        let query = self.query(filter, offset as u32, limit as u32, lang);
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |now| now.as_millis() as u64);

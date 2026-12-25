@@ -166,6 +166,7 @@ fn query() -> Query {
         reach: None,
         past: None,
         traffic: None,
+        spanish: false,
         offset: 0,
         limit: 50,
     }

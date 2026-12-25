@@ -323,6 +323,7 @@ impl Firewall {
             name: file_name(&first.last.path).into(),
             signature: first.signature.clone()?,
             remote: endpoint(first.last.remote),
+            place: None, // the engine knows
             proto: first.last.proto,
             inbound: first.last.inbound,
             more: asking.len() as u32 - 1,

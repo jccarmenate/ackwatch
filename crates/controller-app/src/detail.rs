@@ -54,6 +54,8 @@ pub struct Detail {
     list: usize,
     tables: [Table; 2],
     focus: bool,
+    /// There are lists with the place of each address.
+    pub placed: bool,
 }
 
 /// A part that can be folded.
@@ -74,6 +76,7 @@ impl Detail {
             list: 0,
             tables: LISTS.map(|view| Table::new(view, Some(process))),
             focus,
+            placed: false,
         }
     }
 
@@ -269,6 +272,7 @@ impl Detail {
             let left = room - (ui.cursor().top() - start) - 4.0;
             let table = &mut self.tables[self.list];
             table.measured = row.down_bytes.is_some();
+            table.placed = self.placed;
             ui.allocate_ui(vec2(ui.available_width(), left.max(130.0)), |ui| {
                 table.show(ui, ask, "", lang);
             });

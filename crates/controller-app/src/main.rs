@@ -243,8 +243,9 @@ impl App {
         let overlay = self.overlay.as_ref().filter(|_| self.settings.overlay);
         let other = overlay.and_then(|overlay| Some(overlay::size(overlay.status.value()?)));
         let own_scale = card.scale.clone();
-        let builder = small_window(NOTICE, notice::SIZE, visible, |area| {
-            let at = overlay::place(area, current(&own_scale, ui), notice::SIZE, corner);
+        let size = notice::size(&card.shown.news);
+        let builder = small_window(NOTICE, size, visible, |area| {
+            let at = overlay::place(area, current(&own_scale, ui), size, corner);
             other.map_or(at, |other| overlay::beside(at, other, corner))
         });
         let (shown, lang) = (card.shown.clone(), self.settings.lang);

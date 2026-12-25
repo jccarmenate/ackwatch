@@ -308,6 +308,8 @@ Here the engine separates from the interface, because history and alerts require
 - Map or breakdown of destinations by country and organization.
 - Attributions and third-party notices in "About".
 
+**Where it is:** 0.2.15 brings the country and the owner of each connection and conversation, with the lists of DB-IP, which are downloaded when asked ([design](destinations-design.md)). Reading them takes 0.34 s and 21 MB, and each address 0.2 µs. Reputation is only a link to VirusTotal; its lists, the alerts and the map are pending.
+
 **Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing Net Controller's own traffic).
 
 ### Phase 7 — Active diagnostics (3 weeks) → 0.7

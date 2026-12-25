@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 ferrisetw = "1.2"
+flate2 = "1"
 serde = "1"
 serde_json = "1"
 controller-engine = { path = "../controller-engine" }

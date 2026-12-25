@@ -1,5 +1,6 @@
 //! The clock on the wall.
 
+use controller_protocol::Month;
 use windows::Win32::{
     Foundation::FILETIME,
     System::{SystemInformation::GetLocalTime, Time::SystemTimeToFileTime},
@@ -21,6 +22,13 @@ pub fn moment() -> (usize, u16) {
     // Windows counts from Sunday.
     let day = (usize::from(time.wDayOfWeek) + 6) % 7;
     (day, time.wHour * 60 + time.wMinute)
+}
+
+/// The year and the month.
+pub fn month() -> Month {
+    // SAFETY: it asks for nothing.
+    let time = unsafe { GetLocalTime() };
+    (time.wYear.into(), time.wMonth.into())
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 14;
+pub const PROTOCOL_VERSION: u32 = 15;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -85,6 +85,10 @@ pub enum Command {
     },
     /// Deletes all of it. The same.
     ClearHistory,
+    /// Whether there are lists with the place of each address.
+    Places,
+    /// Downloads the newest ones. It answers like `Places`, before it ends.
+    UpdatePlaces,
 }
 
 /// They answer with the resulting state, or with an error and everything as it was.
@@ -141,6 +145,8 @@ pub struct Query {
     pub past: Option<Past>,
     /// Of the packets, which ones, or how they add up. Without it, all of them, one by one.
     pub traffic: Option<Traffic>,
+    /// Countries are looked for and sorted by their name in Spanish, and not in English.
+    pub spanish: bool,
     pub offset: u32,
     pub limit: u32,
 }
@@ -223,6 +229,9 @@ pub enum Column {
     Retransmits,
     Address,
     Port,
+    Country,
+    /// Whose the address is.
+    Owner,
     Exposure,
     Status,
     Hours,
@@ -358,6 +367,13 @@ pub enum Event {
         down: Vec<u32>,
         up: Vec<u32>,
     },
+    Places {
+        /// Of the lists in use. `None`: there are none.
+        month: Option<Month>,
+        downloading: bool,
+        /// Why the last ones could not be downloaded or read.
+        problem: Option<String>,
+    },
     Exported {
         rows: u32,
     },
@@ -467,6 +483,7 @@ pub struct Notice {
     pub name: String,
     pub signature: Signature,
     pub remote: Endpoint,
+    pub place: Option<Place>,
     /// `None`: neither TCP nor UDP, like a ping.
     pub proto: Option<Proto>,
     pub inbound: bool,

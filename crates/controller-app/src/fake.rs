@@ -67,6 +67,7 @@ impl Fake {
             | Command::ClearHistory => {
                 matches!(event, Event::QuotaStatus { .. })
             }
+            Command::Places | Command::UpdatePlaces => matches!(event, Event::Places { .. }),
             Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
                 matches!(event, Event::Network(_))
             }

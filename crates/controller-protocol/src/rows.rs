@@ -49,6 +49,7 @@ pub struct ConnectionRow {
     pub proto: Proto,
     pub local: Endpoint,
     pub remote: Endpoint,
+    pub place: Option<Place>,
     pub host: Option<Host>,
     pub tcp_state: Option<TcpState>,
     pub state: RowState,
@@ -59,6 +60,32 @@ pub struct ConnectionRow {
     pub up_bytes: Option<u64>,
     pub rtt_us: Option<u32>,
     pub retransmits: Option<u32>,
+}
+
+/// Year and month.
+pub type Month = (u32, u32);
+
+/// Where an address is and whose it is, as far as is known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    pub country: Option<Country>,
+    pub owner: Option<String>,
+}
+
+/// Its name in each language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Country {
+    pub es: String,
+    pub en: String,
+}
+
+impl Country {
+    pub fn name(&self, spanish: bool) -> &str {
+        match spanish {
+            true => &self.es,
+            false => &self.en,
+        }
+    }
 }
 
 /// A port of a program, however many addresses it listens on.

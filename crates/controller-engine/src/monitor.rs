@@ -3,6 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
     net::{IpAddr, SocketAddr},
+    sync::Arc,
 };
 
 use controller_protocol::{
@@ -24,6 +25,7 @@ use crate::{
     journal::{Found, Journal, Route, Shelf, Sum, Want},
     names::Names,
     packets::{Ends, Program},
+    places::{Atlas, Places},
     processes::{Process, Processes},
     rule::{self, Known, near},
     system::{Adapter, Counters, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
@@ -36,6 +38,7 @@ pub struct Monitor {
     flows: Flows,
     processes: Processes,
     names: Names,
+    places: Arc<Places>,
     usage: Usage,
     journal: Journal,
     today: u32,
@@ -68,6 +71,7 @@ impl Monitor {
             flows: Flows::default(),
             processes: Processes::default(),
             names: Names::default(),
+            places: Arc::default(),
             usage: Usage::default(),
             journal: Journal::default(),
             today: 0,
@@ -85,6 +89,14 @@ impl Monitor {
             pending_paths: HashSet::new(),
             stats_cursor: 0,
         }
+    }
+
+    pub fn set_places(&mut self, places: Arc<Places>) {
+        self.places = places;
+    }
+
+    pub fn places(&self) -> Arc<Places> {
+        self.places.clone()
     }
 
     pub fn set_coverage(&mut self, coverage: Coverage) {
@@ -763,6 +775,8 @@ impl Monitor {
         let table = FlowTable {
             monitor: self,
             now_ms,
+            atlas: self.places.atlas(),
+            spanish: query.spanish,
         };
         let wanted = |flow: &&Flow| {
             (query.process.is_none() || flow.owner == query.process)
@@ -1035,6 +1049,9 @@ impl<'a> Table for ProcessTable<'a> {
 struct FlowTable<'a> {
     monitor: &'a Monitor,
     now_ms: u64,
+    atlas: Arc<Atlas>,
+    /// For the names of the countries.
+    spanish: bool,
 }
 
 impl FlowTable<'_> {
@@ -1048,6 +1065,7 @@ impl FlowTable<'_> {
             proto: flow.proto,
             local: endpoint(flow.local),
             remote: endpoint(flow.remote),
+            place: self.atlas.of(flow.remote.ip()),
             host: flow.host.clone(),
             tcp_state: flow.tcp_state,
             state: state(
@@ -1076,6 +1094,8 @@ impl<'a> Table for FlowTable<'a> {
         Column::Local,
         Column::Remote,
         Column::Host,
+        Column::Country,
+        Column::Owner,
         Column::State,
         Column::DownBytes,
         Column::UpBytes,
@@ -1093,6 +1113,11 @@ impl<'a> Table for FlowTable<'a> {
             Column::Local => Some(Cell::Address(flow.local)),
             Column::Remote => Some(Cell::Address(flow.remote)),
             Column::Host => flow.host.as_ref().map(|host| Cell::text(&host.name)),
+            Column::Country | Column::Owner => view::place(
+                self.atlas.of(flow.remote.ip()).as_ref(),
+                column,
+                self.spanish,
+            ),
             Column::State => flow.tcp_state.map(Cell::label),
             Column::DownBytes => measured(flow.down_bytes),
             Column::UpBytes => measured(flow.up_bytes),
@@ -1115,6 +1140,11 @@ impl<'a> Table for FlowTable<'a> {
         );
         if let Some(host) = &flow.host {
             text += &format!("\n{}", host.name);
+        }
+        for column in [Column::Country, Column::Owner] {
+            if let Some(Cell::Text(name)) = self.cell(flow, column) {
+                text += &format!("\n{name}");
+            }
         }
         text
     }

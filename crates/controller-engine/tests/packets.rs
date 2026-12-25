@@ -3,6 +3,7 @@ use std::{collections::HashSet, net::IpAddr, path::Path};
 use controller_dissect::{RAW_IP, dissect};
 use controller_engine::{
     packets::{Packets, Program},
+    places::Atlas,
     replay::{PcapFileSource, Saved},
     source::{PacketSource, RawPacket},
 };
@@ -76,7 +77,7 @@ fn sums(packets: &Packets, by: Traffic, filter: &str) -> Vec<TrafficRow> {
         traffic: Some(by),
         ..query(filter)
     };
-    match packets.query(&query) {
+    match packets.query(&query, &Atlas::default()) {
         Event::TrafficRows { total, rows, .. } => {
             assert_eq!(total as usize, rows.len());
             rows
@@ -132,13 +133,14 @@ fn query(filter: &str) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        spanish: false,
         offset: 0,
         limit: 50,
     }
 }
 
 fn rows(packets: &Packets, query: &Query) -> (u32, Vec<PacketRow>) {
-    match packets.query(query) {
+    match packets.query(query, &Atlas::default()) {
         Event::PacketRows { total, rows, .. } => (total, rows),
         other => panic!("{other:?}"),
     }
@@ -310,7 +312,9 @@ fn saved_with_the_program_in_the_comment() {
 
 #[test]
 fn as_a_table() {
-    let (csv, count) = sample().csv(&query("chrome"), ';').unwrap();
+    let (csv, count) = sample()
+        .csv(&query("chrome"), ';', &Atlas::default())
+        .unwrap();
     assert_eq!(count, 2);
     let lines: Vec<_> = csv.trim_start_matches('\u{feff}').lines().collect();
     assert_eq!(
@@ -556,14 +560,14 @@ fn how_it_adds_up() {
         }),
         ..query("tcp")
     };
-    let (csv, count) = packets.csv(&sorted, ';').unwrap();
+    let (csv, count) = packets.csv(&sorted, ';', &Atlas::default()).unwrap();
     assert_eq!(count, 1);
     let lines: Vec<_> = csv.trim_start_matches('\u{feff}').lines().collect();
     assert_eq!(
         lines,
         [
-            "name;pid;local;remote;proto;packets;down_bytes;up_bytes;total;duration",
-            ";;;;TCP;3;40;80;120;300"
+            "name;pid;local;remote;country;owner;proto;packets;down_bytes;up_bytes;total;duration",
+            ";;;;;;TCP;3;40;80;120;300"
         ]
     );
 }
@@ -758,4 +762,52 @@ fn a_damaged_file_breaks_nothing() {
             }
         }
     }
+}
+
+#[test]
+fn conversations_say_where_they_go() {
+    let countries = "93.0.0.0,93.255.255.255,DE\n";
+    let owners = "93.0.0.0,93.255.255.255,1,Edge\n";
+    let names = |_: &str| {
+        Some(Country {
+            es: "Alemania".into(),
+            en: "Germany".into(),
+        })
+    };
+    let atlas = Atlas::read(countries.as_bytes(), owners.as_bytes(), names).unwrap();
+    let mut packets = Packets::default();
+    let far = ([93, 184, 216, 34], 443);
+    add(&mut packets, 1, piece(PROGRAM, far, SYN, (0, 0), b""));
+    add(&mut packets, 2, piece(far, PROGRAM, SYN | ACK, (0, 1), b""));
+    add(
+        &mut packets,
+        3,
+        piece(PROGRAM, ([8, 8, 8, 8], 443), SYN, (0, 0), b""),
+    );
+    let ask = |filter: &str, by, spanish| {
+        let query = Query {
+            traffic: Some(by),
+            spanish,
+            ..query(filter)
+        };
+        match packets.query(&query, &atlas) {
+            Event::TrafficRows { rows, .. } => rows,
+            other => panic!("{other:?}"),
+        }
+    };
+    let all = ask("", Traffic::Conversations, true);
+    let owner = |row: &TrafficRow| row.place.as_ref().and_then(|place| place.owner.clone());
+    let owners: Vec<_> = all.iter().map(owner).collect();
+    assert_eq!(owners, [Some("Edge".into()), None]);
+    for (filter, spanish, count) in [
+        ("alemania", true, 1),
+        ("alemania", false, 0),
+        ("germany edge", false, 1),
+    ] {
+        let rows = ask(filter, Traffic::Conversations, spanish);
+        assert_eq!(rows.len(), count, "{filter}");
+        assert!(rows.iter().all(|row| row.packets == 2));
+    }
+    let programs = ask("", Traffic::Applications, true);
+    assert!(programs.iter().all(|row| row.place.is_none()));
 }

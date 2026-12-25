@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.14, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.15, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -20,6 +20,8 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Follow the conversation**, with a right click on a packet or a double click on a conversation, leaves only its packets in the list and shows below what each side said, in order, as text or as bytes. If it is encrypted it cannot be read, and the site is shown if it was seen.
 - **Conversations**, **Programs** and **Protocols**, next to *Packets*, add up what was captured: how many packets, how much was received and sent, and for how long. The search, the order and *Export to CSV* work the same.
 - **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
+- **Country and owner** of each address, in Connections, in the conversations of Packets and in the firewall's notice. They need a list that *Settings* downloads when you ask (12 MB, from [DB-IP](https://db-ip.com)); a new one comes out every month. The addresses are looked up on this computer. The country is approximate, and the owner is that of the network: a site behind Cloudflare says Cloudflare.
+- **Look up in VirusTotal** and **See whose it is**, with a right click on a connection, a conversation or a program of the firewall, open that page in the browser with the address.
 - **Network** shows the adapters, their DNS servers and which one leads to the Internet; the proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies; which proxy Windows would use for an address; and, on request, which programs on this machine answer as a proxy.
 - **Usage** adds up what each application has used today and in the last 30 days, also with its processes closed. It only counts while Net Controller is open as administrator, or always with the [service](#windows-service). Traffic that never leaves the machine is not included. Applications are told apart by file name, so an updated one is still the same.
 - **Quotas**: in Usage, choose an application and press *Quota…*, or right click on it. On reaching so many MB or GB, received plus sent, today or in the last 30 days, it tells you once; if you ask for it and the firewall is on, it also blocks the program until there is room again, whatever you had decided about it, which does not change. They are only counted while Net Controller is open as administrator, or always with the [service](#windows-service); then a block works with the window closed, but the notice needs it open as administrator. Without the service, a block that is in place stays if Net Controller is closed, and is lifted when it opens again. Windows services only tell: they share a program and cannot be blocked one by one.
@@ -75,11 +77,16 @@ Before turning it on:
 - The overlay is not visible over games in exclusive full screen.
 - Ports does not say whether the Windows firewall blocks each one. Proxies set inside a program, such as Firefox's, are not read.
 - What each application has used per day, its quota and whether it is counted are kept in `Program Files\Net Controller\usage.json`, without where it connected. Every user of the machine can read it, unlike the history.
-- If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. It does not say the country of each destination yet.
+- If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. The history does not say the country of each destination.
 - The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
 - In Packets, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood: that is what Wireshark is for.
 - With a VPN on, its adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
-- Nothing leaves the machine. The one exception is asking which proxy an address would use: if the network gives instructions (PAC), Windows may download them.
+- Nothing leaves the machine, with three exceptions, all of them when you ask. Which proxy an address would use: if the network gives instructions (PAC), Windows may download them. The list of countries and owners, which is downloaded whole from db-ip.com. And *Look up in VirusTotal* and *See whose it is*, which open virustotal.com and bgp.he.net with that address.
+- Another firewall, such as simplewall, has to let Net Controller out for it to download the list.
+
+## Credits
+
+Countries and owners: [IP Geolocation by DB-IP](https://db-ip.com), DB-IP Lite, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Build
 

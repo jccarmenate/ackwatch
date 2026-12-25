@@ -237,6 +237,7 @@ mod tests {
                     by: By::Connection,
                 }),
                 traffic: None,
+                spanish: false,
                 offset: 0,
                 limit: 10,
             });

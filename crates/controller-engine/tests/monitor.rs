@@ -93,6 +93,7 @@ fn query(view: View) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        spanish: false,
         offset: 0,
         limit: 50,
     }
@@ -582,7 +583,7 @@ fn csv_ignores_the_page() {
     assert_eq!((rows, csv.lines().count()), (600, 601));
     assert_eq!(
         csv.lines().next().unwrap(),
-        "\u{feff}name,pid,proto,local,remote,host,state,down_bytes,up_bytes,rtt,retransmits,age"
+        "\u{feff}name,pid,proto,local,remote,host,country,owner,state,down_bytes,up_bytes,rtt,retransmits,age"
     );
 }
 

@@ -14,6 +14,7 @@ use controller_protocol::{
 use crate::{
     firewall::{Attempt, Presence, Rules},
     journal::Archive,
+    places::Maps,
     source::PacketSource,
     usage::Usage,
 };
@@ -87,6 +88,10 @@ pub trait SystemSource: Send {
     /// Checks a file's signature. It is slow: called from another thread.
     fn verifier(&self) -> Verifier;
     fn probe(&self) -> Arc<dyn Probe>;
+    /// `None`: it has nowhere to get them from.
+    fn maps(&self) -> Option<Arc<dyn Maps>> {
+        None
+    }
 }
 
 /// What is only asked when the user wants to know. All but the ports may take a while.

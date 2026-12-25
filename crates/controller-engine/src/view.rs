@@ -2,7 +2,7 @@
 
 use std::{cmp::Ordering, net::SocketAddr};
 
-use controller_protocol::{Column, ErrorCode, Event, Query};
+use controller_protocol::{Column, ErrorCode, Event, Place, Query};
 use serde::Serialize;
 
 pub const MAX_PAGE: usize = 500;
@@ -24,6 +24,15 @@ impl Cell {
     pub fn label(value: impl Serialize) -> Self {
         let value = serde_json::to_value(value).unwrap_or_default();
         Self::text(value.as_str().unwrap_or_default())
+    }
+}
+
+/// The country or the owner of an address.
+pub fn place(place: Option<&Place>, column: Column, spanish: bool) -> Option<Cell> {
+    let place = place?;
+    match column {
+        Column::Country => Some(Cell::text(place.country.as_ref()?.name(spanish))),
+        _ => Some(Cell::text(place.owner.as_ref()?)),
     }
 }
 

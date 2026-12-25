@@ -9,6 +9,7 @@ use std::{
 
 use controller_engine::{
     journal::Archive,
+    places::Maps,
     system::{
         Adapter, Counters, Coverage, EventSink, Probe, ProcessInfo, Socket, SystemSource, TcpStats,
         Verifier,
@@ -30,6 +31,7 @@ pub mod icons;
 pub mod install;
 pub mod npcap;
 pub mod pipe;
+mod places;
 pub mod probe;
 pub mod process;
 pub mod proxies;
@@ -186,5 +188,9 @@ impl SystemSource for WindowsSource {
 
     fn probe(&self) -> Arc<dyn Probe> {
         Arc::new(probe::WindowsProbe)
+    }
+
+    fn maps(&self) -> Option<Arc<dyn Maps>> {
+        Some(Arc::new(places::Lists::new()))
     }
 }

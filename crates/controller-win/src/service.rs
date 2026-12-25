@@ -37,6 +37,9 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::MonitorStatus
         | Command::ProcessDetail { .. }
         | Command::PortCheck { .. }
+        | Command::Places
+        // What is downloaded, and from where, is always the same.
+        | Command::UpdatePlaces
         | Command::FirewallStatus
         | Command::QuotaStatus => true,
         Command::Query(query) | Command::ExportCsv { query, .. } => match query.view {

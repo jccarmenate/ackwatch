@@ -9,6 +9,7 @@ pub mod journal;
 pub mod monitor;
 mod names;
 pub mod packets;
+pub mod places;
 pub mod processes;
 pub mod replay;
 pub mod rule;
@@ -19,13 +20,14 @@ mod talk;
 pub mod usage;
 mod view;
 
-use std::{io::ErrorKind, path::Path};
+use std::{io::ErrorKind, path::Path, sync::Arc};
 
 use controller_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION, Query, View};
 
 use capture::Capture;
 use guard::{CLEAN_EVERY, Guard};
 use monitor::Monitor;
+use places::Atlas;
 use replay::PcapFileSource;
 use runner::Runner;
 use source::{PacketSource, SourceError};
@@ -97,7 +99,7 @@ impl Engine {
                 }]
             }
             Command::Query(query) if query.view == View::Packets => {
-                vec![self.capture.packets().query(&query)]
+                vec![self.capture.packets().query(&query, &self.atlas())]
             }
             Command::MonitorStatus => self.ask(|monitor, _| monitor.status()),
             Command::Network => self.ask(|monitor, _| monitor.network()),
@@ -136,6 +138,11 @@ impl Engine {
             Command::ProcessDetail { process } => {
                 self.ask(|monitor, now| monitor.detail(process, now))
             }
+            Command::Places => self.run(|runner| runner.places.status()),
+            Command::UpdatePlaces => self.run(|runner| {
+                runner.places.update();
+                runner.places.status()
+            }),
             Command::ExportCsv { query, separator } => vec![self.export(&query, separator)],
         }
     }
@@ -174,13 +181,26 @@ impl Engine {
     }
 
     fn guard(&self, question: impl FnOnce(&Guard) -> Event) -> Vec<Event> {
-        vec![self.guard.as_ref().map_or_else(unavailable, question)]
+        let mut event = self.guard.as_ref().map_or_else(unavailable, question);
+        if let Event::Firewall(status) = &mut event
+            && let Some(notice) = &mut status.notice
+        {
+            notice.place = self.atlas().named(&notice.remote);
+        }
+        vec![event]
+    }
+
+    fn atlas(&self) -> Arc<Atlas> {
+        let places = self.runner.as_ref().map(|runner| runner.places.atlas());
+        places.unwrap_or_default()
     }
 
     fn export(&self, query: &Query, separator: char) -> Event {
         let csv = match (&self.runner, &self.guard) {
             (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
-            _ if query.view == View::Packets => self.capture.packets().csv(query, separator),
+            _ if query.view == View::Packets => {
+                self.capture.packets().csv(query, separator, &self.atlas())
+            }
             (Some(runner), _) if query.view == View::History => {
                 runner.history_csv(query, separator)
             }

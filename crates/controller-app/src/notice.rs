@@ -9,7 +9,12 @@ use eframe::egui::{Button, Color32, Frame, Label, Margin, RichText, Ui, Vec2, ac
 
 use crate::{firewall::HOUR, look::DARK, texts::Lang, views};
 
-pub const SIZE: Vec2 = vec2(360.0, 162.0);
+/// With a line more when it is known where the address is.
+pub fn size(news: &News) -> Vec2 {
+    let placed = matches!(news, News::Connect(notice) if notice.place.is_some());
+    vec2(360.0, if placed { 184.0 } else { 162.0 })
+}
+
 /// Without an answer, it goes away. If it wanted to connect, it stays blocked.
 const PATIENCE: Duration = Duration::from_secs(60);
 /// It cannot be answered right after it appears: the click was meant for something else.
@@ -171,6 +176,12 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
     ];
     let parts: Vec<String> = parts.into_iter().flatten().collect();
     line(ui, parts.join(", "), 13.0, DARK.ink);
+    if let Some(place) = &notice.place {
+        let country = place.country.as_ref();
+        let country = country.map(|country| country.name(lang == Lang::Es));
+        let known: Vec<_> = country.into_iter().chain(place.owner.as_deref()).collect();
+        line(ui, known.join(", "), 13.0, DARK.ink);
+    }
     line(ui, notice.path.clone(), 12.0, DARK.quiet);
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -309,13 +320,14 @@ mod tests {
             failed: false,
         };
         change(&mut shown);
+        let size = size(&shown.news);
         let state = Stage {
             shown,
             now: after(since, seconds),
             answers: Vec::new(),
         };
         let mut harness = Harness::builder()
-            .with_size(SIZE)
+            .with_size(size)
             .allow_missing_glyphs()
             .with_context_setup(crate::look::install)
             .build_ui_state(
@@ -394,6 +406,12 @@ mod tests {
 
     #[test]
     fn everything_fits_with_a_very_long_path() {
+        for placed in [true, false] {
+            fits(placed);
+        }
+    }
+
+    fn fits(placed: bool) {
         let harness = stage(
             |shown| {
                 let News::Connect(notice) = &mut shown.news else {
@@ -401,13 +419,19 @@ mod tests {
                 };
                 notice.path = format!(r"C:\{}\a.exe", "long folder".repeat(20));
                 notice.name = "very long name".repeat(8);
+                let owner = "very long owner".repeat(8);
+                notice.place.as_mut().unwrap().owner = Some(owner);
+                notice.place.take_if(|_| !placed);
             },
             1.0,
         );
+        let owner = harness.query_by_label_contains("very long owner");
+        assert_eq!(owner.is_some(), placed);
+        let size = size(&harness.state().shown.news);
         for button in ["Permitir", "Permitir 1 hora", "Bloquear", "Más tarde"] {
             let rect = harness.get_by_label(button).rect();
             assert!(
-                rect.right() < SIZE.x && rect.bottom() < SIZE.y - 8.0,
+                rect.right() < size.x && rect.bottom() < size.y - 8.0,
                 "{rect}"
             );
         }
@@ -455,7 +479,8 @@ mod tests {
             harness.get_by_label("chrome.exe ha llegado a su cuota");
             harness.get_by_label_contains(expected);
             let button = harness.get_by_label("Entendido").rect();
-            assert!(button.bottom() < SIZE.y - 8.0, "{button}");
+            let size = size(&harness.state().shown.news);
+            assert!(button.bottom() < size.y - 8.0, "{button}");
             harness
         };
         let mut harness = say(|_| {}, "hasta que vuelva a haber margen");

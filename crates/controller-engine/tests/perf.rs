@@ -13,6 +13,7 @@ use controller_engine::{
     journal::{Archive, Day, Journal, KEPT, Route, Shelf, Sum},
     monitor::Monitor,
     packets::Packets,
+    places::Atlas,
     source::RawPacket,
     system::*,
 };
@@ -64,6 +65,7 @@ fn a_million_events_and_a_hundred_queries() {
         reach: None,
         past: None,
         traffic: None,
+        spanish: false,
         offset: 0,
         limit: 50,
     };
@@ -125,20 +127,21 @@ fn a_full_memory_of_packets() {
         reach: None,
         past: None,
         traffic: None,
+        spanish: false,
         offset: 0,
         limit: 50,
     };
     let start = Instant::now();
     for _ in 0..10 {
         assert!(matches!(
-            packets.query(&query),
+            packets.query(&query, &Atlas::default()),
             Event::PacketRows { total: 1.., .. }
         ));
     }
     let searches = start.elapsed() / 10;
     query.filter.clear();
     let start = Instant::now();
-    let Event::PacketRows { total, .. } = packets.query(&query) else {
+    let Event::PacketRows { total, .. } = packets.query(&query, &Atlas::default()) else {
         panic!()
     };
     println!(
@@ -214,6 +217,7 @@ fn a_year_of_history() {
         reach: None,
         past: Some(past),
         traffic: None,
+        spanish: false,
         offset: 0,
         limit: 50,
     };

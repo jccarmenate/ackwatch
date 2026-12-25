@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.15 — unreleased
+
+- **Country and owner of each address**, in Connections, in the conversations of Packets and in the firewall's notice. They sort, are searched for and are exported like the rest.
+- The list they come from, by [DB-IP](https://db-ip.com), is downloaded from Settings, only when asked. The addresses are looked up on this computer.
+- **Look up in VirusTotal** and **See whose it is**, in the menu of a row: they open the browser with that address.
+
 ## 0.2.14 — 2026-12-25
 
 - **Open…**, in Packets: a capture saved with Net Controller or Wireshark (pcap or pcapng), also without Npcap. Those saved here bring back the program of each packet and which way it went. A larger one is opened up to 300,000 packets or 256 MB, and a damaged one up to where it can be read; both say so. What is captured and not saved is not lost without asking.

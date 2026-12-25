@@ -4,7 +4,7 @@ use controller_protocol::View;
 use eframe::{Storage, egui::ThemePreference};
 use serde::{Deserialize, Serialize};
 
-use crate::texts::Lang;
+use crate::texts::{Lang, Texts};
 
 const KEY: &str = "ajustes";
 
@@ -16,11 +16,49 @@ pub struct Settings {
     /// Whether the overlay shows, and where.
     pub overlay: bool,
     pub corner: Corner,
+    pub style: Style,
     pub list: List,
     /// The last one that was open.
     pub view: View,
     /// Whether the side panel shows.
     pub side: bool,
+}
+
+/// What the overlay shows, and how.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Style {
+    pub down: bool,
+    pub up: bool,
+    /// The application using the most.
+    pub top: bool,
+    pub size: Size,
+    pub light: bool,
+    /// Of the background, out of a hundred.
+    pub opacity: u8,
+    /// Where it was dragged to, in pixels. Otherwise, in the corner.
+    pub at: Option<[i32; 2]>,
+}
+
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            down: true,
+            up: true,
+            top: true,
+            size: Size::Normal,
+            light: false,
+            opacity: 75,
+            at: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Size {
+    Small,
+    Normal,
+    Large,
 }
 
 /// Which processes are shown, and how.
@@ -41,6 +79,17 @@ pub enum Corner {
     BottomRight,
 }
 
+impl Corner {
+    pub fn name(self, t: &'static Texts) -> &'static str {
+        match self {
+            Self::TopLeft => t.top_left,
+            Self::TopRight => t.top_right,
+            Self::BottomLeft => t.bottom_left,
+            Self::BottomRight => t.bottom_right,
+        }
+    }
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -51,6 +100,7 @@ impl Default for Settings {
             theme: ThemePreference::System,
             overlay: true,
             corner: Corner::BottomRight,
+            style: Style::default(),
             list: List::Network,
             view: View::Processes,
             side: true,
@@ -59,6 +109,16 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn set_corner(&mut self, corner: Corner) {
+        self.corner = corner;
+        self.style.at = None;
+    }
+
+    /// The one the overlay is in, if it was not dragged out of it.
+    pub fn in_corner(&self) -> Option<Corner> {
+        self.style.at.is_none().then_some(self.corner)
+    }
+
     /// If nothing is saved, or it cannot be understood, the defaults.
     pub fn load(storage: Option<&dyn Storage>) -> Self {
         storage
@@ -101,6 +161,14 @@ pub mod tests {
             theme: ThemePreference::Dark,
             overlay: false,
             corner: Corner::TopLeft,
+            style: Style {
+                up: false,
+                size: Size::Large,
+                light: true,
+                opacity: 0,
+                at: Some([-300, 40]),
+                ..Style::default()
+            },
             list: List::Tree,
             view: View::Usage,
             side: false,
@@ -116,7 +184,9 @@ pub mod tests {
         storage.set_string(KEY, "this is nothing".into());
         assert_eq!(Settings::load(Some(&storage)), Settings::default());
         // Saved by a version with fewer settings.
-        storage.set_string(KEY, "(lang:En)".into());
-        assert_eq!(Settings::load(Some(&storage)).lang, Lang::En);
+        storage.set_string(KEY, "(lang:En,style:(up:false))".into());
+        let settings = Settings::load(Some(&storage));
+        assert_eq!(settings.lang, Lang::En);
+        assert!(settings.style.down && !settings.style.up);
     }
 }

@@ -25,7 +25,7 @@ use crate::{
     packets::Packets,
     poll::Poll,
     quota::{Answer, Dialog},
-    settings::{List, Settings},
+    settings::{List, Settings, Style},
     table::{self, Ask, Chosen, Table},
     texts::{Lang, Texts},
     views::period,
@@ -116,6 +116,8 @@ pub struct Window {
     fetching: bool,
     detail: Option<Detail>,
     quota: Option<Dialog>,
+    /// The overlay is being edited.
+    pub editing: bool,
     chart: Chart,
     machine: Poll<(), Machine>,
     pub message: Told,
@@ -155,6 +157,7 @@ impl Window {
             fetching: false,
             detail: None,
             quota: None,
+            editing: false,
             chart: Chart::default(),
             machine: Poll::new(MACHINE_EVERY),
             message: Told::Nothing,
@@ -238,6 +241,7 @@ impl Window {
             })
             .inner;
         settings.view = self.view;
+        self.editing = self.editing && overlay::edit(ui, settings);
         let t = settings.lang.t();
         self.failure(ui, t);
         let table = &mut self.tables[self.view as usize];
@@ -853,7 +857,11 @@ impl Window {
             Popup::menu(&button)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
                 .show(|ui| {
-                    preferences(ui, settings);
+                    if preferences(ui, settings) {
+                        settings.overlay = true; // to see what is being done
+                        self.editing = true;
+                        ui.close();
+                    }
                     ui.separator();
                     let mut on = self.service != Service::Off;
                     let able = self.elevated && self.service != Service::Moving;
@@ -927,7 +935,7 @@ impl Window {
         let t = lang.t();
         let quiet = palette(ui).quiet;
         ui.spacing_mut().item_spacing.x = 20.0;
-        overlay::speeds(ui, status, palette(ui), quiet, lang);
+        overlay::speeds(ui, status, &Style::default(), palette(ui), quiet, lang);
         match status.level {
             Some(Level::Full) => ui.colored_label(quiet, t.level_full),
             Some(Level::Basic) => ui.colored_label(quiet, t.level_basic),
@@ -1049,8 +1057,8 @@ fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) -> Opt
     None
 }
 
-/// What the settings button opens.
-fn preferences(ui: &mut Ui, settings: &mut Settings) {
+/// What the settings button opens. Whether the overlay is to be edited.
+fn preferences(ui: &mut Ui, settings: &mut Settings) -> bool {
     let t = settings.lang.t();
     let quiet = palette(ui).quiet;
     ui.set_min_width(220.0);
@@ -1070,6 +1078,9 @@ fn preferences(ui: &mut Ui, settings: &mut Settings) {
     ui.separator();
     ui.checkbox(&mut settings.overlay, t.overlay)
         .on_hover_text(t.overlay_help);
+    let edge = Stroke::new(1.0, palette(ui).line);
+    let edit = Button::new(t.overlay_edit).stroke(edge);
+    ui.add(edit.frame_when_inactive(true)).clicked()
 }
 
 fn placed(places: Option<&Event>) -> bool {
@@ -1227,7 +1238,7 @@ mod tests {
     use super::*;
     use crate::{
         fake::{Fake, canonical},
-        settings::Corner,
+        settings::{Corner, Size},
     };
 
     struct Stage {
@@ -1246,6 +1257,7 @@ mod tests {
                 theme: ThemePreference::Light,
                 overlay: false,
                 corner: Corner::TopLeft,
+                style: Style::default(),
                 list: List::Network,
                 view: View::Processes,
                 side: true,
@@ -2140,6 +2152,46 @@ mod tests {
         click(&mut harness, "Ajustes");
         click(&mut harness, "Velocidad en pantalla");
         assert!(harness.state().settings.overlay);
+    }
+
+    #[test]
+    fn the_overlay_is_edited_and_every_change_counts_at_once() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Ajustes");
+        click(&mut harness, "Editar la velocidad en pantalla…");
+        assert!(harness.state().window.editing);
+        assert!(harness.state().settings.overlay, "it is seen meanwhile");
+        harness.state_mut().settings.style.at = Some([700, 300]);
+        // The last one stays.
+        for label in ["Bajada", "Programa que más usa", "Subida"] {
+            harness.get_by_role_and_label(Role::CheckBox, label).click();
+            harness.run_steps(4);
+        }
+        click(&mut harness, "Grande");
+        let wanted = Style {
+            down: false,
+            top: false,
+            size: Size::Large,
+            at: Some([700, 300]),
+            ..Style::default()
+        };
+        assert_eq!(harness.state().settings.style, wanted);
+        click(&mut harness, "Arriba a la derecha");
+        let settings = harness.state().settings;
+        assert_eq!(settings.in_corner(), Some(Corner::TopRight));
+        // With the keyboard too.
+        harness.get_by_role(Role::Slider).focus();
+        harness.run_steps(2);
+        harness.key_press(Key::ArrowLeft);
+        harness.run_steps(2);
+        assert_eq!(harness.state().settings.style.opacity, 74);
+        click(&mut harness, "Restablecer");
+        let settings = harness.state().settings;
+        assert_eq!(settings.style, Style::default());
+        assert_eq!(settings.in_corner(), Some(Corner::BottomRight));
+        harness.key_press(Key::Escape);
+        harness.run_steps(4);
+        assert!(!harness.state().window.editing);
     }
 
     #[test]

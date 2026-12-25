@@ -48,14 +48,15 @@ use desk::Desk;
 use eframe::{
     Storage,
     egui::{
-        Context, Pos2, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, Visuals, WindowLevel,
+        Context, Pos2, Rect, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, Visuals,
+        WindowLevel, pos2,
     },
 };
 use link::{Link, Service};
 use notice::{Notices, Shown};
 use poll::Poll;
 use rfd::FileDialog;
-use settings::Settings;
+use settings::{Settings, Style};
 use texts::Lang;
 use tray::{Act, Tray};
 use window::{Action, Status, Told, Window, view_name};
@@ -108,6 +109,22 @@ struct Overlay {
     /// What it shows. The main window is redrawn far more often.
     status: Poll<Lang, Arc<Status>>,
     scale: Scale,
+    /// Where it is, in pixels.
+    rect: Option<Rect>,
+    /// How it was last drawn, and whether it was being edited.
+    drawn: (Style, bool),
+    hand: Arc<Mutex<Hand>>,
+}
+
+/// What the mouse does with the overlay.
+#[derive(Default)]
+struct Hand {
+    /// Whether clicks go through it. Nothing until it is asked for.
+    through: Option<bool>,
+    /// Windows is moving it.
+    dragging: bool,
+    /// Where it was let go, in pixels, until the main window finds out.
+    dropped: Option<Pos2>,
 }
 
 struct Card {
@@ -191,7 +208,11 @@ impl App {
             // Slightly less than a second, which is how often this point is reached when idle.
             status: Poll::new(0.9),
             scale: Arc::default(),
+            rect: None,
+            drawn: (self.settings.style, false),
+            hand: Arc::default(),
         });
+        let editing = self.window.editing && self.desk.open;
         let id = ViewportId::from_hash_of("overlay window");
         let lang = self.settings.lang;
         let now = ui.input(|input| input.time);
@@ -203,25 +224,70 @@ impl App {
         let Some(status) = overlay.status.value().cloned() else {
             return;
         };
-        let size = overlay::size(&status);
-        let corner = self.settings.corner;
-        let own_scale = overlay.scale.clone();
-        let builder = small_window(OVERLAY, size, shown, |area| {
-            overlay::place(area, current(&own_scale, ui), size, corner)
-        });
-        ui.show_viewport_deferred(id, builder, move |ui, _| {
-            let mut scale = own_scale.lock().unwrap_or_else(PoisonError::into_inner);
-            if scale.replace(ui.pixels_per_point()).is_none() {
-                // Asking for it on creation is not enough: it would not show (egui 2537).
-                ui.send_viewport_cmd(ViewportCommand::MousePassthrough(true));
+        let scale = current(&overlay.scale, ui);
+        let style = &mut self.settings.style;
+        let size = overlay::size(&status, style);
+        let hand = overlay.hand.clone();
+        let dropped = hand
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .dropped
+            .take();
+        // With a click it stays where it was, also if that is a corner.
+        let before = overlay.rect.map(|rect| rect.min);
+        let dropped = dropped.filter(|at| before.is_none_or(|before| at.distance(before) > 1.0));
+        if let Some(at) = dropped {
+            let middle = Rect::from_min_size(at, size * scale).center();
+            let screen = desktop::work_area_at([middle.x as i32, middle.y as i32]);
+            if let Some(area) = screen {
+                let at = [at.x.round() as i32, at.y.round() as i32];
+                style.at = Some(overlay::inside(area, size * scale, at));
             }
-            // Shortly after creating it, Windows stretches it to its own minimum height.
-            if ui.available_height() > size.y + 1.0 {
+        }
+        let style = *style;
+        // If that screen is no longer there, back to the corner.
+        let dragged = style.at.and_then(|at| {
+            let area = desktop::work_area_at(at)?;
+            let [x, y] = overlay::inside(area, size * scale, at);
+            Some(pos2(x as f32, y as f32) / scale)
+        });
+        let corner = self.settings.corner;
+        let cornered = || Some(overlay::place(desktop::work_area()?, scale, size, corner));
+        let at = dragged.or_else(cornered);
+        overlay.rect = at.map(|at| Rect::from_min_size(at, size) * scale);
+        if std::mem::replace(&mut overlay.drawn, (style, editing)) != (style, editing) {
+            ui.request_repaint_of(id);
+        }
+        if let (Some(at), Some(_)) = (at, dropped) {
+            // It may have been left partly out of the screen.
+            ui.send_viewport_cmd_to(id, ViewportCommand::OuterPosition(at));
+        }
+        let own_scale = overlay.scale.clone();
+        let builder = small_window(OVERLAY, size, shown, at);
+        ui.show_viewport_deferred(id, builder, move |ui, _| {
+            *own_scale.lock().unwrap_or_else(PoisonError::into_inner) = Some(ui.pixels_per_point());
+            let mut hand = hand.lock().unwrap_or_else(PoisonError::into_inner);
+            if hand.through.replace(!editing) != Some(!editing) {
+                // Asking for it on creation is not enough: it would not show (egui 2537).
+                ui.send_viewport_cmd(ViewportCommand::MousePassthrough(!editing));
+            }
+            // Shortly after creating it, Windows stretches it to its own minimum size.
+            if (ui.available_size() - size).max_elem() > 1.0 {
                 ui.send_viewport_cmd(ViewportCommand::InnerSize(size));
             }
-            overlay::show(ui, &status, lang);
+            let down = ui.input(|input| input.pointer.any_down());
+            // Already let go, it would stick to the mouse until the next click.
+            if overlay::show(ui, &status, &style, editing, lang) && down {
+                ui.send_viewport_cmd(ViewportCommand::StartDrag);
+                hand.dragging = true;
+            } else if hand.dragging && !down {
+                hand.dragging = false;
+                let rect = ui.input(|input| input.viewport().outer_rect);
+                hand.dropped = rect.map(|rect| rect.min * ui.pixels_per_point());
+                ui.request_repaint_of(ViewportId::ROOT);
+            }
         });
-        desktop::keep_in_background(OVERLAY);
+        desktop::keep_in_background(OVERLAY, editing);
     }
 
     fn notice(&mut self, ui: &mut Ui) {
@@ -239,15 +305,17 @@ impl App {
         };
         let id = ViewportId::from_hash_of("notice");
         let corner = self.settings.corner;
-        // If the overlay is showing, above or below it.
+        // If the overlay is showing there, above or below it.
         let overlay = self.overlay.as_ref().filter(|_| self.settings.overlay);
-        let other = overlay.and_then(|overlay| Some(overlay::size(overlay.status.value()?)));
+        let other = overlay.and_then(|overlay| overlay.rect);
         let own_scale = card.scale.clone();
+        let scale = current(&own_scale, ui);
         let size = notice::size(&card.shown.news);
-        let builder = small_window(NOTICE, size, visible, |area| {
-            let at = overlay::place(area, current(&own_scale, ui), size, corner);
-            other.map_or(at, |other| overlay::beside(at, other, corner))
+        let at = desktop::work_area().map(|area| {
+            let at = overlay::place(area, scale, size, corner);
+            other.map_or(at, |other| overlay::beside(at, size, other / scale, corner))
         });
+        let builder = small_window(NOTICE, size, visible, at);
         let (shown, lang) = (card.shown.clone(), self.settings.lang);
         let answer = self.answers.0.clone();
         ui.show_viewport_deferred(id, builder, move |ui, _| {
@@ -257,7 +325,7 @@ impl App {
                 ui.request_repaint_of(ViewportId::ROOT);
             }
         });
-        desktop::keep_in_background(NOTICE);
+        desktop::keep_in_background(NOTICE, false);
     }
 
     /// Asks the engine whether there is anything to notify. For the quotas, asking is also what
@@ -316,6 +384,10 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         for act in self.acts.try_iter() {
             self.desk.act(act, &mut self.settings);
+            if act == Act::Edit {
+                self.settings.overlay = true; // to see what is being done
+                self.window.editing = true;
+            }
             // So the overlay finds out even if nothing is in view.
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
         }
@@ -346,6 +418,7 @@ impl eframe::App for App {
             if !self.desk.quit {
                 // It is never captured without it being in view.
                 self.link.stop_capture();
+                self.window.editing = false;
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(ViewportCommand::Visible(false));
             }
@@ -377,12 +450,7 @@ impl eframe::App for App {
 }
 
 /// Frameless, above the others and without taking their focus.
-fn small_window(
-    title: &str,
-    size: Vec2,
-    shown: bool,
-    place: impl FnOnce([i32; 4]) -> Pos2,
-) -> ViewportBuilder {
+fn small_window(title: &str, size: Vec2, shown: bool, at: Option<Pos2>) -> ViewportBuilder {
     let builder = ViewportBuilder::default()
         .with_title(title)
         .with_inner_size(size)
@@ -393,8 +461,8 @@ fn small_window(
         .with_resizable(false)
         .with_active(false)
         .with_visible(shown);
-    match desktop::work_area() {
-        Some(area) => builder.with_position(place(area)),
+    match at {
+        Some(at) => builder.with_position(at),
         None => builder,
     }
 }

@@ -23,7 +23,7 @@ information, in a better order. No density is removed.
 
 ## Decisions
 
-- Blue and amber still mean only down and up. The chart uses them; nothing else new does.
+- Blue and amber (green and purple since 0.2.16) still mean only down and up. The chart uses them; nothing else new does.
 - Everything on the right click menu is also reachable with the keyboard (Menu key or Shift+F10).
 - "Local network" is decided by the remote address: private, link-local, multicast and broadcast.
   What stays in the machine keeps being `Scope::Loopback`.
@@ -62,3 +62,20 @@ Another way considered: the views in a column on the left. It takes width from t
 is missing.
 
 Left out: collapsing the connections of a program and hiding columns.
+
+# The overlay, edited by whoever uses it
+
+Approved on 2026-12-25, for 0.2.16. Until then only its corner could be chosen.
+
+- **A dialog in the window, and the real overlay as its preview.** Editing on the overlay itself was the other
+  way: it is too small for buttons, and clicks go through it. Only dragging was kept from it.
+- **What it shows:** download, upload and the program using the most, at least one of them. It shrinks with what
+  is taken away. **Size**, three. **Background**, dark or light, and its opacity; the letters are never see-through.
+- **Place:** a corner, or where it is dragged. It is kept in pixels, always inside the part of a screen that the
+  taskbar leaves free: under the taskbar it would be lost. If there is no screen there, the corner.
+- It only stops letting clicks through while the dialog is open. With the keyboard there are the corners.
+- The firewall's notice stays in the corner, and moves aside if the overlay is there.
+- Without changing anything it looks as before.
+
+Left out: choosing the color of the arrows, since green is down and purple is up everywhere; more figures, since it
+was asked to be minimal; and the font.

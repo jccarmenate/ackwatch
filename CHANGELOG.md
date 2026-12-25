@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.16 — unreleased
+
+- **The on-screen speed can be edited**, from Settings or from the icon by the clock: whether it shows the download, the upload and the program using the most; its size; a dark or a light background and how opaque it is. Every change shows at once, and *Reset* puts it back.
+- While it is being edited, **it can be dragged** wherever you want, also to another screen. If that screen is unplugged, it goes back to its corner.
+- **Green for the download and purple for the upload**, instead of blue and amber, also in the icon.
+
 ## 0.2.15 — 2026-12-25
 
 - **Country and owner of each address**, in Connections, in the conversations of Packets and in the firewall's notice. They sort, are searched for and are exported like the rest.

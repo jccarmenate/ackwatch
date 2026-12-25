@@ -90,7 +90,7 @@ pub fn signs(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).font(signs_font(size))
 }
 
-/// Color means direction: blue comes in, amber goes out. It is used for nothing else.
+/// Color means direction: green comes in, purple goes out. It is used for nothing else.
 pub struct Palette {
     pub base: Color32,
     pub paper: Color32,
@@ -105,7 +105,7 @@ pub struct Palette {
     pub gone: Color32,
 }
 
-static LIGHT: Palette = Palette {
+pub static LIGHT: Palette = Palette {
     base: rgb(0xececed),
     paper: rgb(0xfcfcfc),
     stripe: rgb(0xf4f4f5),
@@ -113,8 +113,8 @@ static LIGHT: Palette = Palette {
     ink: rgb(0x1b1c1f),
     quiet: rgb(0x5a5d63),
     pick: rgb(0xd5dbe3),
-    down: rgb(0x1562a8),
-    up: rgb(0x8f4b00),
+    down: rgb(0x1a7033),
+    up: rgb(0x8338b0),
     born: rgb(0xd9f0dc),
     gone: rgb(0xf8dbdb),
 };
@@ -127,8 +127,8 @@ pub static DARK: Palette = Palette {
     ink: rgb(0xececee),
     quiet: rgb(0xa9adb3),
     pick: rgb(0x3d4856),
-    down: rgb(0x4a9be2),
-    up: rgb(0xcc8526),
+    down: rgb(0x3fb05c),
+    up: rgb(0xba7ee6),
     born: rgb(0x1f4030),
     gone: rgb(0x4d2b2e),
 };

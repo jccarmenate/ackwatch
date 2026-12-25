@@ -25,8 +25,9 @@ impl Desk {
                 self.open = true;
                 self.front = true;
             }
+            Act::Edit => self.act(Act::Open, settings), // it is done there
             Act::Overlay => settings.overlay = !settings.overlay,
-            Act::Corner(corner) => settings.corner = corner,
+            Act::Corner(corner) => settings.set_corner(corner),
             Act::Quit => self.quit = true,
         }
     }
@@ -78,11 +79,12 @@ mod tests {
     #[test]
     fn the_icon_moves_and_hides_the_overlay_without_ending() {
         let mut settings = Settings::default();
+        settings.style.at = Some([500, 500]);
         let mut desk = Desk::new(true);
         desk.closed(true, true);
         desk.act(Act::Corner(Corner::TopLeft), &mut settings);
         desk.act(Act::Overlay, &mut settings);
-        assert_eq!(settings.corner, Corner::TopLeft);
+        assert_eq!(settings.in_corner(), Some(Corner::TopLeft));
         assert!(!settings.overlay && !desk.quit);
         desk.act(Act::Overlay, &mut settings);
         assert!(settings.overlay);

@@ -4,7 +4,8 @@ use std::{io, os::windows::process::CommandExt, path::PathBuf, process::Command}
 
 use windows::{
     Win32::{
-        Foundation::{HWND, LPARAM, RECT},
+        Foundation::{HWND, LPARAM, POINT, RECT},
+        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint},
         System::{Diagnostics::Debug::MessageBeep, Threading::GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::GetDoubleClickTime,
@@ -31,6 +32,21 @@ pub fn work_area() -> Option<[i32; 4]> {
     unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut area).cast()), none) }
         .ok()?;
     Some([area.left, area.top, area.right, area.bottom])
+}
+
+/// The same, of the screen this point is on, if there is one.
+pub fn work_area_at([x, y]: [i32; 2]) -> Option<[i32; 4]> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..MONITORINFO::default()
+    };
+    // SAFETY: it only looks at the point; Windows writes a `MONITORINFO` of the size it is told.
+    unsafe {
+        let screen = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL);
+        GetMonitorInfoW(screen, &raw mut info).as_bool()
+    }
+    .then_some(info.rcWork)
+    .map(|area| [area.left, area.top, area.right, area.bottom])
 }
 
 /// The most seconds between the two clicks of a double click, as set in Windows.
@@ -75,26 +91,31 @@ pub fn chime() {
     let _ = unsafe { MessageBeep(MB_ICONINFORMATION) };
 }
 
-/// Out of the taskbar and Alt+Tab, without taking anyone's focus and without the close button of a
+/// Out of the taskbar and Alt+Tab, without taking anyone's focus, unless it can be `grabbed`:
+/// Windows does not show how a window without focus moves until it is let go. And without the close button of a
 /// hidden title bar, which would show through: this thread's window with that title. It has to be
 /// repeated: the windowing library restores its own styles.
-pub fn keep_in_background(title: &str) {
-    let title = LPARAM((&raw const title) as isize);
-    // SAFETY: `title` lives during the call, and `each` receives it as what it is.
+pub fn keep_in_background(title: &str, grabbed: bool) {
+    let window = (title, grabbed);
+    let title = LPARAM((&raw const window) as isize);
+    // SAFETY: `window` lives during the call, and `each` receives it as what it is.
     let _ = unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), title) };
 }
 
 unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
     // SAFETY: `keep_in_background` passes it.
-    let title = unsafe { *(title.0 as *const &str) };
+    let (title, grabbed) = unsafe { *(title.0 as *const (&str, bool)) };
     let mut text = [0; 64];
     // SAFETY: Windows writes at most what fits; the window belongs to this thread.
     unsafe {
         let length = GetWindowTextW(window, &mut text) as usize;
         if String::from_utf16_lossy(&text[..length]) == title {
             let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
-            let wanted = (style | (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE).0 as isize)
-                & !(WS_EX_APPWINDOW.0 as isize);
+            let (yes, no) = match grabbed {
+                true => (WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE),
+                false => (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW),
+            };
+            let wanted = (style | yes.0 as isize) & !(no.0 as isize);
             if style != wanted {
                 SetWindowLongPtrW(window, GWL_EXSTYLE, wanted);
             }
@@ -110,6 +131,13 @@ unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_point_out_of_every_screen_has_none() {
+        let main = super::work_area().unwrap();
+        assert_eq!(super::work_area_at([main[0], main[1]]), Some(main));
+        assert_eq!(super::work_area_at([-90_000, 90_000]), None);
+    }
+
     #[test]
     fn the_double_click_is_in_seconds() {
         // Windows does not allow more than five.

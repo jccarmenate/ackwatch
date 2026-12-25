@@ -608,8 +608,53 @@ texts! {
         "Velocidad en pantalla",
         "On-screen speed";
     overlay_help:
-        "Una ventana pequeña, siempre a la vista, con la velocidad y la aplicación que más consume. La esquina se elige en el icono junto al reloj.",
-        "A small, always visible window with the speed and the most demanding application. Choose its corner from the icon next to the clock.";
+        "Una ventana pequeña, siempre a la vista, con la velocidad y la aplicación que más consume. Los clics la atraviesan.",
+        "A small, always visible window with the speed and the most demanding application. Clicks go through it.";
+    overlay_edit:
+        "Editar la velocidad en pantalla…",
+        "Edit the on-screen speed…";
+    overlay_shows:
+        "Qué muestra",
+        "What it shows";
+    overlay_down:
+        "Bajada",
+        "Download";
+    overlay_up:
+        "Subida",
+        "Upload";
+    overlay_top:
+        "Programa que más usa",
+        "Program using the most";
+    overlay_one:
+        "Al menos una cosa tiene que verse",
+        "At least one thing has to show";
+    overlay_size:
+        "Tamaño",
+        "Size";
+    overlay_small:
+        "Pequeño",
+        "Small";
+    overlay_normal:
+        "Normal",
+        "Normal";
+    overlay_large:
+        "Grande",
+        "Large";
+    overlay_back:
+        "Fondo",
+        "Background";
+    overlay_opacity:
+        "Opacidad del fondo",
+        "Background opacity";
+    overlay_place:
+        "Sitio",
+        "Place";
+    overlay_drag:
+        "O arrástrala con el ratón a donde quieras, también a otra pantalla. Al cerrar esto, los clics vuelven a atravesarla.",
+        "Or drag it with the mouse wherever you want, also to another screen. When this closes, clicks go through it again.";
+    overlay_reset:
+        "Restablecer",
+        "Reset";
     open:
         "Abrir Net Controller",
         "Open Net Controller";

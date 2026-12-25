@@ -7,12 +7,17 @@ use tray_icon::{
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
 };
 
-use crate::settings::{Corner, Settings};
+use crate::{
+    settings::{Corner, Settings},
+    texts::Lang,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Act {
     Open,
     Overlay,
+    /// Choosing how the overlay looks.
+    Edit,
     Corner(Corner),
     Quit,
 }
@@ -26,8 +31,14 @@ const CORNERS: [(&str, Corner); 4] = [
 
 pub struct Tray {
     icon: TrayIcon,
-    /// The settings the menu was made with.
-    shown: Settings,
+    shown: Shown,
+}
+
+/// What the menu says: its language, whether the overlay shows and in which corner.
+type Shown = (Lang, bool, Option<Corner>);
+
+fn shown(settings: &Settings) -> Shown {
+    (settings.lang, settings.overlay, settings.in_corner())
 }
 
 impl Tray {
@@ -59,39 +70,41 @@ impl Tray {
         })));
         Ok(Self {
             icon,
-            shown: settings,
+            shown: shown(&settings),
         })
     }
 
     /// Brings the menu up to date if the settings have changed.
     pub fn update(&mut self, settings: Settings) {
-        if self.shown != settings
+        if self.shown != shown(&settings)
             && let Ok(menu) = menu(&settings)
         {
             self.icon.set_menu(Some(Box::new(menu)));
-            self.shown = settings;
+            self.shown = shown(&settings);
         }
     }
 }
 
 fn menu(settings: &Settings) -> tray_icon::menu::Result<Menu> {
-    let t = settings.lang.t();
+    let (lang, overlay, placed) = shown(settings);
+    let t = lang.t();
     let corners = Submenu::new(t.corner, true);
     for (id, corner) in CORNERS {
-        let name = match corner {
-            Corner::TopLeft => t.top_left,
-            Corner::TopRight => t.top_right,
-            Corner::BottomLeft => t.bottom_left,
-            Corner::BottomRight => t.bottom_right,
-        };
-        let marked = settings.corner == corner;
-        corners.append(&CheckMenuItem::with_id(id, name, true, marked, None))?;
+        let marked = placed == Some(corner);
+        corners.append(&CheckMenuItem::with_id(
+            id,
+            corner.name(t),
+            true,
+            marked,
+            None,
+        ))?;
     }
     Menu::with_items(&[
         &MenuItem::with_id("open", t.open, true, None),
         &PredefinedMenuItem::separator(),
-        &CheckMenuItem::with_id("overlay", t.overlay, true, settings.overlay, None),
+        &CheckMenuItem::with_id("overlay", t.overlay, true, overlay, None),
         &corners,
+        &MenuItem::with_id("edit", t.overlay_edit, true, None),
         &PredefinedMenuItem::separator(),
         &MenuItem::with_id("quit", t.quit, true, None),
     ])
@@ -101,6 +114,7 @@ fn act(id: &str) -> Option<Act> {
     match id {
         "open" => Some(Act::Open),
         "overlay" => Some(Act::Overlay),
+        "edit" => Some(Act::Edit),
         "quit" => Some(Act::Quit),
         _ => {
             let (_, corner) = CORNERS.into_iter().find(|(name, _)| *name == id)?;
@@ -164,6 +178,7 @@ mod tests {
                     Act::Corner(Corner::BottomRight),
                     false
                 ),
+                ("Editar la velocidad en pantalla…", Act::Edit, false),
                 ("Salir", Act::Quit, false),
             ]
         );

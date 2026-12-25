@@ -2,13 +2,13 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.15, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.16, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
 It shows live which programs use the network: speed and bytes per process, connections with their RTT and retransmissions, and listening ports, marked as visible from the network or only from this machine. Each program shows its signature, its user and the services it hosts, and each connection, its domain name and how long it has really been open. The interface is in English and Spanish.
 
-- **On-screen speed**: a small window, always on top, with the total speed and the application using the most. Clicks go through it. Its corner is chosen from the icon by the clock; it is hidden from there or from the bottom of the window.
+- **On-screen speed**: a small window, always on top, with the total speed and the application using the most. Clicks go through it. *Edit the on-screen speed…*, in Settings and in the icon by the clock, chooses what it shows, its size, its background and its place: a corner, or wherever you drag it while that is open, also on another screen. If that screen is unplugged, it goes back to its corner. It is hidden from the icon or from Settings.
 - **Closing** the main window leaves the overlay and the icon running. With the overlay hidden, the program ends, unless the firewall is on or, without the service, there are quotas to count: then it stays in the icon.
 - **Keep counting with the window closed**, in Settings, installs a Windows service: see [below](#windows-service).
 - **Processes** puts first what used the network the most in the last minute. The buttons above show all of them, or the tree of who started whom.

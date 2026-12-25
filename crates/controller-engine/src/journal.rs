@@ -268,7 +268,7 @@ impl Journal {
     }
 
     /// Among what was read and what is held here.
-    // shortcut: it goes through all of it every time, about 100 ms with 100,000 places: move it to
+    // shortcut: it goes through all of it every time, about 120 ms with a million rows: move it to
     // the thread that reads if a machine ever gets here in normal use.
     pub fn find(
         &self,
@@ -321,7 +321,8 @@ impl Journal {
             path: path(&route.name),
             name: Some(route.name).filter(|name| !name.is_empty()),
             host: (by != By::Application).then_some(route.host),
-            port: (by == By::Connection).then_some(route.port),
+            // Those added up together have none.
+            port: (by == By::Connection && route.port > 0).then_some(route.port),
             inbound: route.inbound,
             proto: (by == By::Connection).then_some(route.proto),
             connections: sum.connections,

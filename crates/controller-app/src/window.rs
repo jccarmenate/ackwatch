@@ -17,6 +17,7 @@ use crate::{
     detail::Detail,
     firewall::{self, Firewall},
     format::bytes,
+    history::History,
     look::{palette, signs},
     network::Network,
     overlay,
@@ -29,19 +30,20 @@ use crate::{
     views::period,
 };
 
-const VIEWS: [View; 7] = [
+const VIEWS: [View; 8] = [
     View::Processes,
     View::Connections,
     View::Ports,
     View::Packets,
     View::Usage,
+    View::History,
     View::Firewall,
     View::Network,
 ];
 const STATUS_EVERY: f64 = 0.5;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
-pub const MIN_SIZE: [f32; 2] = [1140.0, 600.0];
+pub const MIN_SIZE: [f32; 2] = [1210.0, 600.0];
 
 /// What the window asks for and cannot do itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,10 +60,11 @@ pub enum Action {
 pub struct Window {
     view: View,
     /// One per view; the network's is not used.
-    tables: [Table; 7],
+    tables: [Table; 8],
     firewall: Firewall,
     packets: Packets,
     network: Network,
+    history: History,
     port: Poll<u16, Event>,
     filter: String,
     status: Poll<(), Event>,
@@ -80,6 +83,7 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::Ports => t.ports,
         View::Packets => t.packets,
         View::Usage => t.usage,
+        View::History => t.history,
         View::Firewall => t.firewall,
         View::Network => t.network,
     }
@@ -93,6 +97,7 @@ impl Window {
             firewall: Firewall::new(),
             packets: Packets::new(),
             network: Network::new(),
+            history: History::new(),
             port: Poll::new(PORT_EVERY),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
@@ -190,11 +195,12 @@ impl Window {
         let table = &mut self.tables[self.view as usize];
         table.list = settings.list;
         // What has been counted before is still known.
-        table.measured = self.view == View::Usage || status.level != Some(Level::Basic);
+        table.measured =
+            matches!(self.view, View::Usage | View::History) || status.level != Some(Level::Basic);
         table.can_block = self.firewall.active();
         table.can_limit = status.level == Some(Level::Full);
         // An application may be many processes, or none by now.
-        let side = !matches!(self.view, View::Usage | View::Packets);
+        let side = !matches!(self.view, View::Usage | View::History | View::Packets);
         let side = side.then(|| {
             Panel::right("side")
                 .resizable(true)
@@ -245,6 +251,22 @@ impl Window {
                     ui.colored_label(colors.quiet, hint);
                 });
             });
+        }
+        if self.view == View::History {
+            let row = Frame::new().fill(colors.paper);
+            let row = row.inner_margin(Margin::symmetric(12, 6));
+            let (history, lang) = (&mut self.history, settings.lang);
+            let told = Panel::top("stretch").frame(row).show(ui, |ui| {
+                let bar = |ui: &mut Ui| history.bar(ui, &mut *ask, table, lang);
+                ui.horizontal(bar).inner
+            });
+            let told = told.inner.or(history.confirm(ui, &mut *ask, lang));
+            if let Some(told) = told {
+                self.message = told;
+            }
+            let chart = Panel::top("bars").exact_size(170.0).frame(row);
+            chart.show(ui, |ui| history.chart(ui, table.story(), lang));
+            table.past = Some(history.past());
         }
         if matches!(self.view, View::Processes | View::Connections) {
             let row = Frame::new().fill(colors.paper);
@@ -431,7 +453,7 @@ impl Window {
         for view in VIEWS {
             let count = match view {
                 View::Firewall => self.firewall.waiting(),
-                View::Packets | View::Usage | View::Network => None,
+                View::Packets | View::Usage | View::History | View::Network => None,
                 _ => status.counts.map(|counts| counts[view as usize]),
             };
             if tab(ui, view_name(view, t), count, view == self.view).clicked() {
@@ -621,7 +643,8 @@ fn about_port(event: &Event, t: &'static Texts) -> Vec<String> {
 
 /// Whether it shows figures that are missing without administrator.
 fn measures(view: View) -> bool {
-    matches!(view, View::Processes | View::Connections | View::Usage)
+    use View::{Connections, History, Processes, Usage};
+    matches!(view, Processes | Connections | Usage | History)
 }
 
 /// The latest known about the monitor.
@@ -710,7 +733,10 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 #[cfg(test)]
 mod tests {
     use controller_protocol::{CaptureCommand, CaptureStatus, ErrorCode, RowState};
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
 
     use super::*;
     use crate::{
@@ -1099,6 +1125,108 @@ mod tests {
         click(&mut harness, "Consumo");
         let row = harness.get_by_label_contains("chrome.exe 50 MB").rect();
         assert!(row.right() <= MIN_SIZE[0], "{row}");
+    }
+
+    fn last_past(harness: &Harness<Stage>) -> (u32, u32, controller_protocol::By) {
+        let past = harness.state().fake.last_query().past.unwrap();
+        (past.days, past.back, past.by)
+    }
+
+    #[test]
+    fn the_history_can_be_walked_through_and_added_up() {
+        use controller_protocol::By;
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Historial");
+        assert_eq!(last_past(&harness), (1, 0, By::Connection));
+        click(&mut harness, "7 días");
+        assert_eq!(last_past(&harness), (7, 0, By::Connection));
+        harness.get_by_label("18 dic – 24 dic 2026");
+        harness.get_by_label("Recibido 50 MB");
+        harness.get_by_label_contains("chrome.exe example.com 443 TCP 12 50 MB 1 MB 51 MB");
+        harness.get_by_label_contains("— 192.168.1.20 3389 local TCP");
+        click(&mut harness, "Antes");
+        assert_eq!(last_past(&harness), (7, 7, By::Connection));
+        click(&mut harness, "Después");
+        click(&mut harness, "Destinos");
+        assert_eq!(last_past(&harness), (7, 0, By::Destination));
+        assert!(harness.query_by_label("Programa").is_none());
+
+        // The last but one day has 6 KB.
+        let plot = harness.get_by_label_contains("Recibido y enviado").rect();
+        let x = plot.right() - (plot.width() - 64.0) / 7.0 * 1.5;
+        harness.hover_at(pos2(x, plot.center().y));
+        harness.run_steps(3);
+        harness.get_by_label("Recibido 2 KB");
+        harness.get_by_label("23 dic 2026");
+        harness.get_by_label_contains("Recibido y enviado").click();
+        harness.run_steps(4);
+        let (days, back, _) = last_past(&harness);
+        assert_eq!(days, 1);
+        assert!(back < 7, "{back}");
+    }
+
+    #[test]
+    fn the_history_chart_goes_by_keyboard() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Historial");
+        click(&mut harness, "7 días");
+        harness.get_by_label_contains("Recibido y enviado").focus();
+        harness.run_steps(2);
+        for key in [Key::ArrowLeft, Key::ArrowLeft, Key::Enter] {
+            harness.key_press(key);
+            harness.run_steps(3);
+        }
+        let (days, back, _) = last_past(&harness);
+        assert_eq!((days, back), (1, 1));
+    }
+
+    #[test]
+    fn the_history_is_only_deleted_after_asking() {
+        let mut harness = stage(Fake::default());
+        let cleared = |harness: &Harness<Stage>| {
+            let asked = &harness.state().fake.asked;
+            asked.contains(&Command::ClearHistory)
+        };
+        click(&mut harness, "Historial");
+        click(&mut harness, "Borrar…");
+        harness.get_by_label("¿Borrar todo el historial?");
+        harness.key_press(Key::Enter); // the keyboard is on "Cancel"
+        harness.run_steps(4);
+        assert!(
+            harness
+                .query_by_label("¿Borrar todo el historial?")
+                .is_none()
+        );
+        assert!(!cleared(&harness));
+        click(&mut harness, "Borrar…");
+        click(&mut harness, "Borrar todo");
+        assert!(cleared(&harness));
+        harness.get_by_label("Historial borrado");
+        click(&mut harness, "Guardar historial");
+        let off = Command::KeepHistory { on: false };
+        assert!(harness.state().fake.asked.contains(&off));
+        harness.get_by_label_contains("ya no se guarda");
+    }
+
+    #[test]
+    fn the_history_fits_in_the_smallest_window_and_needs_administrator() {
+        let mut harness = stage(basic(BasicReason::NotElevated));
+        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        click(&mut harness, "Historial");
+        click(&mut harness, "Un año");
+        click(&mut harness, "7 días");
+        let clear = harness.get_by_label("Borrar…");
+        assert!(clear.accesskit_node().is_disabled());
+        let row = harness
+            .get_by_label_contains("chrome.exe example.com")
+            .rect();
+        assert!(row.right() <= MIN_SIZE[0], "{row}");
+        let by = harness.get_by_label("Destinos").rect();
+        let keep = harness.get_by_label("Guardar historial").rect();
+        assert!(by.right() < keep.left() && clear.rect().right() <= MIN_SIZE[0]);
+        let export = harness.get_by_label("Exportar a CSV").rect();
+        let search = harness.get_by_label("Buscar").rect();
+        assert!(search.right() < export.left(), "{search} {export}");
     }
 
     #[test]

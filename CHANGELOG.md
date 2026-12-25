@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.11 — unreleased
+
+- **History**, a new tab: who each application has connected to, at what time, through which port and how much it used, for a year. One day, 7 days, 30 days or the whole year, by connection, application or destination, with a bar for each hour, day or week; choosing a bar goes into it. The search and *Export to CSV* go over all of it.
+- It is noted while Net Controller is open as administrator, never the contents, and only administrators can read it. *Keep history* turns it off and *Delete…* removes it.
+- The smallest window is 1210 points wide, so that the eight tabs fit.
+
 ## 0.2.10 — 2026-12-24
 
 - **My rules**, in Firewall: block or allow by destination (address, range or site), port, protocol, local network or Internet, who starts the connection, adapter, Windows account and hours, for some programs or for all. They are looked at in order, and the first one that fits decides over everything else.

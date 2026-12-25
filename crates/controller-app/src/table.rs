@@ -3,8 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use controller_protocol::{
-    Column, Command, CustomRule, Decision, Event, ProcessKey, Query, Quota, Reach, RowState, Sort,
-    View,
+    By, Column, Command, CustomRule, Decision, Event, Past, ProcessKey, Query, Quota, Reach,
+    RowState, Sort, View,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -18,6 +18,7 @@ use eframe::egui::{
 };
 
 use crate::{
+    history::Story,
     icons,
     look::{Palette, palette},
     poll::Poll,
@@ -88,6 +89,8 @@ pub struct Table {
     pub list: List,
     /// Among the connections, only those that lead there.
     pub reach: Option<Reach>,
+    /// Of the history, which part.
+    pub past: Option<Past>,
     /// Traffic is measured.
     pub measured: bool,
     /// The firewall is on.
@@ -131,6 +134,7 @@ impl Table {
             sort: None,
             list: List::All,
             reach: (view == View::Connections && process.is_none()).then_some(Reach::Internet),
+            past: None,
             measured: true,
             can_block: false,
             can_limit: false,
@@ -153,7 +157,12 @@ impl Table {
             view: self.view,
             nested: self.process.is_some(),
             measured: self.measured,
+            by: self.past.map_or(By::Connection, |past| past.by),
         }
+    }
+
+    pub fn story(&self) -> Option<&Story> {
+        self.poll.value()?.story.as_ref()
     }
 
     /// The chosen one or, failing that, what matters first.
@@ -171,7 +180,7 @@ impl Table {
             View::Connections => Some((Column::Name, false)),
             // What can be reached from the network, first.
             View::Ports => Some((Column::Exposure, false)),
-            View::Usage => Some((Column::Total, true)),
+            View::Usage | View::History => Some((Column::Total, true)),
             View::Packets | View::Firewall | View::Network => None,
         };
         let usual = usual.map(|(column, desc)| Sort { column, desc });
@@ -186,6 +195,7 @@ impl Table {
             process: self.process,
             active: self.view == View::Processes && self.list == List::Network,
             reach: self.reach,
+            past: self.past,
             offset,
             limit,
         }
@@ -625,6 +635,8 @@ impl Table {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
                 "" if self.view == View::Usage => t.empty_usage.into(),
                 "" if self.view == View::Packets => t.empty_packets.into(),
+                _ if self.story().is_some_and(|story| story.loading) => t.history_loading.into(),
+                "" if self.view == View::History => t.empty_history.into(),
                 "" if network => t.empty_network.into(),
                 "" => t.empty.to_string(),
                 _ if network => t.no_match_network.replace("{filter}", filter),

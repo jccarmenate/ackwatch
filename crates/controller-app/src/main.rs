@@ -8,6 +8,7 @@ mod detail;
 mod fake;
 mod firewall;
 mod format;
+mod history;
 mod hours;
 mod icons;
 mod look;

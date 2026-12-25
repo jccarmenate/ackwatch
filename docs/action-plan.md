@@ -293,8 +293,8 @@ Here the engine separates from the interface, because history and alerts require
 - `controller-service`: the engine as a Windows service; named pipe transport; control over who can connect (history reveals the destinations of all the machine's users, so access is restricted).
 - Starting access list: SYSTEM, administrators and the user with the `0x12019b` mask. The generic write permission would let any program impersonate the service (S5). Length limit per message.
 - The interface stops running elevated. Tray icon.
-- History in SQLite: per-minute aggregates of application × destination × port, metadata only; configurable retention and size cap; pause.
-- **History** view: usage per app and per destination over time, with zoom and comparison.
+- History: **done in 0.2.11**, without waiting for the service: per-hour aggregates of application × destination × port, metadata only, a file per day for a year, only for administrators; it can be turned off and deleted. A year of 3,000 rows a day is 79 MB and is read in 0.6 s, so SQLite is not needed.
+- **History** view: **done in 0.2.11**, except comparing two stretches. The service will fill in what happens with the window closed.
 - Alert engine: new listening port, an app's first outbound connection, unsigned binary with traffic, spike over the baseline, change of proxy, DNS or hosts file. Windows notifications; mute per rule.
 
 **Exit criterion:** a week running without memory leaks or uncontrolled database growth; each type of alert fires in its test case and not in the control case; an unprivileged user cannot read the history.

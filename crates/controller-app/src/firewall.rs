@@ -64,6 +64,7 @@ pub fn rule(ask: Ask, path: &str) -> Option<AppStatus> {
         process: None,
         active: false,
         reach: None,
+        past: None,
         offset: 0,
         limit: 100,
     };

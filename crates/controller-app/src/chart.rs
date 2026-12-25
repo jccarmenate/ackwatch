@@ -20,7 +20,7 @@ const SCALE: f32 = 64.0;
 /// A little air so the line is not clipped at the maximum or at zero.
 const AIR: f32 = 2.0;
 
-fn height(rect: Rect, share: f32) -> f32 {
+pub fn height(rect: Rect, share: f32) -> f32 {
     rect.bottom() - AIR - share * (rect.height() - 2.0 * AIR)
 }
 
@@ -40,8 +40,8 @@ fn trace(
 }
 
 /// The top of the scale, so that its four parts are round figures.
-fn ceiling(max: u32) -> u64 {
-    u64::from(max).next_power_of_two().max(1_024)
+pub fn ceiling(max: u64) -> u64 {
+    max.checked_next_power_of_two().unwrap_or(max).max(1_024)
 }
 
 #[derive(Default)]
@@ -120,7 +120,7 @@ impl Chart {
 
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, colors.base);
-        let top = ceiling(max);
+        let top = ceiling(max.into());
         for part in 0..=4 {
             let y = height(rect, part as f32 / 4.0);
             painter.hline(rect.x_range(), y, Stroke::new(1.0, colors.line));
@@ -217,7 +217,8 @@ mod tests {
             (1_024, 1_024),
             (1_025, 2_048),
             (37_000, 65_536),
-            (u32::MAX, 1 << 32),
+            (u64::from(u32::MAX), 1 << 32),
+            (u64::MAX, u64::MAX),
         ] {
             assert_eq!(ceiling(max), top, "{max}");
         }

@@ -868,6 +868,99 @@ texts! {
     ignore_failed:
         "No se pudo cambiar: {why}",
         "It could not be changed: {why}";
+    history:
+        "Historial",
+        "History";
+    months:
+        "ene feb mar abr may jun jul ago sept oct nov dic",
+        "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec";
+    received:
+        "Recibido",
+        "Received";
+    sent:
+        "Enviado",
+        "Sent";
+    history_day:
+        "Un día",
+        "A day";
+    history_week:
+        "7 días",
+        "7 days";
+    history_month:
+        "30 días",
+        "30 days";
+    history_year:
+        "Un año",
+        "A year";
+    history_before:
+        "Antes",
+        "Earlier";
+    history_after:
+        "Después",
+        "Later";
+    history_applications:
+        "Aplicaciones",
+        "Applications";
+    history_destinations:
+        "Destinos",
+        "Destinations";
+    history_total:
+        "Total",
+        "Total";
+    history_last:
+        "Última vez",
+        "Last time";
+    history_loading:
+        "Leyendo el historial…",
+        "Reading the history…";
+    history_chart:
+        "Recibido y enviado. Lo más alto: {max}. Con las flechas se recorre y con Entrar se amplía",
+        "Received and sent. Highest: {max}. The arrows go through it and Enter zooms in";
+    history_keep:
+        "Guardar historial",
+        "Keep history";
+    history_keep_help:
+        "Anota con quién se conecta cada aplicación, a qué hora y cuánto gasta, no lo que dice. Se queda en este equipo, un año, y solo lo pueden abrir los administradores.",
+        "Notes who each application connects to, at what time and how much it uses, not what it says. It stays on this computer, for a year, and only administrators can open it.";
+    history_admin:
+        "Hacen falta permisos de administrador.",
+        "Administrator permissions are needed.";
+    history_on:
+        "El historial se guarda desde ahora",
+        "The history is kept from now on";
+    history_off:
+        "El historial ya no se guarda. Lo anterior sigue ahí",
+        "The history is no longer kept. What there was is still there";
+    history_clear:
+        "Borrar…",
+        "Delete…";
+    history_clear_title:
+        "¿Borrar todo el historial?",
+        "Delete the whole history?";
+    history_clear_help:
+        "Se borran todos los días guardados, no solo los que se ven. No se puede deshacer. El consumo y las cuotas no cambian.",
+        "Every kept day is deleted, not only those shown. It cannot be undone. Usage and quotas do not change.";
+    history_clear_all:
+        "Borrar todo",
+        "Delete everything";
+    history_cleared:
+        "Historial borrado",
+        "History deleted";
+    history_rest:
+        "otros destinos",
+        "other destinations";
+    history_rest_help:
+        "Ese día hubo demasiados destinos: el resto se guarda sumado.",
+        "There were too many destinations that day: the rest is kept added up.";
+    history_own:
+        "local",
+        "local";
+    history_own_help:
+        "La conexión la abrió el otro equipo, hacia este puerto.",
+        "The other computer opened the connection, to this port.";
+    empty_history:
+        "Aquí aparece con quién se ha conectado cada aplicación. Solo se anota, y solo se ve lo de antes, con Net Controller abierto como administrador.",
+        "Who each application has connected to appears here. It is only noted, and what there was before only seen, with Net Controller open as administrator.";
     empty_usage:
         "Aquí aparece lo que gasta cada aplicación. Se cuenta mientras Net Controller está abierto como administrador.",
         "What each application uses appears here. It is counted while Net Controller is open as administrator.";

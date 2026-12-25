@@ -98,10 +98,20 @@ fn create_private(folder: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use controller_engine::journal::{Route, Sum};
-    use controller_protocol::Proto;
+    use std::{collections::HashMap, net::*, process::Command as Run, sync::Arc, time::*};
+
+    use controller_engine::{
+        Engine,
+        journal::{Route, Sum},
+        system::*,
+        usage::Usage,
+    };
+    use controller_protocol::{
+        By, Command, Event, HistoryRow, Past, Proto, ProxySetting, Query, View,
+    };
 
     use super::*;
+    use crate::WindowsSource;
 
     fn rows() -> Day {
         let route = Route {
@@ -162,5 +172,119 @@ mod tests {
         let mut allowed: Vec<_> = access.split('(').skip(1).collect();
         allowed.sort();
         assert_eq!(allowed, ["A;OICI;FA;;;BA)", "A;OICI;FA;;;SY)"], "{who}");
+        let groups = Run::new("whoami").arg("/groups").output().unwrap();
+        // High integrity level.
+        let elevated = String::from_utf8_lossy(&groups.stdout).contains("S-1-16-12288");
+        assert_eq!(fs::read_dir(&private).is_ok(), elevated);
+    }
+
+    /// This machine, with the history somewhere else.
+    struct Here(WindowsSource, PathBuf);
+
+    impl SystemSource for Here {
+        fn start(&mut self, sink: EventSink) -> Coverage {
+            self.0.start(sink)
+        }
+        fn processes(&mut self) -> io::Result<Vec<ProcessInfo>> {
+            self.0.processes()
+        }
+        fn sockets(&mut self) -> io::Result<Vec<Socket>> {
+            self.0.sockets()
+        }
+        fn adapters(&mut self) -> io::Result<Vec<Adapter>> {
+            self.0.adapters()
+        }
+        fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
+            self.0.proxies()
+        }
+        fn counters(&mut self) -> io::Result<Counters> {
+            self.0.counters()
+        }
+        fn services(&mut self) -> io::Result<HashMap<u32, Vec<String>>> {
+            self.0.services()
+        }
+        fn names(&mut self) -> io::Result<HashMap<IpAddr, String>> {
+            self.0.names()
+        }
+        fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
+            self.0.tcp_stats(flows)
+        }
+        fn lost_events(&self) -> u64 {
+            self.0.lost_events()
+        }
+        fn day(&self) -> u32 {
+            self.0.day()
+        }
+        fn hour(&self) -> u8 {
+            self.0.hour()
+        }
+        fn load_usage(&self) -> io::Result<Usage> {
+            Ok(Usage::default())
+        }
+        fn save_usage(&self, _: &Usage) -> io::Result<()> {
+            Ok(())
+        }
+        fn archive(&self) -> Arc<dyn Archive> {
+            Arc::new(Folder(Some(self.1.clone())))
+        }
+        fn verifier(&self) -> Verifier {
+            self.0.verifier()
+        }
+        fn probe(&self) -> Arc<dyn Probe> {
+            self.0.probe()
+        }
+    }
+
+    #[test]
+    #[ignore = "needs administrator and network"]
+    fn a_download_stays_in_the_history() {
+        let folder = tempfile::tempdir().unwrap();
+        let private = folder.path().join("history");
+        let open = || Engine::with_monitor(Box::new(Here(WindowsSource::new(), private.clone())));
+        let find = |engine: &mut Engine| -> Vec<HistoryRow> {
+            let query = Command::Query(Query {
+                view: View::History,
+                filter: "curl.exe example.com".into(),
+                sort: None,
+                process: None,
+                active: false,
+                reach: None,
+                past: Some(Past {
+                    days: 1,
+                    back: 0,
+                    by: By::Connection,
+                }),
+                offset: 0,
+                limit: 10,
+            });
+            let limit = Instant::now() + Duration::from_secs(20);
+            loop {
+                let rows = match engine.handle(query.clone()).into_iter().next() {
+                    Some(Event::HistoryRows { rows, .. }) => rows,
+                    other => panic!("{other:?}"),
+                };
+                if !rows.is_empty() || Instant::now() > limit {
+                    return rows;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        };
+        let mut engine = open();
+        std::thread::sleep(Duration::from_secs(3));
+        let page = Run::new(r"C:\Program Files\Git\mingw64\bin\curl.exe")
+            .args(["-s", "https://example.com"])
+            .output();
+        let size = page.unwrap().stdout.len() as u64;
+        assert!(size > 0, "no network");
+        let live = find(&mut engine);
+        println!("{live:?}");
+        assert_eq!(live.len(), 1);
+        assert_eq!((live[0].port, live[0].inbound), (Some(443), false));
+        assert!(live[0].down_bytes >= size);
+        drop(engine);
+        let days = Folder(Some(private.clone())).days().unwrap();
+        assert!(!days.is_empty());
+        // Closed and open again, it comes from the disk.
+        assert_eq!(find(&mut open())[0].host, live[0].host);
     }
 }

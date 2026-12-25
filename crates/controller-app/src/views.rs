@@ -1,13 +1,14 @@
 //! Which columns each view has and what goes in each cell.
 
 use controller_protocol::{
-    AppStatus, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure, FirewallRow, Hours,
-    PacketRow, Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope, Signature,
-    SignatureStatus, TcpState, UsageRow, View, goes_by_services,
+    AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure, FirewallRow,
+    HistoryRow, Hours, PacketRow, Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope,
+    Signature, SignatureStatus, TcpState, UsageRow, View, goes_by_services,
 };
 
 use crate::{
     format::{UNKNOWN, age, bytes, number, rate},
+    history::{self, Story},
     rules::blank,
     texts::{Lang, Texts},
 };
@@ -76,6 +77,8 @@ pub struct Page {
     pub total: usize,
     pub offset: usize,
     pub lines: Vec<Line>,
+    /// Of the history, what is not rows.
+    pub story: Option<Story>,
 }
 
 pub struct ColumnDef {
@@ -176,6 +179,19 @@ static USAGE: [ColumnDef; 6] = [
     column(Column::Quota, |t| t.quota, 260.0, false),
 ];
 
+// They fit in the narrowest window.
+static HISTORY: [ColumnDef; 9] = [
+    column(Column::Name, |t| t.program, 200.0, false),
+    column(Column::Host, |t| t.destination, 260.0, false),
+    column(Column::Port, |t| t.port, 130.0, false),
+    column(Column::Proto, |t| t.proto, 76.0, false),
+    column(Column::Connections, |t| t.connections, 90.0, true),
+    column(Column::DownBytes, |t| t.received, 86.0, true),
+    column(Column::UpBytes, |t| t.sent, 86.0, true),
+    column(Column::Total, |t| t.history_total, 86.0, true),
+    column(Column::LastSeen, |t| t.history_last, 110.0, true),
+];
+
 static FIREWALL: [ColumnDef; 8] = [
     column(Column::Name, |t| t.program, 200.0, false),
     column(Column::Status, |t| t.state, 190.0, false),
@@ -195,6 +211,8 @@ pub struct Shape {
     pub nested: bool,
     /// Traffic is measured: otherwise some would be empty.
     pub measured: bool,
+    /// What makes a row of the history: what it adds up is not a column.
+    pub by: By,
 }
 
 impl Shape {
@@ -205,6 +223,7 @@ impl Shape {
             View::Ports => &PORTS,
             View::Packets => &PACKETS,
             View::Usage => &USAGE,
+            View::History => &HISTORY,
             View::Firewall => &FIREWALL,
             View::Network => &[],
         }
@@ -212,7 +231,17 @@ impl Shape {
 
     fn shows(self, column: &ColumnDef) -> bool {
         let who = matches!(column.id, Column::Name | Column::Pid);
-        !(self.nested && who) && (self.measured || !column.measured())
+        let added = self.view == View::History
+            && match self.by {
+                By::Connection => false,
+                By::Application => {
+                    matches!(column.id, Column::Host | Column::Port | Column::Proto)
+                }
+                By::Destination => {
+                    matches!(column.id, Column::Name | Column::Port | Column::Proto)
+                }
+            };
+        !(self.nested && who) && !added && (self.measured || !column.measured())
     }
 
     pub fn columns(self) -> Vec<&'static ColumnDef> {
@@ -224,6 +253,7 @@ impl Shape {
     pub fn grows(self) -> Column {
         match self.view {
             View::Connections => Column::Host,
+            View::History if self.by != By::Application => Column::Host,
             View::Ports if self.nested => Column::Address,
             View::Firewall => Column::Path,
             View::Packets => Column::Info,
@@ -234,6 +264,7 @@ impl Shape {
 
 /// `None` if they are not rows.
 pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page> {
+    let mut story = None;
     let (total, offset, mut lines) = match event {
         Event::ProcessRows {
             total,
@@ -263,6 +294,23 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => (total, offset, lines(rows, |row| usage(row, lang))),
+        Event::HistoryRows {
+            total,
+            offset,
+            rows,
+            bars,
+            first_day,
+            loading,
+            keeping,
+        } => {
+            story = Some(Story {
+                bars,
+                first_day,
+                loading,
+                keeping,
+            });
+            (total, offset, lines(rows, |row| past(row, lang)))
+        }
         Event::FirewallRows {
             total,
             offset,
@@ -279,6 +327,7 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
         total: total as usize,
         offset: offset as usize,
         lines,
+        story,
     })
 }
 
@@ -566,6 +615,53 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
     }
 }
 
+fn past(row: HistoryRow, lang: Lang) -> Line {
+    let t = lang.t();
+    let count = |value| Cell::from(bytes(Some(value), lang));
+    let or_unknown = |text: Option<String>| Cell::from(text.unwrap_or(UNKNOWN.into()));
+    let port = row.port.map(|port| port.to_string());
+    let proto = row.proto.map(|proto| format!("{proto:?}").to_uppercase());
+    let id = format!(
+        "{:?},{:?},{port:?},{proto:?},{}",
+        row.name, row.host, row.inbound
+    );
+    let last = history::day(row.last_day, t);
+    let cells = vec![
+        program(row.name.as_deref(), &[], &row.path),
+        match row.host.as_deref() {
+            Some("") => Cell {
+                tone: Tone::Quiet,
+                help: Some(t.history_rest_help),
+                ..t.history_rest.into()
+            },
+            _ => or_unknown(row.host),
+        },
+        Cell {
+            note: if row.inbound { t.history_own } else { "" }.into(),
+            help: row.inbound.then_some(t.history_own_help),
+            ..or_unknown(port)
+        },
+        or_unknown(proto),
+        row.connections.to_string().into(),
+        count(row.down_bytes),
+        count(row.up_bytes),
+        count(row.down_bytes + row.up_bytes),
+        format!("{last}, {}:00", row.last_hour).into(),
+    ];
+    Line {
+        id,
+        process: None,
+        name: row.name,
+        path: row.path,
+        quota: None,
+        ignored: false,
+        hours: None,
+        rule: None,
+        state: RowState::Normal,
+        cells,
+    }
+}
+
 pub fn clock(minute: u16) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
@@ -697,6 +793,7 @@ mod tests {
             View::Ports,
             View::Packets,
             View::Usage,
+            View::History,
             View::Firewall,
         ] {
             for (nested, measured) in [(false, true), (false, false), (true, true), (true, false)] {
@@ -707,6 +804,7 @@ mod tests {
                     process: None,
                     active: false,
                     reach: None,
+                    past: None,
                     offset: 0,
                     limit: 10,
                 };
@@ -714,6 +812,7 @@ mod tests {
                     view,
                     nested,
                     measured,
+                    by: By::Connection,
                 };
                 let mut fake = crate::fake::Fake::default();
                 let event = fake

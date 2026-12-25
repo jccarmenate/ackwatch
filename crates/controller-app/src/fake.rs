@@ -39,7 +39,11 @@ impl Fake {
             return vec![gone.clone()];
         }
         if let (
-            Command::Firewall(_) | Command::SetQuota { .. } | Command::Ignore { .. },
+            Command::Firewall(_)
+            | Command::SetQuota { .. }
+            | Command::Ignore { .. }
+            | Command::KeepHistory { .. }
+            | Command::ClearHistory,
             Some(refusal),
         ) = (&command, &self.refusal)
         {
@@ -52,7 +56,9 @@ impl Fake {
             Command::QuotaStatus
             | Command::SetQuota { .. }
             | Command::QuotaSeen { .. }
-            | Command::Ignore { .. } => {
+            | Command::Ignore { .. }
+            | Command::KeepHistory { .. }
+            | Command::ClearHistory => {
                 matches!(event, Event::QuotaStatus { .. })
             }
             Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
@@ -71,6 +77,7 @@ impl Fake {
                 View::Ports => matches!(event, Event::PortRows { .. }),
                 View::Packets => matches!(event, Event::PacketRows { .. }),
                 View::Usage => matches!(event, Event::UsageRows { .. }),
+                View::History => matches!(event, Event::HistoryRows { .. }),
                 View::Firewall => matches!(event, Event::FirewallRows { .. }),
                 View::Network => false,
             },

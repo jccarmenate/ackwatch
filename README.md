@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.10, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.11, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -20,6 +20,8 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Usage** adds up what each application has used today and in the last 30 days, also with its processes closed. It only counts while Net Controller is open as administrator, not what the programs did before or without it. Traffic that never leaves the machine is not included. Applications are told apart by file name, so an updated one is still the same.
 - **Quotas**: in Usage, choose an application and press *Quota…*, or right click on it. On reaching so many MB or GB, received plus sent, today or in the last 30 days, it tells you once; if you ask for it and the firewall is on, it also blocks the program until there is room again, whatever you had decided about it, which does not change. They are only counted while Net Controller is open as administrator. A block that is in place stays if Net Controller is closed, and is lifted when it opens again. Windows services only tell: they share a program and cannot be blocked one by one.
 - **Do not count**: also in Usage, for a VPN, since what the others use goes through it and would show twice. It stays in the list without figures, its quota does nothing and the on-screen speed does not name it as the one using the most. *Count it again* brings back what it had used before; what it used meanwhile is never known.
+- **History** says who each application has connected to, at what hour, how many times and how much it used, going back a year: a day, 7 days, 30 days or all of it, by connection, by application or by destination. Each bar is an hour, a day or a week, and choosing one goes into it. The site is the one Connections shows, so it may be a guess. What stays inside the machine and the applications marked *Do not count* are left out.
+- **What the history keeps** is who, where, when and how much, never what was said. It is noted only while Net Controller is open as administrator, in `Program Files\Net Controller\history`, and only administrators can read it, since it covers every user of the machine. *Keep history* turns it off and *Delete…* removes it all. A day with more than 20,000 different places adds up the rest as "other destinations".
 - **"Why can't I use this port?"**: in Ports, search for its number. It says whether it is free, who has it or whether Windows reserves it.
 - **Choosing a row** shows its program in the panel on the right: its data, its firewall rule, its connections and its traffic. **Double click or Enter** also takes the keyboard there, and Esc closes it. **Ctrl+F** searches by name, PID, address, port, domain or service. A click on a header sorts. **Ctrl+C** copies the row.
 - **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
@@ -57,7 +59,8 @@ Before turning it on:
 - Opening it again brings the running one to the front.
 - The overlay is not visible over games in exclusive full screen.
 - Ports does not say whether the Windows firewall blocks each one. Proxies set inside a program, such as Firefox's, are not read.
-- On closing, only what each application has used per day, its quota and whether it is counted are kept, without where it connected, in `Program Files\Net Controller\usage.json`. Every user of the machine can read it. The full history arrives in Phase 5.
+- What each application has used per day, its quota and whether it is counted are kept in `Program Files\Net Controller\usage.json`, without where it connected. Every user of the machine can read it, unlike the history.
+- If the machine shuts down suddenly, up to 5 minutes of history are lost. It does not say the country of each destination yet.
 - The program is not signed and has no installer yet. Windows may warn when opening it: it is for personal use only.
 - In Packets, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted, connections are not put back together, and saved captures cannot be opened: that is what Wireshark is for.
 - With a VPN on, its adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.

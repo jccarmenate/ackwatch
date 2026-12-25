@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.12 — unreleased
+
+- **Keep counting with the window closed**, in Settings: a Windows service that counts usage, applies the quotas and keeps the history from the moment Windows starts, with no window open. It is off by default, needs administrator to turn on and off, and removing it leaves what it counted.
+- With the service, the window shows the speed and usage of each program **without administrator**. The history, and changing anything, still need it.
+- If the service stops, Windows starts it again and the window goes back to it by itself. If it is of another version, the window offers to update it.
+- `--desactivar-cortafuegos` also works with the service on.
+- When another Net Controller was measuring and closes, this one starts measuring without having to open it again.
+
 ## 0.2.11 — 2026-12-24
 
 - **History**, a new tab: who each application has connected to, at what time, through which port and how much it used, for a year. One day, 7 days, 30 days or the whole year, by connection, application or destination, with a bar for each hour, day or week; choosing a bar goes into it. The search and *Export to CSV* go over all of it.

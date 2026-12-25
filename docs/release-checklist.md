@@ -75,6 +75,19 @@ As administrator:
 - [ ] *7 days*, a click on a bar and the arrows: each time the dates, the bars and the rows are those of that stretch.
 - [ ] *Keep history* off: a new page does not appear. *Delete…*: nothing is left, and Usage has not changed.
 
+## Service
+
+As administrator. It is turned on in *Settings*.
+
+- [ ] Turn it on, close the window and quit from the icon. Download something with `curl.exe`: on opening the window it is in Usage and in History.
+- [ ] Restart the machine and download something before opening Net Controller: the same.
+- [ ] A quota that blocks, with the firewall on and every window closed: it cuts the program.
+- [ ] Without administrator: the speed of each program is there, History asks for administrator and every button that changes something is gray.
+- [ ] End the `net-controller.exe` of SYSTEM in the Task Manager with the window open: it says that the service does not answer, and goes back to it by itself within 10 seconds.
+- [ ] With the service of the previous version on, open the new one: it offers to update it, and then says *Service on*.
+- [ ] Turn it off: `sc.exe query NetController` does not find it, no `net-controller.exe` of SYSTEM is left and Usage and History are still there.
+- [ ] Idle, with no window: less than 0.5% of the processor and 60 MB of private memory, which grows less than 10 MB between minutes 5 and 30.
+
 ## Data
 
 - [ ] Download a file of known size with `curl.exe`: the bytes received match, within 1%.

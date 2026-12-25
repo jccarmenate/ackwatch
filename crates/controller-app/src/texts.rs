@@ -589,6 +589,9 @@ texts! {
     service_update:
         "Actualizar el servicio",
         "Update the service";
+    service_history:
+        "Para ver el historial hacen falta permisos de administrador.",
+        "Seeing the history needs administrator permissions.";
     service_moving:
         "Cambiando el servicio de Windows…",
         "Changing the Windows service…";

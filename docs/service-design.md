@@ -1,6 +1,6 @@
 # Windows service · design
 
-Status: approved by the user on 2026-12-25.
+Status: approved by the user on 2026-12-25 and built in 0.2.12.
 
 ## What and why
 

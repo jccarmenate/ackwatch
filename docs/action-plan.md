@@ -12,7 +12,9 @@
 | 1 | Built; a week of real use is missing | [phase-1-plan.md](plans/phase-1-plan.md), [rust-ui-plan.md](plans/rust-ui-plan.md) |
 | 8, firewall only | Built; turning it on and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
 | 2 | Built, except the firewall state per port; testing it with a real proxy and PAC is missing | — |
-| 3 to 7, 9 and 10 | Not started | Written when each one starts |
+| 3 | Packets built; the rest is missing | — |
+| 5 | History and the Windows service built; alerts are missing | [service-design.md](service-design.md) |
+| 4, 6, 7, 9 and 10 | Not started | Written when each one starts |
 
 ## The decision
 
@@ -151,10 +153,9 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | `controller-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
 | `controller-filter` | Filter language: lexing, syntax, types, evaluation | nothing |
 | `controller-engine` | Flow table, attribution, enrichment, store, alerts, SQLite. Defines the data source traits | `controller-protocol`, `controller-dissect`, `controller-filter` |
-| `controller-win` | Everything that touches Windows: ETW, IP Helper, capture, proxy, firewall, Wi-Fi, ICMP. Implements the engine's traits | `windows`, `controller-engine` |
+| `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy, firewall, Wi-Fi, ICMP. Implements the engine's traits | `windows`, `controller-engine` |
 | `controller-cli` | Development tool: the engine without an interface, for tests and spikes | `controller-engine` |
-| `controller-app` | Interface with egui: main window, overlay and icon. Builds `net-controller.exe`; in development it hosts the engine in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
-| `controller-service` | Host of the engine as a Windows service (Phase 5) | `controller-engine` |
+| `controller-app` | Interface with egui: main window, overlay and icon. Builds `net-controller.exe`, which is also the service (`--service`); without it, the engine goes in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
 
 ### Where each piece of data comes from
 
@@ -290,11 +291,11 @@ From Phase 0:
 
 Here the engine separates from the interface, because history and alerts require watching with the window closed.
 
-- `controller-service`: the engine as a Windows service; named pipe transport; control over who can connect (history reveals the destinations of all the machine's users, so access is restricted).
+- Windows service: **done in 0.2.12** ([design](service-design.md)). The same program, not a crate of its own; named pipe transport; without administrator one can only look, and not at the history, which reveals the destinations of all the machine's users.
 - Starting access list: SYSTEM, administrators and the user with the `0x12019b` mask. The generic write permission would let any program impersonate the service (S5). Length limit per message.
-- The interface stops running elevated. Tray icon.
+- The interface stops running elevated: **done in 0.2.12** for looking; changing things still needs administrator, because the service cannot tell one program of the user from another.
 - History: **done in 0.2.11**, without waiting for the service: per-hour aggregates of application × destination × port, metadata only, a file per day for a year, only for administrators; it can be turned off and deleted. A year of 3,000 rows a day is 79 MB and is read in 0.6 s, so SQLite is not needed.
-- **History** view: **done in 0.2.11**, except comparing two stretches. The service will fill in what happens with the window closed.
+- **History** view: **done in 0.2.11**, except comparing two stretches. With the service on, also what happens with the window closed.
 - Alert engine: new listening port, an app's first outbound connection, unsigned binary with traffic, spike over the baseline, change of proxy, DNS or hosts file. Windows notifications; mute per rule.
 
 **Exit criterion:** a week running without memory leaks or uncontrolled database growth; each type of alert fires in its test case and not in the control case; an unprivileged user cannot read the history.

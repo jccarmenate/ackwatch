@@ -391,7 +391,9 @@ impl Window {
             Service::Other => (t.service_other, Some((t.service_update, turn_on))),
             Service::Moving => (t.service_moving, None),
             // The rest of the views do not need it.
-            Service::On if self.view == View::History && !self.elevated => (t.history_admin, None),
+            Service::On if self.view == View::History && !self.elevated => {
+                (t.service_history, None)
+            }
             Service::On | Service::Off => return None,
         };
         let button = match self.elevated || self.service == Service::Moving {
@@ -1769,7 +1771,7 @@ mod tests {
         );
         harness.get_by_label_contains("Historial").click();
         harness.run_steps(4);
-        harness.get_by_label("Hacen falta permisos de administrador.");
+        harness.get_by_label_contains("Para ver el historial hacen falta");
         harness.get_by_label("Reiniciar como administrador").click();
         harness.run_steps(3);
         assert_eq!(harness.state().actions, [Action::Elevate]);

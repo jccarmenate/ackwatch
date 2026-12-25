@@ -1,0 +1,64 @@
+# Development
+
+## Setup
+
+Windows 10 22H2 or Windows 11, x64.
+
+1. **C++ build tools** (Rust on Windows links with them). In an administrator terminal:
+
+   ```powershell
+   winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+   ```
+
+2. **Rust's MSVC toolchain, only in this folder.** It does not change the machine's default toolchain:
+
+   ```powershell
+   rustup override set stable-x86_64-pc-windows-msvc
+   rustup component add rustfmt clippy --toolchain stable-x86_64-pc-windows-msvc
+   ```
+
+   To check: `rustc -vV` inside the repo shows `host: x86_64-pc-windows-msvc`.
+
+Npcap is neither included nor redistributed with Net Controller. Whoever wants to capture packets installs it on their own from npcap.com. Building does not need its SDK: the library is loaded when a capture starts.
+
+The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it was installed for administrators only.
+
+## What is where
+
+| Folder | What it is |
+| --- | --- |
+| `crates/controller-app` | The interface: window, overlay, icon and notice. Builds `net-controller.exe` |
+| `crates/controller-engine` | The engine: decides and calculates without knowing Windows |
+| `crates/controller-win` | Everything that talks to Windows, including the firewall filters |
+| `crates/controller-protocol` | The messages between engine and interface |
+| `crates/controller-cli` | The engine without an interface, for development |
+| `crates/controller-dissect` | Reads what a packet says. No `unsafe` and nothing else but bytes |
+| `crates/controller-filter` | Empty: its place is reserved for phase 4 |
+| `tools/measure.ps1` | Measures Net Controller's processor and memory use |
+
+## Before pushing changes
+
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+They pass without administrator and without Npcap. GitHub runs the same, plus the engine's performance and the dependencies' licenses.
+
+The firewall tests that need administrator are only run by hand: `cargo test -p controller-win --lib -- --ignored --test-threads 1 live_`, with `CONTROLLER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
+
+## Publishing a version
+
+The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.md): phase 3 will be 0.3.0, and fixes in between, 0.2.1, 0.2.2…
+
+1. Change it there and in the [README](../README.md), and build so that `Cargo.lock` follows.
+2. Write what is new in the [changelog](../CHANGELOG.md).
+3. With `main` pushed and green, tag it:
+
+   ```powershell
+   git tag -a v0.2.0 -m "Net Controller 0.2.0"
+   git push origin v0.2.0
+   ```
+
+The images of the README use made-up programs and addresses: never a real screen, which would show who the computer talks to.

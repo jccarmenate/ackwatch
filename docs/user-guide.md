@@ -1,0 +1,184 @@
+# User guide
+
+Everything Net Controller does, tab by tab, and what to know before relying on it. For a short tour, see the [README](../README.md).
+
+- [Finding your way](#finding-your-way)
+- [With and without administrator](#with-and-without-administrator)
+- [On-screen speed](#on-screen-speed)
+- [Processes](#processes) · [Connections](#connections) · [Ports](#ports) · [Packets](#packets) · [Usage and quotas](#usage-and-quotas) · [History](#history) · [Firewall](#firewall) · [Network](#network)
+- [Windows service](#windows-service)
+- [What it keeps and what it sends](#what-it-keeps-and-what-it-sends)
+- [Known limits](#known-limits)
+
+## Finding your way
+
+- **Search** (Ctrl+F) looks for a name, PID, address, port, domain or service.
+- **Choosing a row** shows its program in the panel on the right: its data, its firewall rule, its connections and its traffic. A double click or Enter also takes the keyboard there, and Esc closes it. With nothing chosen, the panel sums up the computer: its way out to the Internet, the ports visible from the network and the firewall. *Panel* hides it.
+- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and, if the firewall is on, block it or write a rule for a connection.
+- **Look up in VirusTotal** and **See whose it is**, in the same menu, open that page in the browser with the address of a connection, a conversation or a program of the firewall.
+- **Columns:** a click on a header sorts, dragging its edge changes the width and a double click on the edge puts them back.
+- **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+1 to Ctrl+8 | Change the view |
+| Ctrl+F | Search |
+| Ctrl+C | Copy the row |
+| Enter | Go to the panel of the chosen row |
+| Esc | Close it |
+| Menu or Shift+F10 | Menu of the row |
+
+**Closing the main window** leaves the on-screen speed and the icon by the clock running. With the on-screen speed hidden, the program ends, unless the firewall is on or, without the service, there are quotas to count: then it stays in the icon. Opening Net Controller again brings the running one to the front.
+
+## With and without administrator
+
+| | Without | As administrator, or with the [service](#windows-service) |
+| --- | --- | --- |
+| Processes, connections and ports | Yes | Yes |
+| Total speed | Yes | Yes |
+| Bytes and speed of each program, RTT and retransmissions | No: Windows does not give them | Yes |
+| Domains | Those Windows remembers for the address, in gray | The one each program asked for |
+| Usage, quotas and history | Not counted | Counted |
+
+*Restart as administrator* turns them on. With the service on, the window does not need administrator, except for the history, the command lines and changing anything.
+
+## On-screen speed
+
+A small window, always on top, with the total speed and the application using the most. Clicks go through it.
+
+*Edit the on-screen speed…*, in Settings and in the icon by the clock, chooses what it shows, its size, its background and how opaque it is, and its place: a corner, or wherever you drag it while that is open, also on another screen. If that screen is unplugged, it goes back to its corner. It is hidden from the icon or from Settings.
+
+It is not visible over games in exclusive full screen.
+
+## Processes
+
+First, what used the network the most in the last minute. The buttons above show all of them, or the tree of who started whom. Each program shows its speed and bytes, its signature, its user and the services it hosts.
+
+## Connections
+
+It starts with those to the Internet; the buttons above show the local network, this computer or all. Each one says its state, its RTT and retransmissions, and how long it has really been open.
+
+- **Domains:** as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
+- **Country and owner** of each address, also in the conversations of Packets and in the firewall's notice. They need a list that *Settings* downloads when you ask (12 MB, from [DB-IP](https://db-ip.com)); a new one comes out every month. The addresses are looked up on this computer. The country is approximate, and the owner is that of the network: a site behind Cloudflare says Cloudflare.
+
+If another firewall is on, such as simplewall, it has to let Net Controller out to download the list.
+
+## Ports
+
+The ports that are listening, marked as visible from the network or only from this machine.
+
+**"Why can't I use this port?"** Search for its number: it says whether it is free, who has it or whether Windows reserves it.
+
+## Packets
+
+It captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. It needs [Npcap](https://npcap.com/#download), not administrator.
+
+1. Choose where to listen and press *Capture*. The list follows the new packets until you choose one.
+2. Below is what it says, field by field; pressing a field marks its bytes.
+3. The search also looks at what each packet says: `dns example`, `chrome 443`.
+
+- **Follow the conversation**, with a right click on a packet or a double click on a conversation, leaves only its packets in the list and shows below what each side said, in order, as text or as bytes. If it is encrypted it cannot be read, and the site is shown if it was seen.
+- **Conversations**, **Programs** and **Protocols**, next to *Packets*, add up what was captured: how many packets, how much was received and sent, and for how long. The search, the order and *Export to CSV* work the same.
+- **Save…** writes all of them to a file that Wireshark opens, with each program as a comment. It includes the contents, so be careful who you give it to.
+- **Open…** reads a saved capture, from Net Controller or from Wireshark (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
+
+**What is captured stays in memory**, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it.
+
+## Usage and quotas
+
+What each application has used today and in the last 30 days, also with its processes closed. It only counts while Net Controller is open as administrator, or always with the [service](#windows-service). Traffic that never leaves the machine is not included. Applications are told apart by file name, so an updated one is still the same.
+
+- **Quota…**, with an application chosen or with a right click on it: on reaching so many MB or GB, received plus sent, today or in the last 30 days, it tells you once. If you ask for it and the firewall is on, it also blocks the program until there is room again, whatever you had decided about it, which does not change.
+- **When quotas count:** while Net Controller is open as administrator, or always with the service. With the service, a block works with the window closed, but the notice needs it open as administrator. Without it, a block that is in place stays if Net Controller is closed, and is lifted when it opens again.
+- **Windows services** only tell: they share a program and cannot be blocked one by one.
+- **Do not count** is for a VPN, since what the others use goes through it and would show twice. It stays in the list without figures, its quota does nothing and the on-screen speed does not name it as the one using the most. *Count it again* brings back what it had used before; what it used meanwhile is never known.
+
+## History
+
+Who each application has connected to, at what hour, how many times and how much it used, going back a year: a day, 7 days, 30 days or all of it, by connection, by application or by destination. Each bar is an hour, a day or a week, and choosing one goes into it.
+
+- The site is the one Connections shows, so it may be a guess. The country of each destination is not kept.
+- What stays inside the machine and the applications marked *Do not count* are left out.
+- A day with more than 20,000 different places adds up the rest as "other destinations".
+- It is noted only while Net Controller is open as administrator, or always with the [service](#windows-service). *Keep history* turns it off and *Delete…* removes it all.
+
+It keeps who, where, when and how much, never what was said.
+
+## Firewall
+
+Off by default. It is turned on from its tab, as administrator. From then on **no program connects without permission**.
+
+### Before turning it on
+
+- **With a VPN, allow the VPN first:** until then nothing connects and no names are resolved.
+- **Alongside simplewall**, each program needs permission in both.
+- In full screen the notice does not appear: it stays in the tab.
+- **Turn it off before deleting Net Controller**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (close Net Controller first; the service stops by itself while it is done):
+
+  ```powershell
+  & "$env:ProgramFiles\Net Controller\net-controller.exe" --desactivar-cortafuegos
+  ```
+
+### Deciding
+
+- The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
+- The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
+- **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries.
+- **Hours…** blocks a program from one time to another on the chosen days, even if it is allowed, and also cuts what it is downloading. They may end the next day: the day is the one when they start. They go by file name, so they hold for every version, and *Forget* does not remove them.
+
+### My rules
+
+They go beyond one program: which programs (`chrome.exe`, `C:\Games\*`), to where (`10.0.0.0/8`, `example.com`), through which ports or adapter, from which account and at what time. What is left empty does not count.
+
+They are looked at in order, and the first one that fits decides over the decision, the hour, the quota and the hours. Only the Windows telemetry block and the connections inside the machine are out of their reach.
+
+**A site in a rule** is known by the addresses this computer has already asked for. The first connection may slip through before the rule reaches it, other sites at the same address are affected too, and a browser that resolves names on its own (DNS over HTTPS) hides them. Net Controller has to be open, or its service on, to learn new ones.
+
+### What it does on its own
+
+- It also blocks with Net Controller closed and while Windows starts. When turned on, Net Controller copies itself to `Program Files\Net Controller` and opens by itself, hidden, when an administrator signs in.
+- The hours, of a program or of a rule, are checked every minute, and only while Net Controller is open or its service is on: otherwise, whatever was in place stays.
+- Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed.
+- What Windows needs for the network comes allowed; Windows Update does not. This is changed in *Windows rules*.
+
+## Network
+
+- The adapters, their DNS servers and which one leads to the Internet.
+- The proxies configured in Windows, for services, in environment variables and by Chrome or Edge policies. Those set inside a program, such as Firefox's, are not read.
+- Which proxy Windows would use for an address.
+- On request, which programs on this machine answer as a proxy.
+
+## Windows service
+
+Off by default. *Settings*, *Keep counting with the window closed*, turns it on and off, as administrator. From then on usage, quotas, history and the firewall's own chores work from the moment Windows starts, before anyone signs in and with no window open. The status bar says *Service on*.
+
+- It is the same program, copied to `Program Files\Net Controller`, as the service `NetController`. If it fails, Windows starts it again in 5 seconds.
+- **Without administrator**, the account that turned it on sees everything except the history and the command lines of the processes, which may carry passwords, and changes nothing. That also goes for any other program of that account: Windows says which user asks, not which program. Other accounts see what they would without the service.
+- **Packets** and **Network** are still done by the window: the service never opens a capture, nor a file that someone asks it for.
+- **Notices**, of the firewall and of the quotas, need a window open as administrator: a service cannot show them.
+- **Updating:** a newer Net Controller says that the service is of another version and offers to update it.
+- **Turning it off** removes the service and leaves what it counted. If the window does not open, `sc.exe stop NetController` and `sc.exe delete NetController` do the same, as administrator.
+
+## What it keeps and what it sends
+
+Nothing leaves the machine, with three exceptions, all of them when you ask:
+
+- **Which proxy an address would use:** if the network gives instructions (PAC), Windows may download them.
+- **The list of countries and owners**, which is downloaded whole from db-ip.com.
+- ***Look up in VirusTotal*** and ***See whose it is***, which open virustotal.com and bgp.he.net with that address.
+
+On the machine, in `Program Files\Net Controller`:
+
+| What | Where | Who can read it |
+| --- | --- | --- |
+| What each application has used per day, its quota and whether it is counted, without where it connected | `usage.json` | Every user of the machine |
+| The history | `history` | Only administrators, since it covers every user of the machine |
+
+If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost.
+
+## Known limits
+
+- **With a VPN on**, traffic appears in each program and again in the tunnel's process. The total does not count it twice: it comes from the physical adapters, headers included, so it does not match the sum of the programs to the byte. In Packets, the VPN's adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
+- **Ports** does not say whether the Windows firewall blocks each one.
+- **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood: that is what Wireshark is for.
+- **The program is not signed and has no installer yet.** Windows may warn when opening it.

@@ -1,5 +1,5 @@
 # Dependency policy. The license list only grows after reading
-# the new license: the product's license model is still open.
+# the new license. Net Controller itself is MIT.
 
 [advisories]
 yanked = "deny"

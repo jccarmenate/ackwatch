@@ -63,7 +63,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 **Product decisions still open** (none blocks Phase 0; all have a deadline in the roadmap):
 
 1. **Name**: Net Controller (chosen 2026-12-23). Trademark and domain still have to be checked. Deadline: before the public beta.
-2. **License and model**: open or closed source, free or paid. It determines which dependencies can be used and which code signing route is available. Deadline: before Phase 5.
+2. **License**: open source, MIT (chosen 2026-12-25). Whether a paid version ever exists stays open. It determines which code signing route is available.
 3. **Code signing route**, which depends on the country and on whether there is a legal entity. Deadline: start of Phase 9.
 
 ## What the product does

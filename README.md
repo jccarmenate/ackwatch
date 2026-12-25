@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.18, being tested, for personal use only. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.18, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -89,4 +89,4 @@ Nothing leaves the machine unless you ask for it: downloading the list of countr
 
 - Countries and owners: [IP Geolocation by DB-IP](https://db-ip.com), DB-IP Lite, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - The list of Windows telemetry addresses comes from [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), under the MIT license ([text](crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker)).
-- Net Controller does not have a license of its own yet: it is an open decision in the plan.
+- Net Controller is under the [MIT license](LICENSE).

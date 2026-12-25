@@ -163,6 +163,8 @@ mod tests {
                 "(Get-Acl -LiteralPath $env:FOLDER).Sddl",
             ])
             .env("FOLDER", &private)
+            // The one of PowerShell 7 leaves this one without Get-Acl.
+            .env_remove("PSModulePath")
             .output()
             .unwrap();
         let who = String::from_utf8_lossy(&who.stdout);

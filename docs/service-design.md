@@ -142,3 +142,19 @@ Each step leaves the program working, with its tests, on the `service` branch.
   between minutes 5 and 30.
 
 Not covered without other machines: several users signed in at once, and Windows 10.
+
+## What came of it
+
+Tried for real on 2026-12-25, on Windows 11 with a VPN and simplewall on:
+
+- Turning it on takes 0.4 s. With every window closed, a 3 MB download with `curl.exe` was in Usage and History.
+- Without administrator, over the pipe: speeds and usage are answered; history and quotas are refused, and command
+  lines come empty. It takes 4 of the 8 places at most. Nonsense, half a message, 2 MB and not saying hello do not
+  stop it.
+- Killed in the middle of a download: running again in 5 s, and the open window went back to it by itself.
+- Updated from 0.2.11 to 0.2.12 from the window in 0.4 s. `--desactivar-cortafuegos` stops it and starts it again.
+- Turned off from the window: neither service nor process, and Usage and History still there.
+- At rest: 0.03% of one core and 14.4 MB of private memory at minute 30; 14.6 MB at minute 5.
+
+Not tried: a restart of the machine, a quota that blocks with every window closed (it needs the firewall on), and a
+false service while the real one is stopped, which is only covered by a test between two threads.

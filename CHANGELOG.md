@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.13 — unreleased
+## 0.2.13 — 2026-12-25
 
 - **The window fits in half a screen**: 620 points wide instead of 1210. The search and *Export to CSV* are now next to the table, and the views that do not fit go under *More…*.
 - **Connections by program**: sorted by program, its name goes only in its first row, with a line between one and the next.

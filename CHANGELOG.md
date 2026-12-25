@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.14 — unreleased
+## 0.2.14 — 2026-12-25
 
 - **Open…**, in Packets: a capture saved with Net Controller or Wireshark (pcap or pcapng), also without Npcap. Those saved here bring back the program of each packet and which way it went. A larger one is opened up to 300,000 packets or 256 MB, and a damaged one up to where it can be read; both say so. What is captured and not saved is not lost without asking.
 - **Follow the conversation**, in the menu of a packet or with a double click on a conversation: only its packets, and what each side said, in order, without repetitions and marking what is missing. As text or as bytes.

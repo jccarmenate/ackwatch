@@ -70,7 +70,7 @@ impl Fake {
             Command::SaveCapture { .. } => matches!(event, Event::Exported { .. }),
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),
-            Command::ExportCsv { .. } => matches!(event, Event::Exported { .. }),
+            Command::ExportCsv { .. } => matches!(event, Event::Csv { .. }),
             Command::Query(query) => match query.view {
                 View::Processes => matches!(event, Event::ProcessRows { .. }),
                 View::Connections => matches!(event, Event::ConnectionRows { .. }),

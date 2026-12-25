@@ -20,7 +20,6 @@
     {
       "cmd": "export_csv",
       "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 0 },
-      "path": "C:\\Users\\José\\ports.csv",
       "separator": ";"
     },
     { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 50 },
@@ -64,7 +63,7 @@
     { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "offset": 0, "limit": 50 }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 12, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 13, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
@@ -146,6 +145,7 @@
       "command_line": "chrome.exe --type=renderer", "loopback_bytes": 512, "down": [0, 10], "up": [0, 0]
     },
     { "evt": "exported", "rows": 600 },
+    { "evt": "csv", "text": "name;pid\r\nJosé.exe;10\r\n", "rows": 1 },
     {
       "evt": "usage_rows",
       "total": 2,

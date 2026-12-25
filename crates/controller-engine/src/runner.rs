@@ -12,7 +12,8 @@ use std::{
 };
 
 use controller_protocol::{
-    By, ErrorCode, Event, Level, Past, PortUse, Proto, ProxyAnswer, ProxyLookup, ProxyScan, Query,
+    BasicReason, By, ErrorCode, Event, Level, Past, PortUse, Proto, ProxyAnswer, ProxyLookup,
+    ProxyScan, Query,
 };
 
 use crate::{
@@ -335,18 +336,23 @@ fn run(
         Arc::new(move |event| lock(&monitor).apply(event, clock.now_ms()))
     };
     // Before the first list, so as not to miss what starts in between.
-    let coverage = source.start(sink);
+    let mut coverage = source.start(sink.clone());
     lock(monitor).set_coverage(coverage);
-    let processes_every = match coverage.level {
-        Level::Full => PROCESSES_EVERY.0,
-        Level::Basic => PROCESSES_EVERY.1,
-    };
     let signatures = spawn_verifier(source.verifier(), monitor);
     let mut saved = None;
     let archive = source.archive();
 
     // No lock while asking. If something fails, what was known stands, except the speed.
     for beat in 0_u64.. {
+        // The other copy may have closed.
+        if coverage.reason == Some(BasicReason::AlreadyRunning) && beat % SLOW_EVERY == 1 {
+            coverage = source.start(sink.clone());
+            lock(monitor).set_coverage(coverage);
+        }
+        let processes_every = match coverage.level {
+            Level::Full => PROCESSES_EVERY.0,
+            Level::Basic => PROCESSES_EVERY.1,
+        };
         if beat % SAVE_EVERY == 0 {
             keep_usage(&*source, monitor, &mut saved);
         }

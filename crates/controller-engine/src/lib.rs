@@ -126,11 +126,7 @@ impl Engine {
             Command::ProcessDetail { process } => {
                 self.ask(|monitor, now| monitor.detail(process, now))
             }
-            Command::ExportCsv {
-                query,
-                path,
-                separator,
-            } => self.export(&query, &path, separator),
+            Command::ExportCsv { query, separator } => vec![self.export(&query, separator)],
         }
     }
 
@@ -171,8 +167,7 @@ impl Engine {
         vec![self.guard.as_ref().map_or_else(unavailable, question)]
     }
 
-    fn export(&self, query: &Query, path: &str, separator: char) -> Vec<Event> {
-        // The disk may be slow: it is written once the monitor is free.
+    fn export(&self, query: &Query, separator: char) -> Event {
         let csv = match (&self.runner, &self.guard) {
             (_, Some(guard)) if query.view == View::Firewall => guard.csv(query, separator),
             _ if query.view == View::Packets => Ok(self.capture.packets().csv(query, separator)),
@@ -182,13 +177,10 @@ impl Engine {
             (Some(runner), _) => runner.ask(|monitor, now| monitor.csv(query, separator, now)),
             _ => Err(unavailable()),
         };
-        vec![match csv {
-            Ok((csv, rows)) => match std::fs::write(path, csv) {
-                Ok(()) => Event::Exported { rows },
-                Err(error) => error_event(SourceError::Io(error)),
-            },
+        match csv {
+            Ok((text, rows)) => Event::Csv { text, rows },
             Err(event) => event,
-        }]
+        }
     }
 }
 

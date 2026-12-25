@@ -18,6 +18,7 @@ controller-win = { path = "../controller-win" }
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", default-features = false }
 serde_json = "1"
+tempfile = "3"
 
 [build-dependencies]
 winresource = "0.1"

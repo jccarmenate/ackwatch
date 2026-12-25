@@ -110,13 +110,9 @@ impl Window {
     }
 
     pub fn export(&mut self, ask: Ask, query: Query, path: String, separator: char, lang: Lang) {
-        let command = Command::ExportCsv {
-            query,
-            path,
-            separator,
-        };
+        let command = Command::ExportCsv { query, separator };
         self.message = match ask(command).first() {
-            Some(Event::Exported { rows }) => {
+            Some(Event::Csv { text, rows }) if std::fs::write(path, text).is_ok() => {
                 lang.t().exported.replace("{rows}", &rows.to_string())
             }
             _ => lang.t().export_failed.into(),
@@ -1631,15 +1627,21 @@ mod tests {
     fn says_how_the_export_went() {
         let mut harness = stage(Fake::default());
         let query = harness.state().fake.last_query().clone();
-        for (answer, told) in [
-            (Event::Exported { rows: 600 }, "600 filas exportadas"),
-            (
-                Event::Error {
-                    code: ErrorCode::Io,
-                    message: "disco lleno".into(),
-                },
-                "No se pudo guardar el fichero",
-            ),
+        let folder = tempfile::tempdir().unwrap();
+        let good = folder.path().join("José.csv");
+        let failed = "No se pudo guardar el fichero";
+        let csv = Event::Csv {
+            text: "nombre\n".into(),
+            rows: 600,
+        };
+        let error = Event::Error {
+            code: ErrorCode::Io,
+            message: String::new(),
+        };
+        for (answer, path, told) in [
+            (csv.clone(), good.clone(), "600 filas exportadas"),
+            (csv, folder.path().join("missing").join("a.csv"), failed),
+            (error, good.clone(), failed),
         ] {
             let Stage { window, fake, .. } = harness.state_mut();
             fake.asked.clear();
@@ -1647,16 +1649,16 @@ mod tests {
                 fake.ask(command);
                 vec![answer.clone()]
             };
-            let path = "C:/a.csv".to_string();
-            window.export(&mut ask, query.clone(), path.clone(), ';', Lang::Es);
+            let path = path.to_string_lossy().into_owned();
+            window.export(&mut ask, query.clone(), path, ';', Lang::Es);
             let command = Command::ExportCsv {
                 query: query.clone(),
-                path,
                 separator: ';',
             };
             assert_eq!(fake.asked, [command]);
             harness.run_steps(2);
             harness.get_by_label_contains(told);
         }
+        assert_eq!(std::fs::read_to_string(good).unwrap(), "nombre\n");
     }
 }

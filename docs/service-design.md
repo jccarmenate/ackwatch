@@ -1,6 +1,6 @@
 # Windows service · design
 
-Status: proposed on 2026-12-24, waiting for the user's approval. Nothing is built yet.
+Status: approved by the user on 2026-12-25.
 
 ## What and why
 

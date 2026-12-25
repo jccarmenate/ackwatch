@@ -15,7 +15,7 @@ use controller_engine::{
     },
     usage::Usage,
 };
-use controller_protocol::{Level, ProxySetting};
+use controller_protocol::{BasicReason, Level, ProxySetting};
 
 pub mod adapters;
 mod archive;
@@ -61,6 +61,8 @@ pub fn speaks_spanish() -> bool {
 /// This machine.
 #[derive(Default)]
 pub struct WindowsSource {
+    /// It neither measures nor keeps anything: the service does.
+    only_looks: bool,
     etw: Option<EtwSession>,
     /// What was already read about each process, by PID and start: it does not change, and reading it is costly.
     known: HashMap<(u32, u64), ProcessInfo>,
@@ -70,11 +72,23 @@ impl WindowsSource {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// For what the service does not do: packets and the network as the user has it.
+    pub fn only_looking() -> Self {
+        Self {
+            only_looks: true,
+            ..Self::default()
+        }
+    }
 }
 
 impl SystemSource for WindowsSource {
     fn start(&mut self, sink: EventSink) -> Coverage {
-        match EtwSession::start(sink) {
+        let session = match self.only_looks {
+            true => Err(BasicReason::AlreadyRunning),
+            false => EtwSession::start(sink),
+        };
+        match session {
             Ok(session) => {
                 self.etw = Some(session);
                 Coverage {
@@ -147,12 +161,16 @@ impl SystemSource for WindowsSource {
     }
 
     fn archive(&self) -> Arc<dyn Archive> {
-        let folder = install::folder().ok();
+        let folder = install::folder().ok().filter(|_| !self.only_looks);
         Arc::new(archive::Folder(folder.map(|folder| folder.join("history"))))
     }
 
     fn load_usage(&self) -> io::Result<Usage> {
-        install::load_usage()
+        // What cannot be read is not written either.
+        match self.only_looks {
+            true => Err(io::ErrorKind::PermissionDenied.into()),
+            false => install::load_usage(),
+        }
     }
 
     fn save_usage(&self, usage: &Usage) -> io::Result<()> {

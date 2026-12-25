@@ -12,7 +12,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 12;
+pub const PROTOCOL_VERSION: u32 = 13;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -38,10 +38,10 @@ pub enum Command {
     ProcessDetail {
         process: ProcessKey,
     },
-    /// Exports everything matching the query: ignores `offset` and `limit`.
+    /// Everything matching the query, as text: ignores `offset` and `limit`. Whoever asks writes the
+    /// file, because the engine may have more permissions than them.
     ExportCsv {
         query: Query,
-        path: String,
         /// The one of the exporter's region: with another, Excel opens it in a single column.
         separator: char,
     },
@@ -329,6 +329,10 @@ pub enum Event {
         up: Vec<u32>,
     },
     Exported {
+        rows: u32,
+    },
+    Csv {
+        text: String,
         rows: u32,
     },
     Error {

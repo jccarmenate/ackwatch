@@ -810,7 +810,7 @@ fn the_account_survives_closing() {
             .map(|row| row.total)
     };
     let run = |disk: &Disk| {
-        let system = FakeSystem(mpsc::channel().0);
+        let system = FakeSystem(mpsc::channel().0, false);
         drop(Engine::with_monitor(Box::new(Counting(
             system,
             disk.clone(),
@@ -839,7 +839,7 @@ fn quotas_are_only_set_while_measuring_and_with_sense() {
         quota: Some(quota),
     };
     let mut engine = Engine::with_monitor(Box::new(Counting(
-        FakeSystem(mpsc::channel().0),
+        FakeSystem(mpsc::channel().0, false),
         Disk::default(),
     )));
     // It has been measured already.
@@ -1063,7 +1063,7 @@ fn day(rows: &[(u8, &str, &str, u16, u64)]) -> Day {
 
 /// The engine with these days on the disk, once it has read them.
 fn history(disk: &Disk, query: &Query) -> (Vec<HistoryRow>, Vec<(u64, u64)>, u32) {
-    let system = FakeSystem(mpsc::channel().0);
+    let system = FakeSystem(mpsc::channel().0, false);
     let mut engine = Engine::with_monitor(Box::new(Counting(system, disk.clone())));
     let limit = Instant::now() + Duration::from_secs(10);
     loop {
@@ -1153,7 +1153,7 @@ fn the_history_survives_closing_and_can_be_deleted() {
             .and_then(|found| Some(found.rows.first()?.down_bytes))
     };
     let start = |disk: &Disk| {
-        let system = FakeSystem(mpsc::channel().0);
+        let system = FakeSystem(mpsc::channel().0, false);
         Engine::with_monitor(Box::new(Counting(system, disk.clone())))
     };
     let mut disk = Disk::default();
@@ -1240,11 +1240,18 @@ fn a_day_with_too_many_places_adds_up_the_rest() {
 }
 
 /// A fake system with a single process.
-struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>);
+struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>, bool);
 
 impl SystemSource for FakeSystem {
     fn start(&mut self, _: EventSink) -> Coverage {
-        FULL
+        // The first time, another copy is still closing.
+        match std::mem::replace(&mut self.1, false) {
+            true => Coverage {
+                level: Level::Basic,
+                reason: Some(BasicReason::AlreadyRunning),
+            },
+            false => FULL,
+        }
     }
     fn processes(&mut self) -> io::Result<Vec<ProcessInfo>> {
         Ok(vec![info(10, "chrome.exe", 0)])
@@ -1402,7 +1409,7 @@ fn wait_for(engine: &mut Engine, command: &Command, expected: impl Fn(&Event) ->
 
 #[test]
 fn says_which_proxy_an_address_would_use() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
     for (written, answer) in [
         ("direct.example", ProxyAnswer::Direct),
         (
@@ -1426,7 +1433,7 @@ fn says_which_proxy_an_address_would_use() {
 
 #[test]
 fn finds_the_proxies_of_this_machine() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
     let ports = Command::Query(query(View::Ports));
     wait_for(&mut engine, &ports, |event| {
         matches!(event, Event::PortRows { total: 2, .. })
@@ -1448,7 +1455,7 @@ fn finds_the_proxies_of_this_machine() {
 
 #[test]
 fn says_why_a_port_cannot_be_used() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
     let services = Command::Query(query(View::Processes));
     wait_for(
         &mut engine,
@@ -1487,7 +1494,7 @@ fn capture(engine: &mut Engine, command: CaptureCommand) -> CaptureStatus {
 
 #[test]
 fn captures_packets_and_says_whose_they_are() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
     let adapters = vec![CaptureAdapter {
         id: "wifi".into(),
         name: Some("Wi-Fi".into()),
@@ -1592,7 +1599,7 @@ fn finds_the_owner_of_the_traffic() {
 #[test]
 fn runner_feeds_and_stops() {
     let (alive, gone) = mpsc::channel();
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(alive)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(alive, false)));
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         let events = engine.handle(Command::Query(query(View::Processes)));
@@ -1623,33 +1630,35 @@ fn runner_feeds_and_stops() {
 }
 
 #[test]
-fn export_writes_the_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("José and ports.csv");
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0)));
-    let export = |path: &std::path::Path| Command::ExportCsv {
-        query: query(View::Processes),
-        path: path.to_str().unwrap().into(),
-        separator: ';',
+fn it_measures_when_the_other_copy_closes() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, true)));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut level = || match engine.handle(Command::MonitorStatus)[..] {
+        [Event::MonitorStatus { level, .. }] => level,
+        ref other => panic!("{other:?}"),
     };
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while engine.handle(export(&path)) != [Event::Exported { rows: 1 }] {
+    while level() != Level::Full {
         assert!(Instant::now() < deadline);
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(
-        std::fs::read_to_string(&path)
-            .unwrap()
-            .contains("chrome.exe;10;")
-    );
-    let events = engine.handle(export(&dir.path().join("missing").join("a.csv")));
-    assert!(matches!(
-        events[..],
-        [Event::Error {
-            code: ErrorCode::NotFound | ErrorCode::Io,
-            ..
-        }]
-    ));
+}
+
+#[test]
+fn export_gives_the_text() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let export = Command::ExportCsv {
+        query: query(View::Processes),
+        separator: ';',
+    };
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let text = loop {
+        match engine.handle(export.clone()).pop() {
+            Some(Event::Csv { text, rows: 1 }) => break text,
+            other => assert!(Instant::now() < deadline, "{other:?}"),
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(text.contains("chrome.exe;10;"));
 }
 
 #[test]

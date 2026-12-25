@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.18 — unreleased
+## 0.2.18 — 2026-12-25
 
 - The lines between the parts of the window no longer let what is behind it show through.
 

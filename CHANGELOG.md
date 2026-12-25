@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.11 — unreleased
+## 0.2.11 — 2026-12-24
 
 - **History**, a new tab: who each application has connected to, at what time, through which port and how much it used, for a year. One day, 7 days, 30 days or the whole year, by connection, application or destination, with a bar for each hour, day or week; choosing a bar goes into it. The search and *Export to CSV* go over all of it.
 - It is noted while Net Controller is open as administrator, never the contents, and only administrators can read it. *Keep history* turns it off and *Delete…* removes it.

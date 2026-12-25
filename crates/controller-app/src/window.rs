@@ -212,6 +212,10 @@ impl Window {
 
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
         ui.ctx().set_theme(settings.theme);
+        // The window can be seen through, because the overlay needs it, and the lines between panels
+        // are not opaque at their edges.
+        let all = ui.ctx().content_rect();
+        ui.painter().rect_filled(all, 0.0, palette(ui).base);
         let now = ui.input(|input| input.time);
         self.status
             .refresh((), now, |()| status(ask(Command::MonitorStatus)));
@@ -1524,6 +1528,25 @@ mod tests {
         window.save_packets(&mut |command| fake.ask(command), "a".into(), Lang::Es);
         harness.run_steps(4);
         harness.get_by_label_contains("Elige otro nombre");
+    }
+
+    /// The window can be seen through, for the sake of the overlay, and the lines between panels are
+    /// not opaque at their edges.
+    #[test]
+    fn nothing_behind_the_window_shows_through() {
+        let mut harness = stage(Fake::default());
+        for theme in [ThemePreference::Light, ThemePreference::Dark] {
+            harness.state_mut().settings.theme = theme;
+            harness.run_steps(3);
+            // The harness paints one of its own first, which the window does not have.
+            let back = &harness.output().shapes[1].shape;
+            let eframe::egui::Shape::Rect(back) = back else {
+                panic!("{back:?}");
+            };
+            assert!(back.fill.is_opaque(), "{back:?}");
+            let all = harness.ctx.content_rect();
+            assert!(back.rect.contains_rect(all), "{back:?}");
+        }
     }
 
     #[test]

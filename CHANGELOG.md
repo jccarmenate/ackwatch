@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.18 — unreleased
+
+- The lines between the parts of the window no longer let what is behind it show through.
+
 ## 0.2.17 — 2026-12-25
 
 - The on-screen speed no longer has a thin line on top.

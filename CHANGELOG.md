@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.17 — unreleased
+## 0.2.17 — 2026-12-25
 
 - The on-screen speed no longer has a thin line on top.
 

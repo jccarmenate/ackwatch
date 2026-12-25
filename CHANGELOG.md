@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.10 — unreleased
+## 0.2.10 — 2026-12-24
 
 - **My rules**, in Firewall: block or allow by destination (address, range or site), port, protocol, local network or Internet, who starts the connection, adapter, Windows account and hours, for some programs or for all. They are looked at in order, and the first one that fits decides over everything else.
 - *Write a rule…*, in the menu of a connection, starts one with its program, its destination and its port.

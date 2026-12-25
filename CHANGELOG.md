@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.15 — unreleased
+## 0.2.15 — 2026-12-25
 
 - **Country and owner of each address**, in Connections, in the conversations of Packets and in the firewall's notice. They sort, are searched for and are exported like the rest.
 - The list they come from, by [DB-IP](https://db-ip.com), is downloaded from Settings, only when asked. The addresses are looked up on this computer.

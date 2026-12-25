@@ -56,7 +56,7 @@ use poll::Poll;
 use settings::Settings;
 use texts::Lang;
 use tray::{Act, Tray};
-use window::{Action, Status, Window, view_name};
+use window::{Action, Status, Told, Window, view_name};
 
 const OVERLAY: &str = "Net Controller: velocidad";
 const NOTICE: &str = "Net Controller: aviso";
@@ -145,7 +145,7 @@ impl App {
                 let _ = desktop::open_site(&address);
             }
             Some(Action::Folder(path)) if desktop::show_in_folder(&path).is_err() => {
-                self.window.message = lang.t().menu_folder_failed.into();
+                self.window.message = Told::Failed(lang.t().menu_folder_failed.into());
             }
             _ => {}
         }
@@ -312,9 +312,11 @@ impl eframe::App for App {
         if let Some(done) = self.link.turn() {
             let t = self.settings.lang.t();
             self.window.message = match done {
-                Err(why) => t.service_failed.replace("{why}", &why.to_string()),
-                Ok(()) if self.link.service() == Service::Off => t.service_removed.into(),
-                Ok(()) => t.service_done.into(),
+                Err(why) => Told::Failed(t.service_failed.replace("{why}", &why.to_string())),
+                Ok(()) if self.link.service() == Service::Off => {
+                    Told::Done(t.service_removed.into())
+                }
+                Ok(()) => Told::Done(t.service_done.into()),
             };
         }
         self.window.service = self.link.service();
@@ -464,6 +466,7 @@ fn main() -> eframe::Result {
             }
             let mut window = Window::new();
             window.elevated = etw::is_elevated();
+            window.go(settings.view);
             Ok(Box::new(App {
                 link: Link::new(link::find, || {
                     Engine::with_monitor(Box::new(WindowsSource::new()))

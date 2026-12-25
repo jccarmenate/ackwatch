@@ -2,6 +2,16 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.13 — unreleased
+
+- **The window fits in half a screen**: 620 points wide instead of 1210. The search and *Export to CSV* are now next to the table, and the views that do not fit go under *More…*.
+- **Connections by program**: sorted by program, its name goes only in its first row, with a line between one and the next.
+- With nothing chosen, **the panel sums up the computer**: its way out to the Internet, the ports visible from the network, the firewall and whether it keeps counting with the window closed. *Panel* hides it.
+- **Columns can be made wider or narrower** by dragging their edge; a double click on the edge puts them back. The widths, the last view and the panel are remembered.
+- Usage and History without administrator say what is missing once, in the middle, with the button that solves it.
+- What went well is told for 8 seconds; what failed stays above the table until it is closed.
+- The search says how many rows it finds, and Ctrl+1 to Ctrl+8 change the view.
+
 ## 0.2.12 — 2026-12-25
 
 - **Keep counting with the window closed**, in Settings: a Windows service that counts usage, applies the quotas and keeps the history from the moment Windows starts, with no window open. It is off by default, needs administrator to turn on and off, and removing it leaves what it counted.

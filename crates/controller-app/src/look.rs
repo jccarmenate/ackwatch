@@ -57,6 +57,7 @@ fn visuals(theme: Theme, colors: &Palette) -> Visuals {
     let mut visuals = theme.default_visuals();
     visuals.override_text_color = Some(colors.ink);
     visuals.weak_text_color = Some(colors.quiet);
+    visuals.hyperlink_color = colors.ink;
     visuals.panel_fill = colors.base;
     visuals.window_fill = colors.paper;
     visuals.extreme_bg_color = colors.paper;

@@ -47,17 +47,24 @@ impl Network {
                 return;
             };
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                let left = |ui: &mut Ui| adapters(ui, status.adapters.as_deref(), t);
+                let mut right = |ui: &mut Ui| {
+                    proxies(ui, status.proxies.as_deref(), t);
+                    ui.add_space(24.0);
+                    let asked = lookup(ui, &mut self.url, status.lookup.as_ref(), t);
+                    ui.add_space(24.0);
+                    order = asked.or(scan(ui, status.scan.as_ref(), t));
+                };
+                if ui.available_width() < 800.0 {
+                    left(ui);
+                    right(ui);
+                    return;
+                }
                 ui.columns(2, |sides| {
-                    let [left, right] = sides else { return };
+                    let [one, other] = sides else { return };
                     // Columns stretch what they contain; inside these it keeps its size.
-                    left.vertical(|ui| adapters(ui, status.adapters.as_deref(), t));
-                    right.vertical(|ui| {
-                        proxies(ui, status.proxies.as_deref(), t);
-                        ui.add_space(24.0);
-                        let asked = lookup(ui, &mut self.url, status.lookup.as_ref(), t);
-                        ui.add_space(24.0);
-                        order = asked.or(scan(ui, status.scan.as_ref(), t));
-                    });
+                    one.vertical(left);
+                    other.vertical(right);
                 });
             });
         });

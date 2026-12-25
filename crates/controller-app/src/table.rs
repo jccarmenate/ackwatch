@@ -32,6 +32,9 @@ const ROW: f32 = 24.0;
 const HEAD: f32 = 28.0;
 const PAD: f32 = 8.0;
 const ICON: f32 = 16.0;
+/// Of a column.
+const NARROWEST: f32 = 40.0;
+const WIDEST: f32 = 1200.0;
 /// Extra rows on each side.
 const EXTRA: usize = 20;
 const STEP: usize = 10;
@@ -79,6 +82,8 @@ pub enum Chosen {
     Rule(CustomRule),
     /// The panel with its details is no longer wanted.
     Close,
+    /// Starting again with administrator.
+    Elevate,
 }
 
 pub struct Table {
@@ -97,6 +102,9 @@ pub struct Table {
     pub can_block: bool,
     /// Usage is being counted.
     pub can_limit: bool,
+    /// What to say if, for want of permissions, there is nothing.
+    pub missing: Option<&'static str>,
+    elevate: bool,
     poll: Poll<(Query, Shape, Lang), Page>,
     top: f32,
     height: f32,
@@ -138,6 +146,8 @@ impl Table {
             measured: true,
             can_block: false,
             can_limit: false,
+            missing: None,
+            elevate: false,
             poll: Poll::new(EVERY),
             top: 0.0,
             height: 0.0,
@@ -163,6 +173,17 @@ impl Table {
 
     pub fn story(&self) -> Option<&Story> {
         self.poll.value()?.story.as_ref()
+    }
+
+    /// How many rows match, seen or not.
+    pub fn total(&self) -> usize {
+        self.poll.value().map_or(0, |page| page.total)
+    }
+
+    /// There is nothing, and it is for want of permissions.
+    pub fn blank(&self, filter: &str) -> bool {
+        let nothing = |page: &Page| page.total == 0 && filter.trim().is_empty();
+        self.missing.is_some() && self.poll.value().is_none_or(nothing)
     }
 
     /// The chosen one or, failing that, what matters first.
@@ -255,7 +276,7 @@ impl Table {
         let clicked = area.show_viewport(ui, |ui, visible| {
             self.top = visible.top();
             self.height = visible.height();
-            let total = self.poll.value().map_or(0, |page| page.total);
+            let total = self.total();
             let end = visible.bottom() >= total as f32 * ROW + HEAD - 1.0;
             self.following |= end && !self.at_end && self.view == View::Packets;
             self.at_end = end;
@@ -270,7 +291,8 @@ impl Table {
             .or(clicked.inner)
             .filter(|_| self.view != View::Packets);
         let opened = opened.map(Chosen::Open);
-        chosen.or(opened).or(self.follow())
+        let elevate = std::mem::take(&mut self.elevate).then_some(Chosen::Elevate);
+        chosen.or(elevate).or(opened).or(self.follow())
     }
 
     /// Whether the selected row has changed.
@@ -450,7 +472,7 @@ impl Table {
     }
 
     fn keyboard(&mut self, ui: &Ui) -> Option<ProcessKey> {
-        let total = self.poll.value().map_or(0, |page| page.total);
+        let total = self.total();
         if total == 0 {
             return None;
         }
@@ -507,21 +529,38 @@ impl Table {
     ) -> Option<ProcessKey> {
         let colors = palette(ui);
         let defs = self.shape().columns();
-        let total = self.poll.value().map_or(0, |page| page.total);
-        let fixed: f32 = defs.iter().map(|def| def.width).sum();
+        let total = self.total();
+        // Once one is changed, all of them are as they were seen, and none stretches.
+        let own = Id::unique(format!("widths {:?}", self.shape()));
+        let set = ui.data_mut(|data| data.get_persisted::<Vec<f32>>(own));
+        let set = set.filter(|set| set.len() == defs.len());
+        let mut widths: Vec<_> = defs.iter().map(|def| def.width).collect();
+        if let Some(set) = &set {
+            widths.clone_from(set);
+        }
+        let fixed: f32 = widths.iter().sum();
         let width = fixed.max(visible.width());
         ui.set_min_size(vec2(width, total as f32 * ROW + HEAD));
         let origin = ui.max_rect().min;
         let grows = self.shape().grows();
+        for (def, wide) in defs.iter().zip(&mut widths) {
+            if set.is_none() && def.id == grows {
+                *wide += width - fixed;
+            }
+        }
         let mut left = origin.x;
-        let edges: Vec<_> = defs
+        let edges: Vec<_> = widths
             .iter()
-            .map(|def| {
+            .map(|wide| {
                 let start = left;
-                left += def.width + if def.id == grows { width - fixed } else { 0.0 };
+                left += wide;
                 (start, left)
             })
             .collect();
+        // Sorted by program, its name goes only in the first of its rows.
+        let grouped = self.view == View::Connections
+            && self.process.is_none()
+            && self.order().is_some_and(|sort| sort.column == Column::Name);
 
         let seen = visible.translate(origin.to_vec2());
         let back = ui.interact(seen, id, Sense::click());
@@ -545,6 +584,10 @@ impl Table {
                     continue;
                 }
                 let selected = self.selected.iter().any(|(id, _)| *id == line.id);
+                let above = slot.checked_sub(1).map(|above| &page.lines[above].name);
+                let first = above.is_none_or(|above| above.is_none() || *above != line.name);
+                // The first one in view also says it: the one above cannot be read.
+                let hushed = grouped && !first && !selected && top - ROW >= body.top();
                 let active = self.active.as_ref().is_some_and(|row| row.index == index);
                 // No Tab key: it is reached with the arrows.
                 let row = ui.interact(rect, id.with(slot), Sense::CLICK);
@@ -565,6 +608,10 @@ impl Table {
                 if let Some(fill) = fill {
                     ui.painter().rect_filled(rect, 0.0, fill);
                 }
+                if grouped && first && index > 0 {
+                    let line = Stroke::new(1.0, colors.line);
+                    ui.painter().hline(rect.x_range(), rect.top(), line);
+                }
                 if active && focused {
                     let ring = Stroke::new(2.0, colors.down);
                     ui.painter()
@@ -578,7 +625,10 @@ impl Table {
                     } else {
                         None
                     };
-                    let cut = paint_cell(ui, rect, cell, state, defs[n].end, colors);
+                    let hidden = Cell::default();
+                    let hushed = hushed && n == 0;
+                    let seen = if hushed { &hidden } else { cell };
+                    let cut = paint_cell(ui, rect, seen, state, defs[n].end, colors) || hushed;
                     let over = row
                         .hover_pos()
                         .is_some_and(|at| (start..end).contains(&at.x));
@@ -627,9 +677,42 @@ impl Table {
             let rect = Rect::from_x_y_ranges(start..=end, head.y_range());
             self.header(ui, id.with(("column", n)), rect, def, colors, lang);
         }
+        for (n, &(start, end)) in edges.iter().enumerate() {
+            let grip = Rect::from_center_size(pos2(end, head.center().y), vec2(8.0, HEAD));
+            // No Tab key: there would be one more stop for each column.
+            let grip = ui.interact(grip, id.with(("grip", n)), Sense::CLICK | Sense::DRAG);
+            let held = grip.hovered() || grip.dragged();
+            let ink = if held { colors.ink } else { colors.line };
+            let middle = head.shrink2(vec2(0.0, 6.0)).y_range();
+            ui.painter().vline(end, middle, Stroke::new(1.0, ink));
+            if held {
+                ui.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            }
+            if grip.double_clicked() {
+                ui.data_mut(|data| data.remove::<Vec<f32>>(own));
+            } else if grip.dragged()
+                && let Some(at) = grip.interact_pointer_pos()
+            {
+                widths[n] = (at.x - start).clamp(NARROWEST, WIDEST);
+                ui.data_mut(|data| data.insert_persisted(own, widths.clone()));
+            }
+        }
 
-        if self.poll.value().is_some() && total == 0 {
-            let t = lang.t();
+        let t = lang.t();
+        let middle = body.shrink(24.0);
+        let middle = Rect::from_center_size(
+            pos2(middle.center().x, middle.top() + middle.height() * 0.4),
+            vec2(middle.width().min(460.0), 120.0),
+        );
+        let middle = UiBuilder::new()
+            .max_rect(middle)
+            .layout(Layout::top_down(Align::Center));
+        if let Some(missing) = self.missing.filter(|_| self.blank(filter)) {
+            let ui = &mut ui.new_child(middle);
+            ui.spacing_mut().item_spacing.y = 12.0;
+            ui.label(missing);
+            self.elevate = ui.button(t.relaunch).clicked();
+        } else if self.poll.value().is_some() && total == 0 {
             let network = self.view == View::Processes && self.list == List::Network;
             let text = match filter.trim() {
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
@@ -643,8 +726,7 @@ impl Table {
                 _ if self.reach.is_some() => t.no_match_reach.replace("{filter}", filter),
                 _ => t.no_match.replace("{filter}", filter),
             };
-            let place = UiBuilder::new().max_rect(body.shrink(24.0));
-            ui.new_child(place).colored_label(colors.quiet, text);
+            ui.new_child(middle).colored_label(colors.quiet, text);
         }
         opened
     }
@@ -1381,6 +1463,73 @@ mod tests {
         harness.run_steps(2);
         press(&mut harness, Key::ArrowDown);
         assert_eq!(chosen(&harness), ["0-1"], "the next one, in the new order");
+    }
+
+    #[test]
+    fn a_program_is_written_once_for_all_its_connections() {
+        let answers = crate::fake::canonical().into_iter().map(|mut event| {
+            if let Event::ConnectionRows { total, rows, .. } = &mut event {
+                let mut row = rows[0].clone();
+                *rows = ["a.exe", "a.exe", "a.exe", "b.exe"]
+                    .map(|name| {
+                        row.id += 1;
+                        row.process_name = Some(name.into());
+                        row.clone()
+                    })
+                    .into();
+                *total = 4;
+            }
+            event
+        });
+        let fake = Fake {
+            answers: answers.collect(),
+            ..Fake::default()
+        };
+        let mut harness = stage(View::Connections, fake);
+        let written = |harness: &Harness<Stage>, name| {
+            let shapes = harness.output().shapes.iter();
+            let text = |shape: &&egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == name);
+            shapes.filter(text).count()
+        };
+        assert_eq!(
+            (written(&harness, "a.exe"), written(&harness, "b.exe")),
+            (1, 1)
+        );
+        // It is still said in each one.
+        assert_eq!(harness.get_all_by_label_contains("a.exe").count(), 3);
+        // Sorted by something else, the rows of a program are not together.
+        harness.get_by_label("Remoto").click();
+        harness.run_steps(3);
+        assert_eq!(written(&harness, "a.exe"), 3);
+    }
+
+    #[test]
+    fn dragging_an_edge_changes_a_column_and_a_double_click_puts_it_back() {
+        let mut harness = stage(View::Processes, Fake::default());
+        let left = |harness: &Harness<Stage>, name| harness.get_by_label(name).rect().left();
+        let (first, second) = (left(&harness, "Bajada"), left(&harness, "Subida"));
+        let edge = pos2(first, HEAD / 2.0);
+        harness.drag_at(edge);
+        harness.run_steps(2);
+        harness.hover_at(edge + vec2(-60.0, 0.0));
+        harness.run_steps(2);
+        harness.drop_at(edge + vec2(-60.0, 0.0));
+        harness.run_steps(3);
+        // Only that one: the rest move along.
+        assert!((left(&harness, "Bajada") - first + 60.0).abs() < 2.0);
+        assert!((left(&harness, "Subida") - second + 60.0).abs() < 2.0);
+        assert_eq!(
+            harness.state().fake.last_query().sort.unwrap().column,
+            Column::Recent
+        );
+        for _ in 0..2 {
+            harness.hover_at(edge + vec2(-60.0, 0.0));
+            harness.drag_at(edge + vec2(-60.0, 0.0));
+            harness.drop_at(edge + vec2(-60.0, 0.0));
+            harness.run_steps(2);
+        }
+        harness.run_steps(2);
+        assert_eq!(left(&harness, "Bajada"), first);
     }
 
     #[test]

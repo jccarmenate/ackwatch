@@ -26,16 +26,23 @@ const LISTS: [View; 2] = [View::Connections, View::Ports];
 
 /// Something known, with its name in front.
 pub fn fact(ui: &mut Ui, name: &str, value: String) {
-    ui.scope(|ui| {
+    named(ui, name, |ui| ui.add(Label::new(value).wrap()));
+}
+
+/// The same, with something else instead of a text.
+pub fn named<R>(ui: &mut Ui, name: &str, value: impl FnOnce(&mut Ui) -> R) -> R {
+    let shown = ui.scope(|ui| {
         ui.spacing_mut().interact_size.y = 18.0;
-        ui.horizontal_top(|ui| {
+        let row = ui.horizontal_top(|ui| {
             ui.allocate_ui(vec2(165.0, 18.0), |ui| {
                 ui.set_min_width(165.0);
                 ui.add(Label::new(RichText::new(name).color(palette(ui).quiet)).truncate());
             });
-            ui.add(Label::new(value).wrap());
+            value(ui)
         });
+        row.inner
     });
+    shown.inner
 }
 
 pub struct Detail {

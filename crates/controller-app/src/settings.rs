@@ -1,5 +1,6 @@
 //! What is remembered from one time to the next.
 
+use controller_protocol::View;
 use eframe::{Storage, egui::ThemePreference};
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,10 @@ pub struct Settings {
     pub overlay: bool,
     pub corner: Corner,
     pub list: List,
+    /// The last one that was open.
+    pub view: View,
+    /// Whether the side panel shows.
+    pub side: bool,
 }
 
 /// Which processes are shown, and how.
@@ -47,6 +52,8 @@ impl Default for Settings {
             overlay: true,
             corner: Corner::BottomRight,
             list: List::Network,
+            view: View::Processes,
+            side: true,
         }
     }
 }
@@ -95,6 +102,8 @@ mod tests {
             overlay: false,
             corner: Corner::TopLeft,
             list: List::Tree,
+            view: View::Usage,
+            side: false,
         };
         settings.save(&mut storage);
         assert_eq!(Settings::load(Some(&storage)), settings);

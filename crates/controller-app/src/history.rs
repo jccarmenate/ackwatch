@@ -12,6 +12,7 @@ use crate::{
     look::palette,
     table::{Ask, Table, font},
     texts::{Lang, Texts},
+    window::Told,
 };
 
 /// What the engine keeps: 52 weeks.
@@ -72,11 +73,10 @@ impl History {
         self.past
     }
 
-    /// What there is to say about what was done.
-    pub fn bar(&mut self, ui: &mut Ui, ask: Ask, table: &Table, lang: Lang) -> Option<String> {
+    /// Which part, and how it is added up.
+    pub fn bar(&mut self, ui: &mut Ui, table: &Table, lang: Lang) {
         let t = lang.t();
         let story = table.story();
-        let mut message = None;
         ui.spacing_mut().item_spacing.x = 4.0;
         for (days, name) in [
             (1, t.history_day),
@@ -112,11 +112,17 @@ impl History {
         ] {
             ui.selectable_value(&mut self.past.by, by, name);
         }
+    }
+
+    /// Whether it is kept, on the right. What there is to say about what was done.
+    pub fn keep(&mut self, ui: &mut Ui, ask: Ask, table: &Table, lang: Lang) -> Option<Told> {
+        let t = lang.t();
+        let mut message = None;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let able = table.can_limit;
             let clear = ui.add_enabled(able, Button::new(t.history_clear));
             self.clearing |= clear.on_disabled_hover_text(t.history_admin).clicked();
-            let mut on = story.is_some_and(|story| story.keeping);
+            let mut on = table.story().is_some_and(|story| story.keeping);
             let keep = ui.add_enabled(able, Checkbox::new(&mut on, t.history_keep));
             let keep = keep.on_hover_text(t.history_keep_help);
             if keep.on_disabled_hover_text(t.history_admin).changed() {
@@ -128,7 +134,7 @@ impl History {
     }
 
     /// Whether to delete it all, if that was asked for.
-    pub fn confirm(&mut self, ui: &Ui, ask: Ask, lang: Lang) -> Option<String> {
+    pub fn confirm(&mut self, ui: &Ui, ask: Ask, lang: Lang) -> Option<Told> {
         if !self.clearing {
             return None;
         }
@@ -292,9 +298,11 @@ impl History {
     }
 }
 
-fn order(ask: Ask, order: Command, done: &str, t: &Texts) -> String {
+fn order(ask: Ask, order: Command, done: &str, t: &Texts) -> Told {
     match ask(order).into_iter().next() {
-        Some(Event::Error { message, .. }) => t.ignore_failed.replace("{why}", &message),
-        _ => done.into(),
+        Some(Event::Error { message, .. }) => {
+            Told::Failed(t.ignore_failed.replace("{why}", &message))
+        }
+        _ => Told::Done(done.into()),
     }
 }

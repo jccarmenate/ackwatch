@@ -16,7 +16,7 @@ use crate::{
     rules::{self, Asked},
     table::{Ask, Chosen, Table},
     texts::{Lang, Texts},
-    window::Action,
+    window::{Action, ONE_ROW, Told},
 };
 
 const EVERY: f64 = 0.5;
@@ -119,7 +119,7 @@ impl Firewall {
         ask: Ask,
         table: &mut Table,
         filter: &str,
-        message: &mut String,
+        message: &mut Told,
         lang: Lang,
     ) -> Option<Action> {
         let t = lang.t();
@@ -137,7 +137,7 @@ impl Firewall {
         }
         if !status.available {
             Panel::top("administrator").frame(strip).show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(t.fw_need_admin);
                     if ui.button(t.relaunch).clicked() {
                         action = Some(Action::Elevate);
@@ -147,7 +147,15 @@ impl Firewall {
         }
         if status.on {
             Panel::top("commands").frame(strip).show(ui, |ui| {
-                ui.horizontal(|ui| self.orders(ui, &status, table, t, &mut orders));
+                if ui.available_width() < ONE_ROW {
+                    ui.horizontal_wrapped(|ui| self.orders(ui, &status, table, t, &mut orders));
+                    ui.horizontal(|ui| self.state(ui, &status, t, &mut orders));
+                    return;
+                }
+                ui.horizontal(|ui| {
+                    self.orders(ui, &status, table, t, &mut orders);
+                    self.state(ui, &status, t, &mut orders);
+                });
             });
             if let Some(which) = self.side {
                 let side = paper.inner_margin(12);
@@ -220,9 +228,9 @@ impl Firewall {
         }
 
         for order in orders {
-            message.clear();
+            *message = Told::Nothing;
             if let Err(why) = command(&mut *ask, order) {
-                *message = t.fw_failed.replace("{why}", &why);
+                *message = Told::Failed(t.fw_failed.replace("{why}", &why));
                 break;
             }
             self.status = Poll::new(EVERY); // so it shows in the next frame
@@ -274,6 +282,16 @@ impl Firewall {
         if forget.clicked() {
             each(&|path| FirewallCommand::Forget { path });
         }
+    }
+
+    /// Turning it off and its rules, on the right.
+    fn state(
+        &mut self,
+        ui: &mut Ui,
+        status: &FirewallStatus,
+        t: &'static Texts,
+        orders: &mut Vec<FirewallCommand>,
+    ) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if self.leaving {
                 if ui.button(t.cancel).clicked() {
@@ -375,7 +393,7 @@ mod tests {
         firewall: Firewall,
         table: Table,
         fake: Fake,
-        message: String,
+        message: Told,
         actions: Vec<Action>,
         lang: Lang,
     }
@@ -402,7 +420,7 @@ mod tests {
             firewall: Firewall::new(),
             table: Table::new(View::Firewall, None),
             fake,
-            message: String::new(),
+            message: Told::Nothing,
             actions: Vec::new(),
             lang: Lang::Es,
         };
@@ -714,7 +732,7 @@ mod tests {
     #[test]
     fn the_dialog_fits_in_the_smallest_window() {
         for lang in [Lang::Es, Lang::En] {
-            let mut harness = sized(answering(|_| {}), crate::window::MIN_SIZE);
+            let mut harness = sized(answering(|_| {}), crate::window::USUAL);
             harness.state_mut().lang = lang;
             harness.run_steps(4);
             let t = lang.t();
@@ -725,7 +743,7 @@ mod tests {
             let title = harness.get_by_label(t.own_new_title).rect();
             let save = harness.get_by_label(t.quota_save).rect();
             assert!(title.top() > 0.0, "{title}");
-            assert!(save.bottom() < crate::window::MIN_SIZE[1], "{save}");
+            assert!(save.bottom() < crate::window::USUAL[1], "{save}");
         }
     }
 
@@ -761,7 +779,7 @@ mod tests {
             (Lang::En, "Windows rules", "Turn off"),
         ] {
             let fake = answering(|status| status.windows[0].id = "ws_discovery".into());
-            let mut harness = sized(fake, crate::window::MIN_SIZE);
+            let mut harness = sized(fake, crate::window::USUAL);
             harness.state_mut().lang = lang;
             harness.run_steps(4);
             click(&mut harness, rules);
@@ -775,14 +793,31 @@ mod tests {
             for pair in row.windows(2) {
                 assert!(pair[0].right() < pair[1].left(), "{pair:?}");
             }
-            assert!(row[7].right() < crate::window::MIN_SIZE[0]);
+            assert!(row[7].right() < crate::window::USUAL[0]);
             let longest = harness.get_by_label(t.rule_ws_discovery).rect();
-            assert!(longest.right() < crate::window::MIN_SIZE[0], "{longest}");
+            assert!(longest.right() < crate::window::USUAL[0], "{longest}");
             // Without the question, there is room for the names of the rules.
             click(&mut harness, t.cancel);
             let rect = |label| harness.get_by_label(label).rect();
             let on = rect(t.fw_on);
             assert!(rect(t.fw_forget).right() < on.left(), "{on}");
+        }
+    }
+
+    #[test]
+    fn half_a_screen_is_enough() {
+        for lang in [Lang::Es, Lang::En] {
+            let mut harness = sized(answering(|_| {}), crate::window::MIN_SIZE);
+            harness.state_mut().lang = lang;
+            harness.run_steps(4);
+            let t = lang.t();
+            let on = harness.get_by_label(t.fw_on).rect();
+            let first = [t.fw_allow, t.fw_allow_hour, t.fw_block, t.fw_forget];
+            for label in first.into_iter().chain([t.own_rules, t.fw_disable]) {
+                let rect = harness.get_by_label(label).rect();
+                assert!(rect.right() <= crate::window::MIN_SIZE[0], "{label} {rect}");
+                assert!(!first.contains(&label) || rect.bottom() <= on.top());
+            }
         }
     }
 
@@ -811,6 +846,6 @@ mod tests {
         harness.state_mut().fake.refusal = Some(error);
         click(&mut harness, "Activar");
         let told = "No se pudo cambiar el cortafuegos: acceso denegado";
-        assert_eq!(harness.state().message, told);
+        assert_eq!(harness.state().message, Told::Failed(told.into()));
     }
 }

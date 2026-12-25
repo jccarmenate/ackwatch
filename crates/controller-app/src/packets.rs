@@ -183,7 +183,7 @@ impl Packets {
         };
         Panel::right("bytes")
             .resizable(false)
-            .exact_size(556.0)
+            .exact_size((ui.available_width() * 0.6).min(556.0))
             .frame(inside)
             .show(ui, |ui| bytes(ui, data, &shown.picked, &mut shown.bring));
         CentralPanel::default().frame(inside).show(ui, |ui| {
@@ -242,7 +242,7 @@ fn tree(
 fn bytes(ui: &mut Ui, data: &[u8], picked: &Range<usize>, bring: &mut bool) {
     let height = ui.fonts_mut(|fonts| fonts.row_height(&FONT));
     ui.spacing_mut().item_spacing.y = 0.0;
-    let mut area = ScrollArea::vertical().id_salt("bytes").auto_shrink(false);
+    let mut area = ScrollArea::both().id_salt("bytes").auto_shrink(false);
     if std::mem::take(bring) {
         let above = (picked.start / LINE).saturating_sub(2);
         area = area.vertical_scroll_offset(above as f32 * height);

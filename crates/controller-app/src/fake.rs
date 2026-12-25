@@ -10,6 +10,8 @@ pub struct Fake {
     /// With a number, `process0`, `process1`… instead of the canonical processes.
     pub many: Option<u32>,
     pub unknown_process: bool,
+    /// Nothing has been used and nobody has connected.
+    pub no_history: bool,
     /// What it answers when asked for a packet.
     pub no_packet: Option<Event>,
     /// What it answers to any firewall command and to any quota.
@@ -85,7 +87,15 @@ impl Fake {
         };
         let events = canonical();
         let event = self.answers.iter().chain(&events).find(fits).unwrap();
-        vec![match (self.many, &command, event) {
+        let mut event = event.clone();
+        if self.no_history {
+            match &mut event {
+                Event::UsageRows { total, rows, .. } => (*total, *rows) = (0, Vec::new()),
+                Event::HistoryRows { total, rows, .. } => (*total, *rows) = (0, Vec::new()),
+                _ => {}
+            }
+        }
+        vec![match (self.many, &command, &event) {
             (Some(count), Command::Query(query), Event::ProcessRows { rows, .. }) => {
                 let mut pids: Vec<_> = (0..count).collect();
                 // By use, as it comes: which one is first is up to the engine.

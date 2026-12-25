@@ -1,22 +1,22 @@
 //! The main window: toolbar, notices, views and status bar.
 
 use controller_protocol::{
-    BasicReason, Command, Decision, Event, FirewallCommand, Level, PortUse, Query, Reach,
-    TopProcess, View,
+    AdapterRow, BasicReason, Command, Decision, Event, Exposure, FirewallCommand, FirewallStatus,
+    Level, PortUse, Query, Reach, TopProcess, View,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Checkbox, Frame, Key, Label, Layout, Margin, Modifiers, Panel,
-    Popup, PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind, TextEdit,
-    TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
+    Align, Button, CentralPanel, Checkbox, Color32, Frame, Key, Label, Layout, Margin, Modifiers,
+    Panel, Popup, PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind,
+    TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
 
 use crate::{
     chart::{self, Chart},
-    detail::Detail,
+    detail::{Detail, fact, named},
     firewall::{self, Firewall},
-    format::bytes,
+    format::{UNKNOWN, bytes},
     history::History,
     link::Service,
     look::{palette, signs},
@@ -44,7 +44,45 @@ const VIEWS: [View; 8] = [
 const STATUS_EVERY: f64 = 0.5;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
-pub const MIN_SIZE: [f32; 2] = [1210.0, 600.0];
+/// Half of a Full HD screen at 150%.
+pub const MIN_SIZE: [f32; 2] = [620.0, 600.0];
+/// The narrowest one where everything goes in one row.
+#[cfg(test)]
+pub const USUAL: [f32; 2] = [1210.0, 600.0];
+/// With less, the buttons on each side of a strip go in two rows.
+pub const ONE_ROW: f32 = 960.0;
+/// The summary of the machine asks for every port.
+const MACHINE_EVERY: f64 = 2.0;
+/// How long what went well is told for, in seconds.
+const TOLD: f64 = 8.0;
+const KEYS: [Key; 8] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+    Key::Num7,
+    Key::Num8,
+];
+
+/// What there is to say about what was just done.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Told {
+    #[default]
+    Nothing,
+    Done(String),
+    /// It stays until it is closed.
+    Failed(String),
+}
+
+/// What the summary of the machine needs, besides what is already known.
+struct Machine {
+    /// The adapters that lead to the Internet, if they are known.
+    ways: Option<Vec<String>>,
+    /// How many ports can be reached from the network.
+    exposed: Option<usize>,
+}
 
 /// What the window asks for and cannot do itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,12 +112,13 @@ pub struct Window {
     detail: Option<Detail>,
     quota: Option<Dialog>,
     chart: Chart,
-    pub message: String,
+    machine: Poll<(), Machine>,
+    pub message: Told,
+    /// The last thing told, and since when.
+    told: (Told, f64),
     pub service: Service,
     /// This window has administrator. With a service, things may work without it.
     pub elevated: bool,
-    /// What the right side of the bar took up in the previous frame.
-    right: f32,
 }
 
 pub fn view_name(view: View, t: &'static Texts) -> &'static str {
@@ -110,10 +149,11 @@ impl Window {
             detail: None,
             quota: None,
             chart: Chart::default(),
-            message: String::new(),
+            machine: Poll::new(MACHINE_EVERY),
+            message: Told::Nothing,
+            told: (Told::Nothing, 0.0),
             service: Service::Off,
             elevated: true,
-            right: 0.0,
         }
     }
 
@@ -121,9 +161,9 @@ impl Window {
         let command = Command::ExportCsv { query, separator };
         self.message = match ask(command).first() {
             Some(Event::Csv { text, rows }) if std::fs::write(path, text).is_ok() => {
-                lang.t().exported.replace("{rows}", &rows.to_string())
+                Told::Done(lang.t().exported.replace("{rows}", &rows.to_string()))
             }
-            _ => lang.t().export_failed.into(),
+            _ => Told::Failed(lang.t().export_failed.into()),
         };
     }
 
@@ -131,9 +171,9 @@ impl Window {
         self.message = match ask(Command::SaveCapture { path }).first() {
             Some(Event::Exported { rows }) => {
                 let rows = rows.to_string();
-                lang.t().capture_saved.replace("{rows}", &rows)
+                Told::Done(lang.t().capture_saved.replace("{rows}", &rows))
             }
-            _ => lang.t().export_failed.into(),
+            _ => Told::Failed(lang.t().export_failed.into()),
         };
     }
 
@@ -147,6 +187,11 @@ impl Window {
         if self.view == View::Packets || self.packets.running() {
             self.packets.refresh(now, &mut *ask);
         }
+        for (view, key) in VIEWS.into_iter().zip(KEYS) {
+            if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, key)) {
+                self.go(view);
+            }
+        }
         let colors = palette(ui);
         let frame = Frame::new().fill(colors.base);
 
@@ -159,13 +204,34 @@ impl Window {
                     .inner
             })
             .inner;
+        settings.view = self.view;
         let t = settings.lang.t();
-        if let Some(reason) = status.reason.filter(|_| measures(self.view)) {
+        self.failure(ui, t);
+        let table = &mut self.tables[self.view as usize];
+        table.list = settings.list;
+        // What has been counted before is still known.
+        table.measured =
+            matches!(self.view, View::Usage | View::History) || status.level != Some(Level::Basic);
+        table.can_block = self.firewall.active();
+        table.can_limit = status.level == Some(Level::Full) && self.elevated;
+        table.missing = match self.view {
+            View::History if self.service == Service::On && !self.elevated => {
+                Some(t.service_history)
+            }
+            View::History if status.reason == Some(BasicReason::NotElevated) => {
+                Some(t.empty_history)
+            }
+            View::Usage if status.reason == Some(BasicReason::NotElevated) => Some(t.empty_usage),
+            _ => None,
+        };
+        // The view itself says it, with the same button.
+        let blank = table.blank(&self.filter);
+        if let Some(reason) = status.reason.filter(|_| measures(self.view) && !blank) {
             let notice = Frame::new()
                 .fill(colors.paper)
                 .inner_margin(Margin::symmetric(12, 6));
             Panel::top("notice").frame(notice).show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(match reason {
                         BasicReason::NotElevated => t.basic_not_elevated,
                         BasicReason::AlreadyRunning => t.basic_already_running,
@@ -184,6 +250,23 @@ impl Window {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| self.footer(ui, &status, settings.lang));
             });
+        let mut asked = None;
+        // With the firewall off there are no rows.
+        let off = |status: &FirewallStatus| !status.on;
+        let listed = match self.view {
+            View::Network => false,
+            View::Firewall => !self.firewall.status().is_none_or(off),
+            _ => !blank,
+        };
+        if listed {
+            let strip = Frame::new().fill(colors.paper);
+            let strip = strip.inner_margin(Margin::symmetric(12, 6));
+            let strip = Panel::top("tools").frame(strip);
+            let tools = strip.show(ui, |ui| self.tools(ui, &status, settings));
+            let (wanted, chosen) = tools.inner;
+            action = action.or(wanted);
+            asked = chosen;
+        }
         if self.view == View::Firewall {
             let asked = self.firewall.show(
                 ui,
@@ -199,32 +282,23 @@ impl Window {
             self.network.show(ui, ask, settings.lang);
             return action;
         }
-        let table = &mut self.tables[self.view as usize];
-        table.list = settings.list;
-        // What has been counted before is still known.
-        table.measured =
-            matches!(self.view, View::Usage | View::History) || status.level != Some(Level::Basic);
-        table.can_block = self.firewall.active();
-        table.can_limit = status.level == Some(Level::Full) && self.elevated;
-        // An application may be many processes, or none by now.
-        let side = !matches!(self.view, View::Usage | View::History | View::Packets);
-        let side = side.then(|| {
+        let side = self.sided(settings).then(|| {
+            let most = (ui.available_width() * 0.5).clamp(300.0, 560.0);
             Panel::right("side")
                 .resizable(true)
                 .default_size(400.0)
-                .size_range(340.0..=560.0)
+                .size_range(300.0..=most)
                 .frame(Frame::new().fill(colors.paper))
                 .show(ui, |ui| self.side(ui, &mut *ask, &status, settings.lang))
                 .inner
         });
         let table = &mut self.tables[self.view as usize];
-        let mut asked = None;
         if self.view == View::Packets {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
             let strip = Panel::top("capture").frame(row).show(ui, |ui| {
                 let bar = |ui: &mut Ui| self.packets.bar(ui, &mut *ask, settings.lang);
-                ui.horizontal(bar).inner
+                ui.horizontal_wrapped(bar).inner
             });
             action = action.or(strip.inner);
             let id = table.selected().last().and_then(|id| id.parse().ok());
@@ -237,35 +311,23 @@ impl Window {
                     self.packets.content(ui, &mut *ask, id, settings.lang);
                 });
         }
-        if self.view == View::Usage {
-            let row = Frame::new().fill(colors.paper);
-            let row = row.inner_margin(Margin::symmetric(12, 6));
-            Panel::top("quota").frame(row).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let line = table.current().filter(|_| table.can_limit);
-                    let counted = line.filter(|line| !line.ignored);
-                    let button = ui.add_enabled(counted.is_some(), Button::new(t.quota_menu));
-                    asked = counted.filter(|_| button.clicked()).map(table::limit);
-                    let text = line.map_or(t.ignore, |line| table::count(line, t));
-                    let button = ui.add_enabled(line.is_some(), Button::new(text));
-                    if button.on_hover_text(t.ignore_help).clicked() {
-                        asked = line.map(table::ignore);
-                    }
-                    let hint = match table.can_limit {
-                        true => t.quota_hint,
-                        false => t.quota_admin,
-                    };
-                    ui.colored_label(colors.quiet, hint);
-                });
-            });
-        }
         if self.view == View::History {
+            table.past = Some(self.history.past());
+        }
+        if self.view == View::History && !blank {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
             let (history, lang) = (&mut self.history, settings.lang);
             let told = Panel::top("stretch").frame(row).show(ui, |ui| {
-                let bar = |ui: &mut Ui| history.bar(ui, &mut *ask, table, lang);
-                ui.horizontal(bar).inner
+                if ui.available_width() < ONE_ROW {
+                    ui.horizontal_wrapped(|ui| history.bar(ui, table, lang));
+                    return ui.horizontal(|ui| history.keep(ui, ask, table, lang)).inner;
+                }
+                let row = ui.horizontal(|ui| {
+                    history.bar(ui, table, lang);
+                    history.keep(ui, ask, table, lang)
+                });
+                row.inner
             });
             let told = told.inner.or(history.confirm(ui, &mut *ask, lang));
             if let Some(told) = told {
@@ -274,14 +336,6 @@ impl Window {
             let chart = Panel::top("bars").exact_size(170.0).frame(row);
             chart.show(ui, |ui| history.chart(ui, table.story(), lang));
             table.past = Some(history.past());
-        }
-        if matches!(self.view, View::Processes | View::Connections) {
-            let row = Frame::new().fill(colors.paper);
-            let row = row.inner_margin(Margin::symmetric(12, 6));
-            Panel::top("choices").frame(row).show(ui, |ui| {
-                ui.horizontal(|ui| choices(ui, self.view, table, t));
-            });
-            settings.list = table.list;
         }
         if self.view == View::Ports
             && let Some(port) = self.filter.trim().parse().ok().filter(|port| *port > 0)
@@ -322,7 +376,9 @@ impl Window {
                 self.detail = None;
                 self.tables[self.view as usize].take_focus(); // back to the row
             }
-            Some(Chosen::Follow(_)) if self.view == View::Packets => {}
+            Some(Chosen::Elevate) => action = Some(Action::Elevate),
+            // With the panel hidden, only asking for the details brings it back.
+            Some(Chosen::Follow(_)) if !self.sided(settings) => {}
             Some(Chosen::Follow(process)) => {
                 self.detail
                     .get_or_insert_with(|| Detail::new(process, false))
@@ -372,9 +428,9 @@ impl Window {
                 };
                 self.message = match ask(order).into_iter().next() {
                     Some(Event::Error { message, .. }) => {
-                        t.ignore_failed.replace("{why}", &message)
+                        Told::Failed(t.ignore_failed.replace("{why}", &message))
                     }
-                    _ => done.replace("{name}", &name),
+                    _ => Told::Done(done.replace("{name}", &name)),
                 };
             }
             None => {}
@@ -390,10 +446,6 @@ impl Window {
             Service::Silent => (t.service_silent, Some((t.service_start, turn_on))),
             Service::Other => (t.service_other, Some((t.service_update, turn_on))),
             Service::Moving => (t.service_moving, None),
-            // The rest of the views do not need it.
-            Service::On if self.view == View::History && !self.elevated => {
-                (t.service_history, None)
-            }
             Service::On | Service::Off => return None,
         };
         let button = match self.elevated || self.service == Service::Moving {
@@ -403,7 +455,7 @@ impl Window {
         let strip = Frame::new().fill(palette(ui).paper);
         let strip = strip.inner_margin(Margin::symmetric(12, 6));
         let shown = Panel::top("service").frame(strip).show(ui, |ui| {
-            let line = ui.horizontal(|ui| {
+            let line = ui.horizontal_wrapped(|ui| {
                 ui.label(text);
                 let (name, action) = button?;
                 ui.button(name).clicked().then_some(action)
@@ -442,8 +494,10 @@ impl Window {
             quota,
         };
         self.message = match ask(order).into_iter().next() {
-            Some(Event::Error { message, .. }) => t.quota_failed.replace("{why}", &message),
-            _ => done.replace("{name}", &name),
+            Some(Event::Error { message, .. }) => {
+                Told::Failed(t.quota_failed.replace("{why}", &message))
+            }
+            _ => Told::Done(done.replace("{name}", &name)),
         };
     }
 
@@ -469,14 +523,151 @@ impl Window {
         let inside = inside.show(ui, |ui| match &mut self.detail {
             Some(detail) => detail.show(ui, ask, self.firewall.status(), lang),
             None => {
-                ui.add(Label::new(RichText::new(t.info_none).color(palette(ui).quiet)).wrap());
+                self.about_machine(ui, ask, t);
                 None
             }
         });
         inside.inner
     }
 
-    fn go(&mut self, view: View) {
+    /// What there is to know at a glance, with no program chosen.
+    fn about_machine(&mut self, ui: &mut Ui, ask: Ask, t: &'static Texts) {
+        let now = ui.input(|input| input.time);
+        let every = Table::new(View::Ports, None).query("", 0, u32::MAX);
+        self.machine.refresh((), now, |()| {
+            let ways = match ask(Command::Network).into_iter().next() {
+                Some(Event::Network(network)) => network.adapters.map(|all| {
+                    let ways = all.into_iter().filter(|adapter| adapter.default_route);
+                    let name = |adapter: AdapterRow| match adapter.tunnel {
+                        true => format!("{} (VPN)", adapter.name),
+                        false => adapter.name,
+                    };
+                    ways.map(name).collect()
+                }),
+                _ => None,
+            };
+            let exposed = match ask(Command::Query(every)).into_iter().next() {
+                Some(Event::PortRows { rows, .. }) => {
+                    let exposed = rows.iter().filter(|row| row.exposure == Exposure::Exposed);
+                    Some(exposed.count())
+                }
+                _ => None,
+            };
+            Some(Machine { ways, exposed })
+        });
+        ui.label(signs(t.reach_machine, 16.0).color(palette(ui).ink));
+        let known = self.machine.value();
+        let ways = match known.and_then(|known| known.ways.as_ref()) {
+            Some(ways) if ways.is_empty() => t.net_offline.into(),
+            Some(ways) => ways.join(", "),
+            None => UNKNOWN.into(),
+        };
+        fact(ui, t.machine_way, ways);
+        let exposed = known.and_then(|known| known.exposed);
+        let exposed = exposed.map_or(UNKNOWN.into(), |count| match count {
+            1 => t.machine_port.into(),
+            _ => t.machine_ports.replace("{count}", &count.to_string()),
+        });
+        let on = self.firewall.status().map(|status| match status.on {
+            true => t.machine_on,
+            false => t.machine_off,
+        });
+        let link = |ui: &mut Ui, text: &str| ui.link(RichText::new(text).underline()).clicked();
+        if named(ui, t.machine_exposed, |ui| link(ui, &exposed)) {
+            self.go(View::Ports);
+        }
+        if named(ui, t.firewall, |ui| link(ui, on.unwrap_or(UNKNOWN))) {
+            self.go(View::Firewall);
+        }
+        let counts = match self.service {
+            Service::Off => t.machine_stops,
+            _ => t.machine_counts,
+        };
+        fact(ui, t.machine_closed, counts.into());
+        ui.add_space(8.0);
+        ui.add(Label::new(RichText::new(t.info_none).color(palette(ui).quiet)).wrap());
+    }
+
+    /// Whether the side panel shows. An application may be many processes, or none by now.
+    fn sided(&self, settings: &Settings) -> bool {
+        !matches!(self.view, View::Usage | View::History | View::Packets)
+            && (settings.side || self.detail.is_some())
+    }
+
+    /// What went wrong last, until it is closed.
+    fn failure(&mut self, ui: &mut Ui, t: &'static Texts) {
+        let Told::Failed(text) = &self.message else {
+            return;
+        };
+        let colors = palette(ui);
+        let strip = Frame::new().fill(colors.gone);
+        let strip = strip.inner_margin(Margin::symmetric(12, 6));
+        let shown = Panel::top("failure").frame(strip).show(ui, |ui| {
+            let row = ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                let close = ui.button("×").on_hover_text(t.close);
+                close.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.close));
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    ui.add_space(4.0);
+                    let told = ui.add(Label::new(text).wrap());
+                    ui.ctx().accesskit_node_builder(told.id, |node| {
+                        node.set_live(eframe::egui::accesskit::Live::Polite)
+                    });
+                });
+                close.clicked()
+            });
+            row.inner
+        });
+        if shown.inner {
+            self.message = Told::Nothing;
+        }
+    }
+
+    /// The strip above the rows: which ones, the search, and what is done with them all.
+    fn tools(
+        &mut self,
+        ui: &mut Ui,
+        status: &Status,
+        settings: &mut Settings,
+    ) -> (Option<Action>, Option<Chosen>) {
+        let t = settings.lang.t();
+        let (mut action, mut asked) = (None, None);
+        let some = matches!(self.view, View::Processes | View::Connections | View::Usage);
+        let apart = some && ui.available_width() < ONE_ROW;
+        ui.horizontal(|ui| {
+            if some && !apart {
+                asked = choices(ui, self.view, &mut self.tables[self.view as usize], t);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if !matches!(
+                    self.view,
+                    View::Usage | View::History | View::Packets | View::Firewall
+                ) {
+                    let shown = self.sided(settings);
+                    let panel = ui.selectable_label(shown, t.panel);
+                    if panel.on_hover_text(t.panel_help).clicked() {
+                        settings.side = !shown;
+                        self.detail = None;
+                    }
+                }
+                let table = &self.tables[self.view as usize];
+                if ui.button(t.export).clicked() {
+                    action = Some(Action::Export(table.query(&self.filter, 0, 0)));
+                }
+                let rows = (table.total(), status.counts);
+                self.search(ui, rows, t);
+            });
+        });
+        if apart {
+            ui.horizontal(|ui| {
+                asked = choices(ui, self.view, &mut self.tables[self.view as usize], t);
+            });
+        }
+        settings.list = self.tables[self.view as usize].list;
+        (action, asked)
+    }
+
+    pub fn go(&mut self, view: View) {
         if self.view != view {
             self.view = view;
             self.detail = None;
@@ -487,23 +678,49 @@ impl Window {
         let t = settings.lang.t();
         let mut action = None;
         ui.spacing_mut().item_spacing.x = 0.0;
-        for view in VIEWS {
-            let count = match view {
-                View::Firewall => self.firewall.waiting(),
-                View::Packets | View::Usage | View::History | View::Network => None,
-                _ => status.counts.map(|counts| counts[view as usize]),
-            };
-            if tab(ui, view_name(view, t), count, view == self.view).clicked() {
+        let waiting = self.firewall.waiting();
+        let count = |view| match view {
+            View::Firewall => waiting,
+            View::Packets | View::Usage | View::History | View::Network => None,
+            _ => status.counts.map(|counts| counts[view as usize]),
+        };
+        // Those that do not fit go in a menu, with room next to it for the one that is open.
+        let room = ui.available_width() - 100.0;
+        let more = tab_size(ui, t.more, None);
+        let sizes = VIEWS.map(|view| tab_size(ui, view_name(view, t), count(view)));
+        let mut fit = VIEWS.len();
+        if sizes.iter().sum::<f32>() > room {
+            let long = |fit| sizes[fit..].iter().copied().fold(0.0, f32::max);
+            while sizes[..fit].iter().sum::<f32>() + long(fit) + more > room && fit > 1 {
+                fit -= 1;
+            }
+        }
+        let (shown, hidden) = VIEWS.split_at(fit);
+        for (n, &view) in shown.iter().enumerate() {
+            let tab = tab(ui, view_name(view, t), count(view), view == self.view);
+            if tab.on_hover_text(format!("Ctrl+{}", n + 1)).clicked() {
                 self.go(view);
             }
         }
-        ui.add_space(16.0);
-        ui.spacing_mut().item_spacing.x = 12.0;
-        let rows = self.view != View::Network;
-        if rows {
-            self.search(ui, t);
+        if !hidden.is_empty() {
+            if hidden.contains(&self.view) {
+                tab(ui, view_name(self.view, t), count(self.view), true);
+            }
+            let more = tab(ui, t.more, None, false);
+            Popup::menu(&more).show(|ui| {
+                for &view in hidden {
+                    let name = view_name(view, t);
+                    let name = match count(view) {
+                        Some(count) => format!("{name} {count}"),
+                        None => name.into(),
+                    };
+                    if ui.selectable_label(view == self.view, name).clicked() {
+                        self.go(view);
+                    }
+                }
+            });
         }
-        let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let button = ui.button(t.settings);
             Popup::menu(&button)
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
@@ -518,23 +735,38 @@ impl Window {
                         action = Some(Action::Service(on));
                     }
                 });
-            if rows && ui.button(t.export).clicked() {
-                let table = &self.tables[self.view as usize];
-                action = Some(Action::Export(table.query(&self.filter, 0, 0)));
-            }
-            ui.min_rect().width()
         });
-        self.right = right.inner;
         action
     }
 
-    fn search(&mut self, ui: &mut Ui, t: &'static Texts) {
+    /// From right to left. `found`: how many rows there are, and the whole of the first views.
+    fn search(&mut self, ui: &mut Ui, found: (usize, Option<[u32; 3]>), t: &'static Texts) {
         let id = ui.scope_id().with("search");
+        let mut cleared = false;
+        if !self.filter.is_empty() {
+            let clear = ui.button("×").on_hover_text(t.search_clear);
+            clear.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.search_clear));
+            cleared = clear.clicked();
+            if cleared {
+                self.filter.clear();
+            }
+        }
+        let count = if self.filter.trim().is_empty() {
+            0.0
+        } else {
+            90.0
+        };
+        // In a narrow window it has a row for itself.
+        let widest = if ui.max_rect().width() < ONE_ROW {
+            ONE_ROW
+        } else {
+            300.0
+        };
         let find = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::F));
         let edit = TextEdit::singleline(&mut self.filter)
             .id(id)
             .hint_text(t.search_hint)
-            .desired_width((ui.available_width() - self.right - 64.0).clamp(60.0, 300.0));
+            .desired_width((ui.available_width() - count - 16.0).clamp(60.0, widest));
         let mut edit = edit.show(ui);
         ui.ctx()
             .accesskit_node_builder(id, |node| node.set_label(t.search));
@@ -544,17 +776,22 @@ impl Window {
             edit.state.cursor.set_char_range(Some(all));
             edit.state.store(ui.ctx(), id);
         }
-        if !self.filter.is_empty() {
-            let clear = ui.button("×").on_hover_text(t.search_clear);
-            clear.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.search_clear));
-            if clear.clicked() {
-                self.filter.clear();
-                edit.response.request_focus();
-            }
+        if cleared {
+            edit.response.request_focus();
+        }
+        if count > 0.0 {
+            let (rows, all) = found;
+            let text = match all.and_then(|all| all.get(self.view as usize).copied()) {
+                Some(all) => t.rows_of.replace("{all}", &all.to_string()),
+                None => t.rows.into(),
+            };
+            let text = text.replace("{rows}", &rows.to_string());
+            let text = RichText::new(text).color(palette(ui).quiet);
+            ui.add(Label::new(text).truncate());
         }
     }
 
-    fn footer(&self, ui: &mut Ui, status: &Status, lang: Lang) {
+    fn footer(&mut self, ui: &mut Ui, status: &Status, lang: Lang) {
         let t = lang.t();
         let quiet = palette(ui).quiet;
         ui.spacing_mut().item_spacing.x = 20.0;
@@ -582,7 +819,19 @@ impl Window {
             ui.strong(t.capture_on);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let told = ui.add(Label::new(&self.message).truncate());
+            let now = ui.input(|input| input.time);
+            if self.told.0 != self.message {
+                self.told = (self.message.clone(), now);
+            }
+            if now - self.told.1 > TOLD && matches!(self.message, Told::Done(_)) {
+                self.message = Told::Nothing;
+            }
+            let text = match &self.message {
+                Told::Done(text) => text,
+                // What failed is above, with more room.
+                Told::Nothing | Told::Failed(_) => "",
+            };
+            let told = ui.add(Label::new(text).truncate());
             ui.ctx().accesskit_node_builder(told.id, |node| {
                 node.set_live(eframe::egui::accesskit::Live::Polite)
             });
@@ -597,10 +846,10 @@ pub fn status(events: Vec<Event>) -> Option<Event> {
 }
 
 /// Gives the order to the firewall. What there is to say about it.
-fn decided(ask: Ask, order: FirewallCommand, done: &str, name: &str, t: &Texts) -> String {
+fn decided(ask: Ask, order: FirewallCommand, done: &str, name: &str, t: &Texts) -> Told {
     match firewall::command(ask, order) {
-        Ok(_) => done.replace("{name}", name),
-        Err(why) => t.fw_failed.replace("{why}", &why),
+        Ok(_) => Told::Done(done.replace("{name}", name)),
+        Err(why) => Told::Failed(t.fw_failed.replace("{why}", &why)),
     }
 }
 
@@ -614,8 +863,29 @@ fn heading(ui: &mut Ui, name: &str) {
     });
 }
 
-/// The buttons above the table: which rows are shown.
-fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) {
+/// The buttons above the table: which rows are shown and, in Usage, what is done with one.
+fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) -> Option<Chosen> {
+    if view == View::Usage {
+        let line = table.current().filter(|_| table.can_limit);
+        let counted = line.filter(|line| !line.ignored);
+        let quota = ui.add_enabled(counted.is_some(), Button::new(t.quota_menu));
+        let why = match table.can_limit {
+            true => t.quota_choose,
+            false => t.quota_admin,
+        };
+        let quota = quota
+            .on_hover_text(t.quota_hint)
+            .on_disabled_hover_text(why);
+        let text = line.map_or(t.ignore, |line| table::count(line, t));
+        let ignore = ui.add_enabled(line.is_some(), Button::new(text));
+        let ignore = ignore
+            .on_hover_text(t.ignore_help)
+            .on_disabled_hover_text(why);
+        if ignore.clicked() {
+            return line.map(table::ignore);
+        }
+        return counted.filter(|_| quota.clicked()).map(table::limit);
+    }
     ui.spacing_mut().item_spacing.x = 4.0;
     if view == View::Connections {
         for (reach, name) in [
@@ -626,7 +896,7 @@ fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) {
         ] {
             ui.selectable_value(&mut table.reach, reach, name);
         }
-        return;
+        return None;
     }
     for (list, name, help) in [
         (List::Network, t.list_network, Some(t.list_network_help)),
@@ -644,6 +914,7 @@ fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) {
             }
         }
     }
+    None
 }
 
 /// What the settings button opens.
@@ -752,18 +1023,34 @@ impl Status {
     }
 }
 
+type Writing = std::sync::Arc<eframe::egui::Galley>;
+
+/// Its name and its number, the gap between them and the whole width.
+fn tab_parts(ui: &Ui, name: &str, count: &str, ink: Color32) -> (Writing, Writing, f32, f32) {
+    let galley = |text: &str, size, color| {
+        let text = signs(text, size).color(color);
+        WidgetText::from(text).into_galley(ui, None, f32::INFINITY, TextStyle::Button)
+    };
+    let (title, number) = (
+        galley(name, 15.0, ink),
+        galley(count, 12.0, palette(ui).quiet),
+    );
+    let gap = if count.is_empty() { 0.0 } else { 6.0 };
+    let width = title.size().x + gap + number.size().x + 20.0;
+    (title, number, gap, width)
+}
+
+fn tab_size(ui: &Ui, name: &str, count: Option<u32>) -> f32 {
+    let count = count.map(|count| count.to_string()).unwrap_or_default();
+    tab_parts(ui, name, &count, palette(ui).ink).3
+}
+
 /// A tab with its number, underlined if it is the current one.
 pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Response {
     let colors = palette(ui);
     let count = count.map(|count| count.to_string()).unwrap_or_default();
     let ink = if current { colors.ink } else { colors.quiet };
-    let galley = |text: &str, size, color| {
-        let text = signs(text, size).color(color);
-        WidgetText::from(text).into_galley(ui, None, f32::INFINITY, TextStyle::Button)
-    };
-    let (title, number) = (galley(name, 15.0, ink), galley(&count, 12.0, colors.quiet));
-    let gap = if count.is_empty() { 0.0 } else { 6.0 };
-    let width = title.size().x + gap + number.size().x + 20.0;
+    let (title, number, gap, width) = tab_parts(ui, name, &count, ink);
     let (rect, tab) = ui.allocate_exact_size(vec2(width, ui.available_height()), Sense::click());
     tab.widget_info(|| {
         let text = format!("{name} {count}");
@@ -818,6 +1105,8 @@ mod tests {
                 overlay: false,
                 corner: Corner::TopLeft,
                 list: List::Network,
+                view: View::Processes,
+                side: true,
             },
             actions: Vec::new(),
         };
@@ -1008,14 +1297,14 @@ mod tests {
     #[test]
     fn nothing_overlaps_in_the_smallest_window() {
         let mut harness = stage(Fake::default());
-        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.set_size(vec2(USUAL[0], USUAL[1]));
         harness.run_steps(4);
         let search = harness.get_by_role(Role::TextInput).rect();
         let export = harness.get_by_label("Exportar a CSV").rect();
         assert!(search.width() > 200.0, "{search}");
         assert!(search.right() < export.left(), "{search} {export}");
         let settings = harness.get_by_label("Ajustes").rect();
-        assert!(settings.right() <= MIN_SIZE[0], "{settings}");
+        assert!(settings.right() <= USUAL[0], "{settings}");
         let row = harness.get_by_label_contains("chrome.exe 1,5").rect();
         let chart = harness
             .get_by_label_contains("último minuto. Máximo")
@@ -1023,6 +1312,118 @@ mod tests {
         let foot = harness.get_by_label("Vigilancia completa").rect();
         assert!(chart.left() > 560.0 && chart.width() > 300.0, "{chart}");
         assert!(row.bottom() < foot.top() && chart.bottom() < foot.top());
+    }
+
+    fn narrow(harness: &mut Harness<Stage>) {
+        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.run_steps(4);
+    }
+
+    #[test]
+    fn half_a_screen_is_enough() {
+        for lang in [Lang::Es, Lang::En] {
+            let mut harness = stage(Fake::default());
+            harness.state_mut().settings.lang = lang;
+            narrow(&mut harness);
+            let t = lang.t();
+            let right = |harness: &Harness<Stage>, label: &str| {
+                let rect = harness.get_by_label(label).rect();
+                assert!(
+                    rect.right() <= MIN_SIZE[0] && rect.left() >= 0.0,
+                    "{label} {rect}"
+                );
+                rect
+            };
+            let more = right(&harness, t.more);
+            assert!(more.right() < right(&harness, t.settings).left());
+            let search = right(&harness, t.search);
+            assert!(search.width() > 150.0, "{search}");
+            assert!(search.right() < right(&harness, t.export).left());
+            right(&harness, t.list_tree);
+            // What does not fit is under "More", which says where one is.
+            click(&mut harness, t.more);
+            click(&mut harness, t.history);
+            assert_eq!(harness.state().window.view, View::History);
+            assert!(right(&harness, t.history).right() <= right(&harness, t.more).left());
+            right(&harness, t.history_destinations);
+            right(&harness, t.history_keep);
+            right(&harness, t.history_clear);
+        }
+    }
+
+    #[test]
+    fn ctrl_and_a_number_change_the_view_and_it_is_remembered() {
+        let mut harness = stage(Fake::default());
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::Num5);
+        harness.run_steps(3);
+        assert_eq!(harness.state().settings.view, View::Usage);
+    }
+
+    #[test]
+    fn says_how_many_rows_the_search_finds() {
+        let mut harness = stage(Fake::default());
+        harness.get_by_role(Role::TextInput).focus();
+        harness.get_by_role(Role::TextInput).type_text("chrome");
+        harness.run_steps(4);
+        harness.get_by_label("2 de 312");
+        click(&mut harness, "Consumo");
+        harness.get_by_label_contains(" filas");
+    }
+
+    #[test]
+    fn the_panel_is_hidden_and_the_details_bring_it_back() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Panel");
+        assert!(!harness.state().settings.side);
+        assert!(harness.query_by_label("Información").is_none());
+        harness.get_by_label_contains("chrome.exe 1,5").click();
+        harness.run_steps(4);
+        assert!(harness.query_by_label("Información").is_none());
+        menu(&mut harness, "chrome.exe 1,5", "Ver detalles");
+        harness.get_by_label("Detalle de chrome.exe");
+        click(&mut harness, "Cerrar");
+        assert!(harness.query_by_label("Información").is_none());
+    }
+
+    #[test]
+    fn the_panel_leads_to_what_it_sums_up() {
+        let mut harness = stage(Fake::default());
+        harness.get_by_label("No cuenta");
+        click(&mut harness, "1 puerto");
+        assert_eq!(harness.state().window.view, View::Ports);
+        click(&mut harness, "Encendido");
+        assert_eq!(harness.state().window.view, View::Firewall);
+    }
+
+    #[test]
+    fn without_permissions_an_empty_view_says_it_once() {
+        for (view, says) in [("Consumo", "lo que gasta"), ("Historial", "con quién")] {
+            let mut fake = basic(BasicReason::NotElevated);
+            fake.no_history = true;
+            let mut harness = stage(fake);
+            click(&mut harness, view);
+            harness.get_by_label_contains(says);
+            for other in ["Sin permisos", "Cuota…", "Destinos", "Exportar"] {
+                assert!(harness.query_by_label_contains(other).is_none(), "{other}");
+            }
+            click(&mut harness, "Reiniciar como administrador");
+            assert_eq!(harness.state().actions, [Action::Elevate]);
+        }
+    }
+
+    #[test]
+    fn what_went_well_leaves_and_what_failed_stays() {
+        let mut harness = stage(Fake::default());
+        harness.state_mut().window.message = Told::Done("bien".into());
+        harness.run_steps(3);
+        harness.get_by_label("bien");
+        harness.run_steps((TOLD / 0.02) as usize + 5);
+        assert!(harness.query_by_label("bien").is_none());
+        harness.state_mut().window.message = Told::Failed("mal".into());
+        harness.run_steps((TOLD / 0.02) as usize + 5);
+        harness.get_by_label("mal");
+        click(&mut harness, "Cerrar");
+        assert!(harness.query_by_label("mal").is_none());
     }
 
     #[test]
@@ -1135,7 +1536,8 @@ mod tests {
     fn without_measuring_no_quota_can_be_set() {
         let mut harness = stage(basic(BasicReason::NotElevated));
         click(&mut harness, "Consumo");
-        harness.get_by_label_contains("Para poner cuotas");
+        let quota = harness.get_by_label("Cuota…");
+        assert!(quota.accesskit_node().is_disabled());
         menu(&mut harness, "chrome.exe 50 MB", "Cuota…");
         assert!(harness.query_by_label("Cuota de chrome.exe").is_none());
     }
@@ -1181,10 +1583,10 @@ mod tests {
     #[test]
     fn usage_fits_in_the_smallest_window() {
         let mut harness = stage(Fake::default());
-        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.set_size(vec2(USUAL[0], USUAL[1]));
         click(&mut harness, "Consumo");
         let row = harness.get_by_label_contains("chrome.exe 50 MB").rect();
-        assert!(row.right() <= MIN_SIZE[0], "{row}");
+        assert!(row.right() <= USUAL[0], "{row}");
     }
 
     fn last_past(harness: &Harness<Stage>) -> (u32, u32, controller_protocol::By) {
@@ -1271,7 +1673,7 @@ mod tests {
     #[test]
     fn the_history_fits_in_the_smallest_window_and_needs_administrator() {
         let mut harness = stage(basic(BasicReason::NotElevated));
-        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.set_size(vec2(USUAL[0], USUAL[1]));
         click(&mut harness, "Historial");
         click(&mut harness, "Un año");
         click(&mut harness, "7 días");
@@ -1280,10 +1682,10 @@ mod tests {
         let row = harness
             .get_by_label_contains("chrome.exe example.com")
             .rect();
-        assert!(row.right() <= MIN_SIZE[0], "{row}");
+        assert!(row.right() <= USUAL[0], "{row}");
         let by = harness.get_by_label("Destinos").rect();
         let keep = harness.get_by_label("Guardar historial").rect();
-        assert!(by.right() < keep.left() && clear.rect().right() <= MIN_SIZE[0]);
+        assert!(by.right() < keep.left() && clear.rect().right() <= USUAL[0]);
         let export = harness.get_by_label("Exportar a CSV").rect();
         let search = harness.get_by_label("Buscar").rect();
         assert!(search.right() < export.left(), "{search} {export}");
@@ -1444,7 +1846,9 @@ mod tests {
             ("Este equipo", Some(Reach::Machine)),
             ("Todas", None),
         ] {
-            click(&mut harness, button);
+            // The panel is also about this computer.
+            harness.get_by_role_and_label(Role::Button, button).click();
+            harness.run_steps(4);
             assert_eq!(harness.state().fake.last_query().reach, reach);
         }
     }
@@ -1679,7 +2083,7 @@ mod tests {
     #[test]
     fn the_panel_does_not_scroll_by_itself() {
         let mut harness = open_chrome(Fake::default());
-        harness.set_size(vec2(MIN_SIZE[0], MIN_SIZE[1]));
+        harness.set_size(vec2(USUAL[0], USUAL[1]));
         harness.run_steps(4);
         let before = harness.get_by_label("Ruta").rect();
         harness.get_by_label_contains("chrome.exe 1,5").click();
@@ -1761,6 +2165,7 @@ mod tests {
         let mut harness = stage(Fake::default());
         let window = &mut harness.state_mut().window;
         (window.service, window.elevated) = (Service::On, false);
+        harness.state_mut().fake.no_history = true;
         harness.get_by_label_contains("Consumo").click();
         harness.run_steps(4);
         assert!(
@@ -1772,6 +2177,7 @@ mod tests {
         harness.get_by_label_contains("Historial").click();
         harness.run_steps(4);
         harness.get_by_label_contains("Para ver el historial hacen falta");
+        assert!(harness.query_by_label("Exportar a CSV").is_none());
         harness.get_by_label("Reiniciar como administrador").click();
         harness.run_steps(3);
         assert_eq!(harness.state().actions, [Action::Elevate]);

@@ -757,6 +757,51 @@ texts! {
     info_none:
         "Elige un programa de la lista para ver sus datos, sus reglas y sus herramientas.",
         "Choose a program from the list to see its data, its rules and its tools.";
+    machine_way:
+        "Sale a Internet por",
+        "Way out to the Internet";
+    machine_exposed:
+        "Visibles desde la red",
+        "Visible from the network";
+    machine_port:
+        "1 puerto",
+        "1 port";
+    machine_ports:
+        "{count} puertos",
+        "{count} ports";
+    machine_on:
+        "Encendido",
+        "On";
+    machine_off:
+        "Apagado",
+        "Off";
+    machine_closed:
+        "Con la ventana cerrada",
+        "With the window closed";
+    machine_counts:
+        "Sigue contando",
+        "Keeps counting";
+    machine_stops:
+        "No cuenta",
+        "Does not count";
+    panel:
+        "Panel",
+        "Panel";
+    panel_help:
+        "Muestra u oculta el panel de la derecha",
+        "Shows or hides the panel on the right";
+    more:
+        "Más…",
+        "More…";
+    rows_of:
+        "{rows} de {all}",
+        "{rows} of {all}";
+    rows:
+        "{rows} filas",
+        "{rows} rows";
+    quota_choose:
+        "Elige una aplicación de la lista",
+        "Choose an application from the list";
     traffic:
         "Tráfico: {name}",
         "Traffic: {name}";
@@ -998,8 +1043,8 @@ texts! {
         "Aquí aparece con quién se ha conectado cada aplicación. Solo se anota, y solo se ve lo de antes, con Net Controller abierto como administrador.",
         "Who each application has connected to appears here. It is only noted, and what there was before only seen, with Net Controller open as administrator.";
     empty_usage:
-        "Aquí aparece lo que gasta cada aplicación. Se cuenta mientras Net Controller está abierto como administrador.",
-        "What each application uses appears here. It is counted while Net Controller is open as administrator.";
+        "Aquí aparece lo que gasta cada aplicación. Se cuenta con Net Controller abierto como administrador o, si lo activas en Ajustes, siempre.",
+        "What each application uses appears here. It is counted with Net Controller open as administrator or, if you turn it on in Settings, always.";
     empty_network:
         "Ningún proceso usa la red ahora mismo",
         "No process is using the network right now";

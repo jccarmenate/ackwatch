@@ -37,3 +37,28 @@ information, in a better order. No density is removed.
 
 Grouping the processes of one program, reordering columns, and icons for Store apps, whose
 executables do not carry one.
+
+# Second round
+
+Approved on 2026-12-25, for 0.2.13. The colors, the type, the density and the place of the speed stay.
+
+1. **Narrow window.** The search, how many rows it finds, *Export* and *Panel* go in a strip next to the
+   filters. The tabs that do not fit go under *More*. The window can go down to 620 points: half a Full HD
+   screen at 150%.
+2. **Connections by program.** Sorted by program, the name goes only in its first row in view, and a line
+   separates each program. Copying and the screen reader still say it in every row.
+3. **Side panel.** With nothing chosen, it sums up the machine: the way out to the Internet, the ports that
+   can be reached from the network, the firewall and the service. It can be hidden; opening the details of a
+   program brings it back while they are open.
+4. **Empty views.** Usage and History without permissions say it once, in the middle, with the button.
+5. **Columns.** Dragging an edge changes a column; a double click on it puts them back. The widths, the last
+   view and the panel are remembered.
+6. **Messages.** What went well leaves after 8 seconds. What failed gets its own strip, and stays until it is
+   closed.
+
+Also Ctrl+1 to Ctrl+8 for the views.
+
+Another way considered: the views in a column on the left. It takes width from the tables, which is what
+is missing.
+
+Left out: collapsing the connections of a program and hiding columns.

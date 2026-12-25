@@ -6,7 +6,10 @@ use std::{
     time::Duration,
 };
 
-use controller_engine::firewall::Attempt;
+use controller_engine::{
+    firewall::Attempt,
+    rule::{Order, range},
+};
 use controller_protocol::{Decision, Proto};
 
 use super::*;
@@ -122,6 +125,155 @@ fn live_blocks_tells_and_allows() {
     assert!(!engine.own(wall.keys).unwrap().is_empty());
     wall.remove().unwrap();
     assert!(engine.own(wall.keys).unwrap().is_empty());
+    assert!(curl(OUTSIDE), "once removed, everything comes back");
+}
+
+/// Each way of saying what a rule applies to, with one that fits and one that does not.
+#[test]
+#[ignore = "needs administrator and network"]
+fn live_own_rules_decide_in_order() {
+    let mut wall = trial(Some(CURL));
+    let any = Order {
+        rank: 0,
+        name: "Test".into(),
+        decision: Decision::Block,
+        inbound: None,
+        proto: None,
+        programs: None,
+        remote: None,
+        remote_ports: None,
+        local: None,
+        local_ports: None,
+        adapters: None,
+        users: None,
+    };
+    let mut connects = |decision, orders: Vec<Order>| {
+        let mut rules = rules(Some(decision));
+        rules.orders = orders;
+        wall.apply(&rules).unwrap();
+        curl(OUTSIDE)
+    };
+    let text = |program: &str, args: &[&str]| {
+        let output = Command::new(program).args(args).output().unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+        lines.map(String::from).collect::<Vec<_>>()
+    };
+    let script =
+        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-NetIPInterface).InterfaceAlias";
+    let adapters = text("powershell", &["-NoProfile", "-Command", script]);
+    let me = text("whoami", &[]);
+    let ranges = |texts: &[&str]| Some(texts.iter().map(|text| range(text).unwrap()).collect());
+    let all = ["0.0.0.0/0", "::/0"];
+    type Edit<'a> = Box<dyn Fn(&mut Order, bool) + 'a>;
+    let cases: [(&str, Edit); 8] = [
+        (
+            "direction",
+            Box::new(|order, fits| order.inbound = Some(!fits)),
+        ),
+        (
+            "protocol",
+            Box::new(|order, fits| {
+                order.proto = Some(if fits { Proto::Tcp } else { Proto::Udp });
+            }),
+        ),
+        (
+            "program",
+            Box::new(|order, fits| {
+                let other = r"C:\Windows\System32\curl.exe";
+                order.programs = Some(vec![if fits { CURL } else { other }.into()]);
+            }),
+        ),
+        (
+            "destination",
+            Box::new(|order, fits| {
+                order.remote = ranges(if fits {
+                    &all
+                } else {
+                    &["192.0.2.0/24", "2001:db8::/32"]
+                });
+            }),
+        ),
+        (
+            "remote port",
+            Box::new(|order, fits| {
+                order.remote_ports = Some(vec![if fits { (79, 81) } else { (443, 443) }]);
+            }),
+        ),
+        (
+            "own port",
+            Box::new(|order, fits| {
+                order.local_ports = Some(vec![if fits { (1024, 65535) } else { (1, 1023) }]);
+            }),
+        ),
+        (
+            "own address",
+            Box::new(|order, fits| {
+                order.local = ranges(if fits {
+                    &all
+                } else {
+                    &["192.0.2.1", "2001:db8::1"]
+                });
+            }),
+        ),
+        (
+            "account",
+            Box::new(|order, fits| {
+                let other = vec![r"NT SERVICE\Dnscache".to_string()];
+                order.users = Some(if fits { me.clone() } else { other });
+            }),
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (name, edit) in &cases {
+        for fits in [true, false] {
+            let mut order = any.clone();
+            edit(&mut order, fits);
+            if connects(Decision::Allow, vec![order]) == fits {
+                wrong.push((*name, fits));
+            }
+        }
+    }
+    // Twice the same, which Windows might not like.
+    let through = Order {
+        adapters: Some([adapters.clone(), adapters].concat()),
+        ..any.clone()
+    };
+    if connects(Decision::Allow, vec![through]) {
+        wrong.push(("adapter", true));
+    }
+    // It opens what is blocked, and the first one wins.
+    let web = Order {
+        decision: Decision::Allow,
+        remote_ports: Some(vec![(80, 80)]),
+        ..any.clone()
+    };
+    if !connects(Decision::Block, vec![web.clone()]) {
+        wrong.push(("allows what is blocked", true));
+    }
+    let after = |order: &Order| Order {
+        rank: 1,
+        ..order.clone()
+    };
+    if !connects(Decision::Allow, vec![web.clone(), after(&any)]) {
+        wrong.push(("the first allows", true));
+    }
+    if connects(Decision::Allow, vec![any.clone(), after(&web)]) {
+        wrong.push(("the first blocks", true));
+    }
+    // As many addresses as are ever kept.
+    let many = (0..4_096_u32).map(|n| std::net::IpAddr::V4((0xc000_0200 + n).into()));
+    let many = Order {
+        remote: Some(many.map(|ip| (ip, ip)).collect()),
+        ..any
+    };
+    let start = std::time::Instant::now();
+    if !connects(Decision::Allow, vec![many]) {
+        wrong.push(("many addresses", false));
+    }
+    println!("4096 addresses and a connection: {:?}", start.elapsed());
+    wall.remove().unwrap();
+    assert_eq!(wrong, []);
     assert!(curl(OUTSIDE), "once removed, everything comes back");
 }
 

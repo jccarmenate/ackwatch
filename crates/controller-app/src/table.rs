@@ -3,7 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use controller_protocol::{
-    Column, Command, Decision, Event, ProcessKey, Query, Quota, Reach, RowState, Sort, View,
+    Column, Command, CustomRule, Decision, Event, ProcessKey, Query, Quota, Reach, RowState, Sort,
+    View,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -73,6 +74,8 @@ pub enum Chosen {
         path: String,
         name: String,
     },
+    /// Writing a rule, starting with this.
+    Rule(CustomRule),
     /// The panel with its details is no longer wanted.
     Close,
 }
@@ -352,12 +355,18 @@ impl Table {
                     });
                 }
             }
+            if let Some(rule) = line.rule.as_ref().filter(|_| own) {
+                let write = item(ui, t.menu_rule, self.can_block);
+                if write.on_disabled_hover_text(t.menu_block_off).clicked() {
+                    chosen = Some(Chosen::Rule(rule.clone()));
+                }
+            }
         });
         if copy {
             self.copy(ui);
         }
         // The dialog takes the keyboard: the row must not get it back when the menu closes.
-        if shown.is_none() || matches!(chosen, Some(Chosen::Quota { .. })) {
+        if shown.is_none() || matches!(chosen, Some(Chosen::Quota { .. } | Chosen::Rule(_))) {
             self.menu = None;
         }
         // Back to the row, unless something else is about to take the keyboard.

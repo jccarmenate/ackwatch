@@ -3,6 +3,7 @@
 use std::{
     collections::HashSet,
     io,
+    net::IpAddr,
     path::{Component, Path, PathBuf, Prefix},
     ptr::null_mut,
     sync::{Arc, Mutex, PoisonError},
@@ -125,6 +126,10 @@ impl Wall for WindowsWall {
 
     fn moment(&self) -> (usize, u16) {
         clock::moment()
+    }
+
+    fn account(&self, name: &str) -> bool {
+        filters::accounts(&[name.into()]).is_ok()
     }
 
     fn tools(&self) -> WallTools {
@@ -380,7 +385,8 @@ impl Engine {
         // Windows gets pointers to what is inside: with the space reserved, nothing moves.
         let mut blobs = Vec::with_capacity(count);
         let mut ranges = Vec::with_capacity(count);
-        let mut addresses = Vec::with_capacity(count);
+        let mut addresses = Vec::with_capacity(2 * count);
+        let mut adapters = Vec::with_capacity(count);
         let mut conditions = Vec::with_capacity(count);
         for condition in &filter.conditions {
             conditions.push(match condition {
@@ -390,7 +396,7 @@ impl Engine {
                     let value = FWP_CONDITION_VALUE0_0 { byteBlob: blob };
                     equal(FWPM_CONDITION_ALE_APP_ID, FWP_BYTE_BLOB_TYPE, value)
                 }
-                Condition::Service(descriptor) => {
+                Condition::User(descriptor) => {
                     blobs.push(blob(descriptor));
                     let blob = blobs.last_mut().map_or(null_mut(), |blob| blob);
                     let value = FWP_CONDITION_VALUE0_0 { sd: blob };
@@ -436,13 +442,53 @@ impl Engine {
                         ..equal(field, FWP_RANGE_TYPE, value)
                     }
                 }
-                Condition::Remote(std::net::IpAddr::V4(ip)) => {
+                Condition::RemoteRange(low, high) | Condition::LocalRange(low, high) => {
+                    let mut end = |ip: &IpAddr| match ip {
+                        IpAddr::V4(ip) => FWP_VALUE0 {
+                            r#type: FWP_UINT32,
+                            Anonymous: FWP_VALUE0_0 {
+                                uint32: (*ip).into(),
+                            },
+                        },
+                        IpAddr::V6(ip) => {
+                            addresses.push(FWP_BYTE_ARRAY16 {
+                                byteArray16: ip.octets(),
+                            });
+                            let ip = addresses.last_mut().map_or(null_mut(), |ip| ip);
+                            FWP_VALUE0 {
+                                r#type: FWP_BYTE_ARRAY16_TYPE,
+                                Anonymous: FWP_VALUE0_0 { byteArray16: ip },
+                            }
+                        }
+                    };
+                    ranges.push(FWP_RANGE0 {
+                        valueLow: end(low),
+                        valueHigh: end(high),
+                    });
+                    let range = ranges.last_mut().map_or(null_mut(), |range| range);
+                    let field = match condition {
+                        Condition::LocalRange(..) => FWPM_CONDITION_IP_LOCAL_ADDRESS,
+                        _ => FWPM_CONDITION_IP_REMOTE_ADDRESS,
+                    };
+                    let value = FWP_CONDITION_VALUE0_0 { rangeValue: range };
+                    FWPM_FILTER_CONDITION0 {
+                        matchType: FWP_MATCH_RANGE,
+                        ..equal(field, FWP_RANGE_TYPE, value)
+                    }
+                }
+                Condition::Adapter(number) => {
+                    adapters.push(*number);
+                    let number = adapters.last_mut().map_or(null_mut(), |number| number);
+                    let value = FWP_CONDITION_VALUE0_0 { uint64: number };
+                    equal(FWPM_CONDITION_IP_LOCAL_INTERFACE, FWP_UINT64, value)
+                }
+                Condition::Remote(IpAddr::V4(ip)) => {
                     let value = FWP_CONDITION_VALUE0_0 {
                         uint32: (*ip).into(),
                     };
                     equal(FWPM_CONDITION_IP_REMOTE_ADDRESS, FWP_UINT32, value)
                 }
-                Condition::Remote(std::net::IpAddr::V6(ip)) => {
+                Condition::Remote(IpAddr::V6(ip)) => {
                     addresses.push(FWP_BYTE_ARRAY16 {
                         byteArray16: ip.octets(),
                     });
@@ -459,6 +505,21 @@ impl Engine {
 
         let name = HSTRING::from(format!("{NAME}: {}", filter.name));
         let mut provider = keys.provider;
+        // With 64 bits the place is exact; with 8, Windows chooses it within the weight.
+        let place = u64::from(u32::MAX - filter.rank.unwrap_or_default());
+        let mut exact = (u64::from(filter.weight) << 60) | place;
+        let weight = match filter.rank {
+            Some(_) => FWP_VALUE0 {
+                r#type: FWP_UINT64,
+                Anonymous: FWP_VALUE0_0 { uint64: &mut exact },
+            },
+            None => FWP_VALUE0 {
+                r#type: FWP_UINT8,
+                Anonymous: FWP_VALUE0_0 {
+                    uint8: filter.weight,
+                },
+            },
+        };
         let raw = FWPM_FILTER0 {
             displayData: FWPM_DISPLAY_DATA0 {
                 name: PWSTR(name.as_ptr().cast_mut()),
@@ -472,12 +533,7 @@ impl Engine {
             providerKey: &mut provider,
             layerKey: filter.layer,
             subLayerKey: keys.sublayer,
-            weight: FWP_VALUE0 {
-                r#type: FWP_UINT8,
-                Anonymous: FWP_VALUE0_0 {
-                    uint8: filter.weight,
-                },
-            },
+            weight,
             numFilterConditions: conditions.len() as u32,
             filterCondition: conditions.as_mut_ptr(),
             action: action(filter),

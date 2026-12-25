@@ -1,13 +1,14 @@
 //! Which columns each view has and what goes in each cell.
 
 use controller_protocol::{
-    AppStatus, Column, ConnectionRow, Endpoint, Event, Exposure, FirewallRow, Hours, PacketRow,
-    Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope, Signature, SignatureStatus,
-    TcpState, UsageRow, View, goes_by_services,
+    AppStatus, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure, FirewallRow, Hours,
+    PacketRow, Period, PortRow, ProcessKey, ProcessRow, Quota, RowState, Scope, Signature,
+    SignatureStatus, TcpState, UsageRow, View, goes_by_services,
 };
 
 use crate::{
     format::{UNKNOWN, age, bytes, number, rate},
+    rules::blank,
     texts::{Lang, Texts},
 };
 
@@ -65,6 +66,8 @@ pub struct Line {
     /// Its usage is not counted.
     pub ignored: bool,
     pub hours: Option<Hours>,
+    /// The rule that would block a connection like this one.
+    pub rule: Option<CustomRule>,
     pub state: RowState,
     pub cells: Vec<Cell>,
 }
@@ -306,6 +309,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         quota: None,
         ignored: false,
         hours: None,
+        rule: None,
         state: row.state,
         cells: vec![
             Cell {
@@ -356,6 +360,19 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
     };
     let rtt = |us: u32| format!("{} ms", number(f64::from(us) / 1_000.0, 0, lang));
     let address = endpoint(&row.remote);
+    // What stays inside the machine is not touched.
+    let outside = row.scope != Scope::Loopback && row.remote.port > 0;
+    let rule = outside.then(|| CustomRule {
+        // By name, so that it holds after an update.
+        programs: row.process_name.clone().into_iter().collect(),
+        remote: vec![match &row.host {
+            Some(host) if !host.guess => host.name.clone(),
+            _ => row.remote.ip.clone(),
+        }],
+        remote_ports: vec![row.remote.port.to_string()],
+        proto: Some(row.proto),
+        ..blank()
+    });
     let remote = match row.host {
         Some(host) => Cell {
             tone: if host.guess {
@@ -398,6 +415,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         quota: None,
         ignored: false,
         hours: None,
+        rule,
         state: row.state,
         cells,
     }
@@ -443,6 +461,7 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         quota: None,
         ignored: false,
         hours: None,
+        rule: None,
         state: RowState::Normal,
         cells,
     }
@@ -479,6 +498,7 @@ fn port(row: PortRow, lang: Lang) -> Line {
         quota: None,
         ignored: false,
         hours: None,
+        rule: None,
         state: row.state,
         cells,
     }
@@ -540,6 +560,7 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
         quota: row.quota,
         ignored: row.ignored,
         hours: None,
+        rule: None,
         state: RowState::Normal,
         cells,
     }
@@ -549,7 +570,7 @@ pub fn clock(minute: u16) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
-fn hours(hours: Hours, t: &'static Texts) -> Cell {
+pub fn hours(hours: Hours, t: &'static Texts) -> Cell {
     let days = t.days.split(' ').zip(hours.days);
     let days: Vec<_> = days.filter(|(_, on)| *on).map(|(day, _)| day).collect();
     Cell {
@@ -598,6 +619,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         quota: None,
         ignored: false,
         hours: row.hours,
+        rule: None,
         state: RowState::Normal,
     }
 }

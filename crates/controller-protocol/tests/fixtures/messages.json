@@ -38,6 +38,14 @@
     { "cmd": "firewall", "do": "hours", "name": "curl.exe", "hours": null },
     { "cmd": "firewall", "do": "forget", "path": "C:\\Discord\\Discord.exe" },
     { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true },
+    {
+      "cmd": "firewall", "do": "rules",
+      "rules": [{
+        "name": "Web of the browser", "on": true, "decision": "block", "inbound": false, "proto": "tcp", "reach": "internet",
+        "programs": ["chrome.exe"], "remote": ["example.com", "10.0.0.0/8"], "remote_ports": ["443", "8000-8100"],
+        "local_ports": [], "through": ["Wi-Fi"], "users": [], "hours": null
+      }]
+    },
     { "cmd": "quota_status" },
     { "cmd": "set_quota", "name": "chrome.exe", "quota": { "bytes": 2147483648, "period": "month", "block": true } },
     { "cmd": "set_quota", "name": "chrome.exe", "quota": null },
@@ -52,7 +60,7 @@
     { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "offset": 0, "limit": 50 }
   ],
   "events": [
-    { "evt": "welcome", "protocol": 10, "engine_version": "0.0.0" },
+    { "evt": "welcome", "protocol": 11, "engine_version": "0.0.0" },
     { "evt": "capture_summary", "packets": 3, "bytes": 1616, "first_ts_us": 1000000, "last_ts_us": 2250000 },
     { "evt": "capture_summary", "packets": 0, "bytes": 0, "first_ts_us": null, "last_ts_us": null },
     { "evt": "error", "code": "protocol_mismatch", "message": "protocolo 1, se esperaba 6" },
@@ -182,6 +190,12 @@
     {
       "evt": "firewall", "on": true, "available": true, "simplewall": true,
       "windows": [{ "id": "dns", "on": true }, { "id": "windows_update", "on": false }],
+      "rules": [{
+        "name": "Web of the browser", "on": true, "decision": "block", "inbound": false, "proto": "tcp", "reach": "internet",
+        "programs": ["chrome.exe"], "remote": ["example.com", "10.0.0.0/8"], "remote_ports": ["443", "8000-8100"],
+        "local_ports": [], "through": ["Wi-Fi"], "users": [], "hours": null
+      }],
+      "idle": [0],
       "waiting": 2,
       "notice": {
         "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe",
@@ -191,7 +205,7 @@
       "problem": null
     },
     {
-      "evt": "firewall", "on": false, "available": false, "simplewall": false, "windows": [], "waiting": 0,
+      "evt": "firewall", "on": false, "available": false, "simplewall": false, "windows": [], "rules": [], "idle": [], "waiting": 0,
       "notice": null, "problem": "damaged"
     },
     {

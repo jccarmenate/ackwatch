@@ -33,6 +33,14 @@ impl Names {
         self.remembered = names;
     }
 
+    /// Every name with each of its addresses.
+    pub fn all(&self) -> impl Iterator<Item = (&str, IpAddr)> {
+        let asked = self.asked.iter();
+        let asked = asked.map(|((_, address), (name, _))| (&**name, *address));
+        let remembered = self.remembered.iter();
+        asked.chain(remembered.map(|(address, name)| (&**name, *address)))
+    }
+
     /// A question asked long after connecting was for something else.
     pub fn of(&self, owner: Option<ProcessKey>, address: IpAddr, since_ms: u64) -> Option<Host> {
         let asked = owner.and_then(|owner| self.asked.get(&(owner, address)));

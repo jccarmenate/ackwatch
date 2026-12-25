@@ -17,6 +17,7 @@ mod overlay;
 mod packets;
 mod poll;
 mod quota;
+mod rules;
 mod settings;
 mod table;
 mod texts;

@@ -159,6 +159,10 @@ pub struct Hours {
 }
 
 impl Hours {
+    pub fn valid(&self) -> bool {
+        self.days.contains(&true) && self.from.max(self.to) < 24 * 60
+    }
+
     /// `day` counts from Monday, which is 0.
     pub fn covers(&self, day: usize, minute: u16) -> bool {
         let (today, yesterday) = (self.days[day], self.days[(day + 6) % 7]);

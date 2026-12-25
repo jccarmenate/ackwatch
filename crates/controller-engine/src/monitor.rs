@@ -6,10 +6,10 @@ use std::{
 };
 
 use controller_protocol::{
-    AdapterRow, CaptureAdapter, Column, ConnectionRow, Endpoint, ErrorCode, Event, Exposure, Level,
-    LocalProxy, NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol,
-    ProxyScan, ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature,
-    SignatureStatus, TcpState, TopProcess, UsageRow, View, can_be_cut,
+    AdapterRow, CaptureAdapter, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event,
+    Exposure, Level, LocalProxy, NetworkStatus, PortRow, ProcessKey, ProcessRow, Proto,
+    ProxyLookup, ProxyProtocol, ProxyScan, ProxySetting, Query, Quota, QuotaNotice, Reach,
+    RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess, UsageRow, View, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -20,6 +20,7 @@ use crate::{
     names::Names,
     packets::{Ends, Program},
     processes::{Process, Processes},
+    rule::{self, Known, near},
     system::{Adapter, Counters, Coverage, ProcessInfo, Socket, SourceEvent, TcpStats},
     usage::Usage,
     view::{self, Cell, Table},
@@ -400,6 +401,15 @@ impl Monitor {
         let watching = self.coverage.level == Level::Full && self.usage.has_quotas();
         let notice = self.usage.notice(self.today).filter(|_| watching);
         (self.usage.over(self.today), watching, notice)
+    }
+
+    /// Of what is going on, what these rules name.
+    pub fn known(&self, rules: &[CustomRule]) -> Known {
+        let paths = self.processes.iter();
+        let paths = paths.filter_map(|process| process.info.path.as_deref());
+        let adapters = self.capture_adapters.iter();
+        let adapters = adapters.filter_map(|one| Some((one.name.clone()?, one.id.clone())));
+        rule::known(rules, paths, self.names.all(), adapters)
     }
 
     /// Closes the seconds that have passed and removes what has expired.
@@ -807,24 +817,9 @@ struct Port {
 }
 
 fn reach(flow: &Flow) -> Reach {
-    let near = match flow.remote.ip() {
-        IpAddr::V4(ip) => {
-            ip.is_private()
-                || ip.is_link_local()
-                || ip.is_multicast()
-                || ip.is_broadcast()
-                || ip.is_unspecified()
-        }
-        IpAddr::V6(ip) => {
-            ip.is_unique_local()
-                || ip.is_unicast_link_local()
-                || ip.is_multicast()
-                || ip.is_unspecified()
-        }
-    };
     match flow.scope {
         Scope::Loopback => Reach::Machine,
-        _ if near => Reach::Lan,
+        _ if near(flow.remote.ip()) => Reach::Lan,
         _ => Reach::Internet,
     }
 }

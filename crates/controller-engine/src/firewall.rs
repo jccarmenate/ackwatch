@@ -7,13 +7,14 @@ use std::{
 };
 
 use controller_protocol::{
-    AppStatus, Column, Decision, Event, FirewallRow, Hours, Notice, Proto, Query, Signature,
-    SignatureStatus,
+    AppStatus, Column, CustomRule, Decision, Event, FirewallRow, Hours, Notice, Proto, Query,
+    Signature, SignatureStatus,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     monitor::endpoint,
+    rule::{self, Known, Order},
     view::{self, Cell},
 };
 
@@ -43,6 +44,11 @@ pub struct Rules {
     pub passes: Vec<Pass>,
     /// By file name in lowercase: they hold for every version.
     pub hours: BTreeMap<String, Hours>,
+    /// The user's own rules. The first one that fits wins over what was decided.
+    pub custom: Vec<CustomRule>,
+    /// What those mean now. Only in what is put in force.
+    #[serde(skip)]
+    pub orders: Vec<Order>,
 }
 
 /// A connection that was blocked.
@@ -87,6 +93,10 @@ pub struct Firewall {
     pub over: BTreeSet<String>,
     /// Those that may not connect at this time. The same way.
     pub shut: BTreeSet<String>,
+    /// What has been seen of what the user's rules name.
+    pub known: Known,
+    /// Weekday from Monday and minute of the day.
+    pub moment: (usize, u16),
     /// By lowercase path.
     seen: HashMap<String, Seen>,
     arrived: u64,
@@ -204,7 +214,24 @@ impl Firewall {
         for pass in std::mem::take(&mut rules.passes) {
             rules.decide(&pass.path, Decision::Allow, None);
         }
+        rules.orders = self.orders();
         rules
+    }
+
+    pub fn orders(&self) -> Vec<Order> {
+        // Those already decided count as seen: by the time one connects, it would be late.
+        let mut known = self.known.clone();
+        let apps = self.rules.apps.iter().map(|app| app.path.clone());
+        known.programs.extend(apps);
+        rule::orders(&self.rules.custom, &known, self.moment)
+    }
+
+    /// Which of the user's rules are on but reach nobody now.
+    pub fn idle(&self) -> Vec<u32> {
+        let orders = self.orders();
+        let rules = self.rules.custom.iter().zip(0..);
+        let idle = rules.filter(|(rule, rank)| rule.on && !orders.iter().any(|o| o.rank == *rank));
+        idle.map(|(_, rank)| rank).collect()
     }
 
     pub fn allow_for(&mut self, path: &str, until_ms: u64) {
@@ -271,7 +298,18 @@ impl Firewall {
         let apps = self.rules.apps.iter().map(|app| &app.path);
         let passes = self.rules.passes.iter().map(|pass| &pass.path);
         let decided: HashSet<_> = apps.chain(passes).map(|path| key(path)).collect();
-        let pending = move |(key, _): &(&String, &Seen)| !decided.contains(*key);
+        let orders = self.orders();
+        let pending = move |(key, seen): &(&String, &Seen)| {
+            // By the time its site or its file is known, a rule may have settled it.
+            let Attempt {
+                path,
+                remote,
+                proto,
+                inbound,
+            } = &seen.last;
+            let settled = |order: &Order| order.fits(path, *proto, *remote, *inbound);
+            !decided.contains(*key) && !orders.iter().any(settled)
+        };
         self.seen.iter().filter(pending)
     }
 

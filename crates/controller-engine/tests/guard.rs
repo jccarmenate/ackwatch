@@ -10,11 +10,13 @@ use std::{
 use controller_engine::{
     firewall::{Attempt, Presence, Rules},
     guard::Guard,
+    rule::Known,
     system::{AttemptSink, Wall, WallTools},
 };
 use controller_protocol::{
-    AppStatus, Column, Command, Decision, ErrorCode, Event, FirewallCommand, FirewallProblem,
-    FirewallRow, FirewallStatus, Hours, Proto, Query, Signature, SignatureStatus, Sort, View,
+    AppStatus, Column, Command, CustomRule, Decision, ErrorCode, Event, FirewallCommand,
+    FirewallProblem, FirewallRow, FirewallStatus, Hours, Proto, Query, Signature, SignatureStatus,
+    Sort, View,
 };
 
 const OLD: &str = r"C:\Discord\app-1.0.1\Discord.exe";
@@ -85,6 +87,9 @@ impl Wall for FakeWall {
     }
     fn moment(&self) -> (usize, u16) {
         self.0.lock().unwrap().moment
+    }
+    fn account(&self, name: &str) -> bool {
+        name == "me"
     }
     fn tools(&self) -> WallTools {
         let (world, other) = (self.0.clone(), self.0.clone());
@@ -639,4 +644,153 @@ fn hours_hold_at_once_and_can_be_removed() {
 fn what_was_saved_before_these_still_reads() {
     let old = r#"{"on":true,"apps":[],"windows":{}}"#;
     assert_eq!(serde_json::from_str::<Rules>(old).unwrap(), allowed(&[]));
+}
+
+fn own_rule(name: &str, decision: Decision) -> CustomRule {
+    CustomRule {
+        name: name.into(),
+        on: true,
+        decision,
+        inbound: None,
+        proto: Some(Proto::Tcp),
+        reach: None,
+        programs: vec![],
+        remote: vec![],
+        remote_ports: vec![],
+        local_ports: vec![],
+        through: vec![],
+        users: vec![],
+        hours: None,
+    }
+}
+
+/// The names of the own rules in place.
+fn orders(wall: &FakeWall) -> Vec<String> {
+    let world = wall.0.lock().unwrap();
+    let orders = &world.applied.as_ref().unwrap().orders;
+    orders.iter().map(|order| order.name.clone()).collect()
+}
+
+#[test]
+fn own_rules_are_put_in_order_kept_and_checked() {
+    let wall = world(|world| world.saved = allowed(&[]));
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    let set = |rules: &[CustomRule]| {
+        guard.command(FirewallCommand::Rules {
+            rules: rules.to_vec(),
+        })
+    };
+    let (one, two) = (
+        own_rule("one", Decision::Allow),
+        own_rule("two", Decision::Block),
+    );
+    let now = status(set(&[one.clone(), two.clone()]));
+    assert_eq!(now.rules, [one.clone(), two.clone()]);
+    assert_eq!(orders(&wall), ["one", "two"]);
+    let kept = [two, one.clone()];
+    status(set(&kept));
+    assert_eq!(orders(&wall), ["two", "one"]);
+    assert_eq!(wall.0.lock().unwrap().saved.custom, kept);
+
+    // One that is wrong changes nothing.
+    let mut everything = one.clone();
+    everything.proto = None;
+    let mut nobody = one.clone();
+    nobody.users = vec!["me".into(), "nobody".into()];
+    for wrong in [everything, nobody] {
+        assert_eq!(
+            refused(set(&[one.clone(), wrong.clone()])),
+            ErrorCode::BadRequest
+        );
+    }
+    assert_eq!(wall.0.lock().unwrap().saved.custom, kept);
+}
+
+#[test]
+fn an_account_deleted_later_does_not_get_in_the_way() {
+    let mut gone = own_rule("gone", Decision::Block);
+    gone.users = vec!["deleted".into()];
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.custom = vec![gone.clone()];
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    gone.on = false;
+    let rules = vec![own_rule("new", Decision::Allow), gone];
+    let now = status(guard.command(FirewallCommand::Rules {
+        rules: rules.clone(),
+    }));
+    assert_eq!(now.rules, rules);
+}
+
+/// Just opened, nothing has been seen yet: what is allowed must not get ahead of the rule.
+#[test]
+fn an_own_rule_reaches_what_was_already_decided() {
+    let wall = world(|world| {
+        world.saved = allowed(&[NEW]);
+        world.saved.custom = ["discord.exe", "other.exe"]
+            .map(|name| CustomRule {
+                programs: vec![name.into()],
+                ..own_rule(name, Decision::Block)
+            })
+            .to_vec();
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    assert_eq!(orders(&wall), ["discord.exe"]);
+    assert_eq!(status(guard.status()).idle, [1]);
+}
+
+#[test]
+fn an_own_rule_is_put_once_what_it_names_is_seen() {
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.custom = vec![CustomRule {
+            remote: vec!["example.com".into()],
+            ..own_rule("site", Decision::Allow)
+        }];
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    assert_eq!(guard.rules().len(), 1);
+    assert!(orders(&wall).is_empty());
+    // It tries before the address is known: it asks, until the rule settles it.
+    attempt(&wall, NEW);
+    wait("notice", || status(guard.status()).notice.is_some());
+    let applies = || wall.0.lock().unwrap().applies;
+    let seen = Known {
+        sites: BTreeSet::from([("example.com".into(), "162.159.135.232".parse().unwrap())]),
+        ..Known::default()
+    };
+    guard.learn(seen.clone());
+    assert_eq!(orders(&wall), ["site"]);
+    let now = status(guard.status());
+    assert_eq!((now.notice, now.waiting), (None, 0));
+    let before = applies();
+    guard.learn(seen);
+    assert_eq!(applies(), before, "nothing new to put");
+}
+
+#[test]
+fn an_own_rule_only_holds_during_its_hours() {
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.custom = vec![CustomRule {
+            hours: Some(Hours {
+                days: [true; 7],
+                from: 9 * 60,
+                to: 10 * 60,
+            }),
+            ..own_rule("morning", Decision::Block)
+        }];
+    });
+    let tick = Duration::from_millis(600);
+    let _guard = Guard::start(Box::new(wall.clone()), tick);
+    watching(&wall);
+    assert!(orders(&wall).is_empty());
+    wall.0.lock().unwrap().moment = (0, 9 * 60);
+    wait("it starts", || orders(&wall) == ["morning"]);
+    wall.0.lock().unwrap().moment = (0, 10 * 60);
+    wait("it ends", || orders(&wall).is_empty());
 }

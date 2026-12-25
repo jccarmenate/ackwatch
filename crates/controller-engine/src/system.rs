@@ -130,6 +130,8 @@ pub trait Wall: Send {
     fn save(&self, rules: &Rules) -> io::Result<()>;
     /// The day of the week, from Monday, and the minute of the day, by the local time.
     fn moment(&self) -> (usize, u16);
+    /// Whether Windows knows that account.
+    fn account(&self, name: &str) -> bool;
     fn tools(&self) -> WallTools;
 }
 

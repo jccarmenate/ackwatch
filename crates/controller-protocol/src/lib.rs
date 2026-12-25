@@ -12,7 +12,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 10;
+pub const PROTOCOL_VERSION: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -109,6 +109,10 @@ pub enum FirewallCommand {
     Windows {
         id: String,
         on: bool,
+    },
+    /// The user's own rules, all of them, in order: the first one that fits decides.
+    Rules {
+        rules: Vec<CustomRule>,
     },
 }
 
@@ -306,6 +310,10 @@ pub struct FirewallStatus {
     /// simplewall has filters in place: a program needs permission in both.
     pub simplewall: bool,
     pub windows: Vec<WindowsRule>,
+    pub rules: Vec<CustomRule>,
+    /// Which of those are on but do nothing now: out of their hours, or what they name has not
+    /// been seen.
+    pub idle: Vec<u32>,
     /// Programs without a decision.
     pub waiting: u32,
     pub notice: Option<Notice>,
@@ -316,6 +324,33 @@ pub struct FirewallStatus {
 pub struct WindowsRule {
     pub id: String,
     pub on: bool,
+}
+
+/// A rule for whatever it describes. What is left empty does not matter; of each list that is
+/// written, one entry has to fit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomRule {
+    pub name: String,
+    pub on: bool,
+    pub decision: Decision,
+    /// `None`: both ways.
+    pub inbound: Option<bool>,
+    pub proto: Option<Proto>,
+    /// Never `Machine`: what stays inside is not touched.
+    pub reach: Option<Reach>,
+    /// File names or paths, with `*` and `?`.
+    pub programs: Vec<String>,
+    /// Addresses, ranges (`10.0.0.0/8`, `10.0.0.1-10.0.0.9`) and sites (`example.com`).
+    pub remote: Vec<String>,
+    /// `443` or `8000-8100`.
+    pub remote_ports: Vec<String>,
+    pub local_ports: Vec<String>,
+    /// Names of adapters, or addresses of this machine.
+    pub through: Vec<String>,
+    /// Windows accounts; `NT SERVICE\name` for a service.
+    pub users: Vec<String>,
+    /// Outside them, it is as if it were off.
+    pub hours: Option<Hours>,
 }
 
 /// What does not work even though the firewall stays as it was.

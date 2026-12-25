@@ -107,5 +107,6 @@ checked when seen blocked; the next one goes through.
 
 ## Out of scope
 
-Rules by IP or port, temporary permissions, logging to a file, importing simplewall's decisions and asking about each
-`svchost.exe` service.
+Logging to a file, importing simplewall's decisions and asking about each `svchost.exe` service.
+
+Temporary permissions came in 0.2.8 and rules by address, site, port, adapter and account in 0.2.10.

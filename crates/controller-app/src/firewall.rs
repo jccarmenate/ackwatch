@@ -1,7 +1,7 @@
 //! The firewall tab.
 
 use controller_protocol::{
-    AppStatus, Command, Decision, Event, FirewallCommand, FirewallProblem, FirewallRow,
+    AppStatus, Command, CustomRule, Decision, Event, FirewallCommand, FirewallProblem, FirewallRow,
     FirewallStatus, Query, View, WindowsRule,
 };
 use eframe::egui::{
@@ -13,6 +13,7 @@ use crate::{
     look::palette,
     poll::Poll,
     quota::Answer,
+    rules::{self, Asked},
     table::{Ask, Chosen, Table},
     texts::{Lang, Texts},
     window::Action,
@@ -22,13 +23,20 @@ const EVERY: f64 = 0.5;
 /// What a permission for a while lasts, in minutes.
 pub const HOUR: u32 = 60;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Windows,
+    Own,
+}
+
 pub struct Firewall {
     status: Poll<(), FirewallStatus>,
     /// "Turn off" was pressed and is still to be confirmed.
     leaving: bool,
-    /// The Windows rules are showing.
-    rules: bool,
+    /// Which rules are showing beside the table.
+    side: Option<Side>,
     hours: Option<Dialog>,
+    rule: Option<rules::Dialog>,
 }
 
 /// The command and, if it could not be done, why.
@@ -72,8 +80,9 @@ impl Firewall {
         Self {
             status: Poll::new(EVERY),
             leaving: false,
-            rules: false,
+            side: None,
             hours: None,
+            rule: None,
         }
     }
 
@@ -89,6 +98,12 @@ impl Firewall {
     pub fn active(&self) -> bool {
         let status = self.status.value();
         status.is_some_and(|status| status.on && status.available)
+    }
+
+    /// Opens the dialog of a new rule with this already written.
+    pub fn write(&mut self, rule: CustomRule) {
+        self.side = Some(Side::Own);
+        self.rule = Some(rules::Dialog::new(None, rule));
     }
 
     /// How many programs are waiting for an answer, if it is on.
@@ -133,11 +148,16 @@ impl Firewall {
             Panel::top("commands").frame(strip).show(ui, |ui| {
                 ui.horizontal(|ui| self.orders(ui, &status, table, t, &mut orders));
             });
-            if self.rules {
+            if let Some(which) = self.side {
                 let side = paper.inner_margin(12);
                 let panel = Panel::right("rules").resizable(false).exact_size(340.0);
-                panel.frame(side).show(ui, |ui| {
-                    rules(ui, &status, t, &mut orders);
+                panel.frame(side).show(ui, |ui| match which {
+                    Side::Windows => windows(ui, &status, t, &mut orders),
+                    Side::Own => match rules::panel(ui, &status, t) {
+                        Some(Asked::Set(rules)) => orders.push(FirewallCommand::Rules { rules }),
+                        Some(Asked::Write(dialog)) => self.rule = Some(*dialog),
+                        None => {}
+                    },
                 });
             }
         }
@@ -172,6 +192,30 @@ impl Firewall {
             }
             self.hours = None;
             table.take_focus();
+        }
+
+        if let Some(dialog) = &mut self.rule
+            && let Some(answer) = dialog.show(ui, lang)
+        {
+            let mut done = Ok(());
+            if let Answer::Set(Some(rule)) = answer {
+                let mut rules = status.rules.clone();
+                match dialog.place.and_then(|place| rules.get_mut(place)) {
+                    Some(old) => *old = rule.clone(),
+                    // The first one that fits decides: this way the new one does something.
+                    None => rules.insert(0, rule.clone()),
+                }
+                let order = FirewallCommand::Rules { rules };
+                done = command(&mut *ask, order).map(drop);
+                if let Err(why) = &done {
+                    dialog.refused(&rule, why, t);
+                }
+                self.status = Poll::new(EVERY);
+            }
+            if done.is_ok() {
+                self.rule = None;
+                table.take_focus();
+            }
         }
 
         for order in orders {
@@ -243,8 +287,16 @@ impl Firewall {
             }
             let disable = Button::new(t.fw_disable);
             self.leaving = ui.add_enabled(status.available, disable).clicked();
-            ui.toggle_value(&mut self.rules, t.fw_windows)
-                .on_hover_text(t.fw_windows_help);
+            for (side, name, help) in [
+                (Side::Windows, t.fw_windows, t.fw_windows_help),
+                (Side::Own, t.own_rules, t.own_rules_help),
+            ] {
+                let open = self.side == Some(side);
+                let button = ui.selectable_label(open, name).on_hover_text(help);
+                if button.clicked() {
+                    self.side = (!open).then_some(side);
+                }
+            }
             ui.colored_label(palette(ui).quiet, t.fw_on);
         });
     }
@@ -261,7 +313,7 @@ fn notices(status: &FirewallStatus, t: &'static Texts) -> Vec<&'static str> {
     problem.into_iter().chain(both).collect()
 }
 
-fn rules(
+fn windows(
     ui: &mut Ui,
     status: &FirewallStatus,
     t: &'static Texts,
@@ -311,7 +363,7 @@ fn rule_name<'a>(id: &'a str, t: &'static Texts) -> &'a str {
 #[cfg(test)]
 mod tests {
     use controller_engine::system::Wall;
-    use controller_protocol::{ErrorCode, Hours, View};
+    use controller_protocol::{ErrorCode, Hours, Proto, Reach, View};
     use eframe::egui::{Key, Modifiers, accesskit::Role};
     use egui_kittest::{Harness, kittest::Queryable};
 
@@ -520,6 +572,162 @@ mod tests {
         assert!(harness.query_by_label("Cancelar").is_none());
     }
 
+    /// The rules in the last order.
+    fn own(harness: &Harness<Stage>) -> Vec<CustomRule> {
+        match orders(harness).pop() {
+            Some(FirewallCommand::Rules { rules }) => rules,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn write(harness: &mut Harness<Stage>, label: &str, text: &str) {
+        let edit = |harness: &Harness<Stage>| {
+            let edit = harness.get_by_role_and_label(Role::TextInput, label);
+            edit.focus();
+        };
+        edit(harness);
+        harness.run_steps(2);
+        harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+        harness.key_press(Key::Delete);
+        harness.run_steps(2);
+        let edit = harness.get_by_role_and_label(Role::TextInput, label);
+        edit.type_text(text);
+        harness.run_steps(3);
+    }
+
+    #[test]
+    fn a_rule_is_written_and_goes_first() {
+        let mut harness = stage(answering(|_| {}));
+        click(&mut harness, "Mis reglas");
+        click(&mut harness, "Nueva regla…");
+        // It would apply to everything.
+        click(&mut harness, "Guardar");
+        harness.get_by_label_contains("afectaría a todo");
+        write(&mut harness, "Programas", r"curl.exe, C:\Juegos\*");
+        write(&mut harness, "Destinos", "10.0.0.0/33");
+        click(&mut harness, "Guardar");
+        harness.get_by_label("«10.0.0.0/33» no es una dirección, un rango ni un sitio.");
+        write(&mut harness, "Destinos", "10.0.0.0/8,, example.com ");
+        write(&mut harness, "Puertos remotos", "http");
+        click(&mut harness, "Guardar");
+        harness.get_by_label("«http» no es un puerto ni un rango de puertos.");
+        write(&mut harness, "Puertos remotos", "443");
+        click(&mut harness, "UDP");
+        click(&mut harness, "El otro");
+        click(&mut harness, "Red local");
+        click(&mut harness, "Solo a ciertas horas");
+        write(&mut harness, "Desde", "9");
+        write(&mut harness, "Hasta", "25");
+        click(&mut harness, "Guardar");
+        harness.get_by_label_contains("Revisa las horas");
+        assert_eq!(orders(&harness), [], "nothing until it is right");
+        write(&mut harness, "Hasta", "14:30");
+        click(&mut harness, "Guardar");
+
+        let texts = |texts: &[&str]| texts.iter().map(|text| text.to_string()).collect();
+        let expected = CustomRule {
+            name: r"curl.exe, C:\Juegos\*, 10.0.0.0/8, example.com, Red local, UDP, puerto 443, entrante, 09:00–14:30 todos los días".into(),
+            inbound: Some(true),
+            proto: Some(Proto::Udp),
+            reach: Some(Reach::Lan),
+            programs: texts(&["curl.exe", r"C:\Juegos\*"]),
+            remote: texts(&["10.0.0.0/8", "example.com"]),
+            remote_ports: texts(&["443"]),
+            hours: Some(Hours {
+                days: [true; 7],
+                from: 9 * 60,
+                to: 14 * 60 + 30,
+            }),
+            ..rules::blank()
+        };
+        let own = own(&harness);
+        assert_eq!((own.len(), &own[0]), (2, &expected));
+        assert!(harness.query_by_label("Guardar").is_none(), "it closes");
+    }
+
+    #[test]
+    fn a_rule_is_changed_moved_switched_and_removed() {
+        let mut harness = stage(answering(|status| {
+            let mut second = status.rules[0].clone();
+            (second.name, second.on) = ("Second".into(), false);
+            status.rules.push(second);
+        }));
+        click(&mut harness, "Mis reglas");
+        harness.get_by_label_contains("Ahora no actúa");
+        let names = |harness: &Harness<Stage>| {
+            let rules = own(harness).into_iter();
+            rules.map(|rule| (rule.name, rule.on)).collect::<Vec<_>>()
+        };
+        let first = || "Web of the browser".to_string();
+        click(&mut harness, "Second");
+        assert_eq!(names(&harness), [(first(), true), ("Second".into(), true)]);
+        for (button, expected) in [("Subir Second", 2), ("Bajar Web of the browser", 2)] {
+            click(&mut harness, button);
+            let names = names(&harness);
+            assert_eq!((names.len(), &*names[0].0), (expected, "Second"));
+        }
+        // The ends have nowhere to go.
+        let before = orders(&harness).len();
+        click(&mut harness, "Subir Web of the browser");
+        click(&mut harness, "Bajar Second");
+        assert_eq!(orders(&harness).len(), before);
+        click(&mut harness, "Quitar Web of the browser");
+        assert_eq!(names(&harness), [("Second".into(), false)]);
+
+        click(&mut harness, "Cambiar Second");
+        // The one above the table has the same name.
+        harness.get_all_by_label("Permitir").last().unwrap().click();
+        harness.run_steps(4);
+        write(&mut harness, "Nombre", "Other");
+        harness.key_press(Key::Enter);
+        harness.run_steps(4);
+        let own = own(&harness);
+        // What was not touched stays as it was.
+        let expected = CustomRule {
+            name: "Other".into(),
+            on: false,
+            decision: Decision::Allow,
+            ..own[0].clone()
+        };
+        assert_eq!((own.len(), &own[1]), (2, &expected));
+    }
+
+    #[test]
+    fn what_the_engine_refuses_is_not_lost() {
+        let mut harness = stage(answering(|_| {}));
+        click(&mut harness, "Mis reglas");
+        click(&mut harness, "Nueva regla…");
+        write(&mut harness, "Cuentas de Windows", "Nadie");
+        harness.state_mut().fake.refusal = Some(Event::Error {
+            code: ErrorCode::BadRequest,
+            message: "Nadie".into(),
+        });
+        click(&mut harness, "Guardar");
+        harness.get_by_label("Windows no conoce la cuenta «Nadie».");
+        harness.state_mut().fake.refusal = None;
+        click(&mut harness, "Guardar");
+        assert_eq!(own(&harness)[0].users, ["Nadie"]);
+        assert!(harness.query_by_label("Guardar").is_none());
+    }
+
+    #[test]
+    fn the_dialog_fits_in_the_smallest_window() {
+        for lang in [Lang::Es, Lang::En] {
+            let mut harness = sized(answering(|_| {}), crate::window::MIN_SIZE);
+            harness.state_mut().lang = lang;
+            harness.run_steps(4);
+            let t = lang.t();
+            click(&mut harness, t.own_rules);
+            click(&mut harness, t.own_new);
+            click(&mut harness, t.own_timed);
+            click(&mut harness, t.quota_save);
+            let title = harness.get_by_label(t.own_new_title).rect();
+            let save = harness.get_by_label(t.quota_save).rect();
+            assert!(title.top() > 0.0, "{title}");
+            assert!(save.bottom() < crate::window::MIN_SIZE[1], "{save}");
+        }
+    }
+
     #[test]
     fn turning_it_off_needs_a_second_yes() {
         let mut harness = stage(answering(|_| {}));
@@ -569,6 +777,11 @@ mod tests {
             assert!(row[7].right() < crate::window::MIN_SIZE[0]);
             let longest = harness.get_by_label(t.rule_ws_discovery).rect();
             assert!(longest.right() < crate::window::MIN_SIZE[0], "{longest}");
+            // Without the question, there is room for the names of the rules.
+            click(&mut harness, t.cancel);
+            let rect = |label| harness.get_by_label(label).rect();
+            let on = rect(t.fw_on);
+            assert!(rect(t.fw_forget).right() < on.left(), "{on}");
         }
     }
 

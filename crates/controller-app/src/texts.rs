@@ -163,6 +163,135 @@ texts! {
     fw_windows_help:
         "Lo que Windows necesita para funcionar en una red.",
         "What Windows needs to work on a network.";
+    own_rules:
+        "Mis reglas",
+        "My rules";
+    own_rules_help:
+        "Se miran en orden y decide la primera que encaje, por encima de lo decidido para el programa, su cuota y su horario.",
+        "They are looked at in order and the first one that fits decides, over what was decided for the program, its quota and its hours.";
+    own_new:
+        "Nueva regla…",
+        "New rule…";
+    own_new_title:
+        "Nueva regla",
+        "New rule";
+    own_edit_title:
+        "Cambiar la regla",
+        "Change the rule";
+    own_edit:
+        "Cambiar",
+        "Change";
+    own_remove:
+        "Quitar",
+        "Remove";
+    own_up:
+        "Subir",
+        "Move up";
+    own_down:
+        "Bajar",
+        "Move down";
+    own_idle:
+        "Ahora no actúa: está fuera de su horario o aún no se ha visto lo que nombra.",
+        "It does nothing now: it is out of its hours, or what it names has not been seen yet.";
+    own_help:
+        "Lo que dejes vacío no cuenta. Separa con comas; * vale por cualquier texto. Un sitio se reconoce por sus direcciones ya vistas: la primera conexión puede escaparse, y afecta a los sitios que las compartan.",
+        "What you leave empty does not count. Separate with commas; * stands for any text. A site is known by its addresses already seen: the first connection may slip through, and sites that share them are affected too.";
+    own_name:
+        "Nombre",
+        "Name";
+    own_name_hint:
+        "Opcional",
+        "Optional";
+    own_example:
+        "p. ej.",
+        "e.g.";
+    own_action:
+        "Qué hace",
+        "What it does";
+    own_programs:
+        "Programas",
+        "Programs";
+    own_programs_hint:
+        "chrome.exe, C:\\Juegos\\*",
+        "chrome.exe, C:\\Games\\*";
+    own_remote:
+        "Destinos",
+        "Destinations";
+    own_remote_ports:
+        "Puertos remotos",
+        "Remote ports";
+    own_local_ports:
+        "Puertos de este equipo",
+        "Ports of this computer";
+    own_through:
+        "Adaptador o IP propia",
+        "Adapter or own IP";
+    own_users:
+        "Cuentas de Windows",
+        "Windows accounts";
+    own_zone:
+        "Zona",
+        "Zone";
+    own_any_zone:
+        "Cualquiera",
+        "Any";
+    own_way:
+        "Quién la inicia",
+        "Who starts it";
+    own_both_ways:
+        "Da igual",
+        "Either";
+    own_out:
+        "Este equipo",
+        "This computer";
+    own_in:
+        "El otro",
+        "The other one";
+    own_proto:
+        "Protocolo",
+        "Protocol";
+    own_any_proto:
+        "Todos",
+        "All";
+    own_when:
+        "Cuándo",
+        "When";
+    own_timed:
+        "Solo a ciertas horas",
+        "Only at certain hours";
+    own_port:
+        "puerto",
+        "port";
+    own_local_port:
+        "puerto propio",
+        "own port";
+    own_by:
+        "por",
+        "through";
+    own_user:
+        "cuenta",
+        "account";
+    own_empty:
+        "Escribe a qué se aplica: tal como está, afectaría a todo.",
+        "Say what it applies to: as it is, it would affect everything.";
+    own_bad_remote:
+        "«{text}» no es una dirección, un rango ni un sitio.",
+        "“{text}” is not an address, a range or a site.";
+    own_bad_port:
+        "«{text}» no es un puerto ni un rango de puertos.",
+        "“{text}” is not a port or a range of ports.";
+    own_bad_hours:
+        "Revisa las horas y elige al menos un día.",
+        "Check the times and choose at least one day.";
+    own_bad_user:
+        "Windows no conoce la cuenta «{text}».",
+        "Windows does not know the account “{text}”.";
+    own_machine:
+        "Lo que se queda dentro del equipo no se toca.",
+        "What stays inside the computer is not touched.";
+    menu_rule:
+        "Crear una regla…",
+        "Write a rule…";
     fw_need_admin:
         "Para cambiar el cortafuegos hacen falta permisos de administrador.",
         "Changing the firewall needs administrator permissions.";

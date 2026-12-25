@@ -1,17 +1,24 @@
 //! Which filters are needed. Only the list: nothing in the system is changed here.
 
-use std::{io, net::IpAddr, path::Path};
+use std::{borrow::Cow, io, net::IpAddr, path::Path};
 
-use controller_engine::firewall::Rules;
-use controller_protocol::Decision;
+use controller_engine::{
+    firewall::Rules,
+    rule::{Order, Range},
+};
+use controller_protocol::{Decision, Proto};
 use windows::{
     Win32::{
         Foundation::{HLOCAL, LocalFree},
-        NetworkManagement::WindowsFilteringPlatform::{
-            FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
-            FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
-            FWPM_LAYER_INBOUND_TRANSPORT_V4_DISCARD, FWPM_LAYER_INBOUND_TRANSPORT_V6_DISCARD,
-            FwpmFreeMemory0, FwpmGetAppIdFromFileName0,
+        NetworkManagement::{
+            IpHelper::ConvertInterfaceAliasToLuid,
+            Ndis::NET_LUID_LH,
+            WindowsFilteringPlatform::{
+                FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+                FWPM_LAYER_INBOUND_TRANSPORT_V4_DISCARD, FWPM_LAYER_INBOUND_TRANSPORT_V6_DISCARD,
+                FwpmFreeMemory0, FwpmGetAppIdFromFileName0,
+            },
         },
         Security::{
             Authorization::{
@@ -31,6 +38,8 @@ use crate::folders;
 mod weight {
     pub const INTERNAL: u8 = 15;
     pub const SPY: u8 = 14;
+    /// The user's own rules, each with its place among them.
+    pub const CUSTOM: u8 = 13;
     pub const WINDOWS: u8 = 12;
     pub const BLOCKED: u8 = 10;
     pub const ALLOWED: u8 = 8;
@@ -48,21 +57,28 @@ pub enum Action {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Condition {
     App(Vec<u8>),
-    Service(Vec<u8>),
+    /// A permission that only the wanted accounts meet.
+    User(Vec<u8>),
     Loopback(bool),
     Protocol(u8),
     /// In ICMP, the message type.
     LocalPort(u16, u16),
     RemotePort(u16, u16),
     Remote(IpAddr),
+    RemoteRange(IpAddr, IpAddr),
+    LocalRange(IpAddr, IpAddr),
+    /// The number Windows gives it.
+    Adapter(u64),
 }
 
 /// Conditions of the same type add up; those of different types are all required.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Filter {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub layer: GUID,
     pub weight: u8,
+    /// Among those of its weight, the lowest goes first.
+    pub rank: Option<u32>,
     pub action: Action,
     pub conditions: Vec<Condition>,
     /// Applies from machine start until the Windows filtering service starts.
@@ -86,9 +102,10 @@ const DISCARD: [GUID; 2] = [
 
 fn filter(name: &'static str, weight: u8, action: Action, conditions: &[Condition]) -> Filter {
     Filter {
-        name,
+        name: name.into(),
         layer: GUID::zeroed(),
         weight,
+        rank: None,
         action,
         conditions: conditions.to_vec(),
         boot: false,
@@ -182,6 +199,10 @@ pub fn all(rules: &Rules, only: Option<&Path>) -> io::Result<Vec<Filter>> {
         add(&every, app_filter);
     }
 
+    for order in &rules.orders {
+        custom(order, &mut add);
+    }
+
     // What has no program, or is not its own, cannot be limited to `only`.
     if only.is_none() {
         let hush = [Condition::Loopback(false)];
@@ -196,6 +217,92 @@ pub fn all(rules: &Rules, only: Option<&Path>) -> io::Result<Vec<Filter>> {
         }
     }
     Ok(filters)
+}
+
+/// A rule that names something Windows does not know now reaches nobody.
+fn custom(order: &Order, add: &mut impl FnMut(&[GUID], Filter)) {
+    fn all<T>(
+        list: &Option<Vec<T>>,
+        find: impl Fn(&T) -> Option<Condition>,
+    ) -> Option<Vec<Condition>> {
+        let Some(list) = list else {
+            return Some(vec![]);
+        };
+        let mut found: Vec<_> = Vec::new();
+        for condition in list.iter().filter_map(find) {
+            if !found.contains(&condition) {
+                found.push(condition);
+            }
+        }
+        (!found.is_empty()).then_some(found)
+    }
+    let app = |path: &String| app_id(Path::new(path)).ok().map(Condition::App);
+    let port =
+        |make: fn(u16, u16) -> Condition| move |&(low, high): &(u16, u16)| Some(make(low, high));
+    let adapter = |name: &String| adapter(name).map(Condition::Adapter);
+    let who = [
+        all(&order.programs, app),
+        all(&order.adapters, adapter),
+        all(&order.remote_ports, port(Condition::RemotePort)),
+        all(&order.local_ports, port(Condition::LocalPort)),
+    ];
+    let Some(who) = who.into_iter().collect::<Option<Vec<_>>>() else {
+        return;
+    };
+    let mut conditions = who.concat();
+    if let Some(users) = &order.users {
+        let Ok(users) = accounts(users) else {
+            return;
+        };
+        conditions.push(Condition::User(users));
+    }
+    let ports = order.remote_ports.is_some() || order.local_ports.is_some();
+    let protocols: &[u8] = match order.proto {
+        Some(Proto::Tcp) => &[6],
+        Some(Proto::Udp) => &[17],
+        // In the others, what is looked at as a port is something else.
+        None if ports => &[6, 17],
+        None => &[],
+    };
+    conditions.extend(protocols.iter().copied().map(Condition::Protocol));
+    let action = match order.decision {
+        Decision::Allow => Action::Permit,
+        Decision::Block => Action::Block,
+    };
+    let ways: &[[GUID; 2]] = match order.inbound {
+        Some(false) => &[CONNECT],
+        Some(true) => &[ACCEPT],
+        None => &[CONNECT, ACCEPT],
+    };
+    for (version, layers) in [(4, 0), (6, 1)] {
+        let own = |list: &Option<Vec<Range>>, make: fn(IpAddr, IpAddr) -> Condition| {
+            all(list, |&(low, high)| {
+                (low.is_ipv4() == (version == 4)).then(|| make(low, high))
+            })
+        };
+        let remote = own(&order.remote, Condition::RemoteRange);
+        let local = own(&order.local, Condition::LocalRange);
+        let (Some(remote), Some(local)) = (remote, local) else {
+            continue;
+        };
+        let layers: Vec<_> = ways.iter().map(|way| way[layers]).collect();
+        let conditions = [conditions.clone(), remote, local].concat();
+        let filter = Filter {
+            name: order.name.clone().into(),
+            rank: Some(order.rank),
+            ..filter("", weight::CUSTOM, action, &conditions)
+        };
+        add(&layers, filter);
+    }
+}
+
+fn adapter(name: &str) -> Option<u64> {
+    let mut luid = NET_LUID_LH::default();
+    // SAFETY: both live during the call, and any number is a valid one.
+    unsafe {
+        let code = ConvertInterfaceAliasToLuid(&HSTRING::from(name), &mut luid);
+        code.is_ok().then_some(luid.Value)
+    }
 }
 
 fn windows_rule(rule: &Rule, add: &mut impl FnMut(&[GUID], Filter)) {
@@ -239,7 +346,7 @@ fn who(program: &Program) -> io::Result<Vec<Condition>> {
         Program::File(name) => vec![Condition::App(app_id(&system.join(name))?)],
         Program::Service(name) => vec![
             Condition::App(app_id(&system.join("svchost.exe"))?),
-            Condition::Service(service(name)?),
+            Condition::User(accounts(&[format!(r"NT SERVICE\{name}")])?),
         ],
     })
 }
@@ -261,9 +368,30 @@ pub fn app_id(path: &Path) -> io::Result<Vec<u8>> {
     }
 }
 
-/// A permission met only by the process where that service runs.
-fn service(name: &str) -> io::Result<Vec<u8>> {
-    let account = HSTRING::from(format!(r"NT SERVICE\{name}"));
+/// A permission met only by these accounts. A service has its own: `NT SERVICE\name`.
+pub fn accounts(names: &[String]) -> io::Result<Vec<u8>> {
+    let mut rule = String::from("O:SYG:SYD:");
+    for name in names {
+        rule += &format!("(A;;CC;;;{})", sid(name)?);
+    }
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
+    let mut len = 0;
+    // SAFETY: what Windows allocates is copied and given back.
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            &HSTRING::from(rule),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            Some(&mut len),
+        )?;
+        let bytes = std::slice::from_raw_parts(descriptor.0.cast::<u8>(), len as usize).to_vec();
+        LocalFree(Some(HLOCAL(descriptor.0)));
+        Ok(bytes)
+    }
+}
+
+fn sid(name: &str) -> io::Result<String> {
+    let account = HSTRING::from(name);
     let mut sid = [0_u8; 68];
     let mut domain = [0_u16; 256];
     let (mut sid_len, mut domain_len) = (sid.len() as u32, domain.len() as u32);
@@ -283,20 +411,9 @@ fn service(name: &str) -> io::Result<Vec<u8>> {
         )?;
         let mut text = PWSTR::null();
         ConvertSidToStringSidW(sid, &mut text)?;
-        let rule = format!("O:SYG:SYD:(A;;CC;;;{})", text.display());
+        let sid = text.display().to_string();
         LocalFree(Some(HLOCAL(text.0.cast())));
-
-        let mut descriptor = PSECURITY_DESCRIPTOR::default();
-        let mut len = 0;
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            &HSTRING::from(rule),
-            SDDL_REVISION_1,
-            &mut descriptor,
-            Some(&mut len),
-        )?;
-        let bytes = std::slice::from_raw_parts(descriptor.0.cast::<u8>(), len as usize).to_vec();
-        LocalFree(Some(HLOCAL(descriptor.0)));
-        Ok(bytes)
+        Ok(sid)
     }
 }
 
@@ -313,9 +430,12 @@ mod tests {
 
     use super::*;
 
-    fn names(rules: &Rules) -> BTreeSet<&'static str> {
+    fn names(rules: &Rules) -> BTreeSet<String> {
         let filters = all(rules, None).unwrap();
-        filters.iter().map(|filter| filter.name).collect()
+        filters
+            .iter()
+            .map(|filter| filter.name.to_string())
+            .collect()
     }
 
     #[test]
@@ -335,7 +455,7 @@ mod tests {
                         certificates lsass kms";
         assert_eq!(on.join(" "), expected);
         let names = names(&Rules::default());
-        assert!(on.iter().all(|id| names.contains(id)), "{names:?}");
+        assert!(on.iter().all(|id| names.contains(*id)), "{names:?}");
         assert!(!names.contains("smb") && !names.contains("rdp"));
     }
 
@@ -357,6 +477,85 @@ mod tests {
         let filters = all(&rules, None).unwrap();
         let allowed = filters.iter().filter(|filter| filter.name == "Allowed");
         assert_eq!(allowed.count(), 4, "inbound and outbound, IPv4 and IPv6");
+    }
+
+    fn order() -> Order {
+        Order {
+            rank: 3,
+            name: "Mine".into(),
+            decision: Decision::Block,
+            inbound: None,
+            proto: None,
+            programs: None,
+            remote: None,
+            remote_ports: None,
+            local: None,
+            local_ports: None,
+            adapters: None,
+            users: None,
+        }
+    }
+
+    fn mine(order: Order) -> Vec<Filter> {
+        let rules = Rules {
+            orders: vec![order],
+            ..Rules::default()
+        };
+        let mut filters = all(&rules, None).unwrap();
+        filters.retain(|filter| filter.weight == weight::CUSTOM);
+        filters
+    }
+
+    #[test]
+    fn an_own_rule_goes_to_its_layers_with_its_conditions() {
+        let range = |text| controller_engine::rule::range(text).unwrap();
+        let (four, six) = (range("10.0.0.0/8"), range("fe80::/10"));
+        let filters = mine(Order {
+            inbound: Some(false),
+            remote: Some(vec![four, six]),
+            remote_ports: Some(vec![(443, 443)]),
+            ..order()
+        });
+        let found: Vec<_> = filters
+            .iter()
+            .map(|filter| (filter.layer, filter.conditions.clone(), filter.rank))
+            .collect();
+        let expected = |layer, (low, high)| {
+            let conditions = vec![
+                Condition::RemotePort(443, 443),
+                Condition::Protocol(6),
+                Condition::Protocol(17),
+                Condition::RemoteRange(low, high),
+            ];
+            (layer, conditions, Some(3))
+        };
+        assert_eq!(
+            found,
+            [expected(CONNECT[0], four), expected(CONNECT[1], six)]
+        );
+        assert_eq!(mine(order()).len(), 4, "both ways, IPv4 and IPv6");
+        let four = mine(Order {
+            remote: Some(vec![four]),
+            ..order()
+        });
+        assert_eq!(four.len(), 2, "with no IPv6 address, nothing there");
+    }
+
+    /// Without its condition it would apply to everyone.
+    #[test]
+    fn an_own_rule_for_something_missing_is_not_put() {
+        let gone = |edit: &dyn Fn(&mut Order)| {
+            let mut order = order();
+            edit(&mut order);
+            mine(order).is_empty()
+        };
+        let texts = |text: &str| Some(vec![text.to_string()]);
+        assert!(gone(
+            &|order| order.programs = texts(r"C:\does\not\exist.exe")
+        ));
+        assert!(gone(&|order| order.adapters = texts("No such adapter")));
+        assert!(gone(&|order| order.users = texts("no such account")));
+        assert!(!gone(&|order| order.users = texts(r"NT SERVICE\Dnscache")));
     }
 
     #[test]

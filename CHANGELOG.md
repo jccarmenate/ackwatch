@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.10 — unreleased
+
+- **My rules**, in Firewall: block or allow by destination (address, range or site), port, protocol, local network or Internet, who starts the connection, adapter, Windows account and hours, for some programs or for all. They are looked at in order, and the first one that fits decides over everything else.
+- *Write a rule…*, in the menu of a connection, starts one with its program, its destination and its port.
+- A rule that is on but does nothing now, because what it names has not been seen or it is not its time, says so.
+
 ## 0.2.9 — 2026-12-24
 
 - **Packets**, a new tab: what goes in and out through an adapter, or from this computer to itself, each packet with its program. Choosing one shows what it says, field by field, and the bytes of each field. It needs [Npcap](https://npcap.com/#download), which is installed separately, but not administrator.

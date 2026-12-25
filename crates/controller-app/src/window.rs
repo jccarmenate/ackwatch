@@ -323,6 +323,10 @@ impl Window {
                 let order = FirewallCommand::Decide { path, decision };
                 self.message = decided(&mut *ask, order, done, &name, t);
             }
+            Some(Chosen::Rule(rule)) => {
+                self.go(View::Firewall);
+                self.firewall.write(rule);
+            }
             Some(Chosen::Pass { path, name }) => {
                 let minutes = firewall::HOUR;
                 let order = FirewallCommand::AllowFor { path, minutes };
@@ -1303,6 +1307,29 @@ mod tests {
         });
         menu(&mut harness, "chrome.exe 1,5", "Bloquear en el cortafuegos");
         harness.get_by_label("No se pudo cambiar el cortafuegos: no");
+    }
+
+    #[test]
+    fn a_connection_becomes_a_rule() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Conexiones 88");
+        menu(&mut harness, "chrome.exe example.com", "Crear una regla…");
+        harness.get_by_label("Nueva regla");
+        click(&mut harness, "Guardar");
+        let asked = harness.state().fake.asked.iter().rev();
+        let rules = asked.clone().find_map(|command| match command {
+            Command::Firewall(FirewallCommand::Rules { rules }) => Some(rules),
+            _ => None,
+        });
+        let rule = &rules.unwrap()[0];
+        assert_eq!(rule.name, "chrome.exe, example.com, TCP, puerto 443");
+        assert_eq!(rule.decision, Decision::Block);
+        // What stays inside the machine is not touched.
+        click(&mut harness, "Conexiones 88");
+        harness.get_by_label_contains("[::1]:53").click_secondary();
+        harness.run_steps(4);
+        harness.get_by_label("Copiar");
+        assert!(harness.query_by_label("Crear una regla…").is_none());
     }
 
     #[test]

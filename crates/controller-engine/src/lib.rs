@@ -10,6 +10,7 @@ mod names;
 pub mod packets;
 pub mod processes;
 pub mod replay;
+pub mod rule;
 mod runner;
 pub mod source;
 pub mod system;
@@ -126,6 +127,12 @@ impl Engine {
 
     /// The monitor counts and the firewall blocks: here is where they meet.
     fn quotas(&self, runner: &Runner) -> Event {
+        if let Some(guard) = &self.guard {
+            let rules = guard.rules();
+            if !rules.is_empty() {
+                guard.learn(runner.ask(|monitor, _| monitor.known(&rules)));
+            }
+        }
         let (over, watching, mut notice) = runner.ask(|monitor, _| monitor.quotas());
         if let Some(guard) = &self.guard {
             guard.limit(over);

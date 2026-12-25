@@ -321,12 +321,11 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 8 — Block and cut per application (2 weeks) → 0.8
 
-**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It does the "block an application" part and its panel; the rest of this list is still pending, and the installer will have to remove the filters when uninstalling.
+**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel; the rest of this list is still pending, and the installer will have to remove the filters when uninstalling.
 
 - The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
-- Block an application, a destination or a port by creating rules in Windows Firewall, grouped under the product's name so they can be listed and undone.
 - Close a specific connection (IPv4) and end a process, with confirmation.
-- Panel of rules created by Net Controller; undo with one click; when uninstalling, they are offered for deletion.
+- When uninstalling, the rules are offered for deletion.
 
 **Exit criterion:** every action is visible and reversible from the panel; after uninstalling no orphan rule remains; no destructive action runs without confirmation.
 

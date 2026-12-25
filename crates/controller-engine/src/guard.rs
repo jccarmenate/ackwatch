@@ -9,11 +9,13 @@ use std::{
 };
 
 use controller_protocol::{
-    ErrorCode, Event, FirewallCommand, FirewallProblem, FirewallStatus, Hours, Query, WindowsRule,
+    CustomRule, ErrorCode, Event, FirewallCommand, FirewallProblem, FirewallStatus, Query,
+    WindowsRule,
 };
 
 use crate::{
     firewall::{AppTable, Attempt, Firewall, Presence, Rules},
+    rule::{self, Known},
     runner::{Clock, lock},
     system::{Wall, WallTools},
     view,
@@ -113,6 +115,17 @@ impl Guard {
         shared.working() && shared.firewall.over.contains(&name.to_lowercase())
     }
 
+    /// The user's own rules that are on.
+    pub fn rules(&self) -> Vec<CustomRule> {
+        let rules = &lock(&self.shared).firewall.rules.custom;
+        rules.iter().filter(|rule| rule.on).cloned().collect()
+    }
+
+    /// What they name has been seen.
+    pub fn learn(&self, new: Known) {
+        lock(&self.shared).update(|firewall| firewall.known.learn(new));
+    }
+
     pub fn command(&self, command: FirewallCommand) -> Event {
         lock(&self.shared).command(command, self.clock.now_ms())
     }
@@ -141,6 +154,8 @@ impl Shared {
                     on: rules.windows.get(id).copied().unwrap_or(on),
                 })
                 .collect(),
+            rules: rules.custom.clone(),
+            idle: self.firewall.idle(),
             waiting: self.firewall.waiting(),
             notice: self.firewall.notice(),
             problem: self.problem,
@@ -172,9 +187,7 @@ impl Shared {
                 done.map(|()| self.firewall.later(&path, now_ms))
             }
             FirewallCommand::Hours { name, hours } => {
-                let valid =
-                    |hours: Hours| hours.days.contains(&true) && hours.from.max(hours.to) < 24 * 60;
-                if !hours.is_none_or(valid) {
+                if !hours.is_none_or(|hours| hours.valid()) {
                     return refuse(ErrorCode::BadRequest, "those hours cannot be kept".into());
                 }
                 let done = self.change(|firewall| firewall.rules.set_hours(&name, hours));
@@ -197,11 +210,34 @@ impl Shared {
                     firewall.rules.windows.insert(id, on);
                 })
             }
+            FirewallCommand::Rules { rules } => {
+                if let Some(wrong) = self.wrong(&rules) {
+                    return refuse(ErrorCode::BadRequest, wrong);
+                }
+                self.change(|firewall| firewall.rules.custom = rules)
+            }
         };
         match done {
             Ok(()) => self.status(),
             Err(error) => refuse(ErrorCode::Io, error.to_string()),
         }
+    }
+
+    /// If it is an account that Windows does not know, just its name.
+    fn wrong(&self, rules: &[CustomRule]) -> Option<String> {
+        // One deleted later must not keep the other rules from being changed.
+        let kept = self.firewall.rules.custom.iter();
+        let kept: Vec<_> = kept.flat_map(|rule| &rule.users).collect();
+        rules.iter().find_map(|rule| {
+            if let Err(wrong) = rule::check(rule) {
+                return Some(format!("{}: {wrong:?}", rule.name));
+            }
+            let unknown = rule
+                .users
+                .iter()
+                .find(|user| !kept.contains(user) && !self.wall.account(user))?;
+            Some(unknown.clone())
+        })
     }
 
     fn switch(&mut self, on: bool) -> io::Result<()> {
@@ -245,6 +281,17 @@ impl Shared {
         }
     }
 
+    /// Something the user's rules depend on: only if they change is anything put in place.
+    fn update(&mut self, edit: impl FnOnce(&mut Firewall)) {
+        let (known, moment) = (self.firewall.known.clone(), self.firewall.moment);
+        let before = self.firewall.orders();
+        edit(&mut self.firewall);
+        if self.firewall.orders() != before && self.working() && self.put().is_err() {
+            (self.firewall.known, self.firewall.moment) = (known, moment);
+            self.problem = Some(FirewallProblem::Filters);
+        }
+    }
+
     /// What depends on the time: ends the permissions that are over, and opens and closes.
     fn turn(&mut self, now_ms: u64) {
         let ended = |firewall: &mut Firewall| {
@@ -253,8 +300,10 @@ impl Shared {
         if self.wall.available() && self.change(ended).is_err() {
             self.problem = Some(FirewallProblem::Filters);
         }
-        let shut = self.firewall.rules.shut(self.wall.moment());
+        let moment = self.wall.moment();
+        let shut = self.firewall.rules.shut(moment);
         self.hold(|firewall| &mut firewall.shut, shut);
+        self.update(|firewall| firewall.moment = moment);
     }
 
     fn put(&mut self) -> io::Result<()> {
@@ -347,6 +396,13 @@ fn autostart(shared: &Mutex<Shared>, tools: &WallTools, on: bool) {
 /// The signature takes time: it is checked without the lock.
 fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: Clock) {
     let path = attempt.path.clone();
+    {
+        let mut shared = lock(shared);
+        let rules = &shared.firewall.rules.custom;
+        let paths = std::iter::once(&*path);
+        let known = rule::known(rules, paths, std::iter::empty(), std::iter::empty());
+        shared.update(|firewall| firewall.known.learn(known));
+    }
     if !lock(shared).firewall.attempt(attempt, clock.now_ms()) {
         return;
     }

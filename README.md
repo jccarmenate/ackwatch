@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other.
 
-**Status:** version 0.2.9, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
+**Status:** version 0.2.10, being tested, for personal use only. It shows who is using the network and what goes through it and, if turned on, decides who may use it. What is left is in the [action plan](docs/action-plan.md).
 
 ## What it does
 
@@ -12,7 +12,7 @@ It shows live which programs use the network: speed and bytes per process, conne
 - **Closing** the main window leaves the overlay and the icon running. With the overlay hidden, the program ends, unless the firewall is on or there are quotas to count: then it stays in the icon so it can notify.
 - **Processes** puts first what used the network the most in the last minute. The buttons above show all of them, or the tree of who started whom.
 - **Connections** starts with those to the Internet; the buttons above show the local network, this computer or all.
-- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and block in the firewall if it is on.
+- **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and, if the firewall is on, block it or write a rule for a connection.
 - **Packets** captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. It needs [Npcap](https://npcap.com/#download), not administrator. Choose where to listen and press *Capture*; the list follows the new ones until you choose one. Below, what it says field by field; pressing a field marks its bytes. The search also looks at what each packet says: `dns example`, `chrome 443`.
 - **What is captured** stays in memory, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it. **Save…** writes all of them to a file that Wireshark opens, with each program as a comment: it includes the contents, so be careful who you give it to.
 - **Domains**: as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
@@ -33,6 +33,8 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 - The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
 - **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries.
 - **Hours…** blocks a program from one time to another on the chosen days, even if it is allowed, and also cuts what it is downloading. They may end the next day: the day is the one when they start. They go by file name, so they hold for every version, and *Forget* does not remove them.
+- **My rules** go beyond one program: which programs (`chrome.exe`, `C:\Games\*`), to where (`10.0.0.0/8`, `example.com`), through which ports or adapter, from which account and at what time. What is left empty does not count. They are looked at in order, and the first one that fits decides over the decision, the hour, the quota and the hours. Only the Windows telemetry block and the connections inside the machine are out of their reach.
+- **A site in a rule** is known by the addresses this computer has already asked for. The first connection may slip through before the rule reaches it, other sites at the same address are affected too, and a browser that resolves names on its own (DNS over HTTPS) hides them. Net Controller has to be open to learn new ones and to follow the hours of a rule.
 - Both are checked every minute and only while Net Controller is open: with it closed, whatever was in place stays.
 - Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed.
 - It also blocks with Net Controller closed and while Windows starts. When turned on, Net Controller copies itself to `Program Files\Net Controller` and opens by itself, hidden, when an administrator signs in.

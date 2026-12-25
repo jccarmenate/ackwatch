@@ -56,6 +56,16 @@ As administrator, with the firewall on:
 - [ ] Give `curl.exe`, already allowed, hours that start in two minutes, and leave a long download running: it stops, and Firewall says *Blocked by its hours*. Remove the hours: it connects again.
 - [ ] In Usage, *Do not count* the VPN: its figures go, the on-screen speed never names it, and after closing and opening it is still not counted.
 
+## My rules
+
+As administrator, with the firewall on and `curl.exe` allowed:
+
+- [ ] Block `curl.exe` to `example.com`: after asking for it once, `curl.exe https://example.com` does not connect and `https://www.rust-lang.org` does.
+- [ ] Above it, a rule that allows port 443: it connects. Swap them: it does not.
+- [ ] *Write a rule…* on a connection of the browser: the dialog has its program, destination and port. Save it: that site stops loading.
+- [ ] A rule through an adapter that does not exist, or outside its hours, says that it does nothing now.
+- [ ] Close Net Controller completely and open it: the rules are there, in the same order.
+
 ## Data
 
 - [ ] Download a file of known size with `curl.exe`: the bytes received match, within 1%.

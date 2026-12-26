@@ -5,9 +5,9 @@ use controller_protocol::{
     FirewallCommand, FirewallStatus, Level, Month, PortUse, Query, Reach, TopProcess, View,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Checkbox, Color32, Frame, Key, Label, Layout, Margin, Modifiers,
-    Panel, Popup, PopupCloseBehavior, Response, RichText, Role, Sense, Stroke, StrokeKind,
-    TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
+    Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Key, Label, Layout, Margin,
+    Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, Sense, Stroke,
+    StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -777,31 +777,100 @@ impl Window {
         else {
             return None;
         };
-        let quiet = palette(ui).quiet;
-        ui.colored_label(quiet, t.places);
-        ui.label(match month {
-            Some(month) => t.places_month.replace("{month}", &month_name(*month, t)),
-            None => t.places_none.into(),
-        });
+        ui.label(t.places);
+        let told = match (problem, month) {
+            (Some(why), _) => t.places_problem.replace("{why}", why),
+            (None, Some(month)) => t.places_month.replace("{month}", &month_name(*month, t)),
+            (None, None) => t.places_none.into(),
+        };
+        aside(ui, told);
         let text = match (downloading, month) {
             (true, _) => t.places_busy,
             (false, None) => t.places_get,
             (false, Some(_)) => t.places_update,
         };
-        if let Some(why) = problem {
-            ui.label(t.places_problem.replace("{why}", why));
-        }
-        let edge = Stroke::new(1.0, palette(ui).line);
-        let get = Button::new(text).stroke(edge).frame_when_inactive(true);
-        let get = ui.add_enabled(!downloading, get);
-        if get.on_hover_text(t.places_help).clicked() {
+        let row = ui.horizontal(|ui| {
+            let get = ui.add_enabled(!downloading, Button::new(text));
+            let credit = RichText::new("IP Geolocation by DB-IP").underline();
+            let at_the_end = Layout::right_to_left(Align::Center);
+            let credit = ui.with_layout(at_the_end, |ui| ui.link(credit)).inner;
+            (get.on_hover_text(t.places_help).clicked(), credit.clicked())
+        });
+        let (get, credit) = row.inner;
+        if get {
             ask(Command::UpdatePlaces);
             self.fetching = true;
             self.places = Poll::new(PLACES_EVERY); // what it knew is no longer so
         }
-        let credit = ui.link(RichText::new("IP Geolocation by DB-IP").underline());
-        let site = || Action::Site("https://db-ip.com".into());
-        credit.clicked().then(site)
+        credit.then(|| Action::Site("https://db-ip.com".into()))
+    }
+
+    /// What the settings button opens.
+    fn preferences(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
+        let t = settings.lang.t();
+        let quiet = palette(ui).quiet;
+        let mut action = None;
+        ui.set_width(340.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
+        let choices = Grid::new("choices").num_columns(2).spacing([16.0, 4.0]);
+        choices.show(ui, |ui| {
+            ui.colored_label(quiet, t.theme);
+            ui.horizontal(|ui| {
+                for (theme, name) in [
+                    (ThemePreference::System, t.theme_system),
+                    (ThemePreference::Light, t.theme_light),
+                    (ThemePreference::Dark, t.theme_dark),
+                ] {
+                    ui.selectable_value(&mut settings.theme, theme, name);
+                }
+            });
+            ui.end_row();
+            ui.colored_label(quiet, t.language);
+            ui.horizontal(|ui| {
+                for (lang, name) in [(Lang::Es, "Español"), (Lang::En, "English")] {
+                    ui.selectable_value(&mut settings.lang, lang, name);
+                }
+            });
+            ui.end_row();
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut settings.overlay, t.overlay)
+                .on_hover_text(t.overlay_help);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let edit = ui.button(t.overlay_edit_short);
+                edit.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.overlay_edit));
+                if edit.clicked() {
+                    settings.overlay = true; // to see what is being done
+                    self.editing = true;
+                    ui.close();
+                }
+            });
+        });
+        let mut on = self.service != Service::Off;
+        let able = self.elevated && self.service != Service::Moving;
+        let keep = ui.add_enabled(able, Checkbox::new(&mut on, t.service_keep));
+        if keep.changed() {
+            action = Some(Action::Service(on));
+        }
+        // Below its text, not below its box.
+        let spacing = ui.spacing();
+        let left = (spacing.icon_width + spacing.icon_spacing) as i8;
+        let below = Frame::new().inner_margin(Margin {
+            left,
+            ..Margin::ZERO
+        });
+        below.show(ui, |ui| {
+            aside(ui, t.service_help);
+            if !self.elevated {
+                aside(ui, t.history_admin);
+                if ui.link(RichText::new(t.relaunch).underline()).clicked() {
+                    action = Some(Action::Elevate);
+                }
+            }
+        });
+        ui.separator();
+        self.lists(ui, ask, t).or(action)
     }
 
     fn bar(
@@ -858,27 +927,11 @@ impl Window {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let button = ui.button(t.settings);
-            Popup::menu(&button)
+            // Not as a menu: its style hides the boxes that are not ticked.
+            Popup::from_toggle_button_response(&button)
+                .frame(Frame::popup(ui.style()).inner_margin(12))
                 .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    if preferences(ui, settings) {
-                        settings.overlay = true; // to see what is being done
-                        self.editing = true;
-                        ui.close();
-                    }
-                    ui.separator();
-                    let mut on = self.service != Service::Off;
-                    let able = self.elevated && self.service != Service::Moving;
-                    let keep = ui.add_enabled(able, Checkbox::new(&mut on, t.service_keep));
-                    let keep = keep.on_hover_text(t.service_help);
-                    if keep.on_disabled_hover_text(t.history_admin).changed() {
-                        action = Some(Action::Service(on));
-                    }
-                    ui.separator();
-                    if let Some(wanted) = self.lists(ui, ask, t) {
-                        action = Some(wanted);
-                    }
-                });
+                .show(|ui| action = self.preferences(ui, ask, settings));
         });
         action
     }
@@ -1061,30 +1114,10 @@ fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) -> Opt
     None
 }
 
-/// What the settings button opens. Whether the overlay is to be edited.
-fn preferences(ui: &mut Ui, settings: &mut Settings) -> bool {
-    let t = settings.lang.t();
-    let quiet = palette(ui).quiet;
-    ui.set_min_width(220.0);
-    ui.colored_label(quiet, t.theme);
-    for (theme, name) in [
-        (ThemePreference::System, t.theme_system),
-        (ThemePreference::Light, t.theme_light),
-        (ThemePreference::Dark, t.theme_dark),
-    ] {
-        ui.radio_value(&mut settings.theme, theme, name);
-    }
-    ui.separator();
-    ui.colored_label(quiet, t.language);
-    for (lang, name) in [(Lang::Es, "Español"), (Lang::En, "English")] {
-        ui.radio_value(&mut settings.lang, lang, name);
-    }
-    ui.separator();
-    ui.checkbox(&mut settings.overlay, t.overlay)
-        .on_hover_text(t.overlay_help);
-    let edge = Stroke::new(1.0, palette(ui).line);
-    let edit = Button::new(t.overlay_edit).stroke(edge);
-    ui.add(edit.frame_when_inactive(true)).clicked()
+/// What explains another text.
+fn aside(ui: &mut Ui, text: impl Into<String>) {
+    let text = RichText::new(text).color(palette(ui).quiet);
+    ui.add(Label::new(text).wrap());
 }
 
 fn placed(places: Option<&Event>) -> bool {
@@ -2166,6 +2199,52 @@ mod tests {
         click(&mut harness, "Oscuro");
         assert_eq!(harness.state().settings.theme, ThemePreference::Dark);
         assert!(harness.ctx.global_style().visuals.dark_mode);
+    }
+
+    #[test]
+    fn the_settings_say_what_they_do_and_fit() {
+        for lang in [Lang::Es, Lang::En] {
+            let t = lang.t();
+            let missing = Event::Places {
+                month: None,
+                downloading: false,
+                problem: None,
+            };
+            let mut harness = stage(Fake {
+                answers: vec![missing],
+                ..Fake::default()
+            });
+            harness.state_mut().settings.lang = lang;
+            narrow(&mut harness);
+            click(&mut harness, t.settings);
+            let at = |harness: &Harness<Stage>, label: &str| {
+                let rect = harness.get_by_label(label).rect();
+                let window = eframe::egui::Rect::from_min_size(pos2(0.0, 0.0), MIN_SIZE.into());
+                assert!(window.contains_rect(rect), "{label} {rect}");
+                rect
+            };
+            // Each choice in a row, and what goes together, side by side.
+            for row in [
+                [t.theme, t.theme_system, t.theme_dark],
+                [t.language, "Español", "English"],
+                [t.overlay, t.overlay, t.overlay_edit],
+                [t.places_get, t.places_get, "IP Geolocation by DB-IP"],
+            ] {
+                let [first, next, last] = row.map(|label| at(&harness, label));
+                assert!(first.left() <= next.left() && next.right() <= last.right());
+                let off = (first.center().y - last.center().y).abs();
+                assert!(off < 3.0, "{row:?} {off}");
+            }
+            // It installs something: that is said without having to look for it.
+            at(&harness, t.service_help);
+            assert!(harness.query_by_label(t.history_admin).is_none());
+            // And why it cannot be changed, with the way out.
+            harness.state_mut().window.elevated = false;
+            harness.run_steps(4);
+            at(&harness, t.history_admin);
+            click(&mut harness, t.relaunch);
+            assert_eq!(harness.state().actions, [Action::Elevate]);
+        }
     }
 
     #[test]

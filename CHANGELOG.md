@@ -2,6 +2,11 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.19 — unreleased
+
+- **Settings is easier to read**: the theme and the language take a row each, what is not ticked has a visible box, and *Edit…* is next to the on-screen speed.
+- It says without having to look for it that counting with the window closed installs a Windows service and, when it cannot be changed, why, with *Restart as administrator* below.
+
 ## 0.2.18 — 2026-12-25
 
 - The lines between the parts of the window no longer let what is behind it show through.

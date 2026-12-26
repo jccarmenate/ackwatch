@@ -572,8 +572,8 @@ texts! {
         "Seguir contando con la ventana cerrada",
         "Keep counting with the window closed";
     service_help:
-        "Instala un servicio de Windows que cuenta, guarda el historial y mantiene las cuotas desde que se enciende el equipo, sin ninguna ventana abierta. Se quita aquí mismo.",
-        "Installs a Windows service that counts, keeps the history and applies the quotas from the moment the computer starts, with no window open. It is removed from here.";
+        "Instala un servicio de Windows que cuenta, guarda el historial y mantiene las cuotas desde que se enciende el equipo.",
+        "Installs a Windows service that counts, keeps the history and applies the quotas from the moment the computer starts.";
     service_on:
         "Servicio activo",
         "Service on";
@@ -613,6 +613,9 @@ texts! {
     overlay_edit:
         "Editar la velocidad en pantalla…",
         "Edit the on-screen speed…";
+    overlay_edit_short:
+        "Editar…",
+        "Edit…";
     overlay_shows:
         "Qué muestra",
         "What it shows";

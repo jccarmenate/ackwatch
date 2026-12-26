@@ -46,7 +46,7 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 
 A small window, always on top, with the total speed and the application using the most. Clicks go through it.
 
-*Edit the on-screen speed…*, in Settings and in the icon by the clock, chooses what it shows, its size, its background and how opaque it is, and its place: a corner, or wherever you drag it while that is open, also on another screen. If that screen is unplugged, it goes back to its corner. It is hidden from the icon or from Settings.
+*Edit…*, next to it in Settings, or *Edit the on-screen speed…*, in the icon by the clock, chooses what it shows, its size, its background and how opaque it is, and its place: a corner, or wherever you drag it while that is open, also on another screen. If that screen is unplugged, it goes back to its corner. It is hidden from the icon or from Settings.
 
 It is not visible over games in exclusive full screen.
 

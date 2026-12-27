@@ -118,7 +118,9 @@ impl Monitor {
                     .flows
                     .traffic(proto, local, remote, owner, received, bytes, now_ms);
                 self.tunnel_seen |= scope == Scope::Tunnel;
-                if let Some(owner) = owner {
+                // It is already in the account of whoever sent it into the tunnel.
+                let again = self.tunnel_seen && scope == Scope::Carrier;
+                if let Some(owner) = owner.filter(|_| !again) {
                     self.processes.traffic(owner, scope, received, bytes);
                 }
             }
@@ -390,6 +392,9 @@ impl Monitor {
                 continue;
             }
             let new = flow.noted.replace(now).is_none();
+            if self.tunnel_seen && flow.scope == Scope::Carrier {
+                continue;
+            }
             let owner = flow.owner.and_then(|owner| self.processes.get(owner));
             let name = owner.map(Process::full_name).unwrap_or_default();
             if self.usage.no_history || self.usage.ignored.contains(&name) {

@@ -94,7 +94,7 @@ As administrator. It is turned on in *Settings*.
 
 - [ ] Download a file of known size with `curl.exe`: the bytes received match, within 1%.
 - [ ] A browser's connections match those of `netstat -ano`.
-- [ ] Connect the VPN: "VPN on" appears and the total is not doubled. Disconnect it: it disappears.
+- [ ] Connect the VPN: "VPN on" appears, the total is not doubled, and during a download the VPN's process does not add it again; its connection says *Carries the VPN*. Disconnect it: it disappears.
 - [ ] Suspend the machine for a few minutes and resume: the chart shows a gap, not a spike.
 - [ ] An IPv6 connection shows its RTT.
 

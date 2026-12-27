@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.19, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.20, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -65,7 +65,7 @@ Nothing leaves the machine unless you ask for it: downloading the list of countr
 
 ## Known limits
 
-- With a VPN on, traffic appears in each program and again in the tunnel's process. The total does not count it twice.
+- With a VPN on, what goes through it is counted in each program and not again in the VPN's. A VPN whose connection is not recognized, such as WireGuard's own program, may still show it twice.
 - Encrypted contents are not decrypted.
 - The on-screen speed is not visible over games in exclusive full screen.
 

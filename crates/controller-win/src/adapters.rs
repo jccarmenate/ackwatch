@@ -13,13 +13,14 @@ use windows::Win32::{
         IpHelper::{
             FreeMibTable, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
             GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, GetBestInterfaceEx, GetIfTable2,
-            IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
+            GetIpForwardTable2, IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
+            MIB_IPFORWARD_ROW2,
         },
         Ndis::IfOperStatusUp,
     },
     Networking::WinSock::{
-        AF_INET, AF_INET6, AF_UNSPEC, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0, SOCKADDR_IN,
-        SOCKADDR_IN6, SOCKET_ADDRESS,
+        AF_INET, AF_INET6, AF_UNSPEC, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0, MIB_IPPROTO_ICMP,
+        SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_INET, SOCKET_ADDRESS,
     },
 };
 
@@ -75,6 +76,7 @@ pub fn counters() -> io::Result<Counters> {
 /// SAFETY: `next` is null or the start of a list written by `GetAdaptersAddresses`.
 unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
     let way_out = way_out();
+    let routes = host_routes().unwrap_or_default();
     let mut adapters = Vec::new();
     while let Some(adapter) = unsafe { next.as_ref() } {
         next = adapter.Next;
@@ -107,6 +109,12 @@ unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
             gateways: ips!(adapter.FirstGatewayAddress),
             dns,
             tunnel: is_tunnel(adapter.IfType, &description),
+            // SAFETY: Windows fills in the whole union.
+            host_routes: routes
+                .iter()
+                .filter(|(luid, _)| *luid == unsafe { adapter.Luid.Value })
+                .map(|(_, address)| *address)
+                .collect(),
             default_route: way_out.is_some_and(|way| way == index || way == adapter.Ipv6IfIndex),
             description,
         });
@@ -128,6 +136,41 @@ unsafe fn ip(address: &SOCKET_ADDRESS) -> Option<IpAddr> {
         }
         _ => None,
     }
+}
+
+/// The routes to a single address that go through a gateway, with the adapter of each one.
+fn host_routes() -> io::Result<Vec<(u64, IpAddr)>> {
+    let mut table = std::ptr::null_mut();
+    // SAFETY: Windows allocates the table and leaves it in `table`.
+    unsafe { GetIpForwardTable2(AF_UNSPEC, &mut table) }.ok()?;
+    // SAFETY: `Table` has `NumEntries` rows until the table is freed.
+    let routes = unsafe {
+        let count = (*table).NumEntries as usize;
+        let first = (&raw const (*table).Table).cast::<MIB_IPFORWARD_ROW2>();
+        let rows = std::slice::from_raw_parts(first, count).iter();
+        rows.filter_map(|row| {
+            let to = inet(&row.DestinationPrefix.Prefix)?;
+            let whole = if to.is_ipv4() { 32 } else { 128 };
+            // Those of the router's advice are not put there by a VPN.
+            let set = row.Protocol != MIB_IPPROTO_ICMP
+                && inet(&row.NextHop).is_some_and(|hop| !hop.is_unspecified());
+            let alone = row.DestinationPrefix.PrefixLength == whole;
+            (alone && set).then_some((row.InterfaceLuid.Value, to))
+        })
+        .collect()
+    };
+    // SAFETY: it is the one Windows allocated and it is no longer used.
+    unsafe { FreeMibTable(table.cast()) };
+    Ok(routes)
+}
+
+fn inet(address: &SOCKADDR_INET) -> Option<IpAddr> {
+    let address = SOCKET_ADDRESS {
+        lpSockaddr: (&raw const *address).cast_mut().cast(),
+        iSockaddrLength: size_of::<SOCKADDR_INET>() as i32,
+    };
+    // SAFETY: it is alive and as large as either family needs.
+    unsafe { ip(&address) }
 }
 
 /// The adapter through which one reaches an address on the Internet. It only looks at the routes:

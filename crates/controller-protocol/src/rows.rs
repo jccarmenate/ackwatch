@@ -283,6 +283,8 @@ pub enum Reach {
 pub enum Scope {
     Network,
     Tunnel,
+    /// The VPN's own connection: what goes through the tunnel, again.
+    Carrier,
     Loopback,
 }
 

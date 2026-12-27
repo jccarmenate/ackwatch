@@ -526,6 +526,12 @@ texts! {
     scope_tunnel_help:
         "Pasa por el túnel de la VPN",
         "Goes through the VPN tunnel";
+    scope_carrier:
+        "Lleva la VPN",
+        "Carries the VPN";
+    scope_carrier_help:
+        "Es la conexión de la propia VPN: por ella sale, cifrado, lo que los demás programas mandan por el túnel",
+        "The VPN's own connection: what the other programs send through the tunnel leaves by it, encrypted";
     scope_loopback:
         "Local",
         "Local";
@@ -548,8 +554,8 @@ texts! {
         "VPN activa",
         "VPN on";
     vpn_help:
-        "Cada dato pasa dos veces: por su programa y por el túnel. El total de red lo cuenta una sola vez.",
-        "Data passes twice: through its program and through the tunnel. The network total counts it once.";
+        "Cada dato pasa dos veces: por su programa y por la VPN. Se cuenta en su programa y no otra vez en la VPN.",
+        "Data passes twice: through its program and through the VPN. It is counted in its program and not again in the VPN.";
     lost_events:
         "{count} eventos perdidos",
         "{count} events lost";
@@ -1028,8 +1034,8 @@ texts! {
         "Volver a contar",
         "Count it again";
     ignore_help:
-        "Para una VPN: lo que gastan los demás pasa por ella y saldría dos veces. Tampoco saldrá como la que más consume.",
-        "For a VPN: what the others use goes through it and would show twice. It will not show as the top one either.";
+        "Para una VPN que salga con lo que gastan los demás. Tampoco saldrá como la que más consume.",
+        "For a VPN that shows what the others use as its own. It will not show as the top one either.";
     ignored:
         "no se cuenta",
         "not counted";

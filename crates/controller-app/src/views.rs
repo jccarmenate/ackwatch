@@ -467,7 +467,8 @@ fn place(place: Option<&Place>, lang: Lang) -> [Cell; 2] {
 fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
     let t = lang.t();
     let (mark, help) = match row.scope {
-        Scope::Network => (None, None),
+        // That of the VPN goes with its program, which is always in view.
+        Scope::Network | Scope::Carrier => (None, None),
         Scope::Tunnel => (Some(t.scope_tunnel), Some(t.scope_tunnel_help)),
         Scope::Loopback => (Some(t.scope_loopback), Some(t.scope_loopback_help)),
     };
@@ -502,8 +503,13 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         None => address.into(),
     };
     let state = row.tcp_state.map(|state| tcp_state(state, t));
+    let carrier = row.scope == Scope::Carrier;
     let cells = vec![
-        program(row.process_name.as_deref(), &row.services, &row.path),
+        Cell {
+            mark: carrier.then_some(t.scope_carrier),
+            help: carrier.then_some(t.scope_carrier_help),
+            ..program(row.process_name.as_deref(), &row.services, &row.path)
+        },
         remote,
         state.unwrap_or(UNKNOWN.into()),
         country,

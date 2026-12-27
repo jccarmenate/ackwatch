@@ -168,6 +168,9 @@ pub struct Adapter {
     pub gateways: Vec<IpAddr>,
     pub dns: Vec<IpAddr>,
     pub tunnel: bool,
+    /// The addresses with a way out of their own through it: a VPN gives one to its server, so
+    /// that what it sends there does not go into the tunnel again.
+    pub host_routes: Vec<IpAddr>,
     /// What goes to the Internet leaves through it.
     pub default_route: bool,
 }

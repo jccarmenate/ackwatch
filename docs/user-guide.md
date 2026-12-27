@@ -91,7 +91,7 @@ What each application has used today and in the last 30 days, also with its proc
 - **Quota…**, with an application chosen or with a right click on it: on reaching so many MB or GB, received plus sent, today or in the last 30 days, it tells you once. If you ask for it and the firewall is on, it also blocks the program until there is room again, whatever you had decided about it, which does not change.
 - **When quotas count:** while Net Controller is open as administrator, or always with the service. With the service, a block works with the window closed, but the notice needs it open as administrator. Without it, a block that is in place stays if Net Controller is closed, and is lifted when it opens again.
 - **Windows services** only tell: they share a program and cannot be blocked one by one.
-- **Do not count** is for a VPN, since what the others use goes through it and would show twice. It stays in the list without figures, its quota does nothing and the on-screen speed does not name it as the one using the most. *Count it again* brings back what it had used before; what it used meanwhile is never known.
+- **Do not count** is for a VPN that shows what the others use as its own: one that is not recognized, or what was counted before 0.2.20. It stays in the list without figures, its quota does nothing and the on-screen speed does not name it as the one using the most. *Count it again* brings back what it had used before; what it used meanwhile is never known.
 
 ## History
 
@@ -178,7 +178,7 @@ If the power goes out, or the service is killed, up to 5 minutes of history and 
 
 ## Known limits
 
-- **With a VPN on**, traffic appears in each program and again in the tunnel's process. The total does not count it twice: it comes from the physical adapters, headers included, so it does not match the sum of the programs to the byte. In Packets, the VPN's adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
+- **With a VPN on**, what goes through it is counted in each program and not again in the VPN's, whose connection is marked *Carries the VPN*. The connection is recognized because the VPN gives its server a route of its own in Windows; one that does not, such as WireGuard's own program, may still show it twice: use *Do not count*. When the VPN has just connected it may take 5 seconds to notice. The total comes from the physical adapters, with headers and encryption, so it is somewhat more than the sum of the programs. In Packets, the VPN's adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
 - **Ports** does not say whether the Windows firewall blocks each one.
 - **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood: that is what Wireshark is for.
 - **The program is not signed and has no installer yet.** Windows may warn when opening it.

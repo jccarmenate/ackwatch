@@ -232,7 +232,7 @@ After the spikes, the real skeleton:
 
 From Phase 0:
 
-- **Do not count the VPN twice.** Traffic appears in each program and again in the tunnel's process. Tunnels must be recognized and left out of the total.
+- **Do not count the VPN twice.** Traffic appears in each program and again in the tunnel's process. Tunnels must be recognized and left out of the total. Since 0.2.20 the VPN's own connection is not added to its process either.
 - **Record process starts** from the beginning: 2 of 30 short-lived processes had already ended when their name was requested.
 - **Keep loopback** (127.0.0.1) apart from network usage.
 - **Without administrator**, the connection table gives processes, connections and ports, but no bytes. The app opens all the same and offers to elevate.

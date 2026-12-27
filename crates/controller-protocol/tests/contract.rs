@@ -32,8 +32,8 @@ fn unknown_command_is_rejected() {
 #[test]
 fn hello_serializes_exactly() {
     assert_eq!(
-        serde_json::to_string(&Command::Hello { protocol: 15 }).unwrap(),
-        r#"{"cmd":"hello","protocol":15}"#
+        serde_json::to_string(&Command::Hello { protocol: 16 }).unwrap(),
+        r#"{"cmd":"hello","protocol":16}"#
     );
 }
 

@@ -369,3 +369,17 @@ fn list_separator_is_the_one_in_the_control_panel() {
     let expected = out.trim().chars().last().unwrap();
     assert_eq!(controller_win::list_separator(), expected, "{out}");
 }
+
+#[test]
+fn only_addresses_of_others_have_a_route_of_their_own() {
+    let adapters = adapters::adapters().unwrap();
+    let mine: Vec<_> = adapters.iter().flat_map(|one| &one.addresses).collect();
+    for adapter in &adapters {
+        println!(
+            "{} (tunnel: {}): {:?}",
+            adapter.name, adapter.tunnel, adapter.host_routes
+        );
+        let routes = &adapter.host_routes;
+        assert!(routes.iter().all(|to| !mine.contains(&to)));
+    }
+}

@@ -28,6 +28,8 @@ const BASIC: Coverage = Coverage {
 const WIFI: &str = "192.168.1.10:50000";
 const VPN: &str = "10.8.0.2:50000";
 const WEB: &str = "93.184.216.34:443";
+/// The VPN's.
+const SERVER: &str = "203.0.113.9:443";
 
 fn addr(text: &str) -> SocketAddr {
     text.parse().unwrap()
@@ -61,11 +63,18 @@ fn monitor_with(coverage: Coverage) -> Monitor {
         info(10, "chrome.exe", 1),
         info(20, "lightway.exe", 4),
     ];
-    monitor.set_adapters(&[Adapter {
-        addresses: vec![addr(VPN).ip()],
-        tunnel: true,
-        ..Adapter::default()
-    }]);
+    monitor.set_adapters(&[
+        Adapter {
+            addresses: vec![addr(VPN).ip()],
+            tunnel: true,
+            ..Adapter::default()
+        },
+        Adapter {
+            addresses: vec![addr(WIFI).ip()],
+            host_routes: vec![addr(SERVER).ip()],
+            ..Adapter::default()
+        },
+    ]);
     monitor.set_processes(processes, 1_000);
     monitor.set_sockets(&[], 1_000);
     monitor.tick(1_000);
@@ -214,6 +223,59 @@ fn the_vpn_itself_is_never_the_top_application() {
     monitor.apply(traffic(20, WIFI, "203.0.113.1:1194", 50), 3_500);
     monitor.tick(4_000);
     assert_eq!(top(&monitor), None);
+}
+
+#[test]
+fn what_goes_through_the_vpn_is_counted_once() {
+    let mut monitor = monitor_with(FULL);
+    monitor.count_usage(100);
+    monitor.apply(traffic(10, VPN, WEB, 1_000), 1_500);
+    monitor.apply(traffic(20, WIFI, SERVER, 1_050), 1_500);
+    // What the VPN's program does on its own is its own, and so is what avoids the tunnel.
+    monitor.apply(traffic(20, WIFI, WEB, 30), 1_500);
+    monitor.apply(traffic(1, WIFI, WEB, 7), 1_500);
+    monitor.count_usage(100);
+    monitor.note_history(15, 1_500, true);
+    monitor.tick(2_000);
+
+    let used = |rows: Vec<ProcessRow>| {
+        let used = rows.into_iter().filter(|row| row.down_bytes != Some(0));
+        let used = used.map(|row| (row.key.pid, row.down_bytes.unwrap(), row.down_rate.unwrap()));
+        used.collect::<HashSet<_>>()
+    };
+    let rows = processes(&monitor, &query(View::Processes), 2_000);
+    let once = HashSet::from([(10, 1_000, 1_000), (20, 30, 30), (1, 7, 7)]);
+    assert_eq!(used(rows), once);
+    let Event::UsageRows { rows, .. } = monitor.query(&query(View::Usage), 2_000) else {
+        panic!("no usage");
+    };
+    let total: u64 = rows.iter().map(|row| row.total).sum();
+    assert_eq!(total, 1_037);
+    let all = found(&monitor, &past(1, 0, By::Application));
+    let down: u64 = trips(&all).iter().map(|trip| trip.5).sum();
+    assert_eq!(down, 1_037);
+    // Its connection is still there, with what it moves, and says what it is.
+    let rows = connections(&monitor, &query(View::Connections), 2_000);
+    let carrier = rows.iter().find(|row| row.scope == Scope::Carrier).unwrap();
+    assert_eq!(carrier.process, Some(key(20)));
+    assert_eq!(carrier.down_bytes, Some(1_050));
+
+    // Without the VPN it is one more, and what it carried does not come back.
+    monitor.set_adapters(&[]);
+    monitor.apply(traffic(20, WIFI, SERVER, 5), 2_500);
+    monitor.count_usage(100);
+    monitor.note_history(15, 2_500, true);
+    let all = found(&monitor, &past(1, 0, By::Application));
+    let down: u64 = trips(&all).iter().map(|trip| trip.5).sum();
+    assert_eq!(down, 1_042);
+}
+
+#[test]
+fn a_vpn_is_counted_if_nothing_else_tells_what_goes_through_it() {
+    let mut monitor = monitor_with(FULL);
+    monitor.apply(traffic(20, WIFI, SERVER, 1_050), 1_500);
+    monitor.tick(2_000);
+    assert_eq!(top(&monitor), Some(("lightway.exe".into(), 1_050)));
 }
 
 #[test]

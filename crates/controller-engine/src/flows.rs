@@ -55,6 +55,8 @@ pub struct Flows {
     flows: HashMap<Key, Flow>,
     listeners: Vec<Listener>,
     tunnels: HashSet<IpAddr>,
+    /// The servers the VPNs that are on go out to.
+    servers: HashSet<IpAddr>,
     next_id: u64,
 }
 
@@ -157,8 +159,16 @@ impl Flows {
             .flat_map(|adapter| &adapter.addresses)
             .map(IpAddr::to_canonical)
             .collect();
+        // shortcut: a VPN that does not give its server a route of its own (WireGuard's program)
+        // is not recognized and still counts twice, until one of those has to be supported.
+        self.servers = adapters
+            .iter()
+            .filter(|adapter| !adapter.tunnel && !self.tunnels.is_empty())
+            .flat_map(|adapter| &adapter.host_routes)
+            .map(IpAddr::to_canonical)
+            .collect();
         for flow in self.flows.values_mut() {
-            flow.scope = scope(&self.tunnels, flow.local, flow.remote);
+            flow.scope = scope(&self.tunnels, &self.servers, flow.local, flow.remote);
         }
     }
 
@@ -211,7 +221,7 @@ impl Flows {
                     remote,
                     owner: None,
                     tcp_state: None,
-                    scope: scope(&self.tunnels, local, remote),
+                    scope: scope(&self.tunnels, &self.servers, local, remote),
                     first_seen_ms: now,
                     opened_ms: None,
                     host: None,
@@ -252,12 +262,19 @@ fn canonical(addr: SocketAddr) -> SocketAddr {
     SocketAddr::new(addr.ip().to_canonical(), addr.port())
 }
 
-fn scope(tunnels: &HashSet<IpAddr>, local: SocketAddr, remote: SocketAddr) -> Scope {
+fn scope(
+    tunnels: &HashSet<IpAddr>,
+    servers: &HashSet<IpAddr>,
+    local: SocketAddr,
+    remote: SocketAddr,
+) -> Scope {
     // Talking to one's own address does not leave the machine either.
     if remote.ip().is_loopback() || remote.ip() == local.ip() {
         Scope::Loopback
     } else if tunnels.contains(&local.ip()) {
         Scope::Tunnel
+    } else if servers.contains(&remote.ip()) {
+        Scope::Carrier
     } else {
         Scope::Network
     }

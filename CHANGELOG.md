@@ -2,6 +2,11 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.20 — unreleased
+
+- **What goes through a VPN is counted once**, in the program that uses it: the VPN's own process no longer adds it again in Processes, Usage and History. Its connection stays in Connections, with what it moves, marked *Carries the VPN*.
+- What had already been counted twice stays in Usage and History until it is too old.
+
 ## 0.2.19 — 2026-12-25
 
 - **Settings is easier to read**: the theme and the language take a row each, what is not ticked has a visible box, and *Edit…* is next to the on-screen speed.

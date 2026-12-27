@@ -2,6 +2,11 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.27 — unreleased
+
+- **An allowed program on a drive that was not there works once the drive is back.** Before, if its file was missing when the firewall started, as on an unplugged USB drive, it stayed blocked without saying so, although the list said *Allowed*. Its first attempt still fails; the next ones go through.
+- **Opening a folder or a site cannot be used to gain administrator.** Another program could change where Net Controller looked for the Windows Explorer, and have its own run instead.
+
 ## 0.2.26 — 2026-12-27
 
 **Alerts**: Net Controller tells you when something is not as usual.

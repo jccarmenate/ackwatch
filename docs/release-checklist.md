@@ -117,6 +117,10 @@ As administrator. It is turned on in *Settings*.
 - [ ] Set a proxy in Windows Settings, then an address with instructions (PAC): Network shows each with its origin, and "Which proxy would be used?" answers with it.
 - [ ] Set `HTTPS_PROXY` with a user and password, open Net Controller again: the proxy shows and the password does not.
 - [ ] With a local proxy running (Fiddler, mitmproxy, `ssh -D`), "Find proxies" names it.
+- [ ] "Where does it fail?" with everything working: every line has its ✓. Then, one at a time: Wi-Fi off, router unplugged from the Internet, DNS set by hand to an address where there is nobody, a proxy set to a closed port, and a network with a sign-in page. Each says what it is.
+- [ ] The same with a firewall that does not let Net Controller out: it says so, and does not blame the network.
+- [ ] "Route and losses" without a VPN: the same devices as `tracert`, with similar times. *Stop* stops it, and so does closing the window.
+- [ ] On Windows 11 24H2, "Look for networks around" without permission to use the location: it explains it, and the button opens it. Signal, channel and speed show all the same.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
 - [ ] Without the list of addresses, Connections has no Country. *Settings*, *Download the list*: the columns appear by themselves, also without administrator and with the service on. Without network it says why, above the table.

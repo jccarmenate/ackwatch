@@ -167,6 +167,22 @@ They are looked at in order, and the first one that fits decides over the decisi
 - Which proxy Windows would use for an address.
 - On request, which programs on this machine answer as a proxy.
 
+***Where does it fail?*** goes through the way to the Internet and stops at the first thing that does not work, with what to do about it:
+
+| It looks at | And tells when |
+| --- | --- |
+| Adapter | None is connected |
+| Address | The network has not given one |
+| Router | It does not answer, or there is none |
+| Internet | It is not reached, or a firewall or a VPN of this computer does not let Net Controller out |
+| Names (DNS) | The servers do not answer |
+| Sign-in page | The network wants you to sign in first, as in hotels |
+| Proxy | The configured one does not answer |
+
+***Route and losses*** measures every second who goes between you and an address, how long each one takes and how much is lost, until you stop it or close the window. That one in the middle loses or does not answer is not a fault if the next ones do. When ping cannot get out, and always over IPv6, only the destination is measured, by connecting to its port 443.
+
+**Wi-Fi**, in its adapter: signal, band, channel and speed. *Look for networks around* counts how many share your channel. From version 24H2 of Windows 11 that needs the permission to use the location, and there is a button to open it; the rest is shown without it.
+
 ## Alerts
 
 What was not as usual, in the last 30 days. Something new also shows a card in the corner, which can be answered with *Got it*, *See* or *Do not tell about this program*.
@@ -198,11 +214,13 @@ Off by default. *Settings*, *Keep counting with the window closed*, turns it on 
 
 ## What it keeps and what it sends
 
-Nothing leaves the machine, with three exceptions, all of them when you ask:
+Nothing leaves the machine, with these exceptions, all of them when you ask:
 
 - **Which proxy an address would use:** if the network gives instructions (PAC), Windows may download them.
 - **The list of countries and owners**, which is downloaded whole from db-ip.com.
 - ***Look up in VirusTotal*** and ***See whose it is***, which open virustotal.com and bgp.he.net with that address.
+- ***Where does it fail?*** connects to 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) without saying anything to them, and asks Microsoft for `www.msftconnecttest.com/connecttest.txt`, the page Windows uses for the same thing.
+- ***Route and losses*** sends pings to the address you write, or connects to it, and asks your DNS servers for the names of those on the way. None of this is kept.
 
 On the machine, in `Program Files\Net Controller`:
 

@@ -126,53 +126,56 @@ fn hops(ui: &mut Ui, route: &Trace, lang: Lang) {
     let quiet = palette(ui).quiet;
     // What the numbers leave.
     let width = (ui.available_width() - 270.0).clamp(100.0, 400.0);
-    Grid::new("hops").spacing([12.0, 4.0]).show(ui, |ui| {
-        let titles = [
-            "",
-            t.route_who,
-            t.route_lost,
-            t.route_last,
-            t.route_mean,
-            t.route_worst,
-        ];
-        for title in titles {
-            ui.colored_label(quiet, title);
-        }
-        ui.end_row();
-        for (index, hop) in route.hops.iter().enumerate() {
-            // Only the destination is measured when it is by port, and its number is not known.
-            let number = match route.by_port {
-                true => String::new(),
-                false => (index + 1).to_string(),
-            };
-            ui.colored_label(quiet, number);
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.spacing_mut().interact_size.y = 18.0;
-                let Some(address) = &hop.address else {
-                    ui.colored_label(quiet, t.route_silent);
-                    return;
-                };
-                let name = hop.name.as_ref().unwrap_or(address);
-                ui.add(Label::new(name).truncate());
-                let place = place(hop.place.as_ref(), lang).map(|cell| cell.text);
-                let more = hop.name.is_some().then(|| address.clone());
-                let known = place.into_iter().filter(|name| name != UNKNOWN);
-                let more = more.into_iter().chain(known).collect::<Vec<_>>().join(", ");
-                if !more.is_empty() {
-                    ui.add(Label::new(RichText::new(more).color(quiet)).truncate());
-                }
-            });
-            let lost = u64::from(hop.lost) * 100 / u64::from(hop.sent.max(1));
-            ui.label(format!("{lost} %"));
-            for time in [hop.last_us, hop.mean_us, hop.worst_us] {
-                let time = time.map(|us| duration(us.into(), lang));
-                ui.label(time.unwrap_or(UNKNOWN.into()));
+    Grid::new("hops")
+        .min_col_width(0.0)
+        .spacing([12.0, 4.0])
+        .show(ui, |ui| {
+            let titles = [
+                "",
+                t.route_who,
+                t.route_lost,
+                t.route_last,
+                t.route_mean,
+                t.route_worst,
+            ];
+            for title in titles {
+                ui.colored_label(quiet, title);
             }
             ui.end_row();
-        }
-    });
+            for (index, hop) in route.hops.iter().enumerate() {
+                // Only the destination is measured when it is by port, and its number is not known.
+                let number = match route.by_port {
+                    true => String::new(),
+                    false => (index + 1).to_string(),
+                };
+                ui.colored_label(quiet, number);
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.spacing_mut().interact_size.y = 18.0;
+                    let Some(address) = &hop.address else {
+                        ui.colored_label(quiet, t.route_silent);
+                        return;
+                    };
+                    let name = hop.name.as_ref().unwrap_or(address);
+                    ui.add(Label::new(name).truncate());
+                    let place = place(hop.place.as_ref(), lang).map(|cell| cell.text);
+                    let more = hop.name.is_some().then(|| address.clone());
+                    let known = place.into_iter().filter(|name| name != UNKNOWN);
+                    let more = more.into_iter().chain(known).collect::<Vec<_>>().join(", ");
+                    if !more.is_empty() {
+                        ui.add(Label::new(RichText::new(more).color(quiet)).truncate());
+                    }
+                });
+                let lost = u64::from(hop.lost) * 100 / u64::from(hop.sent.max(1));
+                ui.label(format!("{lost} %"));
+                for time in [hop.last_us, hop.mean_us, hop.worst_us] {
+                    let time = time.map(|us| duration(us.into(), lang));
+                    ui.label(time.unwrap_or(UNKNOWN.into()));
+                }
+                ui.end_row();
+            }
+        });
 }
 
 /// The band, in GHz, and the channel.

@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.32
+2026-11-10 · updated on 2026-12-27, with version 0.2.33
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -15,7 +15,8 @@
 | 3 | Packets built, with Npcap; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
 | 5 | Built, except the alerts about DNS, the hosts file and notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
 | 6 | Country and owner built; reputation, its alerts and the map are missing | [destinations-design.md](destinations-design.md) |
-| 4, 7, 9 and 10 | Not started | Written when each one starts |
+| 7 | Built, except comparing DNS servers, and the ports and certificates of other machines | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
+| 4, 9 and 10 | Not started | Written when each one starts |
 
 Parts of several phases were brought forward at the user's request, so all of it is in the 0.2 versions: a phase takes its number when it is finished. What each version brought is in the [changelog](../CHANGELOG.md).
 
@@ -138,7 +139,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-Still to be built: the native capture, Wi-Fi, the filter language, reputation, closing a connection and the active probes other than those of Network.
+Still to be built: the native capture, reputation, and the DNS and certificate probes.
 
 ### Five architecture decisions and why
 
@@ -181,8 +182,8 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | Our firewall | Windows Filtering Platform (`Fwpm*`) |
 | Windows Firewall rules, for the state of each port (pending) | COM `INetFwPolicy2` |
 | HTTP.sys reservations | `HttpQueryServiceConfiguration` |
-| Ping and traceroute (pending) | `IcmpSendEcho2` / `Icmp6SendEcho2` |
-| Wi-Fi (pending) | Native WLAN API |
+| Ping and traceroute | `IcmpSendEcho`; `Icmp6SendEcho2` pending |
+| Wi-Fi | Native WLAN API |
 | Close connection | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
 
 ### External dependencies with conditions
@@ -330,6 +331,8 @@ Here the engine separates from the interface, because history and alerts require
 - **"Where does it fail?" assistant**: goes through adapter → IP → gateway → DNS → Internet → captive portal → proxy, and points at the first broken link with an explanation.
 
 **Exit criterion:** the assistant correctly locates the fault in six provoked scenarios (cable/Wi-Fi down, no DHCP, unreachable gateway, broken DNS, captive portal, proxy down).
+
+**Where it is:** 0.2.33 brings the assistant, the route with its losses, and the Wi-Fi. The six faults are told apart in made-up networks, by the tests; provoking them in a real one is in the [checklist](release-checklist.md#network). Pending: comparing DNS servers, and the ports and certificates of other machines.
 
 ### Phase 8 — Block and cut per application (2 weeks) → 0.8
 

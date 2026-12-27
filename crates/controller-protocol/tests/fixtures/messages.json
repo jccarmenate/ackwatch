@@ -303,7 +303,8 @@
     },
     {
       "evt": "network", "adapters": null, "proxies": null,
-      "lookup": { "url": "https://example.com/", "answer": null }, "scan": null
+      "lookup": { "url": "https://example.com/", "answer": null }, "scan": null,
+      "check": null, "route": null, "nearby": null
     },
     { "evt": "port_check", "port": 8080, "tcp": { "taken": ["fiddler.exe"] }, "udp": "free", "reserved": ["http://+:8080/app/"] },
     { "evt": "port_check", "port": 50000, "tcp": "excluded", "udp": "free", "reserved": [] },

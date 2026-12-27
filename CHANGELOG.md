@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.33 — unreleased
+
+- **Where does it fail?**, in Network. It goes through the way to the Internet (adapter, address, router, Internet, names, sign-in page and proxy), stops at the first thing that does not work and says what to do. If it is a firewall or a VPN of this computer that does not let it out, it says so instead of blaming the network.
+- **Route and losses.** Who goes between you and an address, with their name, country and owner, how long each one takes and how much is lost, every second until you stop it. If ping cannot get out, the destination is measured by connecting to it.
+- **Wi-Fi**: signal, band, channel and speed, in its adapter, and how many networks around use the same channel.
+- None of the three needs administrator, sends anything until you press its button, or keeps anything.
+
 ## 0.2.32 — 2026-12-27
 
 - **The search understands fields.** `pid:1234`, `port:443` or `port:8000-9000`, `ip:10.0.0.0/8`, `program:`, `site:`, `country:` and `owner:` look in one thing only, so that `pid:80` no longer finds port 80 nor PID 8080. A dash in front leaves out: `-program:chrome`. Words together go between quotes. If a table does not have that field, it says so.

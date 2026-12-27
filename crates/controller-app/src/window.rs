@@ -104,6 +104,7 @@ pub enum Action {
     OpenPackets,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
+    Quit,
 }
 
 pub struct Window {
@@ -225,7 +226,18 @@ impl Window {
         };
     }
 
+    /// Whether nothing would be lost. Otherwise it is asked, and `Action::Quit` comes later.
+    pub fn may_quit(&mut self, ask: Ask) -> bool {
+        self.packets.keep(Some(Action::Quit), ask).is_some()
+    }
+
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
+        let action = self.content(ui, &mut *ask, settings);
+        let action = self.packets.keep(action, ask);
+        action.or(self.packets.confirm(ui, settings.lang.t()))
+    }
+
+    fn content(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
         ui.ctx().set_theme(settings.theme);
         // The window can be seen through, because the overlay needs it, and the lines between panels
         // are not opaque at their edges.
@@ -1571,10 +1583,56 @@ mod tests {
         harness.key_press(Key::Enter);
         harness.run_steps(4);
         assert!(harness.state().actions.is_empty());
-        assert!(harness.query_by_label("Abrir sin guardarlos").is_none());
+        assert!(harness.query_by_label("Seguir sin guardarlos").is_none());
         click(&mut harness, "Abrir…");
-        click(&mut harness, "Abrir sin guardarlos");
+        click(&mut harness, "Seguir sin guardarlos");
         assert_eq!(harness.state().actions, [Action::OpenPackets]);
+    }
+
+    #[test]
+    fn nothing_that_loses_the_packets_is_done_without_asking() {
+        let quit = |harness: &mut Harness<Stage>| {
+            let Stage { window, fake, .. } = harness.state_mut();
+            let done = window.may_quit(&mut |command| fake.ask(command));
+            harness.run_steps(4);
+            done
+        };
+        let mut harness = stage(capture(|status| status.unsaved = true));
+        assert!(quit(&mut harness), "nothing was captured here");
+        click(&mut harness, "Paquetes");
+        // Also from another tab.
+        click(&mut harness, "Puertos 58");
+        assert!(!quit(&mut harness));
+        harness.get_by_label_contains("no se han guardado");
+        click(&mut harness, "Cancelar");
+        assert!(harness.state().actions.is_empty());
+        assert!(!quit(&mut harness));
+        click(&mut harness, "Seguir sin guardarlos");
+        assert_eq!(harness.state().actions, [Action::Quit]);
+
+        for (service, name) in [
+            (Service::Silent, "Iniciarlo de nuevo"),
+            (Service::Other, "Actualizar el servicio"),
+        ] {
+            harness.state_mut().actions.clear();
+            harness.state_mut().window.service = service;
+            harness.run_steps(4);
+            click(&mut harness, name);
+            assert!(harness.state().actions.is_empty(), "{name}");
+            click(&mut harness, "Seguir sin guardarlos");
+            assert_eq!(harness.state().actions, [Action::Service(true)]);
+        }
+        harness.state_mut().actions.clear();
+        harness.state_mut().window.elevated = false;
+        harness.run_steps(4);
+        click(&mut harness, "Reiniciar como administrador");
+        assert!(harness.state().actions.is_empty());
+        click(&mut harness, "Seguir sin guardarlos");
+        assert_eq!(harness.state().actions, [Action::Elevate]);
+
+        // Once saved there is nothing to ask.
+        harness.state_mut().fake = capture(|status| status.unsaved = false);
+        assert!(quit(&mut harness));
     }
 
     fn open(harness: &mut Harness<Stage>, path: &str) {

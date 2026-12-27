@@ -148,6 +148,10 @@ impl App {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
             }
+            Some(Action::Quit) => {
+                self.desk.quit = true;
+                ui.send_viewport_cmd(ViewportCommand::Close);
+            }
             Some(Action::Export(query)) if self.picking.is_none() => {
                 let name = view_name(query.view, lang.t()).to_lowercase();
                 let dialog = save_as(name, "csv");
@@ -400,6 +404,11 @@ impl eframe::App for App {
     /// It is also called with everything hidden or minimized.
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         for act in self.acts.try_iter() {
+            let ask = &mut |command| self.link.ask(command);
+            let act = match act == Act::Quit && !self.window.may_quit(ask) {
+                true => Act::Open, // it is asked there
+                false => act,
+            };
             self.desk.act(act, &mut self.settings);
             if act == Act::Edit {
                 self.settings.overlay = true; // to see what is being done
@@ -432,7 +441,11 @@ impl eframe::App for App {
             let counting = watching && self.link.service() == Service::Off;
             let busy = self.settings.overlay || guarding || counting;
             self.desk.closed(busy, self.tray.is_some());
-            if !self.desk.quit {
+            if self.desk.quit && !self.window.may_quit(&mut |command| self.link.ask(command)) {
+                self.desk = Desk::new(true);
+                self.desk.front = true; // it may have been closed from the taskbar
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            } else if !self.desk.quit {
                 // It is never captured without it being in view.
                 self.link.stop_capture();
                 self.window.editing = false;

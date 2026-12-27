@@ -39,8 +39,8 @@ pub struct Packets {
     talk: Option<(Talk, String)>,
     /// What is said in it is in view, and not the chosen packet.
     talking: bool,
-    /// Whether to lose what is not saved is being asked.
-    losing: bool,
+    /// What waits for the answer to whether to lose so many that are not saved.
+    losing: Option<(Action, u32)>,
 }
 
 struct Shown {
@@ -67,7 +67,7 @@ impl Packets {
             shown: None,
             talk: None,
             talking: false,
-            losing: false,
+            losing: None,
         }
     }
 
@@ -143,7 +143,7 @@ impl Packets {
     /// The strip above the list.
     pub fn bar(&mut self, ui: &mut Ui, ask: Ask, table: &mut Table, lang: Lang) -> Option<Action> {
         let t = lang.t();
-        let mut action = self.confirm(ui, t);
+        let mut action = None;
         let status = self.status.value()?.clone();
         let some = status.packets > 0;
         let mut order = None;
@@ -157,10 +157,7 @@ impl Packets {
         }
         let open = ui.add_enabled(!status.running, Button::new(t.capture_open));
         if open.on_hover_text(t.capture_open_help).clicked() {
-            match status.unsaved {
-                true => self.losing = true,
-                false => action = Some(Action::OpenPackets),
-            }
+            action = Some(Action::OpenPackets);
         }
         let reading = status.running && status.file.is_some();
         let save = ui.add_enabled(some && !reading, Button::new(t.capture_save));
@@ -188,33 +185,50 @@ impl Packets {
         action
     }
 
-    /// Before losing what has not been saved.
-    fn confirm(&mut self, ui: &Ui, t: &'static Texts) -> Option<Action> {
-        if !self.losing {
+    /// Holds back what would lose packets that have not been saved, until `confirm` lets it go.
+    pub fn keep(&mut self, action: Option<Action>, ask: Ask) -> Option<Action> {
+        let action = action?;
+        let loses = matches!(
+            action,
+            Action::OpenPackets | Action::Elevate | Action::Service(_) | Action::Quit
+        );
+        // Without having been here there are none, and what is known may be from before saving.
+        if loses
+            && self.status.value().is_some()
+            && let Some(now) = status(ask(Command::CaptureStatus).pop())
+            && now.unsaved
+        {
+            self.losing = Some((action, now.packets));
             return None;
         }
-        let count = self.status.value().map_or(0, |status| status.packets);
+        Some(action)
+    }
+
+    /// Before losing what has not been saved.
+    pub fn confirm(&mut self, ui: &Ui, t: &'static Texts) -> Option<Action> {
+        let count = self.losing.as_ref()?.1;
         let frame = Frame::popup(ui.style()).inner_margin(16);
         let modal = Modal::new(Id::unique("lose packets")).frame(frame);
         let modal = modal.show(ui.ctx(), |ui| {
             ui.set_width(360.0);
             ui.spacing_mut().item_spacing.y = 8.0;
-            ui.label(RichText::new(t.capture_open_title).size(16.0));
+            ui.label(RichText::new(t.capture_lose_title).size(16.0));
             let text = t.capture_lose.replace("{count}", &count.to_string());
             ui.add(Label::new(text).wrap());
             ui.horizontal(|ui| {
-                let open = ui.button(t.capture_open_anyway).clicked();
+                let go_on = ui.button(t.capture_lose_anyway).clicked();
                 let cancel = ui.button(t.cancel);
                 if ui.memory(|memory| memory.focused().is_none()) {
                     cancel.request_focus();
                 }
-                (open, cancel.clicked())
+                (go_on, cancel.clicked())
             })
             .inner
         });
-        let (open, cancel) = modal.inner;
-        self.losing = !(modal.should_close() || open || cancel);
-        open.then_some(Action::OpenPackets)
+        let (go_on, cancel) = modal.inner;
+        let answered = modal.should_close() || go_on || cancel;
+        let (action, _) = self.losing.take_if(|_| answered)?;
+        go_on.then_some(action)
     }
 
     /// Where to listen, and whether it does.

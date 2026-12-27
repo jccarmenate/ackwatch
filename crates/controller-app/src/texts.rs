@@ -1453,15 +1453,15 @@ texts! {
     capture_open_help:
         "Una captura guardada con Net Controller o con Wireshark (pcap o pcapng), en lugar de lo que hay en la lista.",
         "A capture saved with Net Controller or Wireshark (pcap or pcapng), instead of what is in the list.";
-    capture_open_title:
-        "Abrir otra captura",
-        "Open another capture";
+    capture_lose_title:
+        "Paquetes sin guardar",
+        "Packets not saved";
     capture_lose:
-        "Hay {count} paquetes capturados que no se han guardado. Si abres otra captura, se pierden.",
-        "There are {count} captured packets that have not been saved. If you open another capture, they are lost.";
-    capture_open_anyway:
-        "Abrir sin guardarlos",
-        "Open without saving them";
+        "Hay {count} paquetes capturados que no se han guardado. Si sigues, se pierden.",
+        "There are {count} captured packets that have not been saved. If you go on, they are lost.";
+    capture_lose_anyway:
+        "Seguir sin guardarlos",
+        "Go on without saving them";
     capture_reading:
         "leyendo…",
         "reading…";

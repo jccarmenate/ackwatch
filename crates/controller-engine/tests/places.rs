@@ -114,6 +114,10 @@ fn connections_are_sorted_and_searched_by_place() {
     assert_eq!(found("nether", Column::Name, false), ["2.0.0.1"]);
     assert!(found("países", Column::Name, false).is_empty());
     assert_eq!(found("zeta", Column::Name, true), ["1.2.3.4"]);
+    assert_eq!(found("país:\"países ba\"", Column::Name, true), ["2.0.0.1"]);
+    assert_eq!(found("dueño:zeta", Column::Name, true), ["1.2.3.4"]);
+    // Whose place is not known is not in that country either.
+    assert_eq!(found("-country:nether", Column::Name, false).len(), 4);
 
     let query = query("alfa", Column::Name, true);
     let (csv, count) = monitor().csv(&query, ';', 2_000).unwrap();

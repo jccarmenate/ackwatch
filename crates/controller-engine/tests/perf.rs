@@ -140,13 +140,18 @@ fn a_full_memory_of_packets() {
         ));
     }
     let searches = start.elapsed() / 10;
+    query.filter = "ip:1.2.0.0/16 port:50999 -program:x".into();
+    let start = Instant::now();
+    let found = packets.query(&query, &Atlas::default());
+    let fields = start.elapsed();
+    assert!(matches!(found, Event::PacketRows { total: 1.., .. }));
     query.filter.clear();
     let start = Instant::now();
     let Event::PacketRows { total, .. } = packets.query(&query, &Atlas::default()) else {
         panic!()
     };
     println!(
-        "{total} packets: read in {read:?}, search {searches:?}, list {:?}",
+        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {:?}",
         start.elapsed()
     );
     assert!(read < Duration::from_secs(4), "{read:?}");

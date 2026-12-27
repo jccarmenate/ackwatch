@@ -197,7 +197,7 @@ fn is_program(entry: &str, path: &str) -> bool {
     }
 }
 
-fn within(ranges: &[Range], ip: IpAddr) -> bool {
+pub fn within(ranges: &[Range], ip: IpAddr) -> bool {
     // Any IPv4 address goes before any IPv6 one: a range never mixes them.
     ranges.iter().any(|(low, high)| *low <= ip && ip <= *high)
 }

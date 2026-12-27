@@ -1,9 +1,14 @@
 //! Search, sort, paginate and convert to CSV, the same for every view.
 
-use std::{cmp::Ordering, net::SocketAddr};
+use std::{
+    cmp::Ordering,
+    net::{IpAddr, SocketAddr},
+};
 
 use controller_protocol::{Column, ErrorCode, Event, Place, Query};
 use serde::Serialize;
+
+use crate::rule::{Range, range, within};
 
 pub const MAX_PAGE: usize = 500;
 
@@ -43,20 +48,153 @@ pub trait Table {
     fn cell(&self, item: &Self::Item, column: Column) -> Option<Cell>;
     /// Everything that can be searched, separated by newlines.
     fn haystack(&self, item: &Self::Item) -> String;
+    /// `word` comes in lowercase.
+    fn says(&self, item: &Self::Item, word: &str) -> bool {
+        self.haystack(item).to_lowercase().contains(word)
+    }
     fn tie(&self, item: &Self::Item) -> u64;
 }
 
-/// What is searched for: each one has to be somewhere.
-pub fn words(filter: &str) -> Vec<String> {
-    let words = filter.split_whitespace();
-    words.map(str::to_lowercase).collect()
+enum Kind {
+    Number,
+    Address,
+    Text,
 }
 
-pub fn fits(words: &[String], haystack: &str) -> bool {
-    words.is_empty() || {
-        let haystack = haystack.to_lowercase();
-        words.iter().all(|word| haystack.contains(word))
+/// What can be written before a colon, and the columns where it is looked for.
+const FIELDS: [(&[&str], Kind, &[Column]); 7] = [
+    (&["pid"], Kind::Number, &[Column::Pid]),
+    (
+        &["port", "puerto"],
+        Kind::Number,
+        &[
+            Column::Port,
+            Column::Local,
+            Column::Remote,
+            Column::Source,
+            Column::Destination,
+        ],
+    ),
+    (
+        &["ip"],
+        Kind::Address,
+        &[
+            Column::Address,
+            Column::Local,
+            Column::Remote,
+            Column::Source,
+            Column::Destination,
+            Column::Host, // in the history, that of a site without a name
+        ],
+    ),
+    (&["program", "programa"], Kind::Text, &[Column::Name]),
+    (&["site", "sitio"], Kind::Text, &[Column::Host]),
+    (&["country", "país", "pais"], Kind::Text, &[Column::Country]),
+    (&["owner", "dueño"], Kind::Text, &[Column::Owner]),
+];
+
+/// What is searched for: every term has to be met. Among them, `pid:80` looks only at the PID,
+/// `"one two"` goes together and `-one` must not be there.
+#[derive(Default)]
+pub struct Search(Vec<(bool, Term)>);
+
+enum Term {
+    Anywhere(String),
+    Text(&'static [Column], String),
+    Number(&'static [Column], (u64, u64)),
+    Address(&'static [Column], Range),
+}
+
+impl Search {
+    /// It fails with a field that none of these columns has, or whose value makes no sense.
+    pub fn new(filter: &str, columns: &[Column]) -> Result<Self, Event> {
+        let mut quoted = false;
+        let terms = filter.split(|letter: char| {
+            quoted ^= letter == '"';
+            letter.is_whitespace() && !quoted
+        });
+        let mut search = Self::default();
+        for term in terms {
+            let (wanted, term) = match term.strip_prefix('-') {
+                Some(rest) => (false, rest),
+                None => (true, term),
+            };
+            let named = term.split_once(':').and_then(|(name, value)| {
+                let known = name.to_lowercase();
+                let field = FIELDS.iter().find(|(names, ..)| names.contains(&&*known));
+                Some((name, value.replace('"', ""), field?))
+            });
+            let Some((name, value, (_, kind, places))) = named else {
+                let word = term.replace('"', "").to_lowercase();
+                if !word.is_empty() {
+                    search.0.push((wanted, Term::Anywhere(word)));
+                }
+                continue;
+            };
+            if !places.iter().any(|place| columns.contains(place)) {
+                return Err(Event::Error {
+                    code: ErrorCode::NoField,
+                    message: format!("{name}:"),
+                });
+            }
+            if value.is_empty() {
+                continue; // it is still being written
+            }
+            let term = match kind {
+                Kind::Text => Some(Term::Text(places, value.to_lowercase())),
+                Kind::Number => numbers(&value).map(|ends| Term::Number(places, ends)),
+                Kind::Address => range(&value).map(|ends| Term::Address(places, ends)),
+            };
+            let term = term.ok_or_else(|| Event::Error {
+                code: ErrorCode::BadValue,
+                message: format!("{name}:{value}"),
+            })?;
+            search.0.push((wanted, term));
+        }
+        Ok(search)
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn fits<T: Table>(&self, table: &T, item: &T::Item) -> bool {
+        let any = |places: &[Column], is: &dyn Fn(Cell) -> bool| {
+            places
+                .iter()
+                .any(|place| table.cell(item, *place).is_some_and(is))
+        };
+        self.0.iter().all(|(wanted, term)| {
+            let found = match term {
+                Term::Anywhere(word) => table.says(item, word),
+                Term::Text(places, text) => any(places, &|cell| match cell {
+                    Cell::Text(own) => own.to_lowercase().contains(text),
+                    _ => false,
+                }),
+                Term::Number(places, (low, high)) => any(places, &|cell| match cell {
+                    Cell::Number(own) => (*low..=*high).contains(&own),
+                    Cell::Address(own) => (*low..=*high).contains(&own.port().into()),
+                    Cell::Text(_) => false,
+                }),
+                Term::Address(places, ends) => {
+                    let inside = |ip: IpAddr| within(&[*ends], ip);
+                    any(places, &|cell| match cell {
+                        Cell::Address(own) => inside(own.ip()),
+                        Cell::Text(own) => own.split(", ").any(|ip| ip.parse().is_ok_and(inside)),
+                        Cell::Number(_) => false,
+                    })
+                }
+            };
+            found == *wanted
+        })
+    }
+}
+
+/// `80` or `8000-9000`.
+fn numbers(text: &str) -> Option<(u64, u64)> {
+    let (low, high) = text.split_once('-').unwrap_or((text, text));
+    let (low, high) = (low.parse().ok()?, high.parse().ok()?);
+    (low <= high).then_some((low, high))
 }
 
 /// What matches the query, in order. Without `sort` the input order is kept.
@@ -65,11 +203,9 @@ pub fn select<T: Table>(
     items: Vec<T::Item>,
     query: &Query,
 ) -> Result<Vec<T::Item>, Event> {
-    let words = words(&query.filter);
+    let search = Search::new(&query.filter, T::COLUMNS)?;
     let mut items = items;
-    if !words.is_empty() {
-        items.retain(|item| fits(&words, &table.haystack(item)));
-    }
+    items.retain(|item| search.fits(table, item));
     let Some(sort) = query.sort else {
         return Ok(items);
     };

@@ -545,4 +545,8 @@ pub enum ErrorCode {
     Unavailable,
     /// Whoever asks may not.
     Refused,
+    /// The table has nothing like what is searched for, which is in the message: `country:`.
+    NoField,
+    /// What is searched for cannot be understood. It is in the message: `pid:abc`.
+    BadValue,
 }

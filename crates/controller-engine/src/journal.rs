@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     alerts::Alerts,
-    view::{self, Cell, Table},
+    view::{self, Cell, Search, Table},
 };
 
 /// How many days are kept, with today: a year of whole weeks.
@@ -298,17 +298,10 @@ impl Journal {
         path: impl Fn(&str) -> Option<String>,
     ) -> Result<Found, Event> {
         let span = want.span;
-        let words = view::words(&query.filter);
+        let search = Search::new(&query.filter, RouteTable::COLUMNS)?;
         let mut bars = vec![(0, 0); span.bars()];
         let mut groups: BTreeMap<Route, (Sum, (u32, u8))> = BTreeMap::new();
-        let fits = |route: &Route| {
-            let (name, host) = (&route.name, &route.host);
-            let proto = match route.proto {
-                Proto::Tcp => "tcp",
-                Proto::Udp => "udp",
-            };
-            view::fits(&words, &format!("{name}\n{host}\n{}\n{proto}", route.port))
-        };
+        let fits = |route: &Route| search.fits(&RouteTable, route);
         let mut add = |route: &Route, sum: Sum, last: (u32, u8)| {
             let mut route = route.clone();
             if by != By::Connection {
@@ -360,6 +353,35 @@ impl Journal {
             bars,
             first_day: span.first,
         })
+    }
+}
+
+/// To search in it, before adding up.
+struct RouteTable;
+
+impl Table for RouteTable {
+    type Item = Route;
+    const COLUMNS: &'static [Column] = &[Column::Name, Column::Host, Column::Port];
+
+    fn cell(&self, route: &Route, column: Column) -> Option<Cell> {
+        match column {
+            Column::Name => Some(Cell::text(&route.name)),
+            Column::Host => Some(Cell::text(&route.host)),
+            Column::Port => Some(Cell::Number(route.port.into())),
+            _ => None,
+        }
+    }
+
+    fn haystack(&self, route: &Route) -> String {
+        let proto = match route.proto {
+            Proto::Tcp => "tcp",
+            Proto::Udp => "udp",
+        };
+        format!("{}\n{}\n{}\n{proto}", route.name, route.host, route.port)
+    }
+
+    fn tie(&self, _: &Route) -> u64 {
+        0
     }
 }
 

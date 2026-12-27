@@ -312,6 +312,88 @@ fn search_needs_every_word() {
 }
 
 #[test]
+fn a_field_is_searched_only_where_it_belongs() {
+    let mut monitor = monitor_with(FULL);
+    // The number 10 is in the ends of all of them.
+    monitor.apply(traffic(10, WIFI, WEB, 1), 1_500);
+    monitor.apply(traffic(20, WIFI, "203.0.113.1:8443", 1), 1_500);
+    monitor.apply(traffic(20, WIFI, "[2001:db8::1]:443", 1), 1_500);
+    let found = |filter: &str| {
+        let search = Query {
+            filter: filter.into(),
+            ..query(View::Connections)
+        };
+        let rows = connections(&monitor, &search, 1_500);
+        rows.into_iter()
+            .map(|row| row.remote.ip)
+            .collect::<Vec<_>>()
+    };
+    let (web, far, six) = ("93.184.216.34", "203.0.113.1", "2001:db8::1");
+    for (filter, rows) in [
+        ("10", vec![web, far, six]),
+        ("pid:10", vec![web]),
+        ("pid:1", vec![]),
+        ("PID:20 443", vec![far, six]),
+        ("port:443", vec![web, six]),
+        ("puerto:8000-9000", vec![far]),
+        ("port:50000", vec![web, far, six]),
+        ("program:Chrome", vec![web]),
+        ("ip:203.0.113.1", vec![far]),
+        ("ip:203.0.113.0/24", vec![far]),
+        ("ip:93.0.0.0-94.0.0.0", vec![web]),
+        ("ip:2001:db8::/32", vec![six]),
+        ("-pid:10", vec![far, six]),
+        ("-chrome -port:8443", vec![six]),
+        ("programa:chrome,lightway", vec![]),
+        // Still being written.
+        ("pid:", vec![web, far, six]),
+        ("-", vec![web, far, six]),
+        // Not fields, but what is there.
+        ("2001:db8::1", vec![six]),
+        ("93.184.216.34:443", vec![web]),
+    ] {
+        assert_eq!(found(filter), rows, "{filter}");
+    }
+}
+
+#[test]
+fn a_search_that_cannot_be_is_told() {
+    let monitor = monitor_with(FULL);
+    for (view, filter, code, message) in [
+        (
+            View::Processes,
+            "chrome port:80",
+            ErrorCode::NoField,
+            "port:",
+        ),
+        (View::Ports, "-País:es", ErrorCode::NoField, "País:"),
+        (View::Usage, "pid:1", ErrorCode::NoField, "pid:"),
+        (View::Connections, "pid:abc", ErrorCode::BadValue, "pid:abc"),
+        (
+            View::Connections,
+            "port:9-1",
+            ErrorCode::BadValue,
+            "port:9-1",
+        ),
+        (
+            View::Connections,
+            "ip:1.2.3",
+            ErrorCode::BadValue,
+            "ip:1.2.3",
+        ),
+    ] {
+        let search = Query {
+            filter: filter.into(),
+            ..query(view)
+        };
+        let message = message.into();
+        let told = Event::Error { code, message };
+        assert_eq!(monitor.query(&search, 1_500), told, "{filter}");
+        assert_eq!(monitor.csv(&search, ';', 1_500), Err(told), "{filter}");
+    }
+}
+
+#[test]
 fn unknown_values_sort_last() {
     let mut monitor = monitor_with(FULL);
     for (n, rtt_us) in [(1, Some(900)), (2, None), (3, Some(100))] {
@@ -1235,6 +1317,10 @@ fn the_history_of_other_days_is_read_added_up_and_searched() {
         .collect();
     assert_eq!(hosts, [(Some("one.com"), 2)]);
     assert_eq!(bars[1..4], [(30, 2), (0, 0), (0, 0)]);
+    let (_, bars, _) = history(&disk, &week(By::Application, "site:one -program:a.exe"));
+    assert_eq!(bars[1..4], [(0, 0), (0, 0), (7, 1)]);
+    let (_, bars, _) = history(&disk, &week(By::Application, "port:80"));
+    assert_eq!(bars[1..4], [(0, 0), (0, 0), (100, 1)]);
 }
 
 #[test]

@@ -189,6 +189,9 @@ fn searches_in_everything_and_by_pages() {
         ("CHROME ack", vec![2]),
         ("1.2.3.4:443", vec![1, 2, 3]),
         ("50001", vec![3]),
+        ("program:chrome ip:1.2.3.4", vec![1, 2]),
+        ("port:50001", vec![3]),
+        ("-program:chrome", vec![3]),
         ("nothing", vec![]),
     ] {
         let (total, rows) = rows(&packets, &query(filter));
@@ -819,11 +822,24 @@ fn conversations_say_where_they_go() {
         ("alemania", true, 1),
         ("alemania", false, 0),
         ("germany edge", false, 1),
+        ("country:germany owner:edge port:443", false, 1),
+        ("ip:93.0.0.0/8", false, 1),
     ] {
         let rows = ask(filter, Traffic::Conversations, spanish);
         assert_eq!(rows.len(), count, "{filter}");
         assert!(rows.iter().all(|row| row.packets == 2));
     }
+    let refused = packets.query(&query("country:germany"), &atlas);
+    assert!(
+        matches!(
+            refused,
+            Event::Error {
+                code: ErrorCode::NoField,
+                ..
+            }
+        ),
+        "one by one they say nothing of it"
+    );
     let programs = ask("", Traffic::Applications, true);
     assert!(programs.iter().all(|row| row.place.is_none()));
 }

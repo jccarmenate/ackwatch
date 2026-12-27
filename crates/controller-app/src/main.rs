@@ -5,6 +5,7 @@ mod alerts;
 mod chart;
 mod desk;
 mod detail;
+mod diagnosis;
 #[cfg(test)]
 mod fake;
 mod firewall;
@@ -446,8 +447,8 @@ impl eframe::App for App {
                 self.desk.front = true; // it may have been closed from the taskbar
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             } else if !self.desk.quit {
-                // It is never captured without it being in view.
-                self.link.stop_capture();
+                // Nothing is captured or measured without it being in view.
+                self.link.rest();
                 self.window.editing = false;
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 ctx.send_viewport_cmd(ViewportCommand::Visible(false));

@@ -95,9 +95,11 @@ impl Link {
         }]
     }
 
-    pub fn stop_capture(&mut self) {
+    /// What only makes sense while somebody looks at it.
+    pub fn rest(&mut self) {
         if let Some(engine) = self.own.as_mut().or(self.looks.as_mut()) {
             engine.handle(Command::Capture(CaptureCommand::Stop));
+            engine.handle(Command::StopTrace);
         }
     }
 

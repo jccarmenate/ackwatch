@@ -1,18 +1,20 @@
 //! The network tab: adapters, and every proxy between a program and the Internet.
 
 use controller_protocol::{
-    AdapterRow, Command, Event, NetworkStatus, ProxyAnswer, ProxyKind, ProxyLookup, ProxyOrigin,
-    ProxyProtocol, ProxyScan, ProxySetting,
+    Command, Event, NetworkStatus, ProxyAnswer, ProxyKind, ProxyLookup, ProxyOrigin, ProxyProtocol,
+    ProxyScan, ProxySetting,
 };
 use eframe::egui::{Button, CentralPanel, Frame, Key, Label, RichText, ScrollArea, TextEdit, Ui};
 
 use crate::{
     detail::fact,
+    diagnosis,
     format::UNKNOWN,
     look::palette,
     poll::Poll,
     table::Ask,
     texts::{Lang, Texts},
+    window::Action,
 };
 
 const EVERY: f64 = 0.5;
@@ -20,6 +22,8 @@ const EVERY: f64 = 0.5;
 pub struct Network {
     status: Poll<(), NetworkStatus>,
     url: String,
+    /// Whose route is measured.
+    target: String,
 }
 
 impl Network {
@@ -27,10 +31,11 @@ impl Network {
         Self {
             status: Poll::new(EVERY),
             url: "https://www.example.com".into(),
+            target: "www.example.com".into(),
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, ask: Ask, lang: Lang) {
+    pub fn show(&mut self, ui: &mut Ui, ask: Ask, lang: Lang) -> Option<Action> {
         let t = lang.t();
         let now = ui.input(|input| input.time);
         self.status.refresh((), now, |()| {
@@ -40,52 +45,67 @@ impl Network {
             }
         });
         ui.request_repaint_after_secs(EVERY as f32);
-        let mut order = None;
+        let (mut order, mut action) = (None, None);
         let paper = Frame::new().fill(palette(ui).paper).inner_margin(16);
         CentralPanel::default().frame(paper).show(ui, |ui| {
             let Some(status) = self.status.value() else {
                 return;
             };
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let left = |ui: &mut Ui| adapters(ui, status.adapters.as_deref(), t);
+                let mut checked = None;
+                let mut left = |ui: &mut Ui| {
+                    checked = diagnosis::check(ui, status.check.as_ref(), t);
+                    ui.add_space(24.0);
+                    let (asked, wanted) = adapters(ui, status, lang);
+                    checked = checked.take().or(asked);
+                    action = wanted;
+                };
                 let mut right = |ui: &mut Ui| {
+                    let route = status.route.as_ref();
+                    let traced = diagnosis::route(ui, &mut self.target, route, lang);
+                    ui.add_space(24.0);
                     proxies(ui, status.proxies.as_deref(), t);
                     ui.add_space(24.0);
                     let asked = lookup(ui, &mut self.url, status.lookup.as_ref(), t);
                     ui.add_space(24.0);
-                    order = asked.or(scan(ui, status.scan.as_ref(), t));
+                    order = traced.or(asked).or(scan(ui, status.scan.as_ref(), t));
                 };
                 if ui.available_width() < 800.0 {
                     left(ui);
+                    ui.add_space(8.0);
                     right(ui);
-                    return;
+                } else {
+                    ui.columns(2, |sides| {
+                        let [one, other] = sides else { return };
+                        // Columns stretch what they contain; inside these it keeps its size.
+                        one.vertical(left);
+                        other.vertical(right);
+                    });
                 }
-                ui.columns(2, |sides| {
-                    let [one, other] = sides else { return };
-                    // Columns stretch what they contain; inside these it keeps its size.
-                    one.vertical(left);
-                    other.vertical(right);
-                });
+                order = order.take().or(checked);
             });
         });
         if let Some(order) = order {
             ask(order);
             self.status = Poll::new(EVERY); // so it shows in the next frame
         }
+        action
     }
 }
 
-fn title(ui: &mut Ui, text: &str, help: &str) {
+pub fn title(ui: &mut Ui, text: &str, help: &str) {
     ui.label(RichText::new(text).size(16.0));
     ui.add(Label::new(RichText::new(help).color(palette(ui).quiet)).wrap());
     ui.add_space(8.0);
 }
 
-fn adapters(ui: &mut Ui, adapters: Option<&[AdapterRow]>, t: &'static Texts) {
+fn adapters(ui: &mut Ui, status: &NetworkStatus, lang: Lang) -> (Option<Command>, Option<Action>) {
+    let t = lang.t();
     title(ui, t.net_adapters, t.net_adapters_help);
-    let Some(adapters) = adapters else {
+    let (mut order, mut action) = (None, None);
+    let Some(adapters) = &status.adapters else {
         ui.label(UNKNOWN);
-        return;
+        return (order, action);
     };
     if adapters.is_empty() {
         ui.label(t.net_offline);
@@ -108,8 +128,14 @@ fn adapters(ui: &mut Ui, adapters: Option<&[AdapterRow]>, t: &'static Texts) {
         fact(ui, t.net_addresses, list(&adapter.addresses));
         fact(ui, t.net_gateway, list(&adapter.gateways));
         fact(ui, t.net_dns, list(&adapter.dns));
+        if let Some(wifi) = &adapter.wifi {
+            fact(ui, "Wi-Fi", diagnosis::wifi(wifi, lang));
+            let (asked, wanted) = diagnosis::nearby(ui, wifi, status.nearby.as_ref(), lang);
+            (order, action) = (order.or(asked), action.or(wanted));
+        }
         ui.add_space(16.0);
     }
+    (order, action)
 }
 
 fn proxies(ui: &mut Ui, proxies: Option<&[ProxySetting]>, t: &'static Texts) {
@@ -204,22 +230,31 @@ fn scan(ui: &mut Ui, scan: Option<&ProxyScan>, t: &'static Texts) -> Option<Comm
 
 #[cfg(test)]
 mod tests {
-    use egui_kittest::{Harness, kittest::Queryable};
+    use controller_protocol::{
+        AdapterRow, Check, CheckLink, CheckStep, Hop, Nearby, Outcome, Trace, Wifi,
+    };
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
 
     use super::*;
     use crate::fake::Fake;
 
-    fn stage(fake: Fake) -> Harness<'static, (Network, Fake)> {
+    type Stage = (Network, Fake, Option<Action>);
+
+    fn stage(fake: Fake) -> Harness<'static, Stage> {
         let mut harness = Harness::builder()
             .with_size([1020.0, 1000.0])
             .with_step_dt(0.02)
             .allow_missing_glyphs()
             .with_context_setup(crate::look::install)
             .build_ui_state(
-                |ui, (network, fake): &mut (Network, Fake)| {
-                    network.show(ui, &mut |command| fake.ask(command), Lang::Es);
+                |ui, (network, fake, action): &mut Stage| {
+                    let asked = network.show(ui, &mut |command| fake.ask(command), Lang::Es);
+                    *action = asked.or(action.take());
                 },
-                (Network::new(), fake),
+                (Network::new(), fake, None),
             );
         harness.run_steps(3);
         harness
@@ -256,7 +291,7 @@ mod tests {
     #[test]
     fn asks_only_when_told() {
         let mut harness = stage(Fake::default());
-        let orders = |harness: &Harness<(Network, Fake)>| {
+        let orders = |harness: &Harness<Stage>| {
             let mut asked = harness.state().1.asked.clone();
             asked.retain(|command| *command != Command::Network);
             asked
@@ -264,11 +299,182 @@ mod tests {
         assert_eq!(orders(&harness), []);
         harness.get_by_label("Preguntar").click();
         harness.run_steps(3);
-        harness.get_by_label("Buscar proxies").click();
-        harness.run_steps(3);
+        for button in ["Buscar proxies", "Comprobar", "Buscar redes alrededor"] {
+            harness.get_by_label(button).click();
+            harness.run_steps(3);
+        }
         let url = "https://www.example.com".into();
-        let expected = [Command::ProxyFor { url }, Command::FindProxies];
+        let expected = [
+            Command::ProxyFor { url },
+            Command::FindProxies,
+            Command::CheckNetwork,
+            Command::FindWifi,
+        ];
         assert_eq!(orders(&harness), expected);
+    }
+
+    #[test]
+    fn it_tells_where_it_fails_and_what_to_do() {
+        let harness = stage(Fake::default());
+        for text in [
+            "✓ Router: 192.168.1.1",
+            "✓ Internet: se llega",
+            "⚠ Nombres (DNS)",
+        ] {
+            harness.get_by_label(text);
+        }
+        harness.get_by_label_contains("servidores de nombres (192.168.1.1) no responden");
+        assert!(harness.query_by_label_contains("Todo el camino").is_none());
+
+        let step = |link, outcome, detail: &str| CheckStep {
+            link,
+            outcome,
+            detail: detail.into(),
+        };
+        let told = |done, steps: Vec<CheckStep>| {
+            stage(saying(|status| status.check = Some(Check { done, steps })))
+        };
+        let vpn = step(CheckLink::Internet, Outcome::Fine, "ExpressVPN");
+        let harness = told(true, vec![vpn.clone()]);
+        harness.get_by_label("✓ Internet: se llega por ExpressVPN");
+        harness.get_by_label_contains("Todo el camino funciona");
+        // It is not known yet.
+        let harness = told(false, vec![vpn]);
+        assert!(harness.query_by_label_contains("Todo el camino").is_none());
+        assert!(
+            harness
+                .get_by_label("Comprobar")
+                .accesskit_node()
+                .is_disabled()
+        );
+        for (link, outcome, detail, text) in [
+            (
+                CheckLink::Adapter,
+                Outcome::Failed,
+                "",
+                "ningún adaptador conectado",
+            ),
+            (
+                CheckLink::Address,
+                Outcome::Failed,
+                "169.254.7.7",
+                "(tiene: 169.254.7.7)",
+            ),
+            (
+                CheckLink::Router,
+                Outcome::Failed,
+                "",
+                "puerta de enlace. Vuelve",
+            ),
+            (
+                CheckLink::Router,
+                Outcome::Failed,
+                "10.0.0.1",
+                "(10.0.0.1) no responde",
+            ),
+            (
+                CheckLink::Internet,
+                Outcome::Failed,
+                "",
+                "es de tu proveedor",
+            ),
+            (
+                CheckLink::Internet,
+                Outcome::Failed,
+                "Proton",
+                "por la VPN (Proton)",
+            ),
+            (
+                CheckLink::Internet,
+                Outcome::Blocked,
+                "",
+                "no deja salir a Net Controller",
+            ),
+            (
+                CheckLink::Portal,
+                Outcome::Failed,
+                "",
+                "hoteles y aeropuertos",
+            ),
+            (
+                CheckLink::Proxy,
+                Outcome::Failed,
+                "http://a:1/",
+                "(http://a:1/) no responde",
+            ),
+        ] {
+            told(true, vec![step(link, outcome, detail)]).get_by_label_contains(text);
+        }
+    }
+
+    #[test]
+    fn the_route_is_shown_until_it_is_stopped() {
+        let mut harness = stage(Fake::default());
+        for text in [
+            "example.com (93.184.216.34)",
+            "router.home",
+            "No contesta",
+            "100 %",
+            "Alemania, Edgecast Inc.",
+            "10 %",
+            "2,5 ms",
+            "90 ms",
+        ] {
+            assert!(harness.query_all_by_label(text).next().is_some(), "{text}");
+        }
+        harness.get_by_label("Parar").click();
+        harness.run_steps(3);
+        assert!(harness.state().1.asked.contains(&Command::StopTrace));
+
+        let route = |change: fn(&mut Trace)| {
+            let mut route = Trace {
+                target: "example.com".into(),
+                address: Some("93.184.216.34".into()),
+                by_port: true,
+                hops: vec![Hop::default()],
+                ..Trace::default()
+            };
+            change(&mut route);
+            stage(saying(|status| status.route = Some(route)))
+        };
+        route(|_| ()).get_by_label_contains("El ping no puede salir");
+        route(|route| route.address = Some("2001:db8::1".into())).get_by_label_contains("En IPv6");
+        route(|route| route.blocked = true).get_by_label_contains("no se puede medir");
+        route(|route| route.address = None).get_by_label("example.com: no se encuentra");
+    }
+
+    #[test]
+    fn the_wifi_is_in_its_adapter() {
+        let harness = stage(Fake::default());
+        harness.get_by_label("señal 95 %, 2,4 GHz, canal 6, baja a 117 y sube a 65 Mbps");
+        // Of the four, one is in another band.
+        harness.get_by_label_contains("llegan 3 redes, contando la tuya: 2 usan tu canal y 0 uno");
+
+        let fake = saying(|status| {
+            let wifi = Wifi {
+                signal: 50,
+                mhz: 5_180,
+                down_kbps: 866_700,
+                up_kbps: 866_700,
+            };
+            status.adapters = Some(vec![AdapterRow {
+                name: "Wi-Fi".into(),
+                description: String::new(),
+                tunnel: false,
+                default_route: true,
+                addresses: vec![],
+                gateways: vec![],
+                dns: vec![],
+                wifi: Some(wifi),
+            }]);
+            status.nearby = Some(Nearby::Refused);
+        });
+        let mut harness = stage(fake);
+        harness.get_by_label_contains("permiso de ubicación");
+        harness.get_by_label("Abrir el permiso en Windows").click();
+        harness.run_steps(1);
+        let settings = Action::Site("ms-settings:privacy-location".into());
+        assert_eq!(harness.state().2, Some(settings));
     }
 
     #[test]

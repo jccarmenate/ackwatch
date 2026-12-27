@@ -1,7 +1,7 @@
 //! The way to other machines: whether they are there and who is in between.
 
 use std::{
-    io::{self, ErrorKind},
+    io,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs},
     time::{Duration, Instant},
 };
@@ -120,7 +120,7 @@ pub fn echo(to: Ipv4Addr, ttl: u8) -> io::Result<Option<Echo>> {
         11_013 | 11_014 => false,
         // It arrived, or somebody says that there is no way.
         0 | 11_002..=11_005 if count > 0 => true,
-        other => return Err(io::Error::new(ErrorKind::Other, format!("ping: {other}"))),
+        other => return Err(io::Error::other(format!("ping: {other}"))),
     };
     Ok(Some(Echo {
         from: Ipv4Addr::from(reply.Address.to_ne_bytes()),

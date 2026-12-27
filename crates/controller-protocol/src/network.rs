@@ -100,6 +100,8 @@ pub struct Trace {
     pub running: bool,
     /// Ping does not get out: only the destination is measured, by connecting to its port 443.
     pub by_port: bool,
+    /// And that does not get out either: something in this machine stops it.
+    pub blocked: bool,
     pub hops: Vec<Hop>,
 }
 

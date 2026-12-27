@@ -1591,6 +1591,147 @@ texts! {
     talk_gone:
         "Esta conversación ya no se guarda.",
         "This conversation is no longer kept.";
+    check:
+        "¿Dónde falla?",
+        "Where does it fail?";
+    check_help:
+        "Recorre el camino hasta Internet y se para en lo primero que no funciona. Pregunta a tu router, a Microsoft, a Cloudflare y a Google.",
+        "It goes through the way to the Internet and stops at the first thing that does not work. It asks your router, Microsoft, Cloudflare and Google.";
+    check_ask:
+        "Comprobar",
+        "Check";
+    check_adapter:
+        "Adaptador",
+        "Adapter";
+    check_router:
+        "Router",
+        "Router";
+    check_internet:
+        "Internet",
+        "Internet";
+    check_dns:
+        "Nombres (DNS)",
+        "Names (DNS)";
+    check_portal:
+        "Página de acceso",
+        "Sign-in page";
+    check_proxy:
+        "Proxy",
+        "Proxy";
+    check_reached:
+        "se llega",
+        "it is reached";
+    check_by_vpn:
+        "se llega por {name}",
+        "it is reached through {name}";
+    check_portal_none:
+        "no la hay",
+        "there is none";
+    check_fine:
+        "Todo el camino funciona. Si un programa sigue sin ir, el fallo está en él, en el sitio al que va o en un cortafuegos que lo bloquea.",
+        "The whole way works. If a program still fails, the fault is in it, in the site it goes to or in a firewall that blocks it.";
+    check_no_adapter:
+        "No hay ningún adaptador conectado. Enciende el Wi-Fi o conecta el cable; si ya lo está, mira en Windows que el adaptador no esté desactivado.",
+        "No adapter is connected. Turn on the Wi-Fi or plug in the cable; if it already is, see in Windows that the adapter is not disabled.";
+    check_no_address:
+        "La red no ha dado una dirección válida a este equipo (tiene: {detail}). Desconéctate y vuelve a conectarte; si sigue igual, reinicia el router.",
+        "The network has not given this machine a valid address (it has: {detail}). Disconnect and connect again; if it stays the same, restart the router.";
+    check_no_gateway:
+        "Este equipo no sabe por dónde salir: ningún adaptador tiene puerta de enlace. Vuelve a conectarte o, si pusiste la dirección a mano, revísala.",
+        "This machine does not know the way out: no adapter has a gateway. Connect again or, if you set the address by hand, review it.";
+    check_no_router:
+        "El router ({detail}) no responde. Acércate a él o revisa el cable y, si sigue igual, reinícialo.",
+        "The router ({detail}) does not answer. Get closer to it or check the cable and, if it stays the same, restart it.";
+    check_no_internet:
+        "La red de aquí funciona, pero desde ella no se llega a Internet. Reinicia el router; si sigue igual, el corte es de tu proveedor.",
+        "The network here works, but the Internet is not reached from it. Restart the router; if it stays the same, the outage is your provider's.";
+    check_no_vpn:
+        "No se llega a Internet por la VPN ({detail}). Desconéctala y vuelve a comprobar: si entonces funciona, el fallo es suyo.",
+        "The Internet is not reached through the VPN ({detail}). Disconnect it and check again: if it works then, the fault is its own.";
+    check_blocked:
+        "Un cortafuegos o una VPN de este equipo no deja salir a Net Controller, así que no se puede saber si la red funciona. Permítele la salida y vuelve a comprobar.",
+        "A firewall or a VPN in this machine does not let Net Controller out, so there is no telling whether the network works. Allow it and check again.";
+    check_no_dns:
+        "Se llega a Internet, pero sus servidores de nombres ({detail}) no responden, y por su nombre no se abre ningún sitio. Reinicia el router o pon otros en Windows, como 1.1.1.1.",
+        "The Internet is reached, but its name servers ({detail}) do not answer, and no site opens by its name. Restart the router or set others in Windows, such as 1.1.1.1.";
+    check_sign_in:
+        "Esta red pide entrar en una página antes de dejar salir, como las de hoteles y aeropuertos. Abre el navegador, visita cualquier sitio y entra.",
+        "This network wants you to sign in on a page before it lets you out, like those of hotels and airports. Open the browser, visit any site and sign in.";
+    check_no_proxy:
+        "El proxy configurado ({detail}) no responde, y los programas que lo usan no pueden salir. Abre el programa que lo pone o quítalo en Windows.",
+        "The configured proxy ({detail}) does not answer, and the programs that use it cannot get out. Open the program that sets it or remove it in Windows.";
+    route:
+        "Ruta y pérdidas",
+        "Route and losses";
+    route_help:
+        "Por quién pasa lo que envías a una dirección, cuánto tarda en contestar cada uno y cuánto se pierde. Se mide cada segundo hasta que lo pares.",
+        "Who goes between you and an address, how long each one takes to answer and how much is lost. It is measured every second until you stop it.";
+    route_target:
+        "Dirección o nombre que medir",
+        "Address or name to measure";
+    route_ask:
+        "Medir",
+        "Measure";
+    route_stop:
+        "Parar",
+        "Stop";
+    route_who:
+        "Por quién pasa",
+        "Who it goes through";
+    route_lost:
+        "Pérdidas",
+        "Lost";
+    route_last:
+        "Último",
+        "Last";
+    route_mean:
+        "Media",
+        "Mean";
+    route_worst:
+        "Peor",
+        "Worst";
+    route_silent:
+        "No contesta",
+        "No answer";
+    route_unknown:
+        "no se encuentra",
+        "it is not found";
+    route_note:
+        "Que uno del medio pierda o no conteste no es un fallo si los siguientes contestan: muchos no dan importancia al ping. Cuentan las pérdidas que siguen hasta el final.",
+        "That one in the middle loses or does not answer is not a fault if the next ones do: many do not care about ping. What counts is what is lost all the way to the end.";
+    route_by_port:
+        "El ping no puede salir de este equipo: lo impide un cortafuegos o una VPN. Se mide solo el destino, conectando con su puerto 443.",
+        "Ping cannot get out of this machine: a firewall or a VPN stops it. Only the destination is measured, by connecting to its port 443.";
+    route_v6:
+        "En IPv6 se mide solo el destino, conectando con su puerto 443.",
+        "Over IPv6 only the destination is measured, by connecting to its port 443.";
+    route_blocked:
+        "Un cortafuegos o una VPN de este equipo no deja salir a Net Controller, así que no se puede medir. Permítele la salida y vuelve a medir.",
+        "A firewall or a VPN in this machine does not let Net Controller out, so it cannot be measured. Allow it and measure again.";
+    wifi_now:
+        "señal {signal} %, {band} GHz, canal {channel}, baja a {down} y sube a {up} Mbps",
+        "signal {signal}%, {band} GHz, channel {channel}, {down} down and {up} up Mbps";
+    wifi_ask:
+        "Buscar redes alrededor",
+        "Look for networks around";
+    wifi_ask_help:
+        "Tarda unos segundos. Sirve para saber si tu canal está muy ocupado.",
+        "It takes a few seconds. It tells whether your channel is crowded.";
+    wifi_found:
+        "En {band} GHz llegan {count} redes, contando la tuya, y {same} usan tu canal.",
+        "{count} networks reach you in {band} GHz, yours included, and {same} use your channel.";
+    wifi_found_crossed:
+        "En {band} GHz llegan {count} redes, contando la tuya: {same} usan tu canal y {near} uno que se cruza con él. Si son muchas, la banda de 5 GHz irá mejor.",
+        "{count} networks reach you in {band} GHz, yours included: {same} use your channel and {near} one that crosses it. If they are many, the 5 GHz band will work better.";
+    wifi_failed:
+        "No se han podido buscar.",
+        "They could not be looked for.";
+    wifi_refused:
+        "Windows solo enseña las redes de alrededor a quien tiene permiso de ubicación. Net Controller no la mira: solo cuenta las redes.",
+        "Windows only shows the networks around to those allowed to use the location. Net Controller does not look at it: it only counts the networks.";
+    wifi_allow:
+        "Abrir el permiso en Windows",
+        "Open the permission in Windows";
     capture_on:
         "Capturando paquetes",
         "Capturing packets";

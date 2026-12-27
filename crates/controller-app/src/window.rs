@@ -370,8 +370,8 @@ impl Window {
             return action.or(asked);
         }
         if self.view == View::Network {
-            self.network.show(ui, ask, settings.lang);
-            return action;
+            let asked = self.network.show(ui, ask, settings.lang);
+            return action.or(asked);
         }
         let side = self.sided(settings).then(|| {
             let most = (ui.available_width() * 0.5).clamp(300.0, 560.0);

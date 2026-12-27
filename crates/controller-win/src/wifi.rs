@@ -95,7 +95,9 @@ fn library() -> Option<&'static Library> {
                 LoadLibraryExW(w!("wlanapi.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
             macro_rules! function {
                 ($name:literal, $kind:ty) => {
-                    std::mem::transmute::<_, $kind>(GetProcAddress(from, s!($name))?)
+                    std::mem::transmute::<unsafe extern "system" fn() -> isize, $kind>(
+                        GetProcAddress(from, s!($name))?,
+                    )
                 };
             }
             Some(Library {
@@ -181,7 +183,7 @@ impl Session {
                 let whole = links + std::mem::offset_of!(Link, rates);
                 if found.2 as usize >= whole {
                     let quality = &*found.1;
-                    let center = (quality.links > 0).then(|| quality.first.center_mhz);
+                    let center = (quality.links > 0).then_some(quality.first.center_mhz);
                     return Ok(Wifi {
                         signal: quality.signal.min(100) as u8,
                         mhz: mhz(channel, center.unwrap_or_default()),

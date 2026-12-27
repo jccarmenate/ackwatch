@@ -74,10 +74,16 @@ pub fn trace(
             hops.resize(1, Tally::default());
             let answer = probe.reach(SocketAddr::new(to, 443));
             let took = start.elapsed();
-            // That it refuses is also an answer.
-            let there = match answer {
+            let there = match answer.map_err(|error| error.kind()) {
                 Ok(()) => true,
-                Err(error) => error.kind() == ErrorKind::ConnectionRefused,
+                Err(ErrorKind::PermissionDenied) => {
+                    (route.blocked, route.running) = (true, false);
+                    route.hops.clear();
+                    tell(&route);
+                    return;
+                }
+                // That it refuses is also an answer.
+                Err(kind) => kind == ErrorKind::ConnectionRefused,
             };
             hops[0].add(there.then_some((to, took)));
             hops[0].address = Some(to);

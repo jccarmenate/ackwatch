@@ -489,7 +489,7 @@ fn site(address: Option<IpAddr>) -> Option<String> {
 }
 
 /// The country and the owner.
-fn place(place: Option<&Place>, lang: Lang) -> [Cell; 2] {
+pub fn place(place: Option<&Place>, lang: Lang) -> [Cell; 2] {
     let country = place.and_then(|place| place.country.as_ref());
     let country = country.map(|country| country.name(lang == Lang::Es));
     let owner = place.and_then(|place| place.owner.as_deref());

@@ -450,6 +450,19 @@ fn if_ping_cannot_get_out_the_destination_is_connected_to() {
 }
 
 #[test]
+fn what_this_machine_does_not_let_out_is_not_lost() {
+    let net = Net {
+        ping: Ping::Forbidden,
+        out: no(ErrorKind::PermissionDenied),
+        ..Net::default()
+    };
+    let (told, _) = measure(net, "10.0.0.4", 9);
+    let last = told.last().unwrap();
+    assert_eq!((told.len(), last.hops.len()), (2, 0));
+    assert!(last.blocked && !last.running);
+}
+
+#[test]
 fn a_name_that_does_not_exist_ends_at_once() {
     let (told, pings) = measure(Net::default(), "nowhere.example", 9);
     let last = told.last().unwrap();

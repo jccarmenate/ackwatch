@@ -292,7 +292,7 @@
         ]
       },
       "route": {
-        "target": "example.com", "address": "93.184.216.34", "running": true, "by_port": false,
+        "target": "example.com", "address": "93.184.216.34", "running": true, "by_port": false, "blocked": false,
         "hops": [
           { "address": "192.168.1.1", "name": "router.home", "place": null, "sent": 10, "lost": 0, "last_us": 2100, "mean_us": 2500, "worst_us": 9000 },
           { "address": null, "name": null, "place": null, "sent": 10, "lost": 10, "last_us": null, "mean_us": null, "worst_us": null },

@@ -73,7 +73,8 @@ pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
     };
     serde_json::from_slice(&text).map_err(|error| {
         let _ = fs::rename(file, file.with_extension("dañado"));
-        error.into()
+        // One cut short would otherwise be another kind of error.
+        io::Error::new(io::ErrorKind::InvalidData, error)
     })
 }
 
@@ -239,7 +240,8 @@ mod tests {
         replace(&file, |new| new.write_all(&text)).unwrap();
         assert_eq!(read::<Rules>(&file).unwrap(), rules);
         fs::write(&file, "{\"on\": tr").unwrap();
-        assert!(read::<Rules>(&file).is_err());
+        let error = read::<Rules>(&file).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(!file.exists() && folder.path().join("decisiones.dañado").exists());
     }
 

@@ -58,6 +58,7 @@ pub struct Monitor {
     first_processes_ms: Option<u64>,
     first_sockets_ms: Option<u64>,
     signatures: HashMap<String, Signature>,
+    usage_damaged: bool,
     pending_paths: HashSet<String>,
     /// Last flow looked up by `stats_targets`.
     stats_cursor: u64,
@@ -86,6 +87,7 @@ impl Monitor {
             first_processes_ms: None,
             first_sockets_ms: None,
             signatures: HashMap::new(),
+            usage_damaged: false,
             pending_paths: HashSet::new(),
             stats_cursor: 0,
         }
@@ -457,6 +459,11 @@ impl Monitor {
         self.usage.merge(saved);
     }
 
+    /// What had been saved could not be understood.
+    pub fn lose_usage(&mut self) {
+        self.usage_damaged = true;
+    }
+
     pub fn usage(&self) -> &Usage {
         &self.usage
     }
@@ -560,6 +567,7 @@ impl Monitor {
             level: self.coverage.level,
             reason: self.coverage.reason,
             lost_events: self.lost_events,
+            usage_damaged: self.usage_damaged,
             down_rate: self.total(|(down, _)| *down),
             up_rate: self.total(|(_, up)| *up),
             minute: minute.collect(),

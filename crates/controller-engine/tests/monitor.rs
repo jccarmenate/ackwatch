@@ -768,12 +768,12 @@ fn without_measuring_nothing_goes_into_the_account() {
     assert_eq!(*monitor.usage(), Usage::default());
 }
 
-/// A disk that fails the first time it is read, if asked to.
+/// A disk that cannot be read, if asked to.
 #[derive(Clone, Default)]
 struct Disk {
     usage: Arc<Mutex<Usage>>,
     days: Arc<Mutex<BTreeMap<u32, Day>>>,
-    broken: bool,
+    broken: Option<io::ErrorKind>,
 }
 
 impl Archive for Disk {
@@ -782,8 +782,8 @@ impl Archive for Disk {
     }
     fn load(&self, day: u32) -> io::Result<Day> {
         match self.broken {
-            true => Err(io::Error::other("busy")),
-            false => {
+            Some(why) => Err(why.into()),
+            None => {
                 let days = self.days.lock().unwrap();
                 Ok(days.get(&day).cloned().unwrap_or_default())
             }
@@ -811,8 +811,8 @@ impl SystemSource for Counting {
     }
     fn load_usage(&self) -> io::Result<Usage> {
         match self.1.broken {
-            true => Err(io::Error::other("busy")),
-            false => Ok(self.1.usage.lock().unwrap().clone()),
+            Some(why) => Err(why.into()),
+            None => Ok(self.1.usage.lock().unwrap().clone()),
         }
     }
     fn save_usage(&self, usage: &Usage) -> io::Result<()> {
@@ -886,9 +886,31 @@ fn the_account_survives_closing() {
     run(&disk);
     assert_eq!(total(&disk), Some(200));
     // What cannot be read is not overwritten.
-    disk.broken = true;
+    disk.broken = Some(io::ErrorKind::ResourceBusy);
     run(&disk);
     assert_eq!(total(&disk), Some(200));
+}
+
+#[test]
+fn it_says_that_the_saved_usage_is_damaged_and_not_that_it_is_busy() {
+    for (broken, told) in [
+        (None, false),
+        (Some(io::ErrorKind::ResourceBusy), false),
+        (Some(io::ErrorKind::InvalidData), true),
+    ] {
+        let system = FakeSystem(mpsc::channel().0, Session::Fine);
+        let disk = Disk {
+            broken,
+            ..Disk::default()
+        };
+        let mut engine = Engine::with_monitor(Box::new(Counting(system, disk)));
+        // By the time something has been measured, it has tried to read it.
+        wait_for(
+            &mut engine,
+            &Command::MonitorStatus,
+            |event| matches!(event, Event::MonitorStatus { processes: 1.., usage_damaged, .. } if *usage_damaged == told),
+        );
+    }
 }
 
 #[test]
@@ -1230,14 +1252,14 @@ fn the_history_survives_closing_and_can_be_deleted() {
     // 364 days are kept, with today.
     assert_eq!(disk.days().unwrap(), [TODAY - 363, TODAY]);
     assert_eq!(total(&disk), Some(150));
-    disk.broken = true;
+    disk.broken = Some(io::ErrorKind::ResourceBusy);
     drop(start(&disk));
     assert_eq!(
         total(&disk),
         Some(150),
         "what cannot be read is not overwritten"
     );
-    disk.broken = false;
+    disk.broken = None;
 
     let mut engine = start(&disk);
     let limit = Instant::now() + Duration::from_secs(10);

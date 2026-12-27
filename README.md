@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.23, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.24, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -48,7 +48,7 @@ Windows 10 22H2 or Windows 11, x64. There is no installer yet: it is built from 
 cargo build --release -p net-controller
 ```
 
-The result is `target\release\net-controller.exe`, a single file. It is not signed, so Windows may warn when opening it.
+The result is `target\release\net-controller.exe`, a single file that needs nothing else installed. It is not signed, so Windows may warn when opening it.
 
 It opens without administrator, and the rest is added only if you want it:
 

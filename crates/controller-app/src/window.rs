@@ -121,6 +121,8 @@ pub struct Window {
     chart: Chart,
     machine: Poll<(), Machine>,
     pub message: Told,
+    /// That the saved usage was damaged has been told.
+    damage_told: bool,
     /// The last thing told, and since when.
     told: (Told, f64),
     pub service: Service,
@@ -161,6 +163,7 @@ impl Window {
             chart: Chart::default(),
             machine: Poll::new(MACHINE_EVERY),
             message: Told::Nothing,
+            damage_told: false,
             told: (Told::Nothing, 0.0),
             service: Service::Off,
             elevated: true,
@@ -220,6 +223,10 @@ impl Window {
         self.status
             .refresh((), now, |()| status(ask(Command::MonitorStatus)));
         let status = Status::of(self.status.value());
+        if status.usage_damaged && !self.damage_told && self.message == Told::Nothing {
+            self.message = Told::Failed(settings.lang.t().usage_damaged.into());
+            self.damage_told = true;
+        }
         self.places
             .refresh((), now, |()| ask(Command::Places).into_iter().next());
         self.told_places(settings.lang.t());
@@ -1169,6 +1176,7 @@ pub struct Status {
     pub level: Option<Level>,
     pub reason: Option<BasicReason>,
     pub lost_events: u64,
+    pub usage_damaged: bool,
     pub down: Option<u64>,
     pub up: Option<u64>,
     /// Download and upload, one sample per second.
@@ -1185,6 +1193,7 @@ impl Status {
             level,
             reason,
             lost_events,
+            usage_damaged,
             down_rate,
             up_rate,
             tunnel,
@@ -1201,6 +1210,7 @@ impl Status {
             level: Some(level),
             reason,
             lost_events,
+            usage_damaged,
             down: down_rate,
             up: up_rate,
             minute: minute.clone(),
@@ -1839,6 +1849,24 @@ mod tests {
         harness.get_by_label("mal");
         click(&mut harness, "Cerrar");
         assert!(harness.query_by_label("mal").is_none());
+    }
+
+    #[test]
+    fn a_damaged_usage_file_is_told_once() {
+        let mut status = canonical().into_iter().find(
+            |event| matches!(event, Event::MonitorStatus { level, .. } if *level == Level::Full),
+        );
+        if let Some(Event::MonitorStatus { usage_damaged, .. }) = &mut status {
+            *usage_damaged = true;
+        }
+        let mut harness = stage(Fake {
+            answers: status.into_iter().collect(),
+            ..Fake::default()
+        });
+        harness.get_by_label(Lang::Es.t().usage_damaged);
+        click(&mut harness, "Cerrar");
+        harness.run_steps((STATUS_EVERY / 0.02) as usize + 5);
+        assert!(harness.query_by_label(Lang::Es.t().usage_damaged).is_none());
     }
 
     #[test]

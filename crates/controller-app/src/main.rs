@@ -496,6 +496,7 @@ fn save_as(name: String, kind: &str) -> FileDialog {
 }
 
 fn main() {
+    controller_win::only_system_libraries();
     let argument = std::env::args().nth(1).unwrap_or_default();
     if argument == service::ARGUMENT {
         std::process::exit(service::run().is_err().into());

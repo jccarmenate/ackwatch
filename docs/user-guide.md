@@ -178,6 +178,8 @@ On the machine, in `Program Files\Net Controller`:
 
 If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. What was already saved stays whole.
 
+If `usage.json` is damaged all the same, a message says so and it starts from scratch: the quotas, the programs that are not counted and whether the history is kept have to be set again. The damaged file stays next to it, as `usage.dañado`.
+
 If Net Controller cannot open or breaks, a message says why, and the last error stays in `%LOCALAPPDATA%\Net Controller\error.txt`. It is not sent anywhere.
 
 ## Known limits

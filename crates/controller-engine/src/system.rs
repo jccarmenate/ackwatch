@@ -83,6 +83,7 @@ pub trait SystemSource: Send {
     /// The hour, by the same clock.
     fn hour(&self) -> u8;
     /// With nothing saved, empty.
+    /// `InvalidData`: it was damaged and is no longer there.
     fn load_usage(&self) -> io::Result<Usage>;
     fn save_usage(&self, usage: &Usage) -> io::Result<()>;
     fn archive(&self) -> Arc<dyn Archive>;

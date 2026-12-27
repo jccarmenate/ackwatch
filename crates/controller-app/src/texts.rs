@@ -565,6 +565,9 @@ texts! {
     lost_events_help:
         "Windows no pudo entregarlos todos: los volúmenes pueden quedarse cortos.",
         "Windows could not deliver them all: volumes may fall short.";
+    usage_damaged:
+        "El consumo guardado estaba dañado y se empieza de cero. Revisa las cuotas, los programas que no se cuentan y si se guarda el historial.",
+        "The saved usage was damaged and starts from scratch. Check the quotas, the programs that are not counted and whether the history is kept.";
     basic_not_elevated:
         "Sin permisos de administrador no se puede medir cuánto baja y sube cada programa.",
         "Without administrator rights, Net Controller cannot measure how much each program downloads and uploads.";

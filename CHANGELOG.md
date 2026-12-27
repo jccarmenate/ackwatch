@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.24 — unreleased
+
+- **It opens on any Windows 10 or 11.** Before, it needed the Visual C++ libraries, which not every machine has. Now they are inside the program.
+- **A library left next to the program is not loaded.** Before, a malicious one in Downloads would have run with its permissions, also those of administrator.
+- **If the saved usage is damaged, it says so** instead of silently starting from scratch, since the quotas, the programs that are not counted and whether the history is kept are lost with it. The damaged file is still set aside.
+
 ## 0.2.23 — 2026-12-27
 
 **The Firewall tab is tidier**: the texts at the top no longer push the list down.

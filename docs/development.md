@@ -19,6 +19,8 @@ Windows 10 22H2 or Windows 11, x64.
 
    To check: `rustc -vV` inside the repo shows `host: x86_64-pc-windows-msvc`.
 
+Always build from this folder and without `RUSTFLAGS`: `.cargo/config.toml` puts the Visual C++ libraries inside the program, and without it the release build stops.
+
 Npcap is neither included nor redistributed with Net Controller. Whoever wants to capture packets installs it on their own from npcap.com. Building does not need its SDK: the library is loaded when a capture starts.
 
 The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it was installed for administrators only.

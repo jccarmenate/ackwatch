@@ -44,7 +44,17 @@ pub mod tables;
 pub mod tcp_stats;
 
 use etw::EtwSession;
-use windows::Win32::Globalization::{GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_SLIST};
+use windows::Win32::{
+    Globalization::{GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_SLIST},
+    System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories},
+};
+
+/// A library left next to the program, or in the folder it is opened from, would run with its
+/// permissions. Those loaded before this are asked for in the `build.rs` of the app.
+pub fn only_system_libraries() {
+    // SAFETY: it only changes where they are looked for by name. Since Windows 8 it cannot fail.
+    let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
+}
 
 /// The list separator of the user's region, the one Excel expects in a CSV.
 pub fn list_separator() -> char {

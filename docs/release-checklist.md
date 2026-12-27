@@ -4,6 +4,7 @@ What the automated tests do not cover. Done with `target\release\net-controller.
 
 ## Opening and closing
 
+- [ ] On a Windows without Visual C++ installed, such as Windows Sandbox: it opens.
 - [ ] Double click: opens without asking for permissions, with the basic mode notice, the total speed, and "—" in each program's bytes and speeds, never 0.
 - [ ] "Restart as administrator" and **cancel** the Windows prompt: the window stays the same.
 - [ ] Repeat and **accept**: a single window remains, without the notice and with speeds.

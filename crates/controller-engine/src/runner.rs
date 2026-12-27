@@ -471,11 +471,15 @@ fn keep_history(archive: &dyn Archive, monitor: &Mutex<Monitor>, writing: &Mutex
 /// Saves it if it has changed. `saved` is what the disk has: until it can be read nothing is
 /// written, so as not to lose it.
 fn keep_usage(source: &dyn SystemSource, monitor: &Mutex<Monitor>, saved: &mut Option<Usage>) {
-    if saved.is_none()
-        && let Ok(found) = source.load_usage()
-    {
-        lock(monitor).merge_usage(found.clone());
-        *saved = Some(found);
+    if saved.is_none() {
+        match source.load_usage() {
+            Ok(found) => {
+                lock(monitor).merge_usage(found.clone());
+                *saved = Some(found);
+            }
+            Err(error) if error.kind() == ErrorKind::InvalidData => lock(monitor).lose_usage(),
+            Err(_) => {} // it is tried again in a minute
+        }
     }
     let usage = lock(monitor).usage().clone();
     if saved.as_ref().is_some_and(|saved| *saved != usage) && source.save_usage(&usage).is_ok() {

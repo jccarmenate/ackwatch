@@ -12,7 +12,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 16;
+pub const PROTOCOL_VERSION: u32 = 17;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -294,6 +294,8 @@ pub enum Event {
         level: Level,
         reason: Option<BasicReason>,
         lost_events: u64,
+        /// What had been saved could not be understood: usage, quotas and what is left out start again.
+        usage_damaged: bool,
         /// What goes through the physical adapters: also known without administrator.
         down_rate: Option<u64>,
         up_rate: Option<u64>,

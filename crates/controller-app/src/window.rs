@@ -445,53 +445,63 @@ impl Window {
                 table.show(ui, &mut *ask, &self.filter, settings.lang)
             });
         settings.list = table.list;
-        match side.flatten().or(asked).or(chosen.inner) {
-            Some(Chosen::Quota { name, quota }) => {
+        if let Some(chosen) = side.flatten().or(asked).or(chosen.inner) {
+            action = self.act(chosen, &mut *ask, settings).or(action);
+        }
+        self.limit(ui, ask, settings.lang);
+        action
+    }
+
+    /// What was chosen about a row, or in what is beside it.
+    fn act(&mut self, chosen: Chosen, ask: Ask, settings: &Settings) -> Option<Action> {
+        let t = settings.lang.t();
+        match chosen {
+            Chosen::Quota { name, quota } => {
                 self.quota = Some(Dialog::new(name, quota, settings.lang));
             }
-            Some(Chosen::Open(process)) => {
+            Chosen::Open(process) => {
                 if self.view == View::Packets {
                     self.go(View::Processes);
                 }
                 self.detail = Some(Detail::new(process, true));
             }
-            Some(Chosen::Close) => {
+            Chosen::Close => {
                 self.detail = None;
                 self.tables[self.view as usize].take_focus(); // back to the row
             }
-            Some(Chosen::Elevate) => action = Some(Action::Elevate),
+            Chosen::Elevate => return Some(Action::Elevate),
             // With the panel hidden, only asking for the details brings it back.
-            Some(Chosen::Follow(_)) if !self.sided(settings) => {}
-            Some(Chosen::Follow(process)) => {
+            Chosen::Follow(_) if !self.sided(settings) => {}
+            Chosen::Follow(process) => {
                 self.detail
                     .get_or_insert_with(|| Detail::new(process, false))
                     .follow(process);
             }
-            Some(Chosen::Connections { name, pid }) => {
+            Chosen::Connections { name, pid } => {
                 self.go(View::Connections);
                 self.tables[View::Connections as usize].reach = None;
                 // shortcut: the PID also matches as part of a port or of a longer PID, until the
                 // search understands fields.
                 self.filter = format!("{name} {pid}");
             }
-            Some(Chosen::Packets { name, pid }) => {
+            Chosen::Packets { name, pid } => {
                 self.go(View::Packets);
                 let table = &mut self.tables[View::Packets as usize];
                 self.packets.choose(None, table);
                 self.filter = format!("{name} {pid}"); // same shortcut
             }
-            Some(Chosen::Talk { id, name }) => {
+            Chosen::Talk { id, name } => {
                 let table = &mut self.tables[View::Packets as usize];
                 self.packets.follow(id, name, table);
                 self.filter.clear(); // all of it, and not only what was searched for
             }
-            Some(Chosen::Folder(path)) => action = Some(Action::Folder(path)),
-            Some(Chosen::Site(address)) => action = Some(Action::Site(address)),
-            Some(Chosen::Decide {
+            Chosen::Folder(path) => return Some(Action::Folder(path)),
+            Chosen::Site(address) => return Some(Action::Site(address)),
+            Chosen::Decide {
                 path,
                 name,
                 decision,
-            }) => {
+            } => {
                 let done = match decision {
                     Decision::Allow => t.menu_allowed,
                     Decision::Block => t.menu_blocked,
@@ -499,16 +509,16 @@ impl Window {
                 let order = FirewallCommand::Decide { path, decision };
                 self.message = decided(&mut *ask, order, done, &name, t);
             }
-            Some(Chosen::Rule(rule)) => {
+            Chosen::Rule(rule) => {
                 self.go(View::Firewall);
                 self.firewall.write(rule);
             }
-            Some(Chosen::Pass { path, name }) => {
+            Chosen::Pass { path, name } => {
                 let minutes = firewall::HOUR;
                 let order = FirewallCommand::AllowFor { path, minutes };
                 self.message = decided(&mut *ask, order, t.menu_passed, &name, t);
             }
-            Some(Chosen::Mute(name)) => {
+            Chosen::Mute(name) => {
                 let order = AlertCommand::Mute {
                     name: name.clone(),
                     on: true,
@@ -519,7 +529,7 @@ impl Window {
                 };
                 self.alerts = Poll::new(STATUS_EVERY);
             }
-            Some(Chosen::Ignore { name, on }) => {
+            Chosen::Ignore { name, on } => {
                 let done = match on {
                     true => t.ignore_done,
                     false => t.ignore_undone,
@@ -535,10 +545,8 @@ impl Window {
                     _ => Told::Done(done.replace("{name}", &name)),
                 };
             }
-            None => {}
         }
-        self.limit(ui, ask, settings.lang);
-        action
+        None
     }
 
     /// What there is to say about the service, and what can be done.

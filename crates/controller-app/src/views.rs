@@ -61,7 +61,7 @@ impl<T: Into<String>> From<T> for Cell {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Line {
     pub id: String,
     pub process: Option<ProcessKey>,
@@ -421,12 +421,6 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
         process: Some(row.key),
         name: Some(row.name.clone()),
         path: row.path.clone(),
-        quota: None,
-        ignored: false,
-        hours: None,
-        rule: None,
-        talk: None,
-        site: None,
         state: row.state,
         cells: vec![
             Cell {
@@ -447,6 +441,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
             signature(&row.signature, lang).into(),
             row.user.unwrap_or(UNKNOWN.into()).into(),
         ],
+        ..Line::default()
     }
 }
 
@@ -552,14 +547,11 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
-        quota: None,
-        ignored: false,
-        hours: None,
         rule,
-        talk: None,
         site,
         state: row.state,
         cells,
+        ..Line::default()
     }
 }
 
@@ -605,14 +597,9 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
-        quota: None,
-        ignored: false,
-        hours: None,
-        rule: None,
         talk,
-        site: None,
-        state: RowState::Normal,
         cells,
+        ..Line::default()
     }
 }
 
@@ -658,17 +645,12 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
     ];
     Line {
         id,
-        process: None,
         name: row.process_name,
         path: row.path,
-        quota: None,
-        ignored: false,
-        hours: None,
-        rule: None,
         talk,
         site,
-        state: RowState::Normal,
         cells,
+        ..Line::default()
     }
 }
 
@@ -700,14 +682,9 @@ fn port(row: PortRow, lang: Lang) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
-        quota: None,
-        ignored: false,
-        hours: None,
-        rule: None,
-        talk: None,
-        site: None,
         state: row.state,
         cells,
+        ..Line::default()
     }
 }
 
@@ -761,17 +738,12 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
     ];
     Line {
         id: row.name.clone(),
-        process: None,
         name: Some(row.name),
         path: row.path,
         quota: row.quota,
         ignored: row.ignored,
-        hours: None,
-        rule: None,
-        talk: None,
-        site: None,
-        state: RowState::Normal,
         cells,
+        ..Line::default()
     }
 }
 
@@ -810,17 +782,10 @@ fn past(row: HistoryRow, lang: Lang) -> Line {
     ];
     Line {
         id,
-        process: None,
         name: row.name,
         path: row.path,
-        quota: None,
-        ignored: false,
-        hours: None,
-        rule: None,
-        talk: None,
-        site: None,
-        state: RowState::Normal,
         cells,
+        ..Line::default()
     }
 }
 
@@ -872,16 +837,11 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
             row.path.clone().into(),
         ],
         id: row.path,
-        process: None,
         name: Some(row.name),
         path,
-        quota: None,
-        ignored: false,
         hours: row.hours,
-        rule: None,
-        talk: None,
         site,
-        state: RowState::Normal,
+        ..Line::default()
     }
 }
 
@@ -907,19 +867,14 @@ fn alert(row: Alert, lang: Lang, now_ms: u64) -> Line {
             signature.map_or(Cell::default(), |own| self::signature(own, lang).into()),
             row.path.clone().unwrap_or_default().into(),
         ],
-        process: None,
         name: row.name,
         path: row.path,
-        quota: None,
-        ignored: false,
-        hours: None,
-        rule: None,
-        talk: None,
         site,
         state: match row.seen {
             true => RowState::Normal,
             false => RowState::New,
         },
+        ..Line::default()
     }
 }
 

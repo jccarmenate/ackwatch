@@ -46,7 +46,10 @@ pub mod tcp_stats;
 use etw::EtwSession;
 use windows::Win32::{
     Globalization::{GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_SLIST},
-    System::LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories},
+    System::{
+        LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories},
+        Threading::{ProcessRedirectionTrustPolicy, SetProcessMitigationPolicy},
+    },
 };
 
 /// A library left next to the program, or in the folder it is opened from, would run with its
@@ -54,6 +57,19 @@ use windows::Win32::{
 pub fn only_system_libraries() {
     // SAFETY: it only changes where they are looked for by name. Since Windows 8 it cannot fail.
     let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
+}
+
+/// The settings and the last error are in folders of the user, where any program could put a
+/// redirection to a protected one: with the permissions of administrator it would be written there.
+/// From then on nothing is written or read through one, unless an administrator put it: programs
+/// are named with `folders::real`. It is of the whole process, for good.
+pub fn only_trusted_folders() {
+    let enforce = 1u32; // `EnforceRedirectionTrust`
+    let from = (&raw const enforce).cast();
+    // SAFETY: Windows reads the four bytes. One that is too old for this refuses, and goes on as is.
+    let _ = unsafe {
+        SetProcessMitigationPolicy(ProcessRedirectionTrustPolicy, from, size_of_val(&enforce))
+    };
 }
 
 /// The list separator of the user's region, the one Excel expects in a CSV.
@@ -213,5 +229,47 @@ impl SystemSource for WindowsSource {
 
     fn maps(&self) -> Option<Arc<dyn Maps>> {
         Some(Arc::new(places::Lists::new()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, path::Path, process::Command};
+
+    use crate::firewall::filters::app_id;
+
+    #[test]
+    fn a_folder_that_another_program_redirects_is_not_written() {
+        const PLAY: &str = "CONTROLLER_REDIRECTED";
+        if let Some(play) = env::var_os(PLAY) {
+            super::only_trusted_folders();
+            let [link, to] = ["link", "protected"].map(|name| Path::new(&play).join(name));
+            fs::write(to.join("a.txt"), "").unwrap();
+            // Those that an administrator puts are to be trusted.
+            let written = fs::write(link.join("b.txt"), "").is_ok();
+            assert_eq!(written, crate::etw::is_elevated());
+            // A rule may name a program that way, as Scoop does with its own.
+            let [own, real] = [link, to].map(|folder| app_id(&folder.join("prog.exe")).unwrap());
+            assert_eq!(own, real);
+            let [there, round] = ["link", "round"].map(|name| Path::new(&play).join(name));
+            let real = crate::folders::real(&there.join("prog.exe"));
+            assert_eq!(real, Path::new(&play).join("protected").join("prog.exe"));
+            crate::folders::real(&round.join("prog.exe")); // it ends
+            return;
+        }
+        let play = tempfile::tempdir().unwrap();
+        let (link, to) = (play.path().join("link"), play.path().join("protected"));
+        fs::create_dir(&to).unwrap();
+        fs::write(to.join("prog.exe"), "").unwrap();
+        let round = play.path().join("round");
+        for (link, to) in [(&link, &to), (&round, &round)] {
+            let mut junction = Command::new("cmd");
+            junction.args(["/c", "mklink", "/J"]).args([link, to]);
+            assert!(junction.output().unwrap().status.success());
+        }
+        // It is of the whole process and cannot be undone: in another one.
+        let mut again = Command::new(env::current_exe().unwrap());
+        again.arg("a_folder_that_another_program_redirects_is_not_written");
+        assert!(again.env(PLAY, play.path()).status().unwrap().success());
     }
 }

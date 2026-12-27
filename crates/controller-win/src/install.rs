@@ -83,7 +83,7 @@ pub fn copy() -> io::Result<PathBuf> {
     let folder = folder()?;
     fs::create_dir_all(&folder)?;
     let program = folder.join("net-controller.exe");
-    let own = std::env::current_exe()?;
+    let own = folders::real(&std::env::current_exe()?);
     // Even if opened with different capitals: setting itself aside would leave no copy.
     if !same(&own, &program) {
         put(&own, &program)?;

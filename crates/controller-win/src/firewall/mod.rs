@@ -29,7 +29,7 @@ use crate::{clock, etw::is_elevated, install, signature};
 use filters::{Action, Condition, Filter};
 use watch::Watch;
 
-mod filters;
+pub(crate) mod filters;
 mod watch;
 mod windows_rules;
 

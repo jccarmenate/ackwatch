@@ -9,7 +9,7 @@ use controller_engine::{
 use controller_protocol::{Decision, Proto};
 use windows::{
     Win32::{
-        Foundation::{HLOCAL, LocalFree},
+        Foundation::{ERROR_UNTRUSTED_MOUNT_POINT, HLOCAL, LocalFree},
         NetworkManagement::{
             IpHelper::ConvertInterfaceAliasToLuid,
             Ndis::NET_LUID_LH,
@@ -358,14 +358,20 @@ pub fn app_id(path: &Path) -> io::Result<Vec<u8>> {
         let text = "System\0".encode_utf16();
         return Ok(text.flat_map(u16::to_le_bytes).collect());
     }
-    let mut blob = std::ptr::null_mut();
-    // SAFETY: if it succeeds, `blob` points to Windows memory that is copied and given back.
-    unsafe {
-        super::check(FwpmGetAppIdFromFileName0(&HSTRING::from(path), &mut blob))?;
-        let id = std::slice::from_raw_parts((*blob).data, (*blob).size as usize).to_vec();
-        FwpmFreeMemory0((&raw mut blob).cast());
-        Ok(id)
-    }
+    let ask = |path: &Path| {
+        let mut blob = std::ptr::null_mut();
+        // SAFETY: if it succeeds, `blob` points to Windows memory that is copied and given back.
+        unsafe {
+            super::check(FwpmGetAppIdFromFileName0(&HSTRING::from(path), &mut blob))?;
+            let id = std::slice::from_raw_parts((*blob).data, (*blob).size as usize).to_vec();
+            FwpmFreeMemory0((&raw mut blob).cast());
+            Ok(id)
+        }
+    };
+    ask(path).or_else(|error: io::Error| match error.raw_os_error() {
+        Some(code) if code == ERROR_UNTRUSTED_MOUNT_POINT.0 as i32 => ask(&folders::real(path)),
+        _ => Err(error),
+    })
 }
 
 /// A permission met only by these accounts. A service has its own: `NT SERVICE\name`.

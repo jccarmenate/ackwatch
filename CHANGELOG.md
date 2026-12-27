@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.31 — unreleased
+## 0.2.31 — 2026-12-27
 
 - **Its own files cannot be used to gain administrator.** The settings and the last error are kept in folders of the user. Another program could redirect them to a protected one, and Net Controller, open as administrator, would have written there. Now Windows refuses it, unless an administrator made the redirection. Windows 10 without recent updates may not have this protection.
 

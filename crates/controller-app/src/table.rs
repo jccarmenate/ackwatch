@@ -3,8 +3,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use controller_protocol::{
-    By, Column, Command, CustomRule, Decision, Event, Past, ProcessKey, Query, Quota, Reach,
-    RowState, Sort, Traffic, View,
+    By, Column, Command, CustomRule, Decision, ErrorCode, Event, Past, ProcessKey, Query, Quota,
+    Reach, RowState, Sort, Traffic, View,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -797,7 +797,12 @@ impl Table {
             self.elevate = ui.button(t.relaunch).clicked();
         } else if self.poll.value().is_some() && total == 0 {
             let network = self.view == View::Processes && self.list == List::Network;
+            let refused = self.poll.value().and_then(|page| page.refused.as_ref());
             let text = match filter.trim() {
+                _ if let Some((code, what)) = refused => match code {
+                    ErrorCode::NoField => t.no_field.replace("{what}", what),
+                    _ => t.bad_value.replace("{what}", what),
+                },
                 "" if self.view == View::Firewall => t.fw_nobody.into(),
                 "" if self.view == View::Usage => t.empty_usage.into(),
                 "" if matches!(self.traffic, Some(Traffic::Conversation(_))) => t.talk_gone.into(),
@@ -1645,5 +1650,24 @@ mod tests {
         harness.get_by_label("Nada coincide con «zzz» entre los que usan la red");
         let table = Table::new(View::Connections, None);
         assert!(table.reach.is_some(), "then it says to look in the rest");
+    }
+
+    #[test]
+    fn says_what_cannot_be_searched() {
+        let mut harness = stage(View::Processes, Fake::default());
+        assert!(harness.state().table.total() > 0);
+        for (filter, said) in [
+            ("país:", "Esta tabla no tiene ese dato: «país:»"),
+            ("pid:abc", "No se entiende «pid:abc»"),
+        ] {
+            harness.state_mut().filter = filter.into();
+            harness.run_steps(3);
+            harness.get_by_label_contains(said);
+            assert_eq!(
+                harness.state().table.total(),
+                0,
+                "the ones from before go away"
+            );
+        }
     }
 }

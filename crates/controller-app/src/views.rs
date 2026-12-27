@@ -4,7 +4,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use controller_engine::places::far;
 use controller_protocol::{
-    Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure,
+    Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event, Exposure,
     FirewallRow, HistoryRow, Hours, PacketRow, Period, Place, PortRow, ProcessKey, ProcessRow,
     Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow,
     View, What, goes_by_services,
@@ -88,6 +88,8 @@ pub struct Page {
     pub lines: Vec<Line>,
     /// Of the history, what is not rows.
     pub story: Option<Story>,
+    /// It cannot be searched like that: why, and which part of it.
+    pub refused: Option<(ErrorCode, String)>,
 }
 
 pub struct ColumnDef {
@@ -320,8 +322,14 @@ impl Shape {
 
 /// `None` if they are not rows.
 pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page> {
-    let mut story = None;
+    let (mut story, mut refused) = (None, None);
     let (total, offset, mut lines) = match event {
+        Event::Error { code, message }
+            if matches!(code, ErrorCode::NoField | ErrorCode::BadValue) =>
+        {
+            refused = Some((code, message));
+            (0, 0, Vec::new())
+        }
         Event::ProcessRows {
             total,
             offset,
@@ -394,6 +402,7 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
         offset: offset as usize,
         lines,
         story,
+        refused,
     })
 }
 

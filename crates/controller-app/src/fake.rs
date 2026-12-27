@@ -39,6 +39,18 @@ impl Fake {
                 message: String::new(),
             }];
         }
+        if let Command::Query(query) = &command {
+            // The engine's own tests say when.
+            for (filter, code) in [
+                ("país:", ErrorCode::NoField),
+                ("pid:abc", ErrorCode::BadValue),
+            ] {
+                if query.filter == filter {
+                    let message = filter.into();
+                    return vec![Event::Error { code, message }];
+                }
+            }
+        }
         if let (Command::Packet { .. }, Some(gone)) = (&command, &self.no_packet) {
             return vec![gone.clone()];
         }

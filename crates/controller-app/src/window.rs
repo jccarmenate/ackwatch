@@ -438,7 +438,7 @@ impl Window {
             table.past = Some(history.past());
         }
         if self.view == View::Ports
-            && let Some(port) = self.filter.trim().parse().ok().filter(|port| *port > 0)
+            && let Some(port) = one_port(&self.filter)
         {
             self.port.refresh(port, now, |&port| {
                 ask(Command::PortCheck { port }).into_iter().next()
@@ -497,15 +497,13 @@ impl Window {
             Chosen::Connections { name, pid } => {
                 self.go(View::Connections);
                 self.tables[View::Connections as usize].reach = None;
-                // shortcut: the PID also matches as part of a port or of a longer PID, until the
-                // search understands fields.
-                self.filter = format!("{name} {pid}");
+                self.filter = format!("{name} pid:{pid}");
             }
             Chosen::Packets { name, pid } => {
                 self.go(View::Packets);
                 let table = &mut self.tables[View::Packets as usize];
                 self.packets.choose(None, table);
-                self.filter = format!("{name} {pid}"); // same shortcut
+                self.filter = format!("{name} pid:{pid}");
             }
             Chosen::Talk { id, name } => {
                 let table = &mut self.tables[View::Packets as usize];
@@ -1048,6 +1046,7 @@ impl Window {
             .hint_text(t.search_hint)
             .desired_width((ui.available_width() - count - 16.0).clamp(60.0, widest));
         let mut edit = edit.show(ui);
+        Response::clone(&edit.response).on_hover_text(t.search_help);
         ui.ctx()
             .accesskit_node_builder(id, |node| node.set_label(t.search));
         if find {
@@ -1221,6 +1220,14 @@ fn placed(places: Option<&Event>) -> bool {
 fn month_name((year, month): Month, t: &'static Texts) -> String {
     let name = t.months.split(' ').nth((month as usize).wrapping_sub(1));
     format!("{} {year}", name.unwrap_or_default())
+}
+
+/// `80` or `port:80`.
+fn one_port(filter: &str) -> Option<u16> {
+    let filter = filter.trim();
+    let named = ["port:", "puerto:"].iter();
+    let number = named.fold(filter, |text, name| text.strip_prefix(name).unwrap_or(text));
+    number.parse().ok().filter(|port| *port > 0)
 }
 
 /// Whether a program can use it and, if not, who has it.
@@ -1850,7 +1857,7 @@ mod tests {
         click(&mut harness, "Ver sus paquetes");
         let query = harness.state().fake.last_query();
         assert_eq!(query.view, View::Packets);
-        assert_eq!(query.filter, "chrome.exe 4242");
+        assert_eq!(query.filter, "chrome.exe pid:4242");
     }
 
     #[test]
@@ -2438,7 +2445,10 @@ mod tests {
             [Action::Folder(path.to_uppercase())]
         );
         click(&mut harness, "Ver sus conexiones");
-        assert_eq!(harness.state().fake.last_query().filter, "chrome.exe 4242");
+        assert_eq!(
+            harness.state().fake.last_query().filter,
+            "chrome.exe pid:4242"
+        );
     }
 
     #[test]
@@ -2658,7 +2668,7 @@ mod tests {
         harness.run_steps(4);
         let query = harness.state().fake.last_query();
         assert_eq!((query.view, query.reach), (View::Connections, None));
-        assert_eq!(query.filter, "chrome.exe 4242");
+        assert_eq!(query.filter, "chrome.exe pid:4242");
         click(&mut harness, "Borrar la búsqueda");
         assert_eq!(harness.state().fake.last_query().filter, "");
         assert!(harness.query_by_label("Borrar la búsqueda").is_none());
@@ -2839,11 +2849,14 @@ mod tests {
             ("0", &[]),
             ("70000", &[]),
             ("8080", &[8080]),
+            ("puerto:3000", &[8080, 3000]),
         ] {
             harness.state_mut().window.filter = text.into();
             harness.run_steps(4);
             assert_eq!(checks(&harness), expected, "{text}");
         }
+        harness.state_mut().window.filter = "8080".into();
+        harness.run_steps(4);
         harness.get_by_label("TCP 8080: lo usa fiddler.exe");
         harness.get_by_label("UDP 8080: libre");
         harness.get_by_label_contains("http://+:8080/app/");

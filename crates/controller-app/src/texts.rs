@@ -499,6 +499,15 @@ texts! {
     no_match:
         "Nada coincide con «{filter}»",
         "Nothing matches “{filter}”";
+    no_field:
+        "Esta tabla no tiene ese dato: «{what}»",
+        "This table does not have that: “{what}”";
+    bad_value:
+        "No se entiende «{what}». Se escribe así: pid:1234, puerto:8000-9000, ip:10.0.0.0/8",
+        "“{what}” is not understood. It is written like this: pid:1234, port:8000-9000, ip:10.0.0.0/8";
+    search_help:
+        "Busca en todo o, con dos puntos, en un solo dato:\npid:1234\npuerto:443 o puerto:8000-9000\nip:10.0.0.0/8\nprograma:chrome\nsitio:ejemplo.com\npaís:Alemania\ndueño:\"Google LLC\"\n\nCon un guion delante se quita: -programa:chrome",
+        "It looks everywhere or, with a colon, in one thing only:\npid:1234\nport:443 or port:8000-9000\nip:10.0.0.0/8\nprogram:chrome\nsite:example.com\ncountry:Germany\nowner:\"Google LLC\"\n\nWith a dash in front it is left out: -program:chrome";
     sig_valid:
         "Válida",
         "Valid";

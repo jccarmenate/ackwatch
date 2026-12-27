@@ -62,7 +62,8 @@ On 2026-12-25 with the lists of December 2026 (711,243 and 489,858 ranges, 12 MB
 random ranges say the same as a reading by brute force written apart.
 
 On 2026-12-27, for 0.2.36: a million addresses are looked up in a list as long as DROP in 31 ms, and reading it takes
-less than 1 ms. A year of history, now with countries, is read in 0.83 s and searched in 0.19 s.
+less than 1 ms. A year of history, now with countries, is read in 0.83 s and searched in 0.19 s. The real list of that day,
+brought apart, was read whole: its 1,859 networks are found, edges included, and what is just outside them is not.
 
 The download itself was only tried against a local server: on the development machine another firewall does not let
 this program out.

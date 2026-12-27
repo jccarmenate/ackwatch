@@ -29,6 +29,7 @@ mod views;
 mod window;
 
 use std::{
+    any::Any,
     path::PathBuf,
     sync::{
         Arc, Mutex, PoisonError,
@@ -55,7 +56,7 @@ use eframe::{
 use link::{Link, Service};
 use notice::{Notices, Shown};
 use poll::Poll;
-use rfd::FileDialog;
+use rfd::{FileDialog, MessageDialog, MessageLevel};
 use settings::{Settings, Style};
 use texts::Lang;
 use tray::{Act, Tray};
@@ -494,7 +495,7 @@ fn save_as(name: String, kind: &str) -> FileDialog {
         .set_file_name(format!("net-controller-{name}.{kind}"))
 }
 
-fn main() -> eframe::Result {
+fn main() {
     let argument = std::env::args().nth(1).unwrap_or_default();
     if argument == service::ARGUMENT {
         std::process::exit(service::run().is_err().into());
@@ -507,7 +508,43 @@ fn main() -> eframe::Result {
         };
         std::process::exit(done.is_err().into());
     }
+    let usual = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        keep_error(&panic.to_string());
+        usual(panic);
+    }));
     let background = argument == install::BACKGROUND;
+    let why = match std::panic::catch_unwind(|| open(background)) {
+        Ok(Ok(())) => return,
+        Ok(Err(error)) => {
+            let why = error.to_string();
+            keep_error(&why);
+            why
+        }
+        Err(panic) => reason(&*panic),
+    };
+    // There is no console to say it on.
+    MessageDialog::new()
+        .set_level(MessageLevel::Error)
+        .set_title("Net Controller")
+        .set_description(Settings::default().lang.t().crashed.replace("{why}", &why))
+        .show();
+    std::process::exit(1);
+}
+
+fn keep_error(why: &str) {
+    let text = format!("Net Controller {}\n{why}\n", env!("CARGO_PKG_VERSION"));
+    let _ = desktop::keep_error(&text); // it is also said on the screen
+}
+
+/// What a `panic!` said.
+fn reason(panic: &(dyn Any + Send)) -> String {
+    let fixed = || panic.downcast_ref::<&str>().map(|text| (*text).into());
+    let written = panic.downcast_ref::<String>().cloned();
+    written.or_else(fixed).unwrap_or_default()
+}
+
+fn open(background: bool) -> eframe::Result {
     let claim = match single::claim("net-controller") {
         Ok(Some(claim)) => claim,
         Ok(None) => return Ok(()),
@@ -573,4 +610,17 @@ fn main() -> eframe::Result {
             }))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_panic_said_can_be_told() {
+        // What `panic!` carries with and without something to write in the text.
+        assert_eq!(reason(&String::from("number 3")), "number 3");
+        assert_eq!(reason(&"fixed"), "fixed");
+        assert_eq!(reason(&3), "");
+    }
 }

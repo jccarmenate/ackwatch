@@ -3,7 +3,8 @@
 
 use std::{
     ffi::OsStr,
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -45,7 +46,7 @@ impl Archive for Folder {
         }
         create_private(self.path()?)?;
         let text = serde_json::to_vec(rows)?;
-        replace(&self.file(day)?, |new| fs::write(new, text))
+        replace(&self.file(day)?, |new| new.write_all(&text))
     }
 
     fn remove(&self, day: u32) -> io::Result<()> {
@@ -191,7 +192,7 @@ mod tests {
         fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
             self.0.tcp_stats(flows)
         }
-        fn lost_events(&self) -> u64 {
+        fn lost_events(&self) -> Option<u64> {
             self.0.lost_events()
         }
         fn day(&self) -> u32 {

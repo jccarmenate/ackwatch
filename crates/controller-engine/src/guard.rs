@@ -52,6 +52,8 @@ struct Shared {
     wall: Box<dyn Wall>,
     simplewall: bool,
     problem: Option<FirewallProblem>,
+    /// The filters or their reports are missing: it is tried again every minute.
+    unready: bool,
     news: mpsc::SyncSender<News>,
 }
 
@@ -68,6 +70,7 @@ impl Guard {
             wall,
             simplewall: false,
             problem,
+            unready: false,
             news: news.clone(),
         }));
         let clock = Clock::new();
@@ -242,7 +245,7 @@ impl Shared {
 
     fn switch(&mut self, on: bool) -> io::Result<()> {
         self.change(|firewall| firewall.rules.on = on)?;
-        self.problem = None;
+        (self.problem, self.unready) = (None, false);
         if on {
             self.watch();
         }
@@ -317,8 +320,17 @@ impl Shared {
         let news = self.news.clone();
         let sink = Arc::new(move |attempt| drop(news.try_send(News::Attempt(attempt))));
         if self.wall.watch(sink).is_err() {
-            self.problem = Some(FirewallProblem::Watch);
+            (self.problem, self.unready) = (Some(FirewallProblem::Watch), true);
         }
+    }
+
+    /// Puts what was decided in place and listens to what it blocks.
+    fn resume(&mut self) {
+        self.unready = false;
+        if self.put().is_err() {
+            (self.problem, self.unready) = (Some(FirewallProblem::Filters), true);
+        }
+        self.watch();
     }
 
     fn working(&self) -> bool {
@@ -347,10 +359,7 @@ fn run(
             let mut shared = lock(shared);
             shared.turn(clock.now_ms());
             // They are still in place since last time, but this version may bring others.
-            if shared.put().is_err() {
-                shared.problem = Some(FirewallProblem::Filters);
-            }
-            shared.watch();
+            shared.resume();
         }
         // Now too: the copy that Windows opens may be from an earlier version.
         autostart(shared, tools, true);
@@ -379,6 +388,12 @@ fn run(
             shared.simplewall = simplewall;
             // shortcut: they open, close and end up to a minute late, until someone needs more.
             shared.turn(clock.now_ms());
+            if shared.unready && shared.working() {
+                shared.resume();
+                if !shared.unready && shared.problem != Some(FirewallProblem::Autostart) {
+                    shared.problem = None;
+                }
+            }
         }
         if turn.is_multiple_of(TICKS) {
             tidy(shared, tools);

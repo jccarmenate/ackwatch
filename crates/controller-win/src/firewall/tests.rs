@@ -389,6 +389,8 @@ fn live_windows_accepts_every_lasting_filter() {
         rules.windows.insert(id.into(), true);
     }
     let filters = filters::all(&rules, None).unwrap();
+    // Those of startup have to be found too, or they could not be removed.
+    assert!(filters.iter().any(|filter| filter.boot));
     let engine = Engine::open(false).unwrap();
     let tried = engine.transaction(|| {
         engine.replace(wall.keys, &filters, true, &wall.told)?;

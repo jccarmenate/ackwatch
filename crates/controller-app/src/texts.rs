@@ -793,6 +793,9 @@ texts! {
     menu_folder:
         "Abrir su carpeta",
         "Open its folder";
+    crashed:
+        "Net Controller no se puede abrir o ha tenido que cerrarse.\n\n{why}\n\nSi lo habías activado, el cortafuegos sigue puesto.",
+        "Net Controller cannot be opened or had to close.\n\n{why}\n\nIf you had turned it on, the firewall is still in place.";
     menu_folder_failed:
         "No se pudo abrir la carpeta",
         "The folder could not be opened";

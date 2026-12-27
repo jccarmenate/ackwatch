@@ -76,7 +76,8 @@ pub trait SystemSource: Send {
     fn names(&mut self) -> io::Result<HashMap<IpAddr, String>>;
     /// One result per flow, in the same order.
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>>;
-    fn lost_events(&self) -> u64;
+    /// `None`: it was reporting, and the system has ended it.
+    fn lost_events(&self) -> Option<u64>;
     /// The number of the day, by the local time.
     fn day(&self) -> u32;
     /// The hour, by the same clock.

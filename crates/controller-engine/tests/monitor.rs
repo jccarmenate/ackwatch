@@ -843,7 +843,7 @@ impl SystemSource for Counting {
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
         self.0.tcp_stats(flows)
     }
-    fn lost_events(&self) -> u64 {
+    fn lost_events(&self) -> Option<u64> {
         self.0.lost_events()
     }
     fn day(&self) -> u32 {
@@ -874,7 +874,7 @@ fn the_account_survives_closing() {
             .map(|row| row.total)
     };
     let run = |disk: &Disk| {
-        let system = FakeSystem(mpsc::channel().0, false);
+        let system = FakeSystem(mpsc::channel().0, Session::Fine);
         drop(Engine::with_monitor(Box::new(Counting(
             system,
             disk.clone(),
@@ -903,7 +903,7 @@ fn quotas_are_only_set_while_measuring_and_with_sense() {
         quota: Some(quota),
     };
     let mut engine = Engine::with_monitor(Box::new(Counting(
-        FakeSystem(mpsc::channel().0, false),
+        FakeSystem(mpsc::channel().0, Session::Fine),
         Disk::default(),
     )));
     // It has been measured already.
@@ -1128,7 +1128,7 @@ fn day(rows: &[(u8, &str, &str, u16, u64)]) -> Day {
 
 /// The engine with these days on the disk, once it has read them.
 fn history(disk: &Disk, query: &Query) -> (Vec<HistoryRow>, Vec<(u64, u64)>, u32) {
-    let system = FakeSystem(mpsc::channel().0, false);
+    let system = FakeSystem(mpsc::channel().0, Session::Fine);
     let mut engine = Engine::with_monitor(Box::new(Counting(system, disk.clone())));
     let limit = Instant::now() + Duration::from_secs(10);
     loop {
@@ -1218,7 +1218,7 @@ fn the_history_survives_closing_and_can_be_deleted() {
             .and_then(|found| Some(found.rows.first()?.down_bytes))
     };
     let start = |disk: &Disk| {
-        let system = FakeSystem(mpsc::channel().0, false);
+        let system = FakeSystem(mpsc::channel().0, Session::Fine);
         Engine::with_monitor(Box::new(Counting(system, disk.clone())))
     };
     let mut disk = Disk::default();
@@ -1305,17 +1305,30 @@ fn a_day_with_too_many_places_adds_up_the_rest() {
 }
 
 /// A fake system with a single process.
-struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>, bool);
+struct FakeSystem(#[allow(dead_code)] mpsc::Sender<()>, Session);
+
+/// How it goes with measuring. Starting it again always works.
+#[derive(Clone, Copy, PartialEq)]
+enum Session {
+    Fine,
+    Refused(BasicReason),
+    /// It starts, and then Windows ends it.
+    Short,
+    Ended,
+}
 
 impl SystemSource for FakeSystem {
     fn start(&mut self, _: EventSink) -> Coverage {
-        // The first time, another copy is still closing.
-        match std::mem::replace(&mut self.1, false) {
-            true => Coverage {
+        match std::mem::replace(&mut self.1, Session::Fine) {
+            Session::Refused(reason) => Coverage {
                 level: Level::Basic,
-                reason: Some(BasicReason::AlreadyRunning),
+                reason: Some(reason),
             },
-            false => FULL,
+            Session::Short => {
+                self.1 = Session::Ended;
+                FULL
+            }
+            _ => FULL,
         }
     }
     fn processes(&mut self) -> io::Result<Vec<ProcessInfo>> {
@@ -1356,8 +1369,8 @@ impl SystemSource for FakeSystem {
     fn tcp_stats(&mut self, flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
         vec![None; flows.len()]
     }
-    fn lost_events(&self) -> u64 {
-        3
+    fn lost_events(&self) -> Option<u64> {
+        (self.1 != Session::Ended).then_some(3)
     }
     fn day(&self) -> u32 {
         100
@@ -1474,7 +1487,7 @@ fn wait_for(engine: &mut Engine, command: &Command, expected: impl Fn(&Event) ->
 
 #[test]
 fn says_which_proxy_an_address_would_use() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     for (written, answer) in [
         ("direct.example", ProxyAnswer::Direct),
         (
@@ -1498,7 +1511,7 @@ fn says_which_proxy_an_address_would_use() {
 
 #[test]
 fn finds_the_proxies_of_this_machine() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let ports = Command::Query(query(View::Ports));
     wait_for(&mut engine, &ports, |event| {
         matches!(event, Event::PortRows { total: 2, .. })
@@ -1520,7 +1533,7 @@ fn finds_the_proxies_of_this_machine() {
 
 #[test]
 fn says_why_a_port_cannot_be_used() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let services = Command::Query(query(View::Processes));
     wait_for(
         &mut engine,
@@ -1559,7 +1572,7 @@ fn capture(engine: &mut Engine, command: CaptureCommand) -> CaptureStatus {
 
 #[test]
 fn captures_packets_and_says_whose_they_are() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let adapters = vec![CaptureAdapter {
         id: "wifi".into(),
         name: Some("Wi-Fi".into()),
@@ -1664,7 +1677,7 @@ fn finds_the_owner_of_the_traffic() {
 #[test]
 fn runner_feeds_and_stops() {
     let (alive, gone) = mpsc::channel();
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(alive, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(alive, Session::Fine)));
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
         let events = engine.handle(Command::Query(query(View::Processes)));
@@ -1695,22 +1708,39 @@ fn runner_feeds_and_stops() {
 }
 
 #[test]
-fn it_measures_when_the_other_copy_closes() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, true)));
-    let deadline = Instant::now() + Duration::from_secs(3);
-    let mut level = || match engine.handle(Command::MonitorStatus)[..] {
-        [Event::MonitorStatus { level, .. }] => level,
-        ref other => panic!("{other:?}"),
-    };
-    while level() != Level::Full {
-        assert!(Instant::now() < deadline);
-        std::thread::sleep(Duration::from_millis(20));
+fn it_measures_as_soon_as_it_can() {
+    // Another copy that was closing, or Windows not being ready.
+    for reason in [BasicReason::AlreadyRunning, BasicReason::EtwFailed] {
+        let system = FakeSystem(mpsc::channel().0, Session::Refused(reason));
+        let mut engine = Engine::with_monitor(Box::new(system));
+        wait_for(
+            &mut engine,
+            &Command::MonitorStatus,
+            |event| matches!(event, Event::MonitorStatus { level, .. } if *level == Level::Full),
+        );
     }
 }
 
 #[test]
+fn a_session_that_ends_is_told_and_started_again() {
+    let system = FakeSystem(mpsc::channel().0, Session::Short);
+    let mut engine = Engine::with_monitor(Box::new(system));
+    let failed = Some(BasicReason::EtwFailed);
+    wait_for(
+        &mut engine,
+        &Command::MonitorStatus,
+        |event| matches!(event, Event::MonitorStatus { reason, .. } if *reason == failed),
+    );
+    wait_for(
+        &mut engine,
+        &Command::MonitorStatus,
+        |event| matches!(event, Event::MonitorStatus { level, lost_events: 3, .. } if *level == Level::Full),
+    );
+}
+
+#[test]
 fn export_gives_the_text() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let export = Command::ExportCsv {
         query: query(View::Processes),
         separator: ';',
@@ -1916,7 +1946,7 @@ fn svchost_is_known_by_its_services() {
 
 #[test]
 fn opens_a_file_instead_of_what_there_was() {
-    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, false)));
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let start = CaptureCommand::Start {
         adapter: "wifi".into(),
     };

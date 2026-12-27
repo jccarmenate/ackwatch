@@ -16,7 +16,9 @@ use ferrisetw::{
 };
 use windows::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE},
+        Foundation::{
+            ERROR_ALREADY_EXISTS, ERROR_WMI_INSTANCE_NOT_FOUND, GetLastError, HANDLE, NO_ERROR,
+        },
         Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation},
         System::{
             Diagnostics::Etw::{
@@ -99,8 +101,9 @@ impl EtwSession {
         })
     }
 
-    /// Events that Windows could not deliver since the session was opened.
-    pub fn lost_events(&self) -> u64 {
+    /// Events that Windows could not deliver since the session was opened. `None`: something else
+    /// stopped it.
+    pub fn lost_events(&self) -> Option<u64> {
         // ferrisetw does not expose the counters: they are requested directly from Windows.
         #[repr(C)]
         #[derive(Default)]
@@ -121,10 +124,14 @@ impl EtwSession {
                 EVENT_TRACE_CONTROL_QUERY,
             )
         };
-        if code.is_err() {
-            return 0;
+        match code {
+            ERROR_WMI_INSTANCE_NOT_FOUND => None,
+            NO_ERROR => Some(
+                u64::from(query.properties.EventsLost)
+                    + u64::from(query.properties.RealTimeBuffersLost),
+            ),
+            _ => Some(0),
         }
-        u64::from(query.properties.EventsLost) + u64::from(query.properties.RealTimeBuffersLost)
     }
 }
 

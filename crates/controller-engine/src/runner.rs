@@ -349,8 +349,12 @@ fn run(
 
     // No lock while asking. If something fails, what was known stands, except the speed.
     for beat in 0_u64.. {
-        // The other copy may have closed.
-        if coverage.reason == Some(BasicReason::AlreadyRunning) && beat % SLOW_EVERY == 1 {
+        // The other copy may have closed, or Windows be ready by now.
+        let may = matches!(
+            coverage.reason,
+            Some(BasicReason::AlreadyRunning | BasicReason::EtwFailed)
+        );
+        if may && beat % SLOW_EVERY == 1 {
             coverage = source.start(sink.clone());
             lock(monitor).set_coverage(coverage);
         }
@@ -409,8 +413,19 @@ fn run(
         }
 
         let (today, hour) = (source.day(), source.hour());
+        let lost = source.lost_events();
         let mut monitor = lock(monitor);
-        monitor.set_lost_events(source.lost_events());
+        match lost {
+            Some(lost) => monitor.set_lost_events(lost),
+            // Otherwise it would say that nobody uses the network.
+            None => {
+                coverage = Coverage {
+                    level: Level::Basic,
+                    reason: Some(BasicReason::EtwFailed),
+                };
+                monitor.set_coverage(coverage);
+            }
+        }
         monitor.count_usage(today);
         monitor.note_history(hour, clock.now_ms(), false);
         monitor.tick(clock.now_ms());

@@ -1,6 +1,6 @@
 //! What the small windows need from the desktop.
 
-use std::{io, os::windows::process::CommandExt, path::PathBuf, process::Command};
+use std::{fs, io, os::windows::process::CommandExt, path::PathBuf, process::Command};
 
 use windows::{
     Win32::{
@@ -27,6 +27,15 @@ use windows::{
     },
     core::BOOL,
 };
+
+use crate::folders;
+
+/// Keeps the last error, and only that one, where whoever has it can look for it.
+pub fn keep_error(text: &str) -> io::Result<()> {
+    let folder = folders::local()?.join("Net Controller");
+    fs::create_dir_all(&folder)?;
+    fs::write(folder.join("error.txt"), text)
+}
 
 /// Left, top, right and bottom of the main screen without the taskbar, in pixels.
 pub fn work_area() -> Option<[i32; 4]> {

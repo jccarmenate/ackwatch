@@ -196,14 +196,13 @@ pub fn process() -> io::Result<Option<u32>> {
 /// Installs it, or updates it if it was already there, with this same program, and starts it. If it
 /// cannot be started, it is not left installed.
 pub fn turn_on() -> io::Result<()> {
-    let old = open(SERVICE_ALL_ACCESS)?;
-    if let Some(service) = &old {
-        stop(service)?;
+    if let Some(service) = open(SERVICE_ALL_ACCESS)? {
+        let copied = stop(&service).and_then(|()| install::copy());
+        // Without the new one, the one there was goes on counting.
+        let started = start(&service);
+        return copied.and(started);
     }
     let program = install::copy()?;
-    if let Some(service) = &old {
-        return start(service);
-    }
     let service = create(&program.to_string_lossy())?;
     let done = configure(&service).and_then(|()| start(&service));
     if done.is_err() {

@@ -12,6 +12,7 @@ What the automated tests do not cover. Done with `target\release\net-controller.
 - [ ] Close with the overlay in view: the overlay and the icon stay. Close with it hidden: the program ends.
 - [ ] After closing the elevated one, `logman query -ets` (as administrator) does not show `net-controller-monitor`.
 - [ ] Kill it from Task Manager and open it again: it measures again.
+- [ ] While it measures, `logman stop net-controller-monitor -ets` as administrator: the basic mode notice appears, and within 10 seconds it measures again.
 
 ## Overlay and icon
 
@@ -105,7 +106,6 @@ As administrator. It is turned on in *Settings*.
 - [ ] With a local proxy running (Fiddler, mitmproxy, `ssh -D`), "Find proxies" names it.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
-
 - [ ] Without the list of addresses, Connections has no Country. *Settings*, *Download the list*: the columns appear by themselves, also without administrator and with the service on. Without network it says why, above the table.
 - [ ] *Look up in VirusTotal* and *See whose it is* open the browser on that address. A connection inside the machine does not have them.
 

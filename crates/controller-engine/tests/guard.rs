@@ -31,6 +31,7 @@ struct World {
     not_admin: bool,
     apply_fails: bool,
     save_fails: bool,
+    watch_fails: bool,
     /// The filters in place; `None`: none.
     applied: Option<Rules>,
     applies: u32,
@@ -71,7 +72,9 @@ impl Wall for FakeWall {
         Ok(())
     }
     fn watch(&mut self, sink: AttemptSink) -> io::Result<()> {
-        self.0.lock().unwrap().sink = Some(sink);
+        let mut world = self.0.lock().unwrap();
+        or_fail(world.watch_fails)?;
+        world.sink = Some(sink);
         Ok(())
     }
     fn load(&self) -> io::Result<Rules> {
@@ -239,6 +242,33 @@ fn failing_to_start_with_windows_is_said_but_it_still_blocks() {
     let problem = Some(FirewallProblem::Autostart);
     wait("problem", || status(guard.status()).problem == problem);
     assert!(status(guard.status()).on && wall.0.lock().unwrap().applied.is_some());
+}
+
+/// At startup Windows may not be ready yet.
+#[test]
+fn what_could_not_be_started_is_tried_again() {
+    for (filters, reports) in [(true, false), (false, true), (true, true)] {
+        let wall = world(|world| {
+            world.saved = allowed(&[OLD]);
+            (world.apply_fails, world.watch_fails) = (filters, reports);
+        });
+        let guard = Guard::start(Box::new(wall.clone()), Duration::from_millis(600));
+        wait("problem", || status(guard.status()).problem.is_some());
+        {
+            let mut world = wall.0.lock().unwrap();
+            (world.apply_fails, world.watch_fails) = (false, false);
+        }
+        wait("recovery", || status(guard.status()).problem.is_none());
+        let applies = {
+            let world = wall.0.lock().unwrap();
+            assert_eq!(world.applied, Some(allowed(&[OLD])));
+            assert!(world.sink.is_some());
+            world.applies
+        };
+        // Once it works it is left alone.
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(wall.0.lock().unwrap().applies, applies);
+    }
 }
 
 #[test]

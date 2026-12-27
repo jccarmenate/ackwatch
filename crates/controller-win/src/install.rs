@@ -2,7 +2,8 @@
 //! are saved. In a user folder, any program of theirs could change them.
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
@@ -44,7 +45,7 @@ fn write(name: &str, value: &impl Serialize) -> io::Result<()> {
     let folder = folder()?;
     fs::create_dir_all(&folder)?;
     let text = serde_json::to_vec_pretty(value)?;
-    replace(&folder.join(name), |new| fs::write(new, text))
+    replace(&folder.join(name), |new| new.write_all(&text))
 }
 
 pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
@@ -58,11 +59,19 @@ pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
     })
 }
 
-/// It must never end up half done.
-pub fn replace(file: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+/// It must never end up half done, not even if the power goes out.
+pub fn replace(file: &Path, write: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
     let new = file.with_extension("nuevo");
-    write(&new)?;
-    fs::rename(new, file)
+    let written = fs::File::create(&new).and_then(|mut open| {
+        write(&mut open)?;
+        // Windows may write the change of name before what is inside.
+        open.sync_all()
+    });
+    let done = written.and_then(|()| fs::rename(&new, file));
+    if done.is_err() {
+        let _ = fs::remove_file(new);
+    }
+    done
 }
 
 /// Copies this program there. Where it is.
@@ -73,13 +82,27 @@ pub fn copy() -> io::Result<PathBuf> {
     let own = std::env::current_exe()?;
     // Even if opened with different capitals: setting itself aside would leave no copy.
     if !same(&own, &program) {
-        // One that is open cannot be replaced, but it can be set aside.
-        let old = program.with_extension("viejo");
-        let _ = fs::remove_file(&old);
-        let _ = fs::rename(&program, &old);
-        replace(&program, |new| fs::copy(&own, new).map(drop))?;
+        put(&own, &program)?;
     }
     Ok(program)
+}
+
+/// Either the new one ends up in its place or the one there was.
+fn put(own: &Path, program: &Path) -> io::Result<()> {
+    let old = program.with_extension("viejo");
+    let mut own = fs::File::open(own)?;
+    let mut aside = false;
+    let done = replace(program, |new| {
+        io::copy(&mut own, new)?;
+        // One that is open cannot be replaced, but it can be set aside.
+        let _ = fs::remove_file(&old);
+        aside = fs::rename(program, &old).is_ok();
+        Ok(())
+    });
+    if done.is_err() && aside {
+        let _ = fs::rename(old, program);
+    }
+    done
 }
 
 /// Copies this program and has Windows open it at sign-in, as administrator.
@@ -174,6 +197,20 @@ mod tests {
     }
 
     #[test]
+    fn if_it_cannot_be_replaced_the_one_there_was_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().join("net-controller.exe");
+        let own = folder.path().join("new.exe");
+        fs::write(&program, "old").unwrap();
+        assert!(put(&own, &program).is_err(), "there is nothing to copy");
+        assert_eq!(fs::read(&program).unwrap(), b"old");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+        fs::write(&own, "new").unwrap();
+        put(&own, &program).unwrap();
+        assert_eq!(fs::read(&program).unwrap(), b"new");
+    }
+
+    #[test]
     fn what_was_saved_is_read_and_what_is_broken_is_kept_apart() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("decisiones.json");
@@ -181,7 +218,7 @@ mod tests {
         let mut rules = Rules::default();
         rules.decide(r"C:\a.exe", Decision::Allow, None);
         let text = serde_json::to_vec(&rules).unwrap();
-        replace(&file, |new| fs::write(new, text)).unwrap();
+        replace(&file, |new| new.write_all(&text)).unwrap();
         assert_eq!(read::<Rules>(&file).unwrap(), rules);
         fs::write(&file, "{\"on\": tr").unwrap();
         assert!(read::<Rules>(&file).is_err());

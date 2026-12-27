@@ -98,7 +98,7 @@ fn download_is_attributed() {
     assert!(wait(&events, |events| events.iter().any(closed)));
     let total = received(&events.lock().unwrap(), ends);
     assert!(total <= (SIZE + SIZE / 20) as u64, "{total}");
-    assert_eq!(session.lost_events(), 0);
+    assert_eq!(session.lost_events(), Some(0));
 }
 
 #[test]
@@ -207,6 +207,20 @@ fn drop_stops_the_session() {
     assert!(logman(&["query", "net-controller-monitor", "-ets"]));
     drop(session);
     assert!(!logman(&["query", "net-controller-monitor", "-ets"]));
+}
+
+#[test]
+#[ignore = "admin"]
+fn a_session_stopped_by_others_is_noticed_and_can_be_started_again() {
+    let session = EtwSession::start(recorder().1).unwrap();
+    assert_eq!(session.lost_events(), Some(0));
+    assert!(logman(&["stop", "net-controller-monitor", "-ets"]));
+    assert_eq!(session.lost_events(), None);
+    drop(session);
+    let (events, sink) = recorder();
+    let _session = EtwSession::start(sink).unwrap();
+    let ends = download(100_000);
+    assert!(wait(&events, |events| received(events, ends) >= 100_000));
 }
 
 /// With the Internet connections other programs already have open.

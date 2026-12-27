@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.21 — unreleased
+
+- **A power cut no longer spoils what is saved**: decisions, quotas, usage and history reach the disk before taking the place of the previous ones.
+- **Measuring recovers by itself.** If Windows refuses to measure, or stops doing it halfway, it says so and tries again every few seconds, instead of showing every program at zero until it is reopened.
+- **The firewall tries again** every minute what could not be started with Windows: its filters, or knowing what they block.
+- A service update that fails leaves the previous one in place and running.
+- If Net Controller cannot open, or breaks, it says why instead of just disappearing. The last error stays in `%LOCALAPPDATA%\Net Controller\error.txt`.
+
 ## 0.2.20 — 2026-12-27
 
 - **What goes through a VPN is counted once**, in the program that uses it: the VPN's own process no longer adds it again in Processes, Usage and History. Its connection stays in Connections, with what it moves, marked *Carries the VPN*.

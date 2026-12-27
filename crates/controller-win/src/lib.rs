@@ -89,6 +89,7 @@ impl WindowsSource {
 
 impl SystemSource for WindowsSource {
     fn start(&mut self, sink: EventSink) -> Coverage {
+        self.etw = None; // one that has ended still holds the place
         let session = match self.only_looks {
             true => Err(BasicReason::AlreadyRunning),
             false => EtwSession::start(sink),
@@ -153,8 +154,8 @@ impl SystemSource for WindowsSource {
         tcp_stats::read(flows)
     }
 
-    fn lost_events(&self) -> u64 {
-        self.etw.as_ref().map_or(0, EtwSession::lost_events)
+    fn lost_events(&self) -> Option<u64> {
+        self.etw.as_ref().map_or(Some(0), EtwSession::lost_events)
     }
 
     fn day(&self) -> u32 {

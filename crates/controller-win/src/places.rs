@@ -4,7 +4,7 @@
 use std::{
     ffi::{CString, c_void},
     fs,
-    io::{self, BufRead, BufReader, ErrorKind, Read},
+    io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     path::{Path, PathBuf},
     ptr,
 };
@@ -108,7 +108,7 @@ impl Maps for Lists {
 fn keep(folder: &Path, month: Month, lists: &[Vec<u8>; 2]) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     for (list, data) in LISTS.into_iter().zip(lists) {
-        install::replace(&folder.join(file(list, month)), |new| fs::write(new, data))?;
+        install::replace(&folder.join(file(list, month)), |new| new.write_all(data))?;
     }
     Ok(())
 }

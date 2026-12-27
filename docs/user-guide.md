@@ -174,7 +174,9 @@ On the machine, in `Program Files\Net Controller`:
 | What each application has used per day, its quota and whether it is counted, without where it connected | `usage.json` | Every user of the machine |
 | The history | `history` | Only administrators, since it covers every user of the machine |
 
-If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost.
+If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. What was already saved stays whole.
+
+If Net Controller cannot open or breaks, a message says why, and the last error stays in `%LOCALAPPDATA%\Net Controller\error.txt`. It is not sent anywhere.
 
 ## Known limits
 

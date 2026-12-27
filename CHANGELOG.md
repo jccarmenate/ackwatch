@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.26 — unreleased
+## 0.2.26 — 2026-12-27
 
 **Alerts**: Net Controller tells you when something is not as usual.
 

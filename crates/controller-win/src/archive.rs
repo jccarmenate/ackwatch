@@ -2,6 +2,7 @@
 //! user of the machine has connected.
 
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
     fs,
     io::{self, Write},
@@ -10,6 +11,7 @@ use std::{
 
 use controller_engine::{
     alerts::Alerts,
+    disk::replace,
     journal::{Archive, Day},
 };
 use serde::Serialize;
@@ -18,12 +20,11 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::{
-    install::{read, replace},
-    security,
-};
+use crate::{install::read, security};
 
 const ALERTS: &str = "alerts.json";
+/// Saved, set aside for being damaged, and half written.
+const ENDINGS: [&str; 3] = ["json", "dañado", "nuevo"];
 
 /// `None`: Windows does not say where it goes.
 pub struct Folder(pub Option<PathBuf>);
@@ -36,10 +37,11 @@ impl Archive for Folder {
         };
         let day = |file: io::Result<fs::DirEntry>| {
             let path = file.ok()?.path();
-            let known = path.extension() == Some(OsStr::new("json"));
+            let known = ENDINGS.map(OsStr::new).contains(&path.extension()?);
             path.file_stem().filter(|_| known)?.to_str()?.parse().ok()
         };
-        Ok(files.filter_map(day).collect())
+        let days: BTreeSet<u32> = files.filter_map(day).collect();
+        Ok(days.into_iter().collect())
     }
 
     fn load(&self, day: u32) -> io::Result<Day> {
@@ -51,7 +53,17 @@ impl Archive for Folder {
     }
 
     fn remove(&self, day: u32) -> io::Result<()> {
-        fs::remove_file(self.file(day)?)
+        let file = self.file(day)?;
+        ENDINGS
+            .iter()
+            .try_for_each(|ending| gone(&file.with_extension(ending)))
+    }
+
+    fn clear(&self) -> io::Result<()> {
+        for day in self.days()? {
+            self.remove(day)?;
+        }
+        gone(&self.path()?.join(ALERTS).with_extension("dañado"))
     }
 
     fn load_alerts(&self) -> io::Result<Alerts> {
@@ -79,6 +91,13 @@ impl Folder {
 
     fn file(&self, day: u32) -> io::Result<PathBuf> {
         Ok(self.path()?.join(format!("{day}.json")))
+    }
+}
+
+fn gone(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
     }
 }
 
@@ -152,6 +171,32 @@ mod tests {
         // Neither is there a folder the first time.
         let none = Folder(Some(folder.path().join("none")));
         assert!(none.days().unwrap().is_empty());
+    }
+
+    /// It says where every user connected, like the rest.
+    #[test]
+    fn what_is_damaged_or_half_written_is_removed_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = Folder(Some(folder.path().into()));
+        let stay = ["alerts.json", "note.txt"];
+        let go = [
+            "100.dañado",
+            "101.nuevo",
+            "102.dañado",
+            "102.json",
+            "alerts.dañado",
+        ];
+        for name in stay.iter().chain(&go) {
+            fs::write(folder.path().join(name), "").unwrap();
+        }
+        assert_eq!(archive.days().unwrap(), [100, 101, 102]);
+        archive.remove(102).unwrap();
+        assert_eq!(archive.days().unwrap(), [100, 101]);
+        archive.clear().unwrap();
+        let left = fs::read_dir(folder.path()).unwrap();
+        let mut left: Vec<_> = left.map(|file| file.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, stay);
     }
 
     #[test]

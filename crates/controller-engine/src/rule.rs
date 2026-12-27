@@ -68,10 +68,10 @@ pub struct Known {
 impl Known {
     pub fn learn(&mut self, new: Known) {
         self.programs.extend(new.programs);
-        if self.sites.len() + new.sites.len() > MAX_SITES {
-            self.sites.clear();
+        self.sites.extend(new.sites.iter().cloned());
+        if self.sites.len() > MAX_SITES {
+            self.sites = new.sites;
         }
-        self.sites.extend(new.sites);
         if !new.adapters.is_empty() {
             self.adapters = new.adapters;
         }
@@ -639,5 +639,14 @@ mod tests {
             });
         }
         assert!(known.sites.len() < MAX_SITES && known.sites.contains(&site(4_999)));
+
+        // Those already known do not count twice.
+        let many = |n: u32| Known {
+            sites: (0..n).map(site).collect(),
+            ..Known::default()
+        };
+        let mut known = many(2_100);
+        known.learn(many(2_000));
+        assert_eq!(known.sites.len(), 2_100);
     }
 }

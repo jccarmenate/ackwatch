@@ -26,6 +26,7 @@ use pcap_file::{
 };
 
 use crate::{
+    disk::replace,
     places::Atlas,
     replay::Saved,
     source::RawPacket,
@@ -620,11 +621,17 @@ impl Packets {
     /// In pcapng, with the direction of each packet, and its program in the comment. How many there
     /// were.
     pub fn save(&mut self, path: &Path) -> io::Result<u32> {
+        replace(path, |file| self.write(file))?;
+        self.unsaved = false;
+        Ok(self.kept.len() as u32)
+    }
+
+    fn write(&self, file: &mut File) -> io::Result<()> {
         let failed = |error: PcapError| match error {
             PcapError::IoError(error) => error,
             error => io::Error::other(error),
         };
-        let mut writer = PcapNgWriter::new(BufWriter::new(File::create(path)?)).map_err(failed)?;
+        let mut writer = PcapNgWriter::new(BufWriter::new(file)).map_err(failed)?;
         let mut links: Vec<u32> = Vec::new();
         for kept in &self.kept {
             let known = links.iter().position(|link| *link == kept.link);
@@ -657,9 +664,7 @@ impl Packets {
                 };
             writer.write_pcapng_block(block).map_err(failed)?;
         }
-        writer.into_inner().flush()?;
-        self.unsaved = false;
-        Ok(self.kept.len() as u32)
+        writer.into_inner().flush()
     }
 }
 

@@ -22,7 +22,7 @@ const RECENT_MS: u64 = 10 * 60_000;
 /// Nobody reads more: the oldest goes.
 const MOST: usize = 1_000;
 /// From here on, Windows hands ports out: they are different each time.
-const PASSING: u16 = 49_152;
+pub const PASSING: u16 = 49_152;
 
 /// Programs go by file name, like in `Usage`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -140,8 +140,13 @@ impl Alerts {
         }
     }
 
-    pub fn expire(&mut self, now_ms: u64) {
-        self.list.retain(|alert| alert.at_ms + KEPT_MS > now_ms);
+    /// The clock may be wrong for a while. `sure`: it has said the same for days.
+    pub fn expire(&mut self, now_ms: u64, sure: bool) {
+        let most = now_ms + LEARNING_MS;
+        self.learning_until_ms = self.learning_until_ms.map(|until| until.min(most));
+        if sure {
+            self.list.retain(|alert| alert.at_ms + KEPT_MS > now_ms);
+        }
     }
 
     pub fn signed(&mut self, path: &str, signature: &Signature) {

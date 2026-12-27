@@ -9,7 +9,10 @@ use std::{
     ptr,
 };
 
-use controller_engine::places::{Atlas, Maps};
+use controller_engine::{
+    disk::replace,
+    places::{Atlas, Maps},
+};
 use controller_protocol::{Country, Month};
 use flate2::bufread::GzDecoder;
 use windows::{
@@ -108,7 +111,7 @@ impl Maps for Lists {
 fn keep(folder: &Path, month: Month, lists: &[Vec<u8>; 2]) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     for (list, data) in LISTS.into_iter().zip(lists) {
-        install::replace(&folder.join(file(list, month)), |new| new.write_all(data))?;
+        replace(&folder.join(file(list, month)), |new| new.write_all(data))?;
     }
     Ok(())
 }

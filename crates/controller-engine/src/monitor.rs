@@ -18,11 +18,9 @@ use controller_protocol::{
 const MINUTE: usize = 60;
 /// A connection goes into the history with its address if its name has not arrived by then.
 const NAME_WAIT_MS: u64 = 10_000;
-/// From here on, Windows hands ports out to whoever connects.
-const PASSING: u16 = 49_152;
 
 use crate::{
-    alerts::{AlertTable, Alerts, Who},
+    alerts::{AlertTable, Alerts, PASSING, Who},
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
     journal::{Found, Journal, Route, Shelf, Sum, Want},
     names::Names,
@@ -549,7 +547,7 @@ impl Monitor {
                 alerts.raise(Some(who), What::Spike { used, usual }, now_ms);
             }
         }
-        alerts.expire(now_ms);
+        alerts.expire(now_ms, self.usage.sure(self.today));
         self.alerts = Some(alerts);
     }
 

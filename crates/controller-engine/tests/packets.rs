@@ -311,6 +311,21 @@ fn saved_with_the_program_in_the_comment() {
     assert!(packets.save(Path::new("nowhere/a.pcapng")).is_err());
 }
 
+/// If it cannot be finished, the one there was is still whole.
+#[test]
+fn saving_over_a_file_does_not_touch_it_until_the_new_one_is_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.pcapng");
+    std::fs::write(&path, "the one there was").unwrap();
+    let mut before = std::fs::File::open(&path).unwrap();
+    assert_eq!(sample().save(&path).unwrap(), 3);
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut before, &mut text).unwrap();
+    assert_eq!(text, "the one there was");
+    assert!(PcapFileSource::open(&path).is_ok());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
 #[test]
 fn as_a_table() {
     let (csv, count) = sample()

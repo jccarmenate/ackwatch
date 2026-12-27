@@ -1,5 +1,8 @@
 //! The main window: toolbar, notices, views and status bar.
 
+use std::{io::Write, path::Path};
+
+use controller_engine::disk::replace;
 use controller_protocol::{
     AdapterRow, AlertCommand, AlertStatus, BasicReason, CaptureCommand, Command, Decision,
     ErrorCode, Event, Exposure, FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess,
@@ -186,7 +189,9 @@ impl Window {
     pub fn export(&mut self, ask: Ask, query: Query, path: String, separator: char, lang: Lang) {
         let command = Command::ExportCsv { query, separator };
         self.message = match ask(command).first() {
-            Some(Event::Csv { text, rows }) if std::fs::write(path, text).is_ok() => {
+            Some(Event::Csv { text, rows })
+                if replace(Path::new(&path), |new| new.write_all(text.as_bytes())).is_ok() =>
+            {
                 Told::Done(lang.t().exported.replace("{rows}", &rows.to_string()))
             }
             _ => Told::Failed(lang.t().export_failed.into()),
@@ -3075,6 +3080,8 @@ mod tests {
             code: ErrorCode::Io,
             message: String::new(),
         };
+        std::fs::write(&good, "the one there was").unwrap();
+        let mut before = std::fs::File::open(&good).unwrap();
         for (answer, path, told) in [
             (csv.clone(), good.clone(), "600 filas exportadas"),
             (csv, folder.path().join("missing").join("a.csv"), failed),
@@ -3097,5 +3104,9 @@ mod tests {
             harness.get_by_label_contains(told);
         }
         assert_eq!(std::fs::read_to_string(good).unwrap(), "nombre\n");
+        // If it could not be finished, the one there was would still be whole.
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut before, &mut text).unwrap();
+        assert_eq!(text, "the one there was");
     }
 }

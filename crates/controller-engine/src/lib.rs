@@ -2,6 +2,7 @@
 
 pub mod alerts;
 mod capture;
+pub mod disk;
 pub mod firewall;
 pub mod flows;
 pub mod guard;

@@ -800,6 +800,10 @@ impl Archive for Disk {
         self.days.lock().unwrap().remove(&day);
         Ok(())
     }
+    fn clear(&self) -> io::Result<()> {
+        self.days.lock().unwrap().clear();
+        Ok(())
+    }
     fn load_alerts(&self) -> io::Result<Alerts> {
         match self.broken {
             Some(why) => Err(why.into()),
@@ -2299,9 +2303,25 @@ fn alerts_are_marked_and_can_be_turned_off() {
     assert_eq!(alerts(&monitor).len(), 3);
     port(&mut monitor, 10, 1_005);
     assert_eq!(alerts(&monitor).len(), 4);
-    // A month later they go.
-    monitor.tick(LATER + 31 * 24 * HOUR);
+    // A month later they go, but not because of a clock that is wrong for a while.
+    let month = LATER + 31 * 24 * HOUR;
+    monitor.tick(month);
+    assert_eq!(alerts(&monitor).len(), 4);
+    for day in 31..38 {
+        monitor.count_usage(day);
+    }
+    monitor.tick(month);
     assert_eq!(alerts(&monitor), []);
+}
+
+/// It began with the clock a year ahead, and then Windows set it right.
+#[test]
+fn a_clock_that_was_wrong_does_not_leave_it_learning() {
+    let mut monitor = monitor_with(FULL);
+    monitor.start_alerts(Alerts::default(), 365 * 24 * HOUR);
+    monitor.tick(2_000);
+    let learning = |now| monitor.alert_status(now).learning_until_ms;
+    assert_eq!((learning(2_000), learning(LATER)), (Some(LATER), None));
 }
 
 #[test]

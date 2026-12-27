@@ -16,7 +16,7 @@ use crate::{
 /// How many days are kept, with today: a year of whole weeks.
 pub const KEPT: u32 = 364;
 /// With the clock years ahead everything looks old: it is believed after this many days of use.
-const SURE: usize = 7;
+pub const SURE: usize = 7;
 
 /// Those that no longer have to be kept.
 pub fn expired(days: impl Iterator<Item = u32>, kept: u32, today: u32) -> Vec<u32> {
@@ -108,11 +108,14 @@ impl Day {
 
 /// Where it is kept, a file for each day.
 pub trait Archive: Send + Sync {
+    /// Also those that are damaged.
     fn days(&self) -> io::Result<Vec<u32>>;
     /// With nothing saved, empty.
     fn load(&self, day: u32) -> io::Result<Day>;
     fn save(&self, day: u32, rows: &Day) -> io::Result<()>;
     fn remove(&self, day: u32) -> io::Result<()>;
+    /// Every day, and what is damaged. The alerts stay.
+    fn clear(&self) -> io::Result<()>;
     /// With nothing saved, empty. `InvalidData`: it was damaged and is no longer there.
     fn load_alerts(&self) -> io::Result<Alerts>;
     fn save_alerts(&self, alerts: &Alerts) -> io::Result<()>;

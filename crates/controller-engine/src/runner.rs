@@ -156,9 +156,7 @@ impl Runner {
 
     pub fn clear_history(&self) -> io::Result<()> {
         let _writing = lock(&self.writing);
-        for day in self.archive.days()? {
-            self.archive.remove(day)?;
-        }
+        self.archive.clear()?;
         let alerts = {
             let mut monitor = lock(&self.monitor);
             monitor.journal().clear();

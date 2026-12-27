@@ -169,6 +169,9 @@ impl Archive for Year {
     fn remove(&self, _: u32) -> io::Result<()> {
         unreachable!()
     }
+    fn clear(&self) -> io::Result<()> {
+        unreachable!()
+    }
     fn load_alerts(&self) -> io::Result<Alerts> {
         unreachable!()
     }

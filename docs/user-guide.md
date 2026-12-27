@@ -193,6 +193,7 @@ On the machine, in `Program Files\Net Controller`:
 | What | Where | Who can read it |
 | --- | --- | --- |
 | What each application has used per day, its quota and whether it is counted, without where it connected | `usage.json` | Every user of the machine |
+| What the firewall allows and blocks, your own rules, the programs waiting for an answer with where each one last tried to go, and the addresses of the sites that your rules name | `decisiones.json` and its copy, `decisiones.copia` | Every user of the machine |
 | The history | `history` | Only administrators, since it covers every user of the machine |
 | The alerts of the last 30 days, the programs and ports already known, and what is left out | `history\alerts.json` | The same |
 

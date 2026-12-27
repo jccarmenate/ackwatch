@@ -9,7 +9,7 @@ use std::{
     process::Command,
 };
 
-use controller_engine::{firewall::Rules, usage::Usage};
+use controller_engine::{disk::replace, firewall::Rules, usage::Usage};
 use serde::{Serialize, de::DeserializeOwned};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
@@ -76,21 +76,6 @@ pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
         // One cut short would otherwise be another kind of error.
         io::Error::new(io::ErrorKind::InvalidData, error)
     })
-}
-
-/// It must never end up half done, not even if the power goes out.
-pub fn replace(file: &Path, write: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
-    let new = file.with_extension("nuevo");
-    let written = fs::File::create(&new).and_then(|mut open| {
-        write(&mut open)?;
-        // Windows may write the change of name before what is inside.
-        open.sync_all()
-    });
-    let done = written.and_then(|()| fs::rename(&new, file));
-    if done.is_err() {
-        let _ = fs::remove_file(new);
-    }
-    done
 }
 
 /// Copies this program there. Where it is.

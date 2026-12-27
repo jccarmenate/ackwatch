@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use controller_protocol::{Period, Quota, QuotaNotice, UsageRow};
 use serde::{Deserialize, Serialize};
 
-use crate::journal::expired;
+use crate::journal::{SURE, expired};
 
 /// How many are kept, with today.
 const DAYS: u32 = 30;
@@ -96,6 +96,12 @@ impl Usage {
 
     pub fn path(&self, name: &str) -> Option<String> {
         self.paths.get(name).cloned()
+    }
+
+    /// It has been used enough lately for the date to be believed.
+    pub fn sure(&self, today: u32) -> bool {
+        let recent = self.days.range(today.saturating_sub(DAYS - 1)..=today);
+        recent.count() >= SURE
     }
 
     /// The file of each application, without its services.

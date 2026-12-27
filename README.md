@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.30, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.31, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 

@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.31 — unreleased
+
+- **Its own files cannot be used to gain administrator.** The settings and the last error are kept in folders of the user. Another program could redirect them to a protected one, and Net Controller, open as administrator, would have written there. Now Windows refuses it, unless an administrator made the redirection. Windows 10 without recent updates may not have this protection.
+
 ## 0.2.30 — 2026-12-27
 
 - **Deleting the history deletes all of it.** The days that were damaged had been set aside in the same folder and stayed there, with where each program connected. They are also removed after a year now, like the rest.

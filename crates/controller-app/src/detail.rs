@@ -56,6 +56,8 @@ pub struct Detail {
     focus: bool,
     /// There are lists with the place of each address.
     pub placed: bool,
+    /// It has administrator.
+    pub elevated: bool,
 }
 
 /// A part that can be folded.
@@ -77,6 +79,7 @@ impl Detail {
             tables: LISTS.map(|view| Table::new(view, Some(process))),
             focus,
             placed: false,
+            elevated: false,
         }
     }
 
@@ -273,9 +276,13 @@ impl Detail {
             let table = &mut self.tables[self.list];
             table.measured = row.down_bytes.is_some();
             table.placed = self.placed;
-            ui.allocate_ui(vec2(ui.available_width(), left.max(130.0)), |ui| {
-                table.show(ui, ask, "", lang);
-            });
+            table.can_cut = self.elevated;
+            let below = vec2(ui.available_width(), left.max(130.0));
+            let below = ui.allocate_ui(below, |ui| table.show(ui, ask, "", lang));
+            // The rest is about the process, which is already here.
+            if let Some(own @ (Chosen::Site(_) | Chosen::Cut { .. })) = below.inner {
+                chosen = Some(own);
+            }
         });
         chosen
     }

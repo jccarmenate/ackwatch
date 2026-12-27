@@ -56,7 +56,8 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::KeepHistory { .. }
         | Command::ClearHistory
         | Command::AlertStatus
-        | Command::Alerts(_) => administrator,
+        | Command::Alerts(_)
+        | Command::CloseConnection { .. } => administrator,
         // They open files or packets from the network, or are different for each user.
         Command::CaptureStatus
         | Command::Capture(_)
@@ -412,6 +413,7 @@ mod tests {
             "alert_status",
             "alerts",
             "clear_history",
+            "close_connection",
             "firewall",
             "ignore",
             "keep_history",

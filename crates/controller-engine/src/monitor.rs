@@ -2,7 +2,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque},
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, SocketAddr, SocketAddrV4},
     sync::Arc,
 };
 
@@ -758,6 +758,16 @@ impl Monitor {
             process,
             process_name: self.name(process).map(Into::into),
             speaks,
+        }
+    }
+
+    /// The ends of a connection that can be closed: over TCP and IPv4, and still open.
+    pub fn closable(&self, id: u64) -> Option<(SocketAddrV4, SocketAddrV4)> {
+        let flow = self.flows.iter().find(|flow| flow.id == id)?;
+        let open = flow.closed_ms.is_none() && flow.proto == Proto::Tcp;
+        match (flow.local, flow.remote) {
+            (SocketAddr::V4(local), SocketAddr::V4(remote)) if open => Some((local, remote)),
+            _ => None,
         }
     }
 

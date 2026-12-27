@@ -289,6 +289,17 @@ impl Runner {
         });
     }
 
+    pub fn close(&self, id: u64) -> Event {
+        let ends = lock(&self.monitor).closable(id);
+        let closed = ends.map(|(local, remote)| self.probe.close(local, remote));
+        let (code, message) = match closed {
+            Some(Ok(())) => return Event::ConnectionClosed,
+            Some(Err(error)) => (ErrorCode::Io, error.to_string()),
+            None => (ErrorCode::NotFound, "it is not open, or cannot be".into()),
+        };
+        Event::Error { code, message }
+    }
+
     pub fn check_port(&self, port: u16) -> Event {
         let check = |proto| {
             if let Some(names) = lock(&self.monitor).holders(proto, port) {

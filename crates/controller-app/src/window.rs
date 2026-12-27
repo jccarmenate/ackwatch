@@ -9,9 +9,10 @@ use controller_protocol::{
     View,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Key, Label, Layout, Margin,
-    Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, ScrollArea, Sense,
-    Stroke, StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
+    Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Id, Key, Label, Layout, Margin,
+    Modal, Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, ScrollArea,
+    Sense, Stroke, StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText,
+    pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -33,7 +34,7 @@ use crate::{
     settings::{List, Settings, Style},
     table::{self, Ask, Chosen, Table},
     texts::{Lang, Texts},
-    views::period,
+    views::{Tie, period},
 };
 
 const VIEWS: [View; 9] = [
@@ -129,6 +130,8 @@ pub struct Window {
     fetching: bool,
     detail: Option<Detail>,
     quota: Option<Dialog>,
+    /// The connection that would be closed, and whose it is.
+    cutting: Option<(String, Tie)>,
     /// The overlay is being edited.
     pub editing: bool,
     chart: Chart,
@@ -175,6 +178,7 @@ impl Window {
             fetching: false,
             detail: None,
             quota: None,
+            cutting: None,
             editing: false,
             chart: Chart::default(),
             machine: Poll::new(MACHINE_EVERY),
@@ -300,6 +304,7 @@ impl Window {
         table.placed = placed(self.places.value());
         table.can_block = self.firewall.active();
         table.can_limit = status.level == Some(Level::Full) && self.elevated;
+        table.can_cut = self.elevated;
         table.missing = match self.view {
             View::History if self.service == Service::On && !self.elevated => {
                 Some(t.service_history)
@@ -465,7 +470,8 @@ impl Window {
         if let Some(chosen) = side.flatten().or(asked).or(chosen.inner) {
             action = self.act(chosen, &mut *ask, settings).or(action);
         }
-        self.limit(ui, ask, settings.lang);
+        self.limit(ui, &mut *ask, settings.lang);
+        self.cut(ui, ask, t);
         action
     }
 
@@ -528,6 +534,7 @@ impl Window {
                 self.go(View::Firewall);
                 self.firewall.write(rule);
             }
+            Chosen::Cut { name, tie } => self.cutting = Some((name, tie)),
             Chosen::Pass { path, name } => {
                 let minutes = firewall::HOUR;
                 let order = FirewallCommand::AllowFor { path, minutes };
@@ -626,6 +633,49 @@ impl Window {
         };
     }
 
+    /// Asks before closing a connection.
+    fn cut(&mut self, ui: &Ui, ask: Ask, t: &'static Texts) {
+        let Some((name, tie)) = &self.cutting else {
+            return;
+        };
+        let told = |text: &str| text.replace("{name}", name).replace("{with}", &tie.with);
+        let frame = Frame::popup(ui.style()).inner_margin(16);
+        let modal = Modal::new(Id::unique("cut")).frame(frame);
+        let modal = modal.show(ui.ctx(), |ui| {
+            ui.set_width(360.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.label(RichText::new(t.cut_title).size(16.0));
+            ui.add(Label::new(told(t.cut_help)).wrap());
+            ui.horizontal(|ui| {
+                let go_on = ui.button(t.cut_yes).clicked();
+                let cancel = ui.button(t.cancel);
+                if ui.memory(|memory| memory.focused().is_none()) {
+                    cancel.request_focus();
+                }
+                (go_on, cancel.clicked())
+            })
+            .inner
+        });
+        let (go_on, cancel) = modal.inner;
+        if go_on {
+            let order = Command::CloseConnection { id: tie.id };
+            self.message = match ask(order).into_iter().next() {
+                Some(Event::ConnectionClosed) => Told::Done(told(t.cut_done)),
+                Some(Event::Error { code, .. }) if code == ErrorCode::NotFound => {
+                    Told::Failed(t.cut_gone.into())
+                }
+                Some(Event::Error { message, .. }) => {
+                    Told::Failed(t.cut_failed.replace("{why}", &message))
+                }
+                _ => Told::Failed(t.cut_failed.replace("{why}", UNKNOWN)),
+            };
+        }
+        if modal.should_close() || go_on || cancel {
+            self.cutting = None;
+            self.tables[self.view as usize].take_focus();
+        }
+    }
+
     /// About the chosen program, and the traffic below: its own or the whole machine's.
     fn side(&mut self, ui: &mut Ui, ask: Ask, status: &Status, lang: Lang) -> Option<Chosen> {
         let t = lang.t();
@@ -651,6 +701,7 @@ impl Window {
         let inside = inside.show(ui, |ui| match &mut self.detail {
             Some(detail) => {
                 detail.placed = placed(self.places.value());
+                detail.elevated = self.elevated;
                 detail.show(ui, ask, self.firewall.status(), lang)
             }
             None => {
@@ -2722,6 +2773,86 @@ mod tests {
         harness.run_steps(4);
         harness.get_by_label("Copiar");
         assert!(harness.query_by_label("Crear una regla…").is_none());
+    }
+
+    #[test]
+    fn a_connection_is_closed_only_after_asking() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Conexiones 88");
+        let closed = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter();
+            asked
+                .filter(|command| matches!(command, Command::CloseConnection { .. }))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        harness.state_mut().window.elevated = false;
+        menu(
+            &mut harness,
+            "chrome.exe example.com",
+            "Cerrar la conexión…",
+        );
+        assert!(harness.query_by_label("¿Cerrar esta conexión?").is_none());
+        harness.key_press(Key::Escape);
+        harness.state_mut().window.elevated = true;
+        harness.run_steps(4);
+        menu(
+            &mut harness,
+            "chrome.exe example.com",
+            "Cerrar la conexión…",
+        );
+        harness.get_by_label("¿Cerrar esta conexión?");
+        harness.get_by_label_contains("lo que chrome.exe tenga a medias con example.com");
+        click(&mut harness, "Cancelar");
+        assert_eq!(closed(&harness), []);
+        menu(
+            &mut harness,
+            "chrome.exe example.com",
+            "Cerrar la conexión…",
+        );
+        click(&mut harness, "Cerrar la conexión");
+        assert_eq!(closed(&harness), [Command::CloseConnection { id: 7 }]);
+        harness.get_by_label("Cerrada la conexión de chrome.exe con example.com");
+        harness.state_mut().fake.refusal = Some(Event::Error {
+            code: ErrorCode::NotFound,
+            message: String::new(),
+        });
+        menu(
+            &mut harness,
+            "chrome.exe example.com",
+            "Cerrar la conexión…",
+        );
+        click(&mut harness, "Cerrar la conexión");
+        harness.get_by_label("Esa conexión ya no estaba abierta");
+        // One that is over is not offered.
+        harness.get_by_label_contains("[::1]:53").click_secondary();
+        harness.run_steps(4);
+        assert!(harness.query_by_label("Cerrar la conexión…").is_none());
+    }
+
+    #[test]
+    fn a_connection_in_the_details_of_its_process_has_its_menu() {
+        let mut harness = open_chrome(Fake::default());
+        harness.set_size(vec2(1400.0, 1200.0)); // its rows are at the end
+        harness.state_mut().window.elevated = true;
+        harness.run_steps(4);
+        for item in ["Ver en VirusTotal", "Cerrar la conexión…"] {
+            // Its middle does not fit in the panel.
+            let row = harness.get_by_label_contains("example.com").rect();
+            let pos = row.left_center() + vec2(20.0, 0.0);
+            for pressed in [true, false] {
+                harness.event(eframe::egui::Event::PointerButton {
+                    pos,
+                    button: eframe::egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            harness.run_steps(4);
+            click(&mut harness, item);
+        }
+        assert_eq!(harness.state().actions.len(), 1);
+        harness.get_by_label("¿Cerrar esta conexión?");
     }
 
     #[test]

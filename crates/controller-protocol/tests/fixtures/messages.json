@@ -27,6 +27,7 @@
     { "cmd": "proxy_for", "url": "https://example.com/" },
     { "cmd": "find_proxies" },
     { "cmd": "port_check", "port": 8080 },
+    { "cmd": "close_connection", "id": 7 },
     { "cmd": "firewall_status" },
     { "cmd": "firewall", "do": "enable" },
     { "cmd": "firewall", "do": "disable" },
@@ -157,6 +158,7 @@
     },
     { "evt": "places", "month": [2026, 12], "downloading": false, "problem": null },
     { "evt": "places", "month": null, "downloading": true, "problem": "no network" },
+    { "evt": "connection_closed" },
     { "evt": "exported", "rows": 600 },
     { "evt": "csv", "text": "name;pid\r\nJosé.exe;10\r\n", "rows": 1 },
     {

@@ -61,6 +61,7 @@ impl Fake {
             | Command::KeepHistory { .. }
             | Command::ClearHistory
             | Command::Alerts(_)
+            | Command::CloseConnection { .. }
             | Command::Capture(CaptureCommand::Open { .. })
             | Command::SaveCapture { .. },
             Some(refusal),
@@ -85,6 +86,7 @@ impl Fake {
             Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
                 matches!(event, Event::Network(_))
             }
+            Command::CloseConnection { .. } => matches!(event, Event::ConnectionClosed),
             Command::PortCheck { .. } => matches!(event, Event::PortCheck { .. }),
             Command::CaptureStatus | Command::Capture(_) => matches!(event, Event::Capture(_)),
             Command::Packet { .. } => matches!(event, Event::Packet { .. }),

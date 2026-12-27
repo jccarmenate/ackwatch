@@ -111,6 +111,7 @@ impl Engine {
                 runner.ask(|monitor, _| monitor.network())
             }),
             Command::PortCheck { port } => self.run(|runner| runner.check_port(port)),
+            Command::CloseConnection { id } => self.run(|runner| runner.close(id)),
             Command::FirewallStatus => self.guard(Guard::status),
             Command::Firewall(command) => self.guard(|guard| guard.command(command)),
             Command::QuotaStatus => self.run(|runner| self.quotas(runner)),

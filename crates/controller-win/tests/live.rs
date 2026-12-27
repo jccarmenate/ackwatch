@@ -2,7 +2,8 @@
 
 use std::{
     collections::HashSet,
-    net::{TcpListener, TcpStream, UdpSocket},
+    io::{Read, Write},
+    net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -12,7 +13,7 @@ use controller_engine::{
 };
 use controller_protocol::{Command, Event, Proto, Signature, SignatureStatus, TcpState};
 use controller_win::{
-    WindowsSource, adapters, desktop, dns, probe::WindowsProbe, process, proxies, services,
+    WindowsSource, adapters, desktop, dns, etw, probe::WindowsProbe, process, proxies, services,
     signature, single, tables,
 };
 
@@ -52,6 +53,26 @@ fn assert_sees_listener_and_connection(address: &str) {
         ..waiting
     };
     assert!(sockets.contains(&connected), "{sockets:?}");
+}
+
+#[test]
+fn a_connection_is_only_cut_by_an_administrator() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let mut server = listener.accept().unwrap().0;
+    server
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .unwrap();
+    let (SocketAddr::V4(local), SocketAddr::V4(remote)) =
+        (client.local_addr().unwrap(), client.peer_addr().unwrap())
+    else {
+        panic!("it is IPv4")
+    };
+    let done = WindowsProbe.close(local, remote);
+    println!("{done:?}");
+    assert_eq!(done.is_ok(), etw::is_elevated());
+    let alive = client.write_all(b"x").is_ok() && server.read_exact(&mut [0]).is_ok();
+    assert_eq!(alive, done.is_err());
 }
 
 #[test]

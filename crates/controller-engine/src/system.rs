@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, SocketAddr, SocketAddrV4},
     sync::Arc,
 };
 
@@ -107,6 +107,8 @@ pub trait Probe: Send + Sync {
     /// The web addresses Windows reserves (HTTP.sys).
     fn reserved_urls(&self) -> Vec<String>;
     fn sockets(&self) -> io::Result<Vec<Socket>>;
+    /// Cuts an open TCP connection. Windows only does it with IPv4, and for an administrator.
+    fn close(&self, local: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()>;
     /// Whether there is something to capture packets with.
     fn can_capture(&self) -> bool;
     /// Listens to everything that goes through an adapter, by its `id`.

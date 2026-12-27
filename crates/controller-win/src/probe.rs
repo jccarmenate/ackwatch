@@ -2,7 +2,7 @@
 
 use std::{
     io::{self, Read, Write},
-    net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
     time::Duration,
 };
 
@@ -26,7 +26,7 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::{npcap, tables};
+use crate::{npcap, tables, tcp_stats};
 
 /// How long a program of this same machine is given to answer.
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -69,6 +69,10 @@ impl Probe for WindowsProbe {
 
     fn sockets(&self) -> io::Result<Vec<Socket>> {
         tables::sockets()
+    }
+
+    fn close(&self, local: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()> {
+        tcp_stats::close(local, remote)
     }
 
     fn can_capture(&self) -> bool {

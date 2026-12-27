@@ -1,7 +1,7 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io,
-    net::SocketAddr,
+    net::{SocketAddr, SocketAddrV4},
     sync::Mutex,
     sync::{Arc, mpsc},
     time::{Duration, Instant},
@@ -859,6 +859,8 @@ struct Disk {
     days: Arc<Mutex<BTreeMap<u32, Day>>>,
     alerts: Arc<Mutex<Alerts>>,
     broken: Option<io::ErrorKind>,
+    /// The program has more connections than one.
+    more: bool,
 }
 
 impl Archive for Disk {
@@ -906,6 +908,18 @@ impl SystemSource for Counting {
     fn start(&mut self, sink: EventSink) -> Coverage {
         sink(SourceEvent::ProcessStarted(info(10, "chrome.exe", 0)));
         sink(traffic(10, WIFI, WEB, 100));
+        if self.1.more {
+            sink(traffic(10, WIFI, SERVER, 0));
+            sink(traffic(10, WIFI, "[2001:db8::1]:443", 0));
+            sink(SourceEvent::Traffic {
+                proto: Proto::Udp,
+                local: addr(WIFI),
+                remote: addr("8.8.8.8:53"),
+                pid: 10,
+                received: true,
+                bytes: 0,
+            });
+        }
         FULL
     }
     fn load_usage(&self) -> io::Result<Usage> {
@@ -1580,6 +1594,12 @@ impl Probe for FakeProbe {
             opened_ms: None,
         }])
     }
+    fn close(&self, _: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()> {
+        match SocketAddr::V4(remote) == addr(WEB) {
+            true => Err(io::Error::other("access denied")),
+            false => Ok(()),
+        }
+    }
     fn can_capture(&self) -> bool {
         true
     }
@@ -1672,6 +1692,42 @@ fn finds_the_proxies_of_this_machine() {
         let expected = (8080, Some("chrome.exe"), vec![ProxyProtocol::Http]);
         scan.done && found.collect::<Vec<_>>() == [expected]
     });
+}
+
+#[test]
+fn only_an_open_tcp_connection_over_ipv4_is_closed() {
+    let system = FakeSystem(mpsc::channel().0, Session::Fine);
+    let disk = Disk {
+        more: true,
+        ..Disk::default()
+    };
+    let mut engine = Engine::with_monitor(Box::new(Counting(system, disk)));
+    let all = Command::Query(query(View::Connections));
+    let mut rows = Vec::new();
+    wait_for(&mut engine, &all, |event| {
+        matches!(event, Event::ConnectionRows { total: 4, .. })
+    });
+    if let Event::ConnectionRows { rows: found, .. } = engine.handle(all).remove(0) {
+        rows = found;
+    }
+    let mut close = |remote: &str| {
+        let row = rows.iter().find(|row| row.remote.ip == remote);
+        let id = row.map_or(999, |row| row.id);
+        match engine.handle(Command::CloseConnection { id }).remove(0) {
+            Event::ConnectionClosed => None,
+            Event::Error { code, .. } => Some(code),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(close("203.0.113.9"), None);
+    assert_eq!(
+        close("93.184.216.34"),
+        Some(ErrorCode::Io),
+        "Windows refused"
+    );
+    for other in ["2001:db8::1", "8.8.8.8", "nowhere"] {
+        assert_eq!(close(other), Some(ErrorCode::NotFound), "{other}");
+    }
 }
 
 #[test]

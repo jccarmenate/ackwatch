@@ -18,13 +18,14 @@ use eframe::egui::{
 };
 
 use crate::{
+    format::UNKNOWN,
     history::Story,
     icons,
     look::{Palette, palette},
     poll::Poll,
     settings::List,
     texts::Lang,
-    views::{Cell, ColumnDef, Line, Page, Shape, Tone, page},
+    views::{Cell, ColumnDef, Line, Page, Shape, Tie, Tone, page},
 };
 
 pub const EVERY: f64 = 0.25;
@@ -89,6 +90,11 @@ pub enum Chosen {
     Site(String),
     /// Writing a rule, starting with this.
     Rule(CustomRule),
+    /// Closing this connection of a program.
+    Cut {
+        name: String,
+        tie: Tie,
+    },
     /// The panel with its details is no longer wanted.
     Close,
     /// Starting again with administrator.
@@ -115,6 +121,8 @@ pub struct Table {
     pub can_block: bool,
     /// Usage is being counted.
     pub can_limit: bool,
+    /// It has administrator.
+    pub can_cut: bool,
     /// What to say if, for want of permissions, there is nothing.
     pub missing: Option<&'static str>,
     elevate: bool,
@@ -170,6 +178,7 @@ impl Table {
             placed: false,
             can_block: false,
             can_limit: false,
+            can_cut: false,
             missing: None,
             elevate: false,
             poll: Poll::new(EVERY),
@@ -470,6 +479,16 @@ impl Table {
                     });
                 }
             }
+            if let Some(tie) = &line.tie {
+                let cut = item(ui, t.menu_cut, tie.able && self.can_cut);
+                let why = if tie.able { t.cut_admin } else { t.cut_unable };
+                if cut.on_disabled_hover_text(why).clicked() {
+                    chosen = Some(Chosen::Cut {
+                        name: line.name.clone().unwrap_or(UNKNOWN.into()),
+                        tie: tie.clone(),
+                    });
+                }
+            }
             if let Some(rule) = line.rule.as_ref().filter(|_| own) {
                 let write = item(ui, t.menu_rule, self.can_block);
                 if write.on_disabled_hover_text(t.menu_block_off).clicked() {
@@ -481,7 +500,13 @@ impl Table {
             self.copy(ui);
         }
         // The dialog takes the keyboard: the row must not get it back when the menu closes.
-        if shown.is_none() || matches!(chosen, Some(Chosen::Quota { .. } | Chosen::Rule(_))) {
+        let dialog = |chosen: &Chosen| {
+            matches!(
+                chosen,
+                Chosen::Quota { .. } | Chosen::Rule(_) | Chosen::Cut { .. }
+            )
+        };
+        if shown.is_none() || chosen.as_ref().is_some_and(dialog) {
             self.menu = None;
         }
         // Back to the row, unless something else is about to take the keyboard.

@@ -1,14 +1,19 @@
-//! Round-trip time and retransmissions of each TCP connection. Requires administrator.
+//! Round-trip time and retransmissions of each TCP connection, and closing it. Requires
+//! administrator.
 
-use std::net::{SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::{
+    io,
+    net::{SocketAddr, SocketAddrV4, SocketAddrV6},
+};
 
 use controller_engine::system::TcpStats;
 use windows::Win32::{
-    Foundation::NO_ERROR,
+    Foundation::{ERROR_MR_MID_NOT_FOUND, NO_ERROR},
     NetworkManagement::IpHelper::{
-        GetPerTcp6ConnectionEStats, GetPerTcpConnectionEStats, MIB_TCP_STATE_ESTAB, MIB_TCP6ROW,
-        MIB_TCPROW_LH, MIB_TCPROW_LH_0, SetPerTcp6ConnectionEStats, SetPerTcpConnectionEStats,
-        TCP_ESTATS_PATH_ROD_v0, TcpConnectionEstatsPath,
+        GetPerTcp6ConnectionEStats, GetPerTcpConnectionEStats, MIB_TCP_STATE,
+        MIB_TCP_STATE_DELETE_TCB, MIB_TCP_STATE_ESTAB, MIB_TCP6ROW, MIB_TCPROW_LH, MIB_TCPROW_LH_0,
+        SetPerTcp6ConnectionEStats, SetPerTcpConnectionEStats, SetTcpEntry, TCP_ESTATS_PATH_ROD_v0,
+        TcpConnectionEstatsPath,
     },
     Networking::WinSock::{IN6_ADDR, IN6_ADDR_0},
 };
@@ -23,16 +28,30 @@ pub fn read(flows: &[(SocketAddr, SocketAddr)]) -> Vec<Option<TcpStats>> {
     flows.iter().map(read).collect()
 }
 
-fn read_v4(local: SocketAddrV4, remote: SocketAddrV4) -> Option<TcpStats> {
-    let row = MIB_TCPROW_LH {
-        Anonymous: MIB_TCPROW_LH_0 {
-            State: MIB_TCP_STATE_ESTAB,
-        },
+/// Its program sees it broken. There is nothing like it for IPv6.
+pub fn close(local: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()> {
+    let row = row(local, remote, MIB_TCP_STATE_DELETE_TCB);
+    // SAFETY: the row lives during the call.
+    match unsafe { SetTcpEntry(&row) } {
+        error if error == NO_ERROR.0 => Ok(()),
+        // What it says to whoever is not an administrator.
+        error if error == ERROR_MR_MID_NOT_FOUND.0 => Err(io::ErrorKind::PermissionDenied.into()),
+        error => Err(io::Error::from_raw_os_error(error as i32)),
+    }
+}
+
+fn row(local: SocketAddrV4, remote: SocketAddrV4, state: MIB_TCP_STATE) -> MIB_TCPROW_LH {
+    MIB_TCPROW_LH {
+        Anonymous: MIB_TCPROW_LH_0 { State: state },
         dwLocalAddr: u32::from_ne_bytes(local.ip().octets()),
         dwLocalPort: local.port().to_be().into(),
         dwRemoteAddr: u32::from_ne_bytes(remote.ip().octets()),
         dwRemotePort: remote.port().to_be().into(),
-    };
+    }
+}
+
+fn read_v4(local: SocketAddrV4, remote: SocketAddrV4) -> Option<TcpStats> {
+    let row = row(local, remote, MIB_TCP_STATE_ESTAB);
     let kind = TcpConnectionEstatsPath;
     // SAFETY: the row and both destinations live during the call, and their sizes travel with them.
     read_path(

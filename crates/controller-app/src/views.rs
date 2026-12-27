@@ -1,13 +1,13 @@
 //! Which columns each view has and what goes in each cell.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use controller_engine::places::far;
 use controller_protocol::{
     Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event, Exposure,
     FirewallRow, HistoryRow, Hours, PacketRow, Period, Place, PortRow, ProcessKey, ProcessRow,
-    Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow,
-    View, What, goes_by_services,
+    Proto, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow,
+    UsageRow, View, What, goes_by_services,
 };
 
 use crate::{
@@ -61,6 +61,16 @@ impl<T: Into<String>> From<T> for Cell {
     }
 }
 
+/// An open connection, to close it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tie {
+    pub id: u64,
+    /// Who with.
+    pub with: String,
+    /// Windows can close one like this.
+    pub able: bool,
+}
+
 #[derive(Clone, Default)]
 pub struct Line {
     pub id: String,
@@ -76,6 +86,7 @@ pub struct Line {
     pub rule: Option<CustomRule>,
     /// The conversation it is, or is part of, and what it is called.
     pub talk: Option<(u32, String)>,
+    pub tie: Option<Tie>,
     /// The address on the Internet that it is about.
     pub site: Option<String>,
     pub state: RowState,
@@ -510,6 +521,15 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         proto: Some(row.proto),
         ..blank()
     });
+    let ipv4 = [&row.local, &row.remote].map(|end| end.ip.parse::<Ipv4Addr>().is_ok());
+    let tie = Tie {
+        id: row.id,
+        with: match &row.host {
+            Some(host) => host.name.clone(),
+            None => address.clone(),
+        },
+        able: row.proto == Proto::Tcp && ipv4 == [true, true],
+    };
     let remote = match row.host {
         Some(host) => Cell {
             tone: if host.guess {
@@ -557,6 +577,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         name: row.process_name,
         path: row.path,
         rule,
+        tie: (row.state != RowState::Closed).then_some(tie),
         site,
         state: row.state,
         cells,

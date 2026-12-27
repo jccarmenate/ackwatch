@@ -292,6 +292,33 @@ texts! {
     own_machine:
         "Lo que se queda dentro del equipo no se toca.",
         "What stays inside the computer is not touched.";
+    menu_cut:
+        "Cerrar la conexión…",
+        "Close the connection…";
+    cut_admin:
+        "Para cerrar conexiones hay que abrir Net Controller como administrador",
+        "To close connections, open Net Controller as administrator";
+    cut_unable:
+        "Windows solo deja cerrar conexiones TCP por IPv4",
+        "Windows only lets TCP connections over IPv4 be closed";
+    cut_title:
+        "¿Cerrar esta conexión?",
+        "Close this connection?";
+    cut_help:
+        "Se cortará lo que {name} tenga a medias con {with}. El programa puede volver a conectarse enseguida: para impedirlo, bloquéalo en el cortafuegos.",
+        "Whatever {name} is in the middle of with {with} will be cut. The program may connect again right away: to prevent it, block it in the firewall.";
+    cut_yes:
+        "Cerrar la conexión",
+        "Close the connection";
+    cut_done:
+        "Cerrada la conexión de {name} con {with}",
+        "The connection of {name} with {with} is closed";
+    cut_gone:
+        "Esa conexión ya no estaba abierta",
+        "That connection was no longer open";
+    cut_failed:
+        "No se ha podido cerrar la conexión: {why}",
+        "The connection could not be closed: {why}";
     menu_rule:
         "Crear una regla…",
         "Write a rule…";

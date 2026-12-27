@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.28 — unreleased
+## 0.2.28 — 2026-12-27
 
 - **A wrong clock no longer deletes the history or the usage.** With the date years ahead, even for a moment, everything looked too old and was deleted. Now what is old is only deleted after a week of use with that date.
 - **A program that takes the name of a known one is told.** The *First connection* alert only looked at the file name; now also at the folder, which the card shows. An update still does not count.

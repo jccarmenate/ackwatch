@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.30 — unreleased
+
+- **Deleting the history deletes all of it.** The days that were damaged had been set aside in the same folder and stayed there, with where each program connected. They are also removed after a year now, like the rest.
+- **A wrong clock no longer turns the alerts off or deletes them.** If the date was ahead the first time, it went on learning, without telling anything, until that date came. And with the date ahead for a moment, the whole list was deleted as too old: now it takes a week of use with that date.
+- **Saving over a file cannot spoil it.** If a capture or a table could not be saved whole, the file that was there was lost too. Now it is replaced only once the new one is whole.
+- With thousands of addresses seen for the rules that name a site, those already known counted twice, and good ones were forgotten before time.
+- The guide says who can read what the firewall keeps.
+
 ## 0.2.29 — 2026-12-27
 
 - **"Allow for 1 hour" no longer outlives Net Controller.** Closed before the hour was over, and without the service, the program stayed allowed until it was opened again. Now the permission ends on closing.

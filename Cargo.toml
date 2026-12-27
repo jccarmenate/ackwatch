@@ -5,6 +5,8 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.2.20"
 edition = "2024"
+license = "MIT"
+repository = "https://github.com/jccarmenate/net-controller"
 publish = false
 
 # Full debuginfo made target/ grow by tens of GB; backtraces keep file and line.

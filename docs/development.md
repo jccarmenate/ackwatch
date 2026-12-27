@@ -44,7 +44,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-They pass without administrator and without Npcap. GitHub runs the same, plus the engine's performance and the dependencies' licenses.
+They pass without administrator and without Npcap. GitHub runs the same, plus the engine's performance and, for the dependencies, their licenses and known vulnerabilities.
 
 The firewall tests that need administrator are only run by hand: `cargo test -p controller-win --lib -- --ignored --test-threads 1 live_`, with `CONTROLLER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
 

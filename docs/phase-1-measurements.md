@@ -17,6 +17,19 @@ The total of the 37 s was 1.60 and 1.67 times the download because a Discord cal
 
 `netstat` was used instead of `Get-NetTCPConnection` because it is faster, which brings the two snapshots closer together.
 
+## With a VPN, counted once
+
+On 2026-12-27, with 0.2.20 and ExpressVPN: `controller-cli monitor --seconds 30 --json`, with administrator, during the same download.
+
+| What | Received |
+| --- | --- |
+| The VPN's own connection | 16,314,888 |
+| All the programs together | 15,294,677 |
+| Of those, the `curl.exe` of the download | 10,507,414 |
+| Lost events | 0 |
+
+The 6% between the first two is what the tunnel adds: headers and encryption. Before 0.2.20 the programs would have added up to the sum of both.
+
 ## Cost of each source
 
 | Source | Cost | How often |

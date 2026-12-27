@@ -1,6 +1,6 @@
-# VIGÍA — Action plan
+# Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-23
+2026-11-10 · updated on 2026-12-27, with version 0.2.20
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -10,11 +10,14 @@
 | --- | --- | --- |
 | 0 | Finished ([results](spikes/SUMMARY.md)) | [phase-0-plan.md](plans/phase-0-plan.md) |
 | 1 | Built; a week of real use is missing | [phase-1-plan.md](plans/phase-1-plan.md), [rust-ui-plan.md](plans/rust-ui-plan.md) |
-| 8, firewall only | Built; turning it on and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
+| 8, firewall only | Built, with rules of your own, hours and quotas; using it every day and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
 | 2 | Built, except the firewall state per port; testing it with a real proxy and PAC is missing | — |
-| 3 | Packets built; the rest is missing | — |
+| 3 | Packets built, with Npcap; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
 | 5 | History and the Windows service built; alerts are missing | [service-design.md](service-design.md) |
-| 4, 6, 7, 9 and 10 | Not started | Written when each one starts |
+| 6 | Country and owner built; reputation, its alerts and the map are missing | [destinations-design.md](destinations-design.md) |
+| 4, 7, 9 and 10 | Not started | Written when each one starts |
+
+Parts of several phases were brought forward at the user's request, so all of it is in the 0.2 versions: a phase takes its number when it is finished. What each version brought is in the [changelog](../CHANGELOG.md).
 
 ## The decision
 
@@ -30,7 +33,7 @@ Three things govern everything that follows.
 
 **The union is the product; parity with Wireshark is not.** Wireshark has more than 3,000 dissectors and a twenty-five year head start. Net Controller dissects well the ~15 protocols that explain the great majority of desktop diagnoses and, for the rest, exports a pcapng annotated with each packet's process and opens it in Wireshark. Whenever the temptation of "one more dissector" appears, the default answer is no.
 
-**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap if the user installed it on their own and, if not, pktmon, which comes with Windows and passed test S3.
+**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap, which the user installs on their own. Without it, pktmon, which comes with Windows and passed test S3, is still to be built.
 
 **Cheap risks come before expensive work.** There are five technical questions that can invalidate parts of the plan. All are answered with throwaway prototypes in the first two weeks (Phase 0), before writing a line of product.
 
@@ -73,9 +76,9 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | | Monitor mode | Capture mode |
 | --- | --- | --- |
 | What it sees | Metadata: who talks to whom, how much, through which port | The content of each packet |
-| Source | ETW + IP Helper (Windows components) | Npcap, or the native backend if the spike passes |
+| Source | ETW + IP Helper (Windows components) | Npcap, or a saved file; pktmon is pending |
 | Cost | Light, meant to be always on | Heavy, turned on on purpose |
-| Requires Npcap | No | Yes, except with the native backend |
+| Requires Npcap | No | Yes, except to open a file |
 | Privacy | Stores no content | Stores content; indicator always visible |
 
 ### Views
@@ -85,9 +88,11 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | **Processes** | Process tree with path, command line, digital signature, user, hosted services; for each one: upload/download speed, connections, listening ports, DNS queries | Process Explorer |
 | **Connections** | All TCP/UDP connections live with process, state, ends, domain name, bytes, RTT and retransmissions; arrivals and departures highlighted | TCPView |
 | **Ports** | What is listening, on which address (local only or exposed to the network), whether the firewall allows it, and "why can't I use port X?" | TCPView + new |
-| **Proxies** | System proxy (WinINet), WinHTTP's, environment variables, PAC/WPAD, policies; effective proxy for a given URL; local proxies on loopback; VPN and tunnel adapters | New |
+| **Proxies** | System proxy (WinINet), WinHTTP's, environment variables, PAC/WPAD, policies; effective proxy for a given URL; local proxies on loopback; VPN and tunnel adapters. It is the *Network* tab | New |
 | **Packets** | List, dissection tree and hexadecimal view, with a process column; follow flow; statistics per conversation and protocol | Wireshark |
+| **Usage** | How much each application has used today and in 30 days, with quotas | New |
 | **History** | Network usage per application and destination over time | New |
+| **Firewall** | Who may use the network, until when and with which rules | simplewall |
 | **Alerts** | New listening port, an app's first connection, destination with a bad reputation, usage spike, proxy or DNS change | New |
 | **Diagnostics** | Ping, traceroute, DNS tests, Wi-Fi quality and an assistant that locates at which hop the connection fails | New |
 
@@ -115,11 +120,11 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 ```
 ┌──────────────────── UI · Rust + egui · unprivileged ──────────────────────┐
-│  Processes · Connections · Ports · Proxies · Packets · History · ...      │
+│  Processes · Connections · Ports · Packets · Usage · History · Firewall   │
 │  virtualized tables · charts · overlay                                    │
 └──────────────────────────────────▲────────────────────────────────────────┘
-                                   │  protocol: commands ↓  batched events ↑
-                                   │  (same process in development · named pipe in production)
+                                   │  protocol: commands ↓  pages of rows ↑
+                                   │  (same process · named pipe with the service)
 ┌──────────────────────────────────┴────────────────────────────────────────┐
 │                       Engine · Rust · privileged                          │
 │                                                                           │
@@ -128,16 +133,18 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 │  Core           flow table · process attribution · dissection             │
 │                 filter language · packet store                            │
 │  Enrich         DNS and SNI → domain · GeoIP/ASN · reputation · signature │
-│  Persist        SQLite (history, alerts, settings) · pcapng               │
-│  Act            firewall rules · close connection · active probes         │
+│  Persist        files (usage, history, decisions) · pcapng                │
+│  Act            firewall filters · close connection · active probes       │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
+Still to be built: the native capture, Wi-Fi, the filter language, reputation, closing a connection and the active probes other than those of Network.
+
 ### Five architecture decisions and why
 
-**1. The engine owns the data; the interface only requests windows.** A capture has millions of rows and the connection table changes hundreds of times per second. The interface never receives "everything": it subscribes to a view (sorting, filter, rows *i* to *j*) and the engine sends it grouped differences about 4 times per second. That is what lets the interface stay smooth at any volume.
+**1. The engine owns the data; the interface only requests windows.** A capture has millions of rows and the connection table changes hundreds of times per second. The interface never receives "everything": it asks for the rows in view (sorting, filter, rows *i* to *j*) about 4 times per second. That is what lets the interface stay smooth at any volume.
 
-**2. The engine↔interface boundary is a message protocol from day one.** In development, engine and interface live in the same elevated process. In production, the engine moves to a Windows service and the interface runs unprivileged, talking over a named pipe. If the boundary is a serializable protocol from the start, that change is replacing the transport, not rewriting. The underlying reason: an elevated interface that also parses network traffic is not something that should be distributed.
+**2. The engine↔interface boundary is a message protocol from day one.** Engine and interface can live in the same process, elevated to measure. Since 0.2.12 the engine can also go in a Windows service, with the interface unprivileged and talking over a named pipe: with a serializable protocol from the start, that change was replacing the transport, not rewriting. The underlying reason: an elevated interface that also parses network traffic is not something that should be distributed.
 
 **3. Every Windows data source is behind a trait with a replay implementation.** Capture has three backends (Npcap, native, pcapng file); ETW and IP Helper have a "recorded" version. That way almost the whole engine is tested without administrator, without Npcap and in CI, where free Npcap cannot be installed silently.
 
@@ -151,9 +158,9 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | --- | --- | --- |
 | `controller-protocol` | Command and event types between engine and interface | nothing |
 | `controller-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
-| `controller-filter` | Filter language: lexing, syntax, types, evaluation | nothing |
-| `controller-engine` | Flow table, attribution, enrichment, store, alerts, SQLite. Defines the data source traits | `controller-protocol`, `controller-dissect`, `controller-filter` |
-| `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy, firewall, Wi-Fi, ICMP. Implements the engine's traits | `windows`, `controller-engine` |
+| `controller-filter` | Filter language: lexing, syntax, types, evaluation. Empty until Phase 4 | nothing |
+| `controller-engine` | Flow table, attribution, enrichment, packet store, usage, history and firewall decisions. Defines the data source traits | `controller-protocol`, `controller-dissect`, `controller-filter` |
+| `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy and firewall. Implements the engine's traits | `windows`, `controller-engine` |
 | `controller-cli` | Development tool: the engine without an interface, for tests and spikes | `controller-engine` |
 | `controller-app` | Interface with egui: main window, overlay and icon. Builds `net-controller.exe`, which is also the service (`--service`); without it, the engine goes in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
 
@@ -168,22 +175,23 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | RTT and retransmissions per connection | `GetPerTcpConnectionEStats` |
 | Process start and end (so as not to miss short-lived ones) | ETW `Microsoft-Windows-Kernel-Process` |
 | Process identity | `QueryFullProcessImageName`, process token, `WinVerifyTrust`, `EnumServicesStatusEx` |
-| DNS queries per process | ETW `Microsoft-Windows-DNS-Client` |
-| Packets (S) | Npcap (`wpcap.dll` loaded on demand from `System32\Npcap`, which is outside the search path) or, if missing, pktmon's ETW events |
-| System and effective proxy | Internet Settings registry, `WinHttpGetIEProxyConfigForCurrentUser`, `WinHttpGetDefaultProxyConfiguration`, `WinHttpGetProxyForUrl` |
+| DNS queries per process | ETW `Microsoft-Windows-DNS-Client`; without administrator, the names Windows remembers |
+| Packets (S) | Npcap (`wpcap.dll` loaded on demand from `System32\Npcap`, which is outside the search path) or, if missing, pktmon's ETW events (pending) |
+| System and effective proxy | Internet Settings registry, `WinHttpGetIEProxyConfigForCurrentUser`, `WinHttpGetDefaultProxyConfiguration`, `NetworkInformation.GetProxyConfigurationAsync` for an address |
 | Adapters, routes, VPN/tunnels | `GetAdaptersAddresses`, `GetIpForwardTable2` |
-| Firewall rules | COM `INetFwPolicy2` |
+| Our firewall | Windows Filtering Platform (`Fwpm*`) |
+| Windows Firewall rules, for the state of each port (pending) | COM `INetFwPolicy2` |
 | HTTP.sys reservations | `HttpQueryServiceConfiguration` |
-| Ping and traceroute | `IcmpSendEcho2` / `Icmp6SendEcho2` |
-| Wi-Fi | Native WLAN API |
-| Close connection | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
+| Ping and traceroute (pending) | `IcmpSendEcho2` / `Icmp6SendEcho2` |
+| Wi-Fi (pending) | Native WLAN API |
+| Close connection (pending) | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
 
 ### External dependencies with conditions
 
 | Dependency | Condition | What we do |
 | --- | --- | --- |
 | **Npcap** | Free for the end user on up to 5 machines; not redistributable; no silent installer | It is not bundled. It is detected; if missing, it is explained and the official download is linked. Monitor mode does not need it |
-| **GeoIP/ASN** | DB-IP Lite: Creative Commons with attribution, monthly update. GeoLite2 has a more restrictive EULA | DB-IP Lite in MMDB format, with attribution in "About". Read its full terms before bundling |
+| **GeoIP/ASN** | DB-IP Lite: Creative Commons with attribution, monthly update. GeoLite2 has a more restrictive EULA | DB-IP Lite in CSV, not bundled: it is downloaded when the user asks, with attribution in Settings and in the README |
 | **Reputation lists** | Each list has its license; some restrict commercial use | Review them one by one before including them. The lookup is always local: none of the user's IPs leaves the machine |
 | **Code signing** | Azure Artifact Signing (~$10/month) accepts individuals only in the US and Canada, and organizations in the US, Canada, the EU and the United Kingdom | Decide the route at the start of Phase 9: Artifact Signing with an entity, an OV certificate from a CA, or a signing program for open source if the project is (to be verified) |
 
@@ -306,7 +314,7 @@ Here the engine separates from the interface, because history and alerts require
 - Local reputation lists, with their source and date visible; periodic update.
 - New columns, filters (`geo.country`, `rep.listed`) and alerts: destination in a list, first contact with a country.
 - Map or breakdown of destinations by country and organization.
-- Attributions and third-party notices in "About".
+- Attributions and third-party notices.
 
 **Where it is:** 0.2.15 brings the country and the owner of each connection and conversation, with the lists of DB-IP, which are downloaded when asked ([design](destinations-design.md)). Reading them takes 0.34 s and 21 MB, and each address 0.2 µs. Reputation is only a link to VirusTotal; its lists, the alerts and the map are pending.
 
@@ -338,7 +346,7 @@ Here the engine separates from the interface, because history and alerts require
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
 - Security review of the service and the named pipe; long fuzzing campaign; performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.
-- User guide, privacy statement, license, third-party notices.
+- Privacy statement and third-party notices. The [user guide](user-guide.md) and the [license](../LICENSE) are done.
 - Download website and publication on GitHub Releases and winget.
 
 **Exit criterion:** clean install, update and uninstall on freshly installed Windows 10 and 11; signed binaries; zero open critical findings in the security review.
@@ -355,9 +363,9 @@ Here the engine separates from the interface, because history and alerts require
 
 From first to last to be sacrificed, moving the feature to a 1.x:
 
-1. Phase 8 (block and cut): useful, but Windows Firewall already exists.
+1. What is left of Phase 8 (block and cut).
 2. Phase 7 except the "where does it fail?" assistant.
-3. Phase 6 (GeoIP and reputation).
+3. What is left of Phase 6 (reputation).
 4. Native capture backend.
 
 Never cut: process attribution, dissector fuzzing, the split into a service, code signing.
@@ -366,20 +374,20 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 | What | How |
 | --- | --- |
-| Dissectors | Tests with real captures kept in the repo; fuzzing from the day each one is born |
+| Dissectors | Tests with packets written byte by byte, never real captures; a test that mutates packets; fuzzing with cargo-fuzz is pending |
 | Engine | Integration tests replaying pcapng and recorded ETW events: deterministic, without administrator, in CI |
 | Filter language | Property tests: what is printed parses back the same; no input text causes a panic |
 | Interface | Component tests and an end-to-end walkthrough per view |
 | Performance | Benchmarks with a threshold in CI for dissection, filtering and flow table; a regression breaks the build |
 | Live | Manual checklist per version on Windows 10 and 11, with and without Npcap |
-| Supply chain | `cargo-deny` and `cargo-audit` on every change |
+| Supply chain | `cargo-deny` on every change: known vulnerabilities, licenses and sources |
 
 ## Risks
 
 | Risk | Likelihood | Impact | Response |
 | --- | --- | --- | --- |
-| Packet↔process attribution does not reach the target accuracy | Low | High | S2 attributed 100%, measured once with a VPN and once without it. The Windows table was wrong in 3 of 64 UDP flows: in Phase 3, ETW rules for UDP |
-| pktmon uses too much memory or fails on Windows 10 | Medium | Medium | S3 passed on Windows 11; checked when starting Phase 3. The product works without capture |
+| Packet↔process attribution does not reach the target accuracy | Low | High | S2 attributed 100%, measured once with a VPN and once without it. The Windows table was wrong in 3 of 64 UDP flows, so for UDP what ETW saw goes first |
+| pktmon uses too much memory or fails on Windows 10 | Medium | Medium | S3 passed on Windows 11; to be checked before building it. The product works without capture |
 | The interface is slow on modest machines | Low | Medium | On the development one it uses 0.10% of the processor ([measurements](phase-1-measurements.md)); it still has to be tried on a modest one |
 | Drift towards "another Wireshark" | High | High | Closed list of dissectors; "Open in Wireshark" as the way out |
 | A faulty dissector compromises a privileged process | Low | Very high | No `unsafe`, fuzzing, controlled degradation, service with a minimal surface |
@@ -391,7 +399,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and go through its part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
+Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and the service, and go through their part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
 
 ## Sources
 

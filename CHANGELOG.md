@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.25 — unreleased
+## 0.2.25 — 2026-12-27
 
 - With a low window and notices on top, the summary of the computer is no longer written over the traffic chart: it scrolls, and with less height still the chart leaves it its place.
 

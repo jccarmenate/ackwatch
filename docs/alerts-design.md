@@ -7,7 +7,7 @@ always, without watching the window.
 
 | It tells when… | Not to be a nuisance |
 | --- | --- |
-| A program **connects to the Internet for the first time**, with who signs it | Once per file name: an update does not count as another |
+| A program **connects to the Internet for the first time**, with who signs it | Once per file name and folder, without the numbers in it: an update does not count as another |
 | A program **opens a port that can be reached from the network** | Once per program and port, TCP only. From 49152 on, where Windows hands them out, all of them are one |
 | A program **uses much more than usual** | From three times its daily average and 500 MB on, with at least three other days of use. Once a day |
 | The **proxy of Windows changes** | Once per change |
@@ -35,4 +35,6 @@ have their own licenses), notifications of Windows.
 - **What is new stays marked while the tab is open**, and is seen on leaving it. *See*, in the card, leaves it marked.
 - **The alerts do not keep Net Controller open:** with the window closed, watching is up to the service, and the card needs
   Net Controller open as administrator, like the other notices.
+- **A known name in another folder is told** (since 0.2.28): whatever wants to go unnoticed takes the name of another
+  program. For those known from before, the first folder seen is taken as good.
 - `svchost.exe` counts as one program for the first connection: which services it carries changes all the time.

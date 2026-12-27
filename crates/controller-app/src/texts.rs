@@ -1073,8 +1073,8 @@ texts! {
         "Primera conexión",
         "First connection";
     alert_connected_help:
-        "Avisa la primera vez que un programa se conecta a Internet. Una vez por programa, aunque se actualice.",
-        "Tells you the first time a program connects to the Internet. Once per program, even if it is updated.";
+        "Avisa la primera vez que un programa se conecta a Internet, y si otro con su nombre lo hace desde otra carpeta. Que se actualice no cuenta.",
+        "Tells you the first time a program connects to the Internet, and when another with its name does from another folder. An update does not count.";
     alert_connected_title:
         "{name} se ha conectado a Internet por primera vez",
         "{name} has connected to the Internet for the first time";

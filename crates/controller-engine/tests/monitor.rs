@@ -1258,12 +1258,13 @@ fn the_history_survives_closing_and_can_be_deleted() {
     };
     let mut disk = Disk::default();
     let old = day(&[(1, "chrome.exe", "one.com", 443, 50)]);
-    for day in [TODAY - 364, TODAY - 363, TODAY] {
+    for day in TODAY - 364..=TODAY {
         disk.days.lock().unwrap().insert(day, old.clone());
     }
     drop(start(&disk));
     // 364 days are kept, with today.
-    assert_eq!(disk.days().unwrap(), [TODAY - 363, TODAY]);
+    let kept: Vec<_> = (TODAY - 363..=TODAY).collect();
+    assert_eq!(disk.days().unwrap(), kept);
     assert_eq!(total(&disk), Some(150));
     disk.broken = Some(io::ErrorKind::ResourceBusy);
     drop(start(&disk));
@@ -1285,6 +1286,23 @@ fn the_history_survives_closing_and_can_be_deleted() {
     assert_eq!(history_total(&mut engine), None);
     drop(engine);
     assert!(disk.days().unwrap().is_empty());
+}
+
+/// It may jump years ahead for a while: everything would look too old.
+#[test]
+fn a_clock_that_is_wrong_deletes_no_history() {
+    let disk = Disk::default();
+    let old = day(&[(1, "chrome.exe", "one.com", 443, 50)]);
+    // One is from another time it was wrong.
+    for day in [1, 2, 3, TODAY + 1] {
+        disk.days.lock().unwrap().insert(day, old.clone());
+    }
+    let system = FakeSystem(mpsc::channel().0, Session::Fine);
+    drop(Engine::with_monitor(Box::new(Counting(
+        system,
+        disk.clone(),
+    ))));
+    assert_eq!(disk.days().unwrap(), [1, 2, 3, TODAY, TODAY + 1]);
 }
 
 fn history_total(engine: &mut Engine) -> Option<u64> {
@@ -2111,6 +2129,30 @@ fn the_first_time_a_program_connects_is_told_once() {
     };
     assert_eq!(remote.unwrap().port, addr(WEB).port());
     assert_eq!(host, None);
+}
+
+/// Whoever wants to go unnoticed takes the name of another.
+#[test]
+fn a_known_name_in_another_folder_is_told() {
+    let mut monitor = monitor_with(FULL);
+    // From when only the names were kept.
+    let saved = serde_json::json!({ "learning_until_ms": 1, "programs": ["chrome.exe"] });
+    monitor.start_alerts(serde_json::from_value(saved).unwrap(), 2_000);
+    let mut connect = |pid: u32, path: &str| {
+        let program = ProcessInfo {
+            path: Some(path.into()),
+            ..info(pid, "chrome.exe", 1)
+        };
+        monitor.apply(SourceEvent::ProcessStarted(program), LATER);
+        let local = format!("192.168.1.10:{}", 50_000 + pid);
+        monitor.apply(traffic(pid, &local, WEB, 100), LATER);
+        monitor.note_history(15, LATER, true);
+        alerts(&monitor).len()
+    };
+    assert_eq!(connect(101, r"C:\Chrome\131.0\chrome.exe"), 0);
+    assert_eq!(connect(102, r"C:\Chrome\132.0\chrome.exe"), 0, "an update");
+    assert_eq!(connect(103, r"C:\Temp\chrome.exe"), 1);
+    assert_eq!(connect(104, r"C:\temp\Chrome.exe"), 1);
 }
 
 #[test]

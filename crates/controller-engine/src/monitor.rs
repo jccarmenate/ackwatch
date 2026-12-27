@@ -453,7 +453,7 @@ impl Monitor {
             if let (Some(owner), Some(alerts)) = (owner, &mut self.alerts)
                 && !inbound
                 && reach(flow) == Reach::Internet
-                && alerts.connects(&owner.info.name)
+                && alerts.connects(&owner.info.name, owner.info.path.as_deref())
             {
                 first.push((owner.key, flow.remote, host.clone()));
             }

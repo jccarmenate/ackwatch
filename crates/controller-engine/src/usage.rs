@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use controller_protocol::{Period, Quota, QuotaNotice, UsageRow};
 use serde::{Deserialize, Serialize};
 
+use crate::journal::expired;
+
 /// How many are kept, with today.
 const DAYS: u32 = 30;
 /// What it takes to use much more than usual: this much in a day, so many times the daily average,
@@ -48,7 +50,9 @@ impl Usage {
             return;
         }
         self.days.insert(day, BTreeMap::new());
-        self.days.retain(|&old, _| old + DAYS > day);
+        for old in expired(self.days.keys().copied(), DAYS, day) {
+            self.days.remove(&old);
+        }
         let (days, ignored) = (&self.days, &self.ignored);
         self.paths.retain(|name, _| {
             ignored.contains(name) || days.values().any(|apps| apps.contains_key(name))
@@ -114,7 +118,7 @@ impl Usage {
         };
         let much = now.keys().filter_map(|name| {
             let used = sum(now, name).filter(|used| *used >= SPIKE)?;
-            let before = self.days.range(..today);
+            let before = self.days.range(today.saturating_sub(DAYS - 1)..today);
             let before: Vec<_> = before.filter_map(|(_, apps)| sum(apps, name)).collect();
             let usual = before.iter().sum::<u64>() / before.len().max(1) as u64;
             let more = before.len() >= SPIKE_DAYS && used >= usual.saturating_mul(SPIKE_TIMES);

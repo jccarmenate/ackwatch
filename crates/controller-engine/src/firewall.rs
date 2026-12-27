@@ -140,7 +140,7 @@ pub fn file_name(path: &str) -> &str {
 }
 
 /// The path with each number replaced by `#`: the same in every version of a program.
-fn shape(path: &str) -> String {
+pub(crate) fn shape(path: &str) -> String {
     let mut shape = String::new();
     for letter in key(path).chars() {
         match letter.is_ascii_digit() {

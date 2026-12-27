@@ -7,7 +7,7 @@ fn shown(usage: &Usage, today: u32) -> Vec<(String, Option<u64>, u64)> {
 }
 
 #[test]
-fn adds_up_by_day_and_forgets_after_thirty() {
+fn adds_up_the_last_thirty_days() {
     let mut usage = Usage::default();
     usage.open(100);
     usage.add(100, "a.exe", Some(r"C:\1\a.exe"), (10, 1));
@@ -28,6 +28,23 @@ fn adds_up_by_day_and_forgets_after_thirty() {
     );
     usage.open(130);
     assert_eq!(shown(&usage, 130)[0], ("a.exe".into(), Some(0), 5));
+}
+
+#[test]
+fn keeps_thirty_days_and_a_wrong_clock_deletes_none() {
+    let mut usage = Usage::default();
+    for day in 100..130 {
+        usage.open(day);
+        usage.add(day, "a.exe", None, (1, 0));
+    }
+    assert_eq!(shown(&usage, 129)[0].2, 30);
+    // Years ahead for a few days, and back.
+    for day in 50_000..50_006 {
+        usage.open(day);
+    }
+    assert_eq!(shown(&usage, 129)[0].2, 30);
+    usage.open(130);
+    assert_eq!(shown(&usage, 130)[0].2, 29);
     assert!(!serde_json::to_string(&usage).unwrap().contains("\"100\""));
 }
 

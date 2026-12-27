@@ -157,7 +157,7 @@ What was not as usual, in the last 30 days. Something new also shows a card in t
 
 | It tells when… | And not again |
 | --- | --- |
-| A program connects to the Internet for the first time | Even if it is updated, since it goes by its file name |
+| A program connects to the Internet for the first time | Even if it is updated. Another one with the same name in another folder is told |
 | A program opens a TCP port that can be reached from the network | For that program and that port |
 | A program uses three times its daily average, and at least 500 MB | Until the next day |
 | The proxy of Windows changes | Until it changes again |

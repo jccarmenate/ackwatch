@@ -8,7 +8,10 @@ use controller_protocol::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::view::{self, Cell, Table};
+use crate::{
+    firewall::shape,
+    view::{self, Cell, Table},
+};
 
 const HOUR_MS: u64 = 60 * 60_000;
 /// For this long everything is usual.
@@ -29,6 +32,8 @@ pub struct Alerts {
     learning_until_ms: Option<u64>,
     /// Those that have connected.
     programs: BTreeSet<String>,
+    /// And from where, whatever the version: another one may take the name of a known one.
+    folders: BTreeMap<String, BTreeSet<String>>,
     ports: BTreeMap<String, BTreeSet<u16>>,
     /// The last day each one used too much.
     spikes: BTreeMap<String, u32>,
@@ -67,9 +72,17 @@ impl Alerts {
         }
     }
 
-    /// `true` the first time.
-    pub fn connects(&mut self, name: &str) -> bool {
-        !self.programs.contains(name) && self.programs.insert(name.into())
+    /// `true` the first time, also from another folder.
+    pub fn connects(&mut self, name: &str, path: Option<&str>) -> bool {
+        let new = !self.programs.contains(name) && self.programs.insert(name.into());
+        let Some(path) = path else {
+            return new;
+        };
+        let folders = self.folders.entry(name.into()).or_default();
+        // Of those only known by name, the first folder is learned without telling.
+        let others = !folders.is_empty();
+        let unseen = folders.insert(shape(path));
+        new || others && unseen
     }
 
     /// `true` the first time.

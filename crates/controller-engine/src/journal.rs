@@ -15,6 +15,16 @@ use crate::{
 
 /// How many days are kept, with today: a year of whole weeks.
 pub const KEPT: u32 = 364;
+/// With the clock years ahead everything looks old: it is believed after this many days of use.
+const SURE: usize = 7;
+
+/// Those that no longer have to be kept.
+pub fn expired(days: impl Iterator<Item = u32>, kept: u32, today: u32) -> Vec<u32> {
+    let (old, recent): (Vec<_>, Vec<_>) = days
+        .filter(|day| *day <= today)
+        .partition(|day| day + kept <= today);
+    if recent.len() < SURE { Vec::new() } else { old }
+}
 /// Of one day. Past it, the new ones are added up together: an ordinary day has a few thousand.
 const MAX_ROWS: usize = 20_000;
 

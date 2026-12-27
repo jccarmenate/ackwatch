@@ -18,7 +18,7 @@ use controller_protocol::{
 
 use crate::{
     alerts::Alerts,
-    journal::{Archive, Found, HistoryTable, KEPT, Shelf, Want},
+    journal::{Archive, Found, HistoryTable, KEPT, Shelf, Want, expired},
     monitor::Monitor,
     places::Places,
     system::{Coverage, EventSink, Probe, SystemSource, Verifier},
@@ -504,7 +504,7 @@ fn keep_history(archive: &dyn Archive, monitor: &Mutex<Monitor>, writing: &Mutex
         }
     }
     let kept = archive.days().unwrap_or_default().into_iter();
-    for day in kept.filter(|day| day + KEPT <= today) {
+    for day in expired(kept, KEPT, today) {
         let _ = archive.remove(day); // it is tried again the next time
     }
 }

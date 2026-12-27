@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use controller_protocol::{
     Alert, AlertCommand, Command, Decision, FirewallCommand, FirewallStatus, Notice, Period,
-    QuotaNotice,
+    QuotaNotice, What,
 };
 use eframe::egui::{
     Button, Color32, FontId, Frame, Label, Margin, RichText, Ui, Vec2, accesskit, text::LayoutJob,
@@ -13,9 +13,13 @@ use eframe::egui::{
 
 use crate::{alerts, firewall::HOUR, look::DARK, texts::Lang, views};
 
-/// With a line more when it is known where the address is.
+/// With a line more when it is known where the address is, or the program.
 pub fn size(news: &News) -> Vec2 {
-    let placed = matches!(news, News::Connect(notice) if notice.place.is_some());
+    let placed = match news {
+        News::Connect(notice) => notice.place.is_some(),
+        News::Alert(alert) => folder(alert).is_some(),
+        News::Quota(_) => false,
+    };
     vec2(360.0, if placed { 184.0 } else { 162.0 })
 }
 
@@ -154,6 +158,13 @@ fn quota(ui: &mut Ui, notice: &QuotaNotice, ready: bool, lang: Lang) -> Option<C
     read.clicked().then_some(Command::QuotaSeen { name })
 }
 
+/// From where it has connected: it may only have the name of a known one.
+fn folder(alert: &Alert) -> Option<&str> {
+    let path = alert.path.as_deref();
+    let path = path.filter(|_| matches!(alert.what, What::Connected { .. }));
+    Some(path?.rsplit_once('\\')?.0)
+}
+
 /// `Told` is that it is to be seen in the list.
 fn unusual(ui: &mut Ui, alert: &Alert, ready: bool, lang: Lang) -> Option<Command> {
     let t = lang.t();
@@ -167,6 +178,7 @@ fn unusual(ui: &mut Ui, alert: &Alert, ready: bool, lang: Lang) -> Option<Comman
     for text in signature
         .into_iter()
         .chain([alerts::details(&alert.what, lang)])
+        .chain(folder(alert).map(String::from))
     {
         line(ui, text, 13.0, DARK.ink);
     }
@@ -604,6 +616,7 @@ mod tests {
             harness.get_by_label("curl.exe se ha conectado a Internet por primera vez");
             harness.get_by_label("Sin firma");
             harness.get_by_label("example.com, Alemania, Example Hosting");
+            harness.get_by_label(r"C:\Tools");
             harness.get_by_label(button).click();
             harness.run_steps(3);
             assert_eq!(harness.state().answers, [Command::Alerts(answer)]);
@@ -612,8 +625,8 @@ mod tests {
 
     #[test]
     fn an_alert_fits_whatever_it_is_about() {
-        use controller_protocol::What;
         for what in [
+            alert(|_| {}).what,
             What::Listening { port: 65_535 },
             What::Spike {
                 used: 123_456_789_012,

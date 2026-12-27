@@ -34,7 +34,8 @@ Discord Inc. (valid signature)
 
 ### Firewall tab
 
-- Off: what it does and a "Turn on" button. Without administrator, the button asks for it.
+- Off: what it does and a "Turn on" button. Without administrator, the button asks for it. Since 0.2.22, also the table and
+  the rules, which can be changed: they are kept for when it is turned on.
 - On: table of programs with status (pending, allowed, blocked), last destination, attempts, last time,
   signature and path. Pending ones first. Buttons to allow, block and forget the selection. The same filter,
   sorting, keyboard and copy as in the other tables.
@@ -87,6 +88,10 @@ checked when seen blocked; the next one goes through.
   sign-in, as administrator and without a window, only with the overlay and the icon. The copy is mandatory: an elevated
   task pointing to a user folder would give administrator to any program that changes the file. For the same reason, the
   decisions are saved there and not in the user's folder.
+- **What is kept.** The filters are permanent in Windows and need nobody open. In `decisiones.json`, and again in
+  `decisiones.copia` in case the first one is damaged: the decisions, the rules and, since 0.2.22, the programs waiting for an
+  answer and the addresses and paths the rules have found. What was seen is written once a minute if there is something new,
+  and on closing.
 - **Emergency exit †.** `net-controller.exe --desactivar-cortafuegos` removes everything without opening the window.
 
 ## Known limits
@@ -96,6 +101,9 @@ checked when seen blocked; the next one goes through.
 - Allowing a program applies to that path: if it is replaced by another in the same place, it is still allowed. Like
   simplewall.
 - If Net Controller is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
+- Another program with administrator can remove these filters. simplewall can protect its own; here they are only put back
+  when Net Controller opens or something changes.
+- There is no mode that lasts only until the next restart, which simplewall offers: the filters are always permanent.
 
 ## Done when
 

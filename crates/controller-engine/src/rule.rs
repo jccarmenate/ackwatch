@@ -6,6 +6,7 @@ use std::{
 };
 
 use controller_protocol::{CustomRule, Decision, Proto, Reach};
+use serde::{Deserialize, Serialize};
 
 use crate::firewall::file_name;
 
@@ -53,7 +54,8 @@ pub enum Wrong {
 }
 
 /// What the rules name and has to be seen first.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Known {
     /// Paths of the programs that some rule reaches by name.
     pub programs: BTreeSet<String>,
@@ -73,6 +75,17 @@ impl Known {
         if !new.adapters.is_empty() {
             self.adapters = new.adapters;
         }
+    }
+
+    /// Without what these rules no longer name.
+    pub fn named_by(mut self, rules: &[CustomRule]) -> Self {
+        self.programs.retain(|path| {
+            let mut entries = rules.iter().flat_map(|rule| &rule.programs);
+            entries.any(|entry| is_program(entry, path))
+        });
+        self.sites
+            .retain(|(site, _)| rules.iter().any(|rule| rule.remote.contains(site)));
+        self
     }
 }
 

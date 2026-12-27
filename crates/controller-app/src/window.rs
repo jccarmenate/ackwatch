@@ -2,7 +2,7 @@
 
 use controller_protocol::{
     AdapterRow, BasicReason, CaptureCommand, Command, Decision, ErrorCode, Event, Exposure,
-    FirewallCommand, FirewallStatus, Level, Month, PortUse, Query, Reach, TopProcess, View,
+    FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess, View,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Key, Label, Layout, Margin,
@@ -293,11 +293,9 @@ impl Window {
                 ui.horizontal_centered(|ui| self.footer(ui, &status, settings.lang));
             });
         let mut asked = None;
-        // With the firewall off there are no rows.
-        let off = |status: &FirewallStatus| !status.on;
         let listed = match self.view {
             View::Network => false,
-            View::Firewall => !self.firewall.status().is_none_or(off),
+            View::Firewall => self.firewall.status().is_some(),
             _ => !blank,
         };
         if listed {

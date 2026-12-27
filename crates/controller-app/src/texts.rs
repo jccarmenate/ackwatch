@@ -127,6 +127,9 @@ texts! {
     fw_how:
         "Sigue protegiendo con Net Controller cerrada y mientras arranca Windows. Para poder preguntarte, Net Controller se abrirá al iniciar sesión.",
         "It keeps protecting while Net Controller is closed and while Windows starts. So that it can ask you, Net Controller will open when you sign in.";
+    fw_kept:
+        "Lo que decidas aquí se guarda y valdrá cuando lo actives.",
+        "What you decide here is kept and will hold once you turn it on.";
     fw_enable:
         "Activar",
         "Turn on";

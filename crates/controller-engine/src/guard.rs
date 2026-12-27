@@ -197,9 +197,7 @@ impl Shared {
                 self.turn(now_ms);
                 done
             }
-            FirewallCommand::Forget { path } => {
-                self.change(|firewall| firewall.rules.forget(&path))
-            }
+            FirewallCommand::Forget { path } => self.change(|firewall| firewall.forget(&path)),
             FirewallCommand::Windows { id, on } => {
                 if !self
                     .wall
@@ -333,6 +331,19 @@ impl Shared {
         self.watch();
     }
 
+    /// Keeps what was seen without a decision. Where each one tried to go last, only on closing.
+    fn remember(&mut self, closing: bool) {
+        let memory = self.firewall.memory();
+        let old = &self.firewall.rules.memory;
+        if !self.wall.available() || *old == memory || (!closing && old.same(&memory)) {
+            return;
+        }
+        let old = std::mem::replace(&mut self.firewall.rules.memory, memory);
+        if self.wall.save(&self.firewall.rules).is_err() {
+            self.firewall.rules.memory = old; // it is tried again in a minute
+        }
+    }
+
     fn working(&self) -> bool {
         self.firewall.rules.on && self.wall.available()
     }
@@ -377,7 +388,9 @@ fn run(
                     autostart(shared, tools, on);
                     tidy(shared, tools);
                 }
-                Ok(News::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Ok(News::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return lock(shared).remember(true);
+                }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
         }
@@ -394,6 +407,7 @@ fn run(
                     shared.problem = None;
                 }
             }
+            shared.remember(false);
         }
         if turn.is_multiple_of(TICKS) {
             tidy(shared, tools);

@@ -46,13 +46,40 @@ pub struct Rules {
     pub hours: BTreeMap<String, Hours>,
     /// The user's own rules. The first one that fits wins over what was decided.
     pub custom: Vec<CustomRule>,
+    pub memory: Memory,
     /// What those mean now. Only in what is put in force.
     #[serde(skip)]
     pub orders: Vec<Order>,
 }
 
+/// What nobody decided, but would be missed on opening again.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Memory {
+    pub waiting: Vec<Waiting>,
+    pub known: Known,
+}
+
+impl Memory {
+    /// Except for where each one tried to go last, and when.
+    pub fn same(&self, other: &Memory) -> bool {
+        let paths = |memory: &Memory| -> Vec<_> {
+            let waiting = memory.waiting.iter();
+            waiting.map(|one| one.last.path.clone()).collect()
+        };
+        self.known == other.known && paths(self) == paths(other)
+    }
+}
+
+/// A program without an answer yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub last: Attempt,
+    pub last_ms: u64,
+}
+
 /// A connection that was blocked.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Attempt {
     pub path: String,
     pub remote: SocketAddr,
@@ -78,6 +105,8 @@ struct Seen {
     last: Attempt,
     /// `None`: still being checked.
     signature: Option<Signature>,
+    /// From another time: its file may be another one by now.
+    old: bool,
     attempts: u64,
     last_ms: u64,
     /// In order of arrival.
@@ -187,9 +216,41 @@ impl Rules {
 
 impl Firewall {
     pub fn new(rules: Rules) -> Self {
+        let Memory { mut waiting, known } = rules.memory.clone();
+        waiting.sort_by_key(|one| one.last_ms);
+        let seen = waiting.into_iter().zip(1..).map(|(one, order)| {
+            let seen = Seen {
+                last: one.last,
+                signature: None,
+                old: true,
+                attempts: 0,
+                last_ms: one.last_ms,
+                order,
+                asks: false,
+                quiet_until_ms: 0,
+            };
+            (key(&seen.last.path), seen)
+        });
+        let seen: HashMap<_, _> = seen.collect();
         Self {
             rules,
+            known,
+            arrived: seen.len() as u64,
+            seen,
             ..Self::default()
+        }
+    }
+
+    pub fn memory(&self) -> Memory {
+        let waiting = self.pending().map(|(_, seen)| Waiting {
+            last: seen.last.clone(),
+            last_ms: seen.last_ms,
+        });
+        let mut waiting: Vec<_> = waiting.collect();
+        waiting.sort_by(|one, other| one.last.path.cmp(&other.last.path));
+        Memory {
+            waiting,
+            known: self.known.clone().named_by(&self.rules.custom),
         }
     }
 
@@ -244,7 +305,7 @@ impl Firewall {
         });
     }
 
-    /// `true` the first time it is seen: its signature must be checked and reported with `verified`.
+    /// `true` the first time it is seen since opening: its signature must be checked and reported with `verified`.
     pub fn attempt(&mut self, attempt: Attempt, now_ms: u64) -> bool {
         let key = key(&attempt.path);
         if let Some(seen) = self.seen.get_mut(&key) {
@@ -255,12 +316,13 @@ impl Firewall {
             seen.attempts += 1;
             seen.last_ms = now_ms;
             seen.asks |= now_ms >= seen.quiet_until_ms;
-            return false;
+            return std::mem::take(&mut seen.old);
         }
         self.arrived += 1;
         let seen = Seen {
             last: attempt,
             signature: None,
+            old: false,
             attempts: 1,
             last_ms: now_ms,
             order: self.arrived,
@@ -353,12 +415,21 @@ impl Firewall {
         self.rules.decide(path, decision, signature);
     }
 
+    /// The decision goes first; without one, the program.
+    pub fn forget(&mut self, path: &str) {
+        if self.rules.find(path).is_none() && self.rules.pass(path).is_none() {
+            self.seen.remove(&key(path));
+        }
+        self.rules.forget(path);
+    }
+
     /// Every program something is saved about.
     pub fn paths(&self) -> Vec<String> {
         let decided = self.rules.apps.iter().map(|app| app.path.clone());
         let passes = self.rules.passes.iter().map(|pass| pass.path.clone());
         let pending = self.pending().map(|(_, seen)| seen.last.path.clone());
-        decided.chain(passes).chain(pending).collect()
+        let named = self.known.programs.iter().cloned();
+        decided.chain(passes).chain(pending).chain(named).collect()
     }
 
     /// Forgets the programs that no longer exist. Returns which ones.
@@ -368,6 +439,7 @@ impl Firewall {
         for path in &gone {
             self.rules.forget(path);
             self.seen.remove(&key(path));
+            self.known.programs.remove(path);
         }
         gone
     }
@@ -411,9 +483,9 @@ impl Firewall {
 fn row(path: &str, status: AppStatus, signer: Option<&String>, seen: Option<&Seen>) -> FirewallRow {
     // The current signature if it has been checked; otherwise, the one it had at decision time.
     let (known, signer) = match (seen, signer) {
-        (Some(_), _) => (SignatureStatus::Pending, None),
-        (None, Some(signer)) => (SignatureStatus::Valid, Some(signer.clone())),
-        (None, None) => (SignatureStatus::Unknown, None),
+        (Some(seen), _) if !seen.old => (SignatureStatus::Pending, None),
+        (_, Some(signer)) => (SignatureStatus::Valid, Some(signer.clone())),
+        (_, None) => (SignatureStatus::Unknown, None),
     };
     let signature = seen.and_then(|seen| seen.signature.clone());
     FirewallRow {

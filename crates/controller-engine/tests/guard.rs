@@ -805,6 +805,90 @@ fn an_own_rule_is_put_once_what_it_names_is_seen() {
     assert_eq!(applies(), before, "nothing new to put");
 }
 
+/// With a rule about a site that was seen, and a program that waits for an answer.
+fn seen_and_waiting(tick: Duration) -> (FakeWall, Guard) {
+    let wall = world(|world| {
+        world.saved = allowed(&[OLD]);
+        world.saved.custom = vec![CustomRule {
+            remote: vec!["example.com".into()],
+            ..own_rule("site", Decision::Block)
+        }];
+    });
+    let guard = Guard::start(Box::new(wall.clone()), tick);
+    watching(&wall);
+    guard.learn(Known {
+        sites: BTreeSet::from([("example.com".into(), "1.2.3.4".parse().unwrap())]),
+        ..Known::default()
+    });
+    attempt(&wall, r"C:\rogue.exe");
+    wait("notice", || status(guard.status()).notice.is_some());
+    (wall, guard)
+}
+
+#[test]
+fn nothing_is_lost_on_closing() {
+    let (wall, guard) = seen_and_waiting(HOUR);
+    drop(guard);
+    {
+        let mut world = wall.0.lock().unwrap();
+        (world.sink, world.applied) = (None, None);
+    }
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    assert_eq!(orders(&wall), ["site"], "without seeing it again");
+    let row = rows(&guard, &query()).remove(0);
+    assert_eq!((&*row.name, row.status), ("rogue.exe", AppStatus::Pending));
+    assert_eq!(row.signature.status, SignatureStatus::Unknown);
+    let now = status(guard.status());
+    assert_eq!((now.notice, now.waiting), (None, 1), "it does not nag");
+    // Once it tries again it asks, with who signs it now.
+    attempt(&wall, r"C:\rogue.exe");
+    wait("notice", || status(guard.status()).notice.is_some());
+    assert_eq!(
+        status(guard.status()).notice.unwrap().signature,
+        signature()
+    );
+}
+
+#[test]
+fn a_power_cut_loses_a_minute_at_most() {
+    let (wall, _guard) = seen_and_waiting(Duration::from_millis(600));
+    wait("it is kept", || {
+        let again = Guard::start(
+            Box::new(world(|world| {
+                world.saved = wall.0.lock().unwrap().saved.clone();
+            })),
+            HOUR,
+        );
+        status(again.status()).waiting == 1
+    });
+}
+
+#[test]
+fn what_waits_can_be_forgotten() {
+    let (_wall, guard) = seen_and_waiting(HOUR);
+    let path = r"C:\rogue.exe".into();
+    let now = status(guard.command(FirewallCommand::Forget { path }));
+    assert_eq!((now.notice, now.waiting), (None, 0));
+}
+
+#[test]
+fn what_is_decided_with_it_off_is_kept_and_holds_once_on() {
+    let wall = world(|_| {});
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    status(guard.command(decide(OLD, Decision::Allow)));
+    status(guard.command(FirewallCommand::Rules {
+        rules: vec![own_rule("one", Decision::Block)],
+    }));
+    assert!(wall.0.lock().unwrap().applied.is_none());
+    drop(guard);
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    assert_eq!(rows(&guard, &query())[0].status, AppStatus::Allowed);
+    status(guard.command(FirewallCommand::Enable));
+    assert_eq!(both(&wall, OLD).0, Some(Decision::Allow));
+    assert_eq!(orders(&wall), ["one"]);
+}
+
 #[test]
 fn an_own_rule_only_holds_during_its_hours() {
     let wall = world(|world| {

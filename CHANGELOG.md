@@ -2,6 +2,15 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.22 — unreleased
+
+**Nothing about the firewall is lost any more**, as in simplewall:
+
+- The programs that wait for an answer are still in the list after closing Net Controller or restarting. They ask again when they try again; *Forget* removes one from the list.
+- With the firewall off, the list, *My rules* and *Windows rules* are there and can be changed: it is kept, and holds once it is turned on.
+- The decisions are saved twice. If one file is damaged, the other is used, instead of starting from scratch with the firewall off.
+- A rule about a site, or a program by its name, holds from the start, without having to see it again.
+
 ## 0.2.21 — 2026-12-27
 
 - **A power cut no longer spoils what is saved**: decisions, quotas, usage and history reach the disk before taking the place of the previous ones.

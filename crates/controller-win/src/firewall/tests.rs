@@ -378,6 +378,32 @@ fn live_a_bad_filter_changes_nothing() {
     assert!(before_told.is_subset(&told));
 }
 
+/// The ones that last, only for `curl.exe`: with nobody holding them, as after closing.
+#[test]
+#[ignore = "needs administrator and network"]
+fn live_filters_stay_after_closing_and_can_be_removed() {
+    let mut wall = trial(None);
+    wall.trial = None; // its keys, but the filters of a real one
+    let filters = filters::all(&rules(None), Some(Path::new(CURL))).unwrap();
+    let before = curl(OUTSIDE);
+    let engine = Engine::open(false).unwrap();
+    let put = engine.transaction(|| engine.replace(wall.keys, &filters, true, &wall.told));
+    drop(engine);
+    // Nothing is checked until they are removed: they would stay on this machine.
+    let blocked = !curl(OUTSIDE);
+    let own = Engine::open(false).and_then(|engine| engine.own(wall.keys));
+    let removed = wall.remove();
+    let left = Engine::open(false).and_then(|engine| engine.own(wall.keys));
+    let after = curl(OUTSIDE);
+    put.unwrap();
+    removed.unwrap();
+    assert!(before, "without filters it must connect");
+    assert!(blocked, "it still blocks with nobody holding them");
+    assert_eq!(own.unwrap().len(), filters.len());
+    assert!(left.unwrap().is_empty());
+    assert!(after, "once removed, everything comes back");
+}
+
 /// The real filters, which last and apply to everyone, without actually putting them in place.
 #[test]
 #[ignore = "needs administrator"]

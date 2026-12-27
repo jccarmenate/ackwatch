@@ -147,51 +147,52 @@ impl Firewall {
                 });
             });
         }
-        if status.on {
-            Panel::top("commands").frame(strip).show(ui, |ui| {
-                if ui.available_width() < ONE_ROW {
-                    ui.horizontal_wrapped(|ui| self.orders(ui, &status, table, t, &mut orders));
-                    ui.horizontal(|ui| self.state(ui, &status, t, &mut orders));
-                    return;
-                }
-                ui.horizontal(|ui| {
-                    self.orders(ui, &status, table, t, &mut orders);
-                    self.state(ui, &status, t, &mut orders);
+        if !status.on {
+            let off = paper.inner_margin(Margin::symmetric(12, 10));
+            Panel::top("off").frame(off).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(t.fw_off).strong());
+                    let enable = Button::new(t.fw_enable);
+                    if ui.add_enabled(status.available, enable).clicked() {
+                        orders.push(FirewallCommand::Enable);
+                    }
                 });
+                // Whoever has something here already knows.
+                if table.total() == 0 && filter.trim().is_empty() {
+                    ui.label(t.fw_what);
+                    ui.label(t.fw_how);
+                }
+                ui.label(t.fw_kept);
             });
-            if let Some(which) = self.side {
-                let side = paper.inner_margin(12);
-                let panel = Panel::right("rules").resizable(false).exact_size(340.0);
-                panel.frame(side).show(ui, |ui| match which {
-                    Side::Windows => windows(ui, &status, t, &mut orders),
-                    Side::Own => match rules::panel(ui, &status, t) {
-                        Some(Asked::Set(rules)) => orders.push(FirewallCommand::Rules { rules }),
-                        Some(Asked::Write(dialog)) => self.rule = Some(*dialog),
-                        None => {}
-                    },
-                });
-            }
         }
-        CentralPanel::default().frame(paper).show(ui, |ui| {
-            if status.on {
-                if let Some(Chosen::Folder(path)) = table.show(ui, &mut *ask, filter, lang) {
-                    action = Some(Action::Folder(path));
-                }
+        Panel::top("commands").frame(strip).show(ui, |ui| {
+            if ui.available_width() < ONE_ROW {
+                ui.horizontal_wrapped(|ui| self.orders(ui, &status, table, t, &mut orders));
+                ui.horizontal(|ui| self.state(ui, &status, t, &mut orders));
                 return;
             }
-            Frame::new().inner_margin(32).show(ui, |ui| {
-                ui.set_max_width(560.0);
-                ui.spacing_mut().item_spacing.y = 12.0;
-                ui.label(RichText::new(t.fw_off).size(20.0));
-                ui.label(t.fw_what);
-                ui.label(t.fw_how);
-                if ui
-                    .add_enabled(status.available, Button::new(t.fw_enable))
-                    .clicked()
-                {
-                    orders.push(FirewallCommand::Enable);
-                }
+            ui.horizontal(|ui| {
+                self.orders(ui, &status, table, t, &mut orders);
+                self.state(ui, &status, t, &mut orders);
             });
+        });
+        if let Some(which) = self.side {
+            let side = paper.inner_margin(12);
+            let panel = Panel::right("rules").resizable(false).exact_size(340.0);
+            panel.frame(side).show(ui, |ui| match which {
+                Side::Windows => windows(ui, &status, t, &mut orders),
+                Side::Own => match rules::panel(ui, &status, t) {
+                    Some(Asked::Set(rules)) => orders.push(FirewallCommand::Rules { rules }),
+                    Some(Asked::Write(dialog)) => self.rule = Some(*dialog),
+                    None => {}
+                },
+            });
+        }
+        CentralPanel::default().frame(paper).show(ui, |ui| {
+            if let Some(Chosen::Folder(path)) = table.show(ui, &mut *ask, filter, lang) {
+                action = Some(Action::Folder(path));
+            }
         });
 
         if let Some(dialog) = &mut self.hours
@@ -306,8 +307,10 @@ impl Firewall {
                 ui.label(t.fw_sure);
                 return;
             }
-            let disable = Button::new(t.fw_disable);
-            self.leaving = ui.add_enabled(status.available, disable).clicked();
+            if status.on {
+                let disable = Button::new(t.fw_disable);
+                self.leaving = ui.add_enabled(status.available, disable).clicked();
+            }
             for (side, name, help) in [
                 (Side::Windows, t.fw_windows, t.fw_windows_help),
                 (Side::Own, t.own_rules, t.own_rules_help),
@@ -318,7 +321,9 @@ impl Firewall {
                     self.side = (!open).then_some(side);
                 }
             }
-            ui.colored_label(palette(ui).quiet, t.fw_on);
+            if status.on {
+                ui.colored_label(palette(ui).quiet, t.fw_on);
+            }
         });
     }
 }
@@ -471,10 +476,42 @@ mod tests {
     fn off_it_explains_itself_and_turns_on() {
         let mut harness = stage(answering(|status| status.on = false));
         harness.get_by_label("El cortafuegos está apagado");
-        assert!(harness.query_by_label("Permitir").is_none());
+        assert!(harness.query_by_label("Desactivar").is_none());
         assert_eq!(harness.state().firewall.waiting(), None);
         click(&mut harness, "Activar");
         assert_eq!(orders(&harness), [FirewallCommand::Enable]);
+    }
+
+    #[test]
+    fn off_what_was_decided_is_there_and_can_be_changed() {
+        let mut harness = stage(answering(|status| status.on = false));
+        harness.get_by_label_contains("rogue.exe Bloqueado").click();
+        harness.run_steps(4);
+        click(&mut harness, "Permitir");
+        let expected = FirewallCommand::Decide {
+            path: r"C:\rogue.exe".into(),
+            decision: Decision::Allow,
+        };
+        assert_eq!(orders(&harness), [expected]);
+        click(&mut harness, "Mis reglas");
+        harness.get_by_label("Web of the browser");
+    }
+
+    #[test]
+    fn off_there_is_room_for_the_list() {
+        for lang in [Lang::Es, Lang::En] {
+            let fake = answering(|status| (status.on, status.available) = (false, false));
+            let mut harness = sized(fake, crate::window::MIN_SIZE);
+            harness.state_mut().lang = lang;
+            harness.run_steps(4);
+            let rect = |label| harness.get_by_label(label).rect();
+            // What the window puts above and below takes about 150 more.
+            let own = rect(lang.t().own_rules);
+            assert!(own.bottom() < 260.0, "{own}");
+            let kept = rect(lang.t().fw_kept);
+            assert!(kept.right() <= crate::window::MIN_SIZE[0], "{kept}");
+            assert!(harness.query_by_label(lang.t().fw_what).is_none());
+        }
     }
 
     #[test]

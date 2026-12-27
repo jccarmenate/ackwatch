@@ -108,6 +108,8 @@ It keeps who, where, when and how much, never what was said.
 
 Off by default. It is turned on from its tab, as administrator. From then on **no program connects without permission**.
 
+**What is decided stays** until you change it: with Net Controller closed, after restarting the computer, and after turning the firewall off and on. With it off, the list and the rules can be prepared too, and hold once it is turned on. The only decisions that go by themselves are those of programs that no longer exist.
+
 ### Before turning it on
 
 - **With a VPN, allow the VPN first:** until then nothing connects and no names are resolved.
@@ -132,7 +134,7 @@ They go beyond one program: which programs (`chrome.exe`, `C:\Games\*`), to wher
 
 They are looked at in order, and the first one that fits decides over the decision, the hour, the quota and the hours. Only the Windows telemetry block and the connections inside the machine are out of their reach.
 
-**A site in a rule** is known by the addresses this computer has already asked for. The first connection may slip through before the rule reaches it, other sites at the same address are affected too, and a browser that resolves names on its own (DNS over HTTPS) hides them. Net Controller has to be open, or its service on, to learn new ones.
+**A site in a rule** is known by the addresses this computer has already asked for. The first connection may slip through before the rule reaches it, other sites at the same address are affected too, and a browser that resolves names on its own (DNS over HTTPS) hides them. Net Controller has to be open, or its service on, to learn new ones; those it already knows are kept.
 
 ### What it does on its own
 

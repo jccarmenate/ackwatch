@@ -25,11 +25,28 @@ pub fn folder() -> io::Result<PathBuf> {
 
 /// With nothing saved, the defaults. What cannot be understood is set aside and gives an error.
 pub fn load() -> io::Result<Rules> {
-    read(&folder()?.join("decisiones.json"))
+    load_from(&folder()?.join("decisiones.json"))
+}
+
+fn load_from(file: &Path) -> io::Result<Rules> {
+    let copy = file.with_extension("copia");
+    match read(file) {
+        Ok(rules) if file.exists() => Ok(rules),
+        Ok(_) => read(&copy),
+        Err(error) if copy.exists() => read(&copy).map_err(|_| error),
+        Err(error) => Err(error),
+    }
 }
 
 pub fn save(rules: &Rules) -> io::Result<()> {
-    write("decisiones.json", rules)
+    save_to(&folder()?.join("decisiones.json"), rules)
+}
+
+/// Twice: without them, either nothing connects or everything does.
+fn save_to(file: &Path, rules: &Rules) -> io::Result<()> {
+    write(file, rules)?;
+    let _ = write(&file.with_extension("copia"), rules); // the good one is already in place
+    Ok(())
 }
 
 /// What each application has used. The same way.
@@ -38,14 +55,15 @@ pub fn load_usage() -> io::Result<Usage> {
 }
 
 pub fn save_usage(usage: &Usage) -> io::Result<()> {
-    write("usage.json", usage)
+    write(&folder()?.join("usage.json"), usage)
 }
 
-fn write(name: &str, value: &impl Serialize) -> io::Result<()> {
-    let folder = folder()?;
-    fs::create_dir_all(&folder)?;
+fn write(file: &Path, value: &impl Serialize) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
     let text = serde_json::to_vec_pretty(value)?;
-    replace(&folder.join(name), |new| new.write_all(&text))
+    replace(file, |new| new.write_all(&text))
 }
 
 pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
@@ -223,5 +241,25 @@ mod tests {
         fs::write(&file, "{\"on\": tr").unwrap();
         assert!(read::<Rules>(&file).is_err());
         assert!(!file.exists() && folder.path().join("decisiones.dañado").exists());
+    }
+
+    #[test]
+    fn decisions_survive_a_broken_or_missing_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("decisiones.json");
+        assert_eq!(load_from(&file).unwrap(), Rules::default());
+        let mut rules = Rules::default();
+        for path in [r"C:\a.exe", r"C:\b.exe"] {
+            rules.decide(path, Decision::Allow, None);
+            save_to(&file, &rules).unwrap();
+        }
+        fs::write(&file, "{\"on\": tr").unwrap();
+        assert_eq!(load_from(&file).unwrap(), rules);
+        assert!(!file.exists());
+        assert_eq!(load_from(&file).unwrap(), rules);
+        // With neither, it has to be said.
+        fs::write(&file, "").unwrap();
+        fs::write(file.with_extension("copia"), "").unwrap();
+        assert!(load_from(&file).is_err());
     }
 }

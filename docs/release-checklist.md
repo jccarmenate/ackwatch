@@ -34,7 +34,8 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] The notice does not take the focus from what is being typed, does not cover the overlay and does not appear with a full-screen game.
 - [ ] Block, allow and forget several rows at once from the tab.
 - [ ] Restart Windows: Net Controller opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
-- [ ] Close Net Controller completely: what is blocked stays blocked.
+- [ ] Close Net Controller completely: what is blocked stays blocked. Restart Windows: the decisions, *My rules* and whoever was waiting for an answer are still in the tab.
+- [ ] Turn it off: the list and the rules are still there. Change one and turn it on: it holds.
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
 - [ ] Unplug a USB drive with an allowed program: it stays in the list.
 - [ ] Alongside simplewall: the tab says so, and a program needs permission in both.

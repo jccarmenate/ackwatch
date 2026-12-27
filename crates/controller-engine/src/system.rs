@@ -3,12 +3,13 @@
 use std::{
     collections::HashMap,
     io,
-    net::{IpAddr, SocketAddr, SocketAddrV4},
+    net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
     sync::Arc,
+    time::Duration,
 };
 
 use controller_protocol::{
-    BasicReason, Level, Proto, ProxyProtocol, ProxySetting, Signature, TcpState,
+    BasicReason, Level, Proto, ProxyProtocol, ProxySetting, Signature, TcpState, Wifi,
 };
 
 use crate::{
@@ -109,6 +110,38 @@ pub trait Probe: Send + Sync {
     fn sockets(&self) -> io::Result<Vec<Socket>>;
     /// Cuts an open TCP connection. Windows only does it with IPv4, and for an administrator.
     fn close(&self, local: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()>;
+    /// The active ones, right now.
+    fn adapters(&self) -> io::Result<Vec<Adapter>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    /// Whether that device is there, in the same network. Not by ping, which is often blocked.
+    fn is_near(&self, _address: Ipv4Addr) -> bool {
+        false
+    }
+    /// Connects and hangs up. `PermissionDenied`: this machine does not let it out.
+    fn reach(&self, _address: SocketAddr) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    /// `fresh`: asking the servers, and not from memory.
+    fn resolve(&self, _name: &str, _fresh: bool) -> io::Result<Vec<IpAddr>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    /// Whether the test page of Windows arrives as it is, through that proxy or without any.
+    fn test_page(&self, _proxy: Option<&str>) -> io::Result<bool> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    /// A ping that may go through that many devices. `None`: nobody answers. It fails if it does
+    /// not even leave.
+    fn echo(&self, _to: Ipv4Addr, _ttl: u8) -> io::Result<Option<Echo>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    fn name_of(&self, _address: IpAddr) -> Option<String> {
+        None
+    }
+    /// The channel of each Wi-Fi network around, in MHz. `PermissionDenied`: it needs the location.
+    fn nearby(&self) -> io::Result<Vec<u32>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// Whether there is something to capture packets with.
     fn can_capture(&self) -> bool;
     /// Listens to everything that goes through an adapter, by its `id`.
@@ -172,11 +205,23 @@ pub struct Adapter {
     pub gateways: Vec<IpAddr>,
     pub dns: Vec<IpAddr>,
     pub tunnel: bool,
+    /// A card of this machine, and not something a program made up.
+    pub physical: bool,
+    pub wifi: Option<Wifi>,
     /// The addresses with a way out of their own through it: a VPN gives one to its server, so
     /// that what it sends there does not go into the tunnel again.
     pub host_routes: Vec<IpAddr>,
     /// What goes to the Internet leaves through it.
     pub default_route: bool,
+}
+
+/// Who answered a ping.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Echo {
+    pub from: Ipv4Addr,
+    pub took: Duration,
+    /// There is nothing further on: it is the destination, or who says that it cannot be reached.
+    pub last: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

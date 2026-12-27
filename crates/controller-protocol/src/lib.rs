@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 20;
+pub const PROTOCOL_VERSION: u32 = 21;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -56,6 +56,15 @@ pub enum Command {
     },
     /// Asks each program listening on this machine whether it is a proxy. Same.
     FindProxies,
+    /// Looks for where the connection fails. Same.
+    CheckNetwork,
+    /// Measures the way to an address, until `StopTrace` or another one. Same.
+    Trace {
+        target: String,
+    },
+    StopTrace,
+    /// Looks for the Wi-Fi networks around. Same.
+    FindWifi,
     PortCheck {
         port: u16,
     },

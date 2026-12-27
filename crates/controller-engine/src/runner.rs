@@ -4,7 +4,7 @@ use std::{
     io::{self, ErrorKind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, RecvTimeoutError},
     },
     thread::{self, JoinHandle},
@@ -12,15 +12,17 @@ use std::{
 };
 
 use controller_protocol::{
-    BasicReason, By, ErrorCode, Event, Level, Past, PortUse, Proto, ProxyAnswer, ProxyLookup,
-    ProxyScan, Query,
+    BasicReason, By, Check, ErrorCode, Event, Level, Nearby, Past, PortUse, Proto, ProxyAnswer,
+    ProxyLookup, ProxyScan, Query, Trace,
 };
 
 use crate::{
     alerts::Alerts,
+    check,
     journal::{Archive, Found, HistoryTable, KEPT, Shelf, Want, expired},
     monitor::Monitor,
     places::Places,
+    route,
     system::{Coverage, EventSink, Probe, SystemSource, Verifier},
     usage::Usage,
     view,
@@ -44,6 +46,7 @@ const PROCESSES_EVERY: (u64, u64) = (20, 4);
 const STATS_PER_TURN: usize = 500;
 /// How many programs are asked at once whether they are a proxy.
 const PROBES: usize = 16;
+const TRACE_BEAT: Duration = Duration::from_secs(1);
 
 /// A time that does not jump even if the machine's clock is changed.
 #[derive(Clone, Copy)]
@@ -80,6 +83,8 @@ pub struct Runner {
     clock: Clock,
     pub(crate) probe: Arc<dyn Probe>,
     scanning: Arc<AtomicBool>,
+    /// Which of the routes is being measured. Stopping it moves on to the next.
+    tracing: Arc<AtomicU64>,
     archive: Arc<dyn Archive>,
     /// Held while the history is written or deleted.
     writing: Arc<Mutex<()>>,
@@ -109,6 +114,7 @@ impl Runner {
             clock,
             probe,
             scanning: Arc::default(),
+            tracing: Arc::default(),
             archive,
             writing,
             asked: Arc::default(),
@@ -286,6 +292,90 @@ impl Runner {
                 monitor.set_scan(ProxyScan { done: true, found });
             }
             scanning.store(false, Ordering::Release);
+        });
+    }
+
+    /// Once at a time.
+    pub fn check_network(&self) {
+        {
+            let mut monitor = lock(&self.monitor);
+            if monitor.check().is_some_and(|check| !check.done) {
+                return;
+            }
+            monitor.set_check(Check::default());
+        }
+        let (probe, monitor) = (self.probe.clone(), Arc::downgrade(&self.monitor));
+        thread::spawn(move || {
+            let mut known = Check::default();
+            let tell = |known: &Check| {
+                if let Some(monitor) = monitor.upgrade() {
+                    lock(&monitor).set_check(known.clone());
+                }
+            };
+            check::check(&*probe, |step| {
+                known.steps.push(step);
+                tell(&known);
+            });
+            known.done = true;
+            tell(&known);
+        });
+    }
+
+    pub fn trace(&self, target: String) {
+        let mut monitor = lock(&self.monitor);
+        let turn = self.tracing.fetch_add(1, Ordering::AcqRel) + 1;
+        *monitor.route() = Some(Trace {
+            target: target.clone(),
+            running: true,
+            ..Trace::default()
+        });
+        drop(monitor);
+        let (probe, monitor) = (self.probe.clone(), Arc::downgrade(&self.monitor));
+        let (tracing, places) = (self.tracing.clone(), self.places.clone());
+        thread::spawn(move || {
+            route::trace(&probe, &places, &target, TRACE_BEAT, |route| {
+                let Some(monitor) = monitor.upgrade() else {
+                    return false;
+                };
+                let mut monitor = lock(&monitor);
+                // Held, so that it is not stopped in between.
+                let on = tracing.load(Ordering::Acquire) == turn;
+                if on {
+                    *monitor.route() = Some(route.clone());
+                }
+                on
+            });
+        });
+    }
+
+    /// What was measured stays.
+    pub fn stop_trace(&self) {
+        let mut monitor = lock(&self.monitor);
+        self.tracing.fetch_add(1, Ordering::AcqRel);
+        if let Some(route) = monitor.route() {
+            route.running = false;
+        }
+    }
+
+    /// Once at a time.
+    pub fn find_wifi(&self) {
+        {
+            let mut monitor = lock(&self.monitor);
+            if monitor.nearby() == Some(&Nearby::Looking) {
+                return;
+            }
+            monitor.set_nearby(Nearby::Looking);
+        }
+        let (probe, monitor) = (self.probe.clone(), Arc::downgrade(&self.monitor));
+        thread::spawn(move || {
+            let nearby = match probe.nearby() {
+                Ok(found) => Nearby::Found(found),
+                Err(error) if error.kind() == ErrorKind::PermissionDenied => Nearby::Refused,
+                Err(_) => Nearby::Failed,
+            };
+            if let Some(monitor) = monitor.upgrade() {
+                lock(&monitor).set_nearby(nearby);
+            }
         });
     }
 

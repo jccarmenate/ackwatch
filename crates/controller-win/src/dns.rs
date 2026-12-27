@@ -1,4 +1,5 @@
-//! The names Windows remembers having resolved. Nothing here goes out to the network.
+//! The names Windows remembers having resolved, which does not go out to the network. And, when the
+//! user asks, those that its servers know.
 
 use std::{
     collections::HashMap,
@@ -10,8 +11,9 @@ use std::{
 use windows::{
     Win32::{
         NetworkManagement::Dns::{
-            DNS_QUERY_CACHE_ONLY, DNS_RECORDA, DNS_TYPE, DNS_TYPE_A, DNS_TYPE_AAAA, DnsFree,
-            DnsFreeFlat, DnsFreeRecordList, DnsQuery_W,
+            DNS_QUERY_BYPASS_CACHE, DNS_QUERY_CACHE_ONLY, DNS_QUERY_OPTIONS, DNS_QUERY_STANDARD,
+            DNS_RECORDA, DNS_TYPE, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_PTR, DnsFree, DnsFreeFlat,
+            DnsFreeRecordList, DnsQuery_W,
         },
         System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
     },
@@ -33,7 +35,7 @@ type CacheTable = unsafe extern "system" fn(*mut *mut CacheEntry) -> BOOL;
 pub fn remembered() -> io::Result<HashMap<IpAddr, String>> {
     let mut names = HashMap::new();
     for (name, kind) in questions()? {
-        for address in addresses(&name, kind) {
+        for address in addresses(&name, kind, DNS_QUERY_CACHE_ONLY) {
             names.entry(address).or_insert_with(|| name.clone());
         }
     }
@@ -70,13 +72,47 @@ fn questions() -> io::Result<Vec<(String, DNS_TYPE)>> {
     }
 }
 
-fn addresses(name: &str, kind: DNS_TYPE) -> Vec<IpAddr> {
+/// What the servers answer now, without what is remembered.
+pub fn ask(name: &str) -> Vec<IpAddr> {
+    addresses(name, DNS_TYPE_A, DNS_QUERY_BYPASS_CACHE)
+}
+
+/// The name its owner gives to an address.
+pub fn name_of(address: Ipv4Addr) -> Option<String> {
+    let [a, b, c, d] = address.octets();
+    let name = HSTRING::from(format!("{d}.{c}.{b}.{a}.in-addr.arpa"));
+    let mut list: *mut DNS_RECORDA = std::ptr::null_mut();
+    // SAFETY: as in `addresses`. Asked with wide letters, the texts are wide.
+    unsafe {
+        let _ = DnsQuery_W(
+            &name,
+            DNS_TYPE_PTR,
+            DNS_QUERY_STANDARD,
+            None,
+            &mut list,
+            None,
+        );
+        let mut next = list;
+        let mut found = None;
+        while let Some(record) = next.as_ref() {
+            next = record.pNext;
+            if DNS_TYPE(record.wType) == DNS_TYPE_PTR && !record.Data.PTR.pNameHost.is_null() {
+                let name = PWSTR(record.Data.PTR.pNameHost.0.cast());
+                found = Some(String::from_utf16_lossy(name.as_wide()));
+                break;
+            }
+        }
+        DnsFree(Some(list.cast()), DnsFreeRecordList);
+        found
+    }
+}
+
+fn addresses(name: &str, kind: DNS_TYPE, options: DNS_QUERY_OPTIONS) -> Vec<IpAddr> {
     let mut list: *mut DNS_RECORDA = std::ptr::null_mut();
     let mut found = Vec::new();
     // SAFETY: the list Windows leaves is only read before freeing it, and the type of each
     // record says which part of the union it filled in.
     unsafe {
-        let options = DNS_QUERY_CACHE_ONLY;
         let _ = DnsQuery_W(&HSTRING::from(name), kind, options, None, &mut list, None);
         let mut next = list;
         while let Some(record) = next.as_ref() {

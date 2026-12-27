@@ -2,6 +2,7 @@
 
 pub mod alerts;
 mod capture;
+pub mod check;
 pub mod disk;
 pub mod firewall;
 pub mod flows;
@@ -14,6 +15,7 @@ pub mod packets;
 pub mod places;
 pub mod processes;
 pub mod replay;
+pub mod route;
 pub mod rule;
 mod runner;
 pub mod source;
@@ -108,6 +110,22 @@ impl Engine {
             }),
             Command::FindProxies => self.run(|runner| {
                 runner.find_proxies();
+                runner.ask(|monitor, _| monitor.network())
+            }),
+            Command::CheckNetwork => self.run(|runner| {
+                runner.check_network();
+                runner.ask(|monitor, _| monitor.network())
+            }),
+            Command::Trace { target } => self.run(|runner| {
+                runner.trace(target);
+                runner.ask(|monitor, _| monitor.network())
+            }),
+            Command::StopTrace => self.run(|runner| {
+                runner.stop_trace();
+                runner.ask(|monitor, _| monitor.network())
+            }),
+            Command::FindWifi => self.run(|runner| {
+                runner.find_wifi();
                 runner.ask(|monitor, _| monitor.network())
             }),
             Command::PortCheck { port } => self.run(|runner| runner.check_port(port)),

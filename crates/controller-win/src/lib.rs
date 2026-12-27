@@ -42,6 +42,9 @@ pub mod signature;
 pub mod single;
 pub mod tables;
 pub mod tcp_stats;
+mod way;
+mod web;
+mod wifi;
 
 use etw::EtwSession;
 use windows::Win32::{

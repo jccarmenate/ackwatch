@@ -66,7 +66,11 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::SaveCapture { .. }
         | Command::Network
         | Command::ProxyFor { .. }
-        | Command::FindProxies => false,
+        | Command::FindProxies
+        | Command::CheckNetwork
+        | Command::Trace { .. }
+        | Command::StopTrace
+        | Command::FindWifi => false,
     }
 }
 
@@ -392,13 +396,17 @@ mod tests {
         let nobody = [
             "capture",
             "capture_status",
+            "check_network",
             "conversation",
             "find_proxies",
+            "find_wifi",
             "network",
             "packet",
             "proxy_for",
             "query packets",
             "save_capture",
+            "stop_trace",
+            "trace",
         ];
         assert_eq!(refused(true), nobody);
     }

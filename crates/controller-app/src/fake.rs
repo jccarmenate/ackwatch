@@ -83,9 +83,13 @@ impl Fake {
             }
             Command::AlertStatus | Command::Alerts(_) => matches!(event, Event::Alerts(_)),
             Command::Places | Command::UpdatePlaces => matches!(event, Event::Places { .. }),
-            Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
-                matches!(event, Event::Network(_))
-            }
+            Command::Network
+            | Command::ProxyFor { .. }
+            | Command::FindProxies
+            | Command::CheckNetwork
+            | Command::Trace { .. }
+            | Command::StopTrace
+            | Command::FindWifi => matches!(event, Event::Network(_)),
             Command::CloseConnection { .. } => matches!(event, Event::ConnectionClosed),
             Command::PortCheck { .. } => matches!(event, Event::PortCheck { .. }),
             Command::CaptureStatus | Command::Capture(_) => matches!(event, Event::Capture(_)),

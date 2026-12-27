@@ -5,23 +5,26 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
-use crate::npcap;
+use crate::{npcap, wifi};
 use controller_engine::system::{Adapter, Counters};
-use windows::Win32::{
-    Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR},
-    NetworkManagement::{
-        IpHelper::{
-            FreeMibTable, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
-            GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, GetBestInterfaceEx, GetIfTable2,
-            GetIpForwardTable2, IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2,
-            MIB_IPFORWARD_ROW2,
+use windows::{
+    Win32::{
+        Foundation::{ERROR_BUFFER_OVERFLOW, NO_ERROR},
+        NetworkManagement::{
+            IpHelper::{
+                FreeMibTable, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
+                GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses, GetBestInterfaceEx, GetIfTable2,
+                GetIpForwardTable2, IF_TYPE_IEEE80211, IF_TYPE_SOFTWARE_LOOPBACK,
+                IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2, MIB_IPFORWARD_ROW2,
+            },
+            Ndis::IfOperStatusUp,
         },
-        Ndis::IfOperStatusUp,
+        Networking::WinSock::{
+            AF_INET, AF_INET6, AF_UNSPEC, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0,
+            MIB_IPPROTO_ICMP, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_INET, SOCKET_ADDRESS,
+        },
     },
-    Networking::WinSock::{
-        AF_INET, AF_INET6, AF_UNSPEC, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0, MIB_IPPROTO_ICMP,
-        SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_INET, SOCKET_ADDRESS,
-    },
+    core::GUID,
 };
 
 pub fn adapters() -> io::Result<Vec<Adapter>> {
@@ -77,6 +80,8 @@ pub fn counters() -> io::Result<Counters> {
 unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
     let way_out = way_out();
     let routes = host_routes().unwrap_or_default();
+    let cards = counters().ok();
+    let mut air = None;
     let mut adapters = Vec::new();
     while let Some(adapter) = unsafe { next.as_ref() } {
         next = adapter.Next;
@@ -102,6 +107,15 @@ unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
         let index = unsafe { adapter.Anonymous1.Anonymous.IfIndex };
         // SAFETY: it is a string that ends in zero, in the same buffer.
         let guid = unsafe { adapter.AdapterName.to_string() }.unwrap_or_default();
+        let wifi = (adapter.IfType == IF_TYPE_IEEE80211).then(|| {
+            let id = GUID::try_from(guid.trim_matches(['{', '}'])).ok()?;
+            let air = air.get_or_insert_with(wifi::connections).iter();
+            air.clone()
+                .find(|(card, _)| *card == id)
+                .map(|(_, wifi)| wifi.clone())
+        });
+        // SAFETY: Windows fills in the whole union.
+        let luid = unsafe { adapter.Luid.Value };
         adapters.push(Adapter {
             id: npcap::device(&guid, adapter.IfType == IF_TYPE_SOFTWARE_LOOPBACK),
             name: unsafe { adapter.FriendlyName.to_string() }.unwrap_or_default(),
@@ -109,10 +123,11 @@ unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
             gateways: ips!(adapter.FirstGatewayAddress),
             dns,
             tunnel: is_tunnel(adapter.IfType, &description),
-            // SAFETY: Windows fills in the whole union.
+            physical: cards.as_ref().is_none_or(|cards| cards.contains_key(&luid)),
+            wifi: wifi.flatten(),
             host_routes: routes
                 .iter()
-                .filter(|(luid, _)| *luid == unsafe { adapter.Luid.Value })
+                .filter(|(of, _)| *of == luid)
                 .map(|(_, address)| *address)
                 .collect(),
             default_route: way_out.is_some_and(|way| way == index || way == adapter.Ipv6IfIndex),

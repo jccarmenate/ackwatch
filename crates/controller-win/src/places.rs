@@ -2,11 +2,10 @@
 //! kept as they come: the month is in their name.
 
 use std::{
-    ffi::{CString, c_void},
+    ffi::CString,
     fs,
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     path::{Path, PathBuf},
-    ptr,
 };
 
 use controller_engine::{
@@ -20,21 +19,20 @@ use windows::{
         Globalization::{U_ZERO_ERROR, uloc_getDisplayCountry},
         Networking::WinHttp::{
             INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE,
-            WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
-            WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-            WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
         },
     },
-    core::{HSTRING, PCSTR, PCWSTR, s, w},
+    core::{PCSTR, s, w},
 };
 
-use crate::{clock, folders, install};
+use crate::{
+    clock, folders, install,
+    web::{get, session},
+};
 
 /// The country and the owner.
 const LISTS: [&str; 2] = ["dbip-country-lite", "dbip-asn-lite"];
 const ENDING: &str = ".csv.gz";
 /// Each takes some 7 MB, and 30 once open.
-const LARGEST: usize = 64 << 20;
 const LARGEST_OPEN: u64 = 256 << 20;
 
 /// The folders where they may be. They are kept in the first one if it is allowed: no other program
@@ -179,7 +177,9 @@ fn country(code: &str) -> Option<Country> {
 
 fn download(name: &str) -> io::Result<Option<Vec<u8>>> {
     let port = INTERNET_DEFAULT_HTTPS_PORT;
+    let session = session(WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, "")?;
     let got = get(
+        &session,
         w!("download.db-ip.com"),
         port,
         WINHTTP_FLAG_SECURE,
@@ -194,77 +194,9 @@ fn download(name: &str) -> io::Result<Option<Vec<u8>>> {
     )
 }
 
-/// `None`: it is not there.
-fn get(
-    host: PCWSTR,
-    port: u16,
-    flags: WINHTTP_OPEN_REQUEST_FLAGS,
-    path: &str,
-) -> io::Result<Option<Vec<u8>>> {
-    let (path, none) = (HSTRING::from(path), PCWSTR::null());
-    // SAFETY: the handles are closed when leaving, the last one first, and what is read never goes
-    // past the buffers.
-    unsafe {
-        let agent = w!("Net Controller");
-        let proxy = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
-        let session = Handle::new(WinHttpOpen(agent, proxy, none, none, 0))?;
-        let server = Handle::new(WinHttpConnect(session.0, host, port, 0))?;
-        let accept = ptr::null();
-        let request = WinHttpOpenRequest(server.0, w!("GET"), &path, none, none, accept, flags);
-        let request = Handle::new(request)?;
-        WinHttpSendRequest(request.0, None, None, 0, 0, 0)?;
-        WinHttpReceiveResponse(request.0, ptr::null_mut())?;
-        let mut status = 0_u32;
-        let mut size = size_of_val(&status) as u32;
-        WinHttpQueryHeaders(
-            request.0,
-            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-            none,
-            Some((&raw mut status).cast()),
-            &mut size,
-            ptr::null_mut(),
-        )?;
-        match status {
-            200 => {}
-            404 => return Ok(None),
-            other => return Err(io::Error::other(format!("HTTP {other}"))),
-        }
-        let mut data = Vec::new();
-        let mut part = vec![0_u8; 64 << 10];
-        while data.len() <= LARGEST {
-            let mut read = 0;
-            let target = part.as_mut_ptr().cast();
-            WinHttpReadData(request.0, target, part.len() as u32, &mut read)?;
-            if read == 0 {
-                return Ok(Some(data));
-            }
-            data.extend_from_slice(&part[..read as usize]);
-        }
-        Err(ErrorKind::FileTooLarge.into())
-    }
-}
-
-struct Handle(*mut c_void);
-
-impl Handle {
-    fn new(handle: *mut c_void) -> io::Result<Self> {
-        match handle.is_null() {
-            true => Err(io::Error::last_os_error()),
-            false => Ok(Self(handle)),
-        }
-    }
-}
-
-impl Drop for Handle {
-    fn drop(&mut self) {
-        // SAFETY: it is ours, and nobody else closes it.
-        let _ = unsafe { WinHttpCloseHandle(self.0) };
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use std::{io::Write, net::TcpListener, thread};
+    use std::io::Write;
 
     use flate2::{Compression, write::GzEncoder};
 
@@ -343,35 +275,6 @@ mod tests {
         assert_eq!(german.country.unwrap().en, "Germany");
         assert!(german.owner.unwrap().contains("Hetzner"));
         assert_eq!(atlas.of([192, 168, 1, 1].into()), None);
-    }
-
-    #[test]
-    fn what_is_not_there_is_not_an_error() {
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = server.local_addr().unwrap().port();
-        let long = "a".repeat(200_000);
-        let answers = [("200 OK", long.clone()), ("404 Not Found", "no".into())];
-        let answers = answers.into_iter().chain([("503 Busy", String::new())]);
-        let serving = thread::spawn(move || {
-            for (status, body) in answers {
-                let (mut client, _) = server.accept().unwrap();
-                let mut asked = [0; 1024];
-                let size = client.read(&mut asked).unwrap();
-                assert!(asked[..size].starts_with(b"GET /free/a.csv.gz HTTP/1.1"));
-                let length = body.len();
-                let head = format!("HTTP/1.1 {status}\r\nContent-Length: {length}");
-                write!(client, "{head}\r\nConnection: close\r\n\r\n{body}").unwrap();
-            }
-        });
-        let ask = || {
-            let plain = WINHTTP_OPEN_REQUEST_FLAGS(0);
-            get(w!("127.0.0.1"), port, plain, "/free/a.csv.gz")
-        };
-        assert_eq!(ask().unwrap(), Some(long.into_bytes()));
-        assert_eq!(ask().unwrap(), None);
-        assert_eq!(ask().unwrap_err().to_string(), "HTTP 503");
-        serving.join().unwrap();
-        assert!(ask().is_err(), "there is nobody now");
     }
 
     #[test]

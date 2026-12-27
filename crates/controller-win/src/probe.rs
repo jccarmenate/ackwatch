@@ -2,13 +2,13 @@
 
 use std::{
     io::{self, Read, Write},
-    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
+    net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
     time::Duration,
 };
 
 use controller_engine::{
     source::PacketSource,
-    system::{Probe, Socket},
+    system::{Adapter, Echo, Probe, Socket},
 };
 use controller_protocol::{Proto, ProxyProtocol};
 use windows::{
@@ -26,7 +26,7 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::{npcap, tables, tcp_stats};
+use crate::{adapters, dns, npcap, tables, tcp_stats, way, wifi};
 
 /// How long a program of this same machine is given to answer.
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -73,6 +73,41 @@ impl Probe for WindowsProbe {
 
     fn close(&self, local: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()> {
         tcp_stats::close(local, remote)
+    }
+
+    fn adapters(&self) -> io::Result<Vec<Adapter>> {
+        adapters::adapters()
+    }
+
+    fn is_near(&self, address: Ipv4Addr) -> bool {
+        way::is_near(address)
+    }
+
+    fn reach(&self, address: SocketAddr) -> io::Result<()> {
+        way::reach(address)
+    }
+
+    fn resolve(&self, name: &str, fresh: bool) -> io::Result<Vec<IpAddr>> {
+        way::resolve(name, fresh)
+    }
+
+    fn test_page(&self, proxy: Option<&str>) -> io::Result<bool> {
+        way::test_page(proxy)
+    }
+
+    fn echo(&self, to: Ipv4Addr, ttl: u8) -> io::Result<Option<Echo>> {
+        way::echo(to, ttl)
+    }
+
+    fn name_of(&self, address: IpAddr) -> Option<String> {
+        match address {
+            IpAddr::V4(address) => dns::name_of(address),
+            IpAddr::V6(_) => None,
+        }
+    }
+
+    fn nearby(&self) -> io::Result<Vec<u32>> {
+        wifi::nearby()
     }
 
     fn can_capture(&self) -> bool {

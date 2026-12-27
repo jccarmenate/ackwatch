@@ -26,6 +26,10 @@
     { "cmd": "network" },
     { "cmd": "proxy_for", "url": "https://example.com/" },
     { "cmd": "find_proxies" },
+    { "cmd": "check_network" },
+    { "cmd": "trace", "target": "example.com" },
+    { "cmd": "stop_trace" },
+    { "cmd": "find_wifi" },
     { "cmd": "port_check", "port": 8080 },
     { "cmd": "close_connection", "id": 7 },
     { "cmd": "firewall_status" },
@@ -256,11 +260,12 @@
       "adapters": [
         {
           "name": "Wi-Fi", "description": "Intel(R) Wi-Fi 6E AX211 160MHz", "tunnel": false, "default_route": false,
-          "addresses": ["192.168.1.10"], "gateways": ["192.168.1.1"], "dns": ["192.168.1.1"]
+          "addresses": ["192.168.1.10"], "gateways": ["192.168.1.1"], "dns": ["192.168.1.1"],
+          "wifi": { "signal": 95, "mhz": 2437, "down_kbps": 117000, "up_kbps": 65000 }
         },
         {
           "name": "ExpressVPN", "description": "ExpressVPN TUN Driver", "tunnel": true, "default_route": true,
-          "addresses": ["10.8.0.2"], "gateways": [], "dns": ["10.8.0.1"]
+          "addresses": ["10.8.0.2"], "gateways": [], "dns": ["10.8.0.1"], "wifi": null
         }
       ],
       "proxies": [
@@ -275,7 +280,26 @@
         "found": [
           { "port": 8080, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "fiddler.exe", "speaks": ["http", "socks5"] }
         ]
-      }
+      },
+      "check": {
+        "done": true,
+        "steps": [
+          { "link": "adapter", "outcome": "fine", "detail": "Wi-Fi" },
+          { "link": "address", "outcome": "fine", "detail": "192.168.1.10" },
+          { "link": "router", "outcome": "fine", "detail": "192.168.1.1" },
+          { "link": "internet", "outcome": "fine", "detail": "" },
+          { "link": "dns", "outcome": "failed", "detail": "192.168.1.1" }
+        ]
+      },
+      "route": {
+        "target": "example.com", "address": "93.184.216.34", "running": true, "by_port": false,
+        "hops": [
+          { "address": "192.168.1.1", "name": "router.home", "place": null, "sent": 10, "lost": 0, "last_us": 2100, "mean_us": 2500, "worst_us": 9000 },
+          { "address": null, "name": null, "place": null, "sent": 10, "lost": 10, "last_us": null, "mean_us": null, "worst_us": null },
+          { "address": "93.184.216.34", "name": null, "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc." }, "sent": 10, "lost": 1, "last_us": 23000, "mean_us": 25000, "worst_us": 90000 }
+        ]
+      },
+      "nearby": { "found": [2412, 2437, 2437, 5180] }
     },
     {
       "evt": "network", "adapters": null, "proxies": null,

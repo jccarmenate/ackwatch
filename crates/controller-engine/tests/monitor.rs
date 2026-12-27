@@ -1695,6 +1695,35 @@ fn finds_the_proxies_of_this_machine() {
 }
 
 #[test]
+fn a_route_is_measured_until_it_is_stopped() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
+    let route = |event: &Event| match event {
+        Event::Network(status) => status.route.clone(),
+        _ => panic!("{event:?}"),
+    };
+    let target = "10.0.0.4".into();
+    engine.handle(Command::Trace { target });
+    let sent = |event: &Event| route(event).unwrap().hops.first().map_or(0, |hop| hop.sent);
+    wait_for(&mut engine, &Command::Network, |event| sent(event) > 0);
+    let stopped = route(&engine.handle(Command::StopTrace).remove(0)).unwrap();
+    assert!(!stopped.running && stopped.by_port);
+    std::thread::sleep(Duration::from_millis(1100));
+    let after = route(&engine.handle(Command::Network).remove(0)).unwrap();
+    assert_eq!(after, stopped, "it goes no further");
+
+    // The other two end by themselves, whatever comes of them.
+    engine.handle(Command::CheckNetwork);
+    engine.handle(Command::FindWifi);
+    wait_for(&mut engine, &Command::Network, |event| {
+        let Event::Network(status) = event else {
+            panic!("{event:?}")
+        };
+        status.check.as_ref().is_some_and(|check| check.done)
+            && status.nearby == Some(Nearby::Failed)
+    });
+}
+
+#[test]
 fn only_an_open_tcp_connection_over_ipv4_is_closed() {
     let system = FakeSystem(mpsc::channel().0, Session::Fine);
     let disk = Disk {

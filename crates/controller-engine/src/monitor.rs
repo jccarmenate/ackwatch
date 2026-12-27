@@ -7,11 +7,11 @@ use std::{
 };
 
 use controller_protocol::{
-    AdapterRow, Alert, AlertCommand, AlertStatus, By, CaptureAdapter, Column, ConnectionRow,
-    CustomRule, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy, NetworkStatus, Past,
-    PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan, ProxySetting,
-    Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature, SignatureStatus, TcpState,
-    TopProcess, UsageRow, View, What, can_be_cut,
+    AdapterRow, Alert, AlertCommand, AlertStatus, By, CaptureAdapter, Check, Column, ConnectionRow,
+    CustomRule, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy, Nearby, NetworkStatus,
+    Past, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
+    ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature, SignatureStatus,
+    TcpState, TopProcess, Trace, UsageRow, View, What, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -228,6 +228,7 @@ impl Monitor {
             addresses: texts(&adapter.addresses),
             gateways: texts(&adapter.gateways),
             dns: texts(&adapter.dns),
+            wifi: adapter.wifi.clone(),
         };
         let rows = adapters.iter().filter(real).map(row);
         self.network.adapters = Some(rows.collect());
@@ -342,6 +343,27 @@ impl Monitor {
 
     pub fn set_scan(&mut self, scan: ProxyScan) {
         self.network.scan = Some(scan);
+    }
+
+    pub fn check(&self) -> Option<&Check> {
+        self.network.check.as_ref()
+    }
+
+    pub fn nearby(&self) -> Option<&Nearby> {
+        self.network.nearby.as_ref()
+    }
+
+    pub fn set_check(&mut self, check: Check) {
+        self.network.check = Some(check);
+    }
+
+    pub fn set_nearby(&mut self, nearby: Nearby) {
+        self.network.nearby = Some(nearby);
+    }
+
+    /// The last one, to be changed.
+    pub fn route(&mut self) -> &mut Option<Trace> {
+        &mut self.network.route
     }
 
     pub fn set_names(&mut self, names: HashMap<IpAddr, String>) {

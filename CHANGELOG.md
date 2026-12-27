@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.24 — unreleased
+## 0.2.24 — 2026-12-27
 
 - **It opens on any Windows 10 or 11.** Before, it needed the Visual C++ libraries, which not every machine has. Now they are inside the program.
 - **A library left next to the program is not loaded.** Before, a malicious one in Downloads would have run with its permissions, also those of administrator.

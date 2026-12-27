@@ -279,6 +279,21 @@ impl Firewall {
         rules
     }
 
+    /// Whether it should have gone through.
+    pub fn allows(&self, attempt: &Attempt) -> bool {
+        let Attempt {
+            path,
+            remote,
+            proto,
+            inbound,
+        } = attempt;
+        let rules = self.in_force();
+        let mut orders = rules.orders.iter();
+        let own = orders.find(|order| order.fits(path, *proto, *remote, *inbound));
+        let own = own.map(|order| order.decision);
+        own.or(rules.find(path).map(|app| app.decision)) == Some(Decision::Allow)
+    }
+
     pub fn orders(&self) -> Vec<Order> {
         // Those already decided count as seen: by the time one connects, it would be late.
         let mut known = self.known.clone();

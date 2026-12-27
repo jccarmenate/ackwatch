@@ -308,6 +308,52 @@ fn an_updated_program_keeps_working_and_the_old_one_is_forgotten() {
     assert_eq!(world.applied.as_ref(), Some(&world.saved));
 }
 
+/// On a USB drive, it may not have been there when the filters were put.
+#[test]
+fn what_is_allowed_but_was_missing_is_let_in_when_it_tries() {
+    let mut own = allowed(&[]);
+    own.custom = vec![CustomRule {
+        programs: vec!["discord.exe".into()],
+        ..own_rule("own", Decision::Allow)
+    }];
+    own.memory.known.programs = BTreeSet::from([OLD.into()]);
+    for saved in [allowed(&[OLD]), own] {
+        let wall = world(|world| world.saved = saved);
+        let guard = Guard::start(Box::new(wall.clone()), HOUR);
+        watching(&wall);
+        let applies = || wall.0.lock().unwrap().applies;
+        let before = applies();
+        attempt(&wall, OLD);
+        wait("its filter", || applies() == before + 1);
+        // Windows reports late: not once for each one.
+        attempt(&wall, OLD);
+        attempt(&wall, r"C:\last.exe");
+        wait("the last one", || status(guard.status()).notice.is_some());
+        assert_eq!(applies(), before + 1);
+    }
+}
+
+#[test]
+fn what_is_blocked_on_purpose_puts_nothing_again() {
+    let mut own = allowed(&[OLD]);
+    own.custom = vec![CustomRule {
+        programs: vec!["discord.exe".into()],
+        ..own_rule("own", Decision::Block)
+    }];
+    let mut blocked = allowed(&[]);
+    blocked.decide(OLD, Decision::Block, None);
+    for saved in [own, blocked] {
+        let wall = world(|world| world.saved = saved);
+        let guard = Guard::start(Box::new(wall.clone()), HOUR);
+        watching(&wall);
+        let before = wall.0.lock().unwrap().applies;
+        attempt(&wall, OLD);
+        attempt(&wall, r"C:\last.exe");
+        wait("the last one", || status(guard.status()).notice.is_some());
+        assert_eq!(wall.0.lock().unwrap().applies, before);
+    }
+}
+
 #[test]
 fn it_cleans_before_blocking_again() {
     let wall = world(|world| {

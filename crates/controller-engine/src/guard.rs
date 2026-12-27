@@ -52,7 +52,7 @@ struct Shared {
     wall: Box<dyn Wall>,
     simplewall: bool,
     problem: Option<FirewallProblem>,
-    /// The filters or their reports are missing: it is tried again every minute.
+    /// The filters or their reports are missing, or may be: it is tried again every minute.
     unready: bool,
     news: mpsc::SyncSender<News>,
 }
@@ -437,6 +437,14 @@ fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: C
         let paths = std::iter::once(&*path);
         let known = rule::known(rules, paths, std::iter::empty(), std::iter::empty());
         shared.update(|firewall| firewall.known.learn(known));
+        // Its file was missing when the filters were put, as on a USB drive that was not there.
+        if !shared.unready && shared.working() && shared.firewall.allows(&attempt) {
+            // Windows reports late: whatever comes until the next minute waits for it.
+            shared.unready = true;
+            if shared.put().is_err() {
+                shared.problem = Some(FirewallProblem::Filters);
+            }
+        }
     }
     if !lock(shared).firewall.attempt(attempt, clock.now_ms()) {
         return;

@@ -141,7 +141,7 @@ They are looked at in order, and the first one that fits decides over the decisi
 
 - It also blocks with Net Controller closed and while Windows starts. When turned on, Net Controller copies itself to `Program Files\Net Controller` and opens by itself, hidden, when an administrator signs in.
 - The hours, of a program or of a rule, are checked every minute, and only while Net Controller is open or its service is on: otherwise, whatever was in place stays.
-- Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed.
+- Every hour, programs that no longer exist are removed. If one updates and moves to another folder, the new version inherits the decision, as long as the same company signs it and the path only changes in its numbers. Anything on a USB or network drive is not removed; if the drive was not there when Net Controller started, the first attempt of an allowed program fails, and the next ones go through.
 - What Windows needs for the network comes allowed; Windows Update does not. This is changed in *Windows rules*.
 
 ## Network

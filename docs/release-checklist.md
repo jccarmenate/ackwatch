@@ -38,7 +38,7 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Close Net Controller completely: what is blocked stays blocked. Restart Windows: the decisions, *My rules* and whoever was waiting for an answer are still in the tab.
 - [ ] Turn it off: the list and the rules are still there. Change one and turn it on: it holds.
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
-- [ ] Unplug a USB drive with an allowed program: it stays in the list.
+- [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Net Controller, plug it in and open the program: after its first attempt it connects.
 - [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
 - [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.
 - [ ] `net-controller.exe --desactivar-cortafuegos`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.

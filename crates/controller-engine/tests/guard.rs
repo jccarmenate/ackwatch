@@ -670,6 +670,20 @@ fn a_permission_that_is_over_ends_even_if_it_was_closed_meanwhile() {
 }
 
 #[test]
+fn a_permission_for_a_while_ends_on_closing() {
+    let wall = world(|world| world.saved = allowed(&[OLD]));
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    status(guard.command(allow_for(NEW, 60)));
+    assert_eq!(both(&wall, NEW).0, Some(Decision::Allow));
+    // The filters stay in Windows, and nobody would be there to end it.
+    drop(guard);
+    assert_eq!(both(&wall, NEW), (None, None));
+    assert_eq!(wall.0.lock().unwrap().saved.passes, []);
+    assert_eq!(both(&wall, OLD).0, Some(Decision::Allow));
+}
+
+#[test]
 fn outside_its_hours_a_program_is_blocked_and_then_let_in_again() {
     let wall = world(|world| {
         world.saved = allowed(&[OLD, NEW]);

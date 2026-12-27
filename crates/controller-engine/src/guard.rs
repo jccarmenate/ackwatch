@@ -299,14 +299,19 @@ impl Shared {
         }
     }
 
-    /// What depends on the time: ends the permissions that are over, and opens and closes.
-    fn turn(&mut self, now_ms: u64) {
+    /// Ends the permissions that are over at that time.
+    fn end_passes(&mut self, now_ms: u64) {
         let ended = |firewall: &mut Firewall| {
             firewall.rules.passes.retain(|pass| pass.until_ms > now_ms);
         };
         if self.wall.available() && self.change(ended).is_err() {
             self.problem = Some(FirewallProblem::Filters);
         }
+    }
+
+    /// What depends on the time: ends the permissions that are over, and opens and closes.
+    fn turn(&mut self, now_ms: u64) {
+        self.end_passes(now_ms);
         let moment = self.wall.moment();
         let shut = self.firewall.rules.shut(moment);
         self.hold(|firewall| &mut firewall.shut, shut);
@@ -395,7 +400,10 @@ fn run(
                     tidy(shared, tools);
                 }
                 Ok(News::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    return lock(shared).remember(true);
+                    let mut shared = lock(shared);
+                    // The filters stay, and nobody would be here to end them.
+                    shared.end_passes(u64::MAX);
+                    return shared.remember(true);
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }

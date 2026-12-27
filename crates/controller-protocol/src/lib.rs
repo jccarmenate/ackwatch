@@ -14,16 +14,13 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 18;
+pub const PROTOCOL_VERSION: u32 = 19;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
     Hello {
         protocol: u32,
-    },
-    OpenCapture {
-        path: String,
     },
     CaptureStatus,
     Capture(CaptureCommand),
@@ -269,12 +266,6 @@ pub enum Event {
     Welcome {
         protocol: u32,
         engine_version: String,
-    },
-    CaptureSummary {
-        packets: u64,
-        bytes: u64,
-        first_ts_us: Option<u64>,
-        last_ts_us: Option<u64>,
     },
     Capture(CaptureStatus),
     PacketRows {

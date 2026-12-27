@@ -31,9 +31,8 @@ use capture::Capture;
 use guard::{CLEAN_EVERY, Guard};
 use monitor::Monitor;
 use places::Atlas;
-use replay::PcapFileSource;
 use runner::Runner;
-use source::{PacketSource, SourceError};
+use source::SourceError;
 use system::{SystemSource, Wall};
 
 #[derive(Default)]
@@ -73,10 +72,6 @@ impl Engine {
                 code: ErrorCode::ProtocolMismatch,
                 message: format!("protocol {protocol}, expected {PROTOCOL_VERSION}"),
             }],
-            Command::OpenCapture { path } => match PcapFileSource::open(Path::new(&path)) {
-                Ok(source) => summarize(source),
-                Err(error) => vec![error_event(error)],
-            },
             Command::CaptureStatus => self.run(|runner| self.capture.status(runner)),
             Command::Capture(command) => {
                 let Some(runner) = &self.runner else {
@@ -251,33 +246,6 @@ fn unavailable() -> Event {
         code: ErrorCode::Unavailable,
         message: "not running".into(),
     }
-}
-
-/// If the capture is cut short, returns the summary of what was read followed by the error.
-fn summarize(mut source: impl PacketSource) -> Vec<Event> {
-    let (mut packets, mut bytes) = (0, 0);
-    let (mut first_ts_us, mut last_ts_us) = (None, None);
-    let error = loop {
-        match source.next_packet() {
-            Ok(Some(packet)) => {
-                packets += 1;
-                bytes += u64::from(packet.orig_len);
-                // Packets may come out of order.
-                first_ts_us =
-                    Some(first_ts_us.map_or(packet.ts_us, |ts: u64| ts.min(packet.ts_us)));
-                last_ts_us = last_ts_us.max(Some(packet.ts_us));
-            }
-            Ok(None) => break None,
-            Err(error) => break Some(error_event(error)),
-        }
-    };
-    let summary = Event::CaptureSummary {
-        packets,
-        bytes,
-        first_ts_us,
-        last_ts_us,
-    };
-    std::iter::once(summary).chain(error).collect()
 }
 
 fn error_event(error: SourceError) -> Event {

@@ -102,7 +102,7 @@ The first one is always `Hello`. S5 measured 13 µs per round trip, so the chann
 - **Accepted cost:** any program of that account can also look at what the window sees without administrator.
 - The pipe's list is `D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12019b;;;<SID of that account>)`, the one S5 tested, and it
   refuses other computers. Then the service looks at the client's token: elevated or not.
-- It is a list of what is allowed, so a new order is refused until someone thinks about it. `OpenCapture`, `Capture`,
+- It is a list of what is allowed, so a new order is refused until someone thinks about it. `Capture`,
   `Packet` and `SaveCapture` are refused to everyone.
 - **A false service:** the real one insists on being the first to create the pipe, and the window checks that who
   answers is the process Windows has registered for `NetController`. It connects without lending its identity

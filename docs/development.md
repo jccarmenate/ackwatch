@@ -35,7 +35,6 @@ The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it
 | `crates/controller-protocol` | The messages between engine and interface |
 | `crates/controller-cli` | The engine without an interface, for development |
 | `crates/controller-dissect` | Reads what a packet says. No `unsafe` and nothing else but bytes |
-| `crates/controller-filter` | Empty: its place is reserved for phase 4 |
 | `tools/measure.ps1` | Measures Net Controller's processor and memory use |
 
 ## Before pushing changes

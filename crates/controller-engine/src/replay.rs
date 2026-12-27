@@ -7,7 +7,7 @@ use std::{
 };
 
 use pcap_file::{
-    DataLink, PcapError, TsResolution,
+    PcapError, TsResolution,
     pcap::PcapReader,
     pcapng::{
         Block, PcapNgReader,
@@ -18,7 +18,7 @@ use pcap_file::{
     },
 };
 
-use crate::source::{LinkType, PacketSource, RawPacket, SourceError};
+use crate::source::{RawPacket, SourceError};
 
 type Rewound<R> = Chain<Cursor<Vec<u8>>, R>;
 
@@ -29,8 +29,6 @@ enum Reader<R: Read> {
 
 pub struct PcapFileSource<R: Read> {
     reader: Reader<R>,
-    /// Of the first interface.
-    link_type: LinkType,
 }
 
 /// A packet, and what the file says about it.
@@ -62,26 +60,17 @@ impl<R: Read> PcapFileSource<R> {
         };
         let reader = Cursor::new(magic).chain(reader);
 
-        let (reader, link) = if is_pcapng {
+        let reader = if is_pcapng {
             let mut reader = PcapNgReader::new(reader)?;
             // The interface always comes before the first packet.
             while reader.interfaces().is_empty() {
                 reader.next_block().ok_or(SourceError::BadFormat)??;
             }
-            let link = reader.interfaces()[0].linktype;
-            (Reader::PcapNg(reader), link)
+            Reader::PcapNg(reader)
         } else {
-            let reader = PcapReader::new(reader)?;
-            let link = reader.header().datalink;
-            (Reader::Pcap(reader), link)
+            Reader::Pcap(PcapReader::new(reader)?)
         };
-
-        let link_type = match link {
-            DataLink::ETHERNET => LinkType::Ethernet,
-            DataLink::RAW => LinkType::RawIp,
-            other => LinkType::Other(other.into()),
-        };
-        Ok(Self { reader, link_type })
+        Ok(Self { reader })
     }
 
     pub fn next_saved(&mut self) -> Result<Option<Saved>, SourceError> {
@@ -89,16 +78,6 @@ impl<R: Read> PcapFileSource<R> {
             Reader::Pcap(reader) => next_pcap(reader),
             Reader::PcapNg(reader) => next_pcapng(reader),
         }
-    }
-}
-
-impl<R: Read> PacketSource for PcapFileSource<R> {
-    fn link_type(&self) -> LinkType {
-        self.link_type
-    }
-
-    fn next_packet(&mut self) -> Result<Option<RawPacket>, SourceError> {
-        Ok(self.next_saved()?.map(|saved| saved.raw))
     }
 }
 

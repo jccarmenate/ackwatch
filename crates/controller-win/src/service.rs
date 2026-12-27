@@ -58,8 +58,7 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::AlertStatus
         | Command::Alerts(_) => administrator,
         // They open files or packets from the network, or are different for each user.
-        Command::OpenCapture { .. }
-        | Command::CaptureStatus
+        Command::CaptureStatus
         | Command::Capture(_)
         | Command::Packet { .. }
         | Command::Conversation { .. }
@@ -395,7 +394,6 @@ mod tests {
             "conversation",
             "find_proxies",
             "network",
-            "open_capture",
             "packet",
             "proxy_for",
             "query packets",

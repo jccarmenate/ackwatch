@@ -5,7 +5,7 @@ use controller_engine::{
     packets::{Packets, Program},
     places::Atlas,
     replay::{PcapFileSource, Saved},
-    source::{PacketSource, RawPacket},
+    source::RawPacket,
 };
 use controller_protocol::*;
 
@@ -303,8 +303,9 @@ fn saved_with_the_program_in_the_comment() {
     assert!(says(b"Chrome.exe (10)"));
 
     let mut source = PcapFileSource::open(&path).unwrap();
-    assert_eq!(u32::from(source.link_type()), RAW_IP);
-    let first = source.next_packet().unwrap().unwrap();
+    let first = source.next_saved().unwrap().unwrap();
+    assert_eq!(first.link, RAW_IP);
+    let first = first.raw;
     assert_eq!((first.ts_us, first.orig_len), (1_000_000, 40));
     assert_eq!(first.data, tcp(50_000, SYN, false));
     assert!(packets.save(Path::new("nowhere/a.pcapng")).is_err());

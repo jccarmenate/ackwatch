@@ -13,7 +13,6 @@ use controller_protocol::{
 use controller_win::WindowsSource;
 
 const USAGE: &str = "usage:
-  controller-cli summary <path>
   controller-cli pipe
   controller-cli monitor [--seconds N] [--json]
   controller-cli capture <seconds> <path.pcapng> [adapter | loopback]";
@@ -21,7 +20,6 @@ const USAGE: &str = "usage:
 fn main() -> io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["summary", path] => summary(path),
         ["pipe"] => pipe(),
         ["monitor", ref options @ ..] => match monitor_options(options) {
             Some((seconds, json)) => monitor(seconds, json),
@@ -133,36 +131,6 @@ fn capture(seconds: u64, path: &str, name: Option<&str>) -> io::Result<ExitCode>
 
 fn known(rate: Option<u64>) -> String {
     rate.map_or("—".into(), |rate| format!("{rate} B/s"))
-}
-
-fn summary(path: &str) -> io::Result<ExitCode> {
-    let mut exit = ExitCode::SUCCESS;
-    for event in Engine::new().handle(Command::OpenCapture { path: path.into() }) {
-        match event {
-            Event::CaptureSummary {
-                packets,
-                bytes,
-                first_ts_us,
-                last_ts_us,
-            } => {
-                let (first, last) = (seconds(first_ts_us), seconds(last_ts_us));
-                println!("packets={packets} bytes={bytes} first={first} last={last}");
-            }
-            Event::Error { code, message } => {
-                let code = serde_json::to_value(code)?;
-                eprintln!("error: {}: {message}", code.as_str().unwrap_or_default());
-                exit = ExitCode::FAILURE;
-            }
-            _ => {}
-        }
-    }
-    Ok(exit)
-}
-
-fn seconds(ts_us: Option<u64>) -> String {
-    ts_us.map_or("-".into(), |ts| {
-        format!("{}.{:06}", ts / 1_000_000, ts % 1_000_000)
-    })
 }
 
 /// One JSON command per input line, one JSON event per output line.

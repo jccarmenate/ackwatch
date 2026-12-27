@@ -2,14 +2,18 @@ mod common;
 
 use common::{THREE, pcap_bytes, pcapng_bytes, pcapng_bytes_tsresol};
 use controller_engine::{
-    replay::PcapFileSource,
-    source::{LinkType, PacketSource, RawPacket, SourceError},
+    replay::{PcapFileSource, Saved},
+    source::{RawPacket, SourceError},
 };
 
 fn read_all(bytes: &[u8]) -> Vec<RawPacket> {
     let mut source = PcapFileSource::from_reader(bytes).unwrap();
-    assert_eq!(source.link_type(), LinkType::Ethernet);
-    std::iter::from_fn(|| source.next_packet().unwrap()).collect()
+    let mut next = || source.next_saved().unwrap();
+    let packet = |saved: Saved| {
+        assert_eq!(saved.link, 1, "Ethernet");
+        saved.raw
+    };
+    std::iter::from_fn(|| next().map(packet)).collect()
 }
 
 fn assert_is_three(packets: &[RawPacket]) {
@@ -55,9 +59,9 @@ fn truncated_file_is_an_error_not_a_panic() {
     for mut bytes in [pcap_bytes(THREE), pcapng_bytes(THREE)] {
         bytes.truncate(bytes.len() - 10);
         let mut source = PcapFileSource::from_reader(&bytes[..]).unwrap();
-        assert!(source.next_packet().unwrap().is_some());
-        assert!(source.next_packet().unwrap().is_some());
-        assert!(matches!(source.next_packet(), Err(SourceError::Truncated)));
+        assert!(source.next_saved().unwrap().is_some());
+        assert!(source.next_saved().unwrap().is_some());
+        assert!(matches!(source.next_saved(), Err(SourceError::Truncated)));
     }
 }
 

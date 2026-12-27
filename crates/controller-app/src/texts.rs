@@ -1721,8 +1721,8 @@ texts! {
         "En {band} GHz llegan {count} redes, contando la tuya, y {same} usan tu canal.",
         "{count} networks reach you in {band} GHz, yours included, and {same} use your channel.";
     wifi_found_crossed:
-        "En {band} GHz llegan {count} redes, contando la tuya: {same} usan tu canal y {near} uno que se cruza con él. Si son muchas, la banda de 5 GHz irá mejor.",
-        "{count} networks reach you in {band} GHz, yours included: {same} use your channel and {near} one that crosses it. If they are many, the 5 GHz band will work better.";
+        "En {band} GHz llegan {count} redes, contando la tuya: {same} usan tu canal y {near} otros que se cruzan con él. Si son muchas, la banda de 5 GHz irá mejor.",
+        "{count} networks reach you in {band} GHz, yours included: {same} use your channel and {near} others that cross it. If they are many, the 5 GHz band will work better.";
     wifi_failed:
         "No se han podido buscar.",
         "They could not be looked for.";

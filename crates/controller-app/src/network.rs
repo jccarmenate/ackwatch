@@ -448,7 +448,8 @@ mod tests {
         let harness = stage(Fake::default());
         harness.get_by_label("señal 95 %, 2,4 GHz, canal 6, baja a 117 y sube a 65 Mbps");
         // Of the four, one is in another band.
-        harness.get_by_label_contains("llegan 3 redes, contando la tuya: 2 usan tu canal y 0 uno");
+        harness
+            .get_by_label_contains("llegan 3 redes, contando la tuya: 2 usan tu canal y 0 otros");
 
         let fake = saying(|status| {
             let wifi = Wifi {

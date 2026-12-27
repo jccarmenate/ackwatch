@@ -524,25 +524,23 @@ dependencies = [
 
 [[package]]
 name = "controller-cli"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "controller-engine",
  "controller-protocol",
  "controller-win",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
 name = "controller-dissect"
-version = "0.2.27"
+version = "0.2.28"
 
 [[package]]
 name = "controller-engine"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "controller-dissect",
- "controller-filter",
  "controller-protocol",
  "pcap-file",
  "serde",
@@ -551,12 +549,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "controller-filter"
-version = "0.2.27"
-
-[[package]]
 name = "controller-protocol"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "serde",
  "serde_json",
@@ -564,7 +558,7 @@ dependencies = [
 
 [[package]]
 name = "controller-win"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -1648,7 +1642,7 @@ dependencies = [
 
 [[package]]
 name = "net-controller"
-version = "0.2.27"
+version = "0.2.28"
 dependencies = [
  "controller-engine",
  "controller-protocol",

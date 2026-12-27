@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.27
+2026-11-10 · updated on 2026-12-27, with version 0.2.28
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -158,8 +158,7 @@ Still to be built: the native capture, Wi-Fi, the filter language, reputation, c
 | --- | --- | --- |
 | `controller-protocol` | Command and event types between engine and interface | nothing |
 | `controller-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
-| `controller-filter` | Filter language: lexing, syntax, types, evaluation. Empty until Phase 4 | nothing |
-| `controller-engine` | Flow table, attribution, enrichment, packet store, usage, history and firewall decisions. Defines the data source traits | `controller-protocol`, `controller-dissect`, `controller-filter` |
+| `controller-engine` | Flow table, attribution, enrichment, packet store, usage, history and firewall decisions. Defines the data source traits | `controller-protocol`, `controller-dissect` |
 | `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy and firewall. Implements the engine's traits | `windows`, `controller-engine` |
 | `controller-cli` | Development tool: the engine without an interface, for tests and spikes | `controller-engine` |
 | `controller-app` | Interface with egui: main window, overlay and icon. Builds `net-controller.exe`, which is also the service (`--service`); without it, the engine goes in the same process | `controller-protocol`, `controller-engine`, `controller-win` |

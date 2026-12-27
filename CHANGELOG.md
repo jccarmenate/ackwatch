@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.28 — unreleased
+
+- **A wrong clock no longer deletes the history or the usage.** With the date years ahead, even for a moment, everything looked too old and was deleted. Now what is old is only deleted after a week of use with that date.
+- **A program that takes the name of a known one is told.** The *First connection* alert only looked at the file name; now also at the folder, which the card shows. An update still does not count.
+- Inside: what nothing used is gone, an empty part of the project and an order to summarize captures, with its `summary` in the development tool.
+
 ## 0.2.27 — 2026-12-27
 
 - **An allowed program on a drive that was not there works once the drive is back.** Before, if its file was missing when the firewall started, as on an unplugged USB drive, it stayed blocked without saying so, although the list said *Allowed*. Its first attempt still fails; the next ones go through.

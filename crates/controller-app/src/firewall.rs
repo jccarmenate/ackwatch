@@ -10,7 +10,7 @@ use eframe::egui::{
 
 use crate::{
     hours::Dialog,
-    look::palette,
+    look::{WARNING, info, palette, warning},
     poll::Poll,
     quota::Answer,
     rules::{self, Asked},
@@ -132,10 +132,13 @@ impl Firewall {
         let mut orders = Vec::new();
         let mut action = None;
 
-        for (n, text) in notices(&status, t).into_iter().enumerate() {
-            Panel::top(format!("firewall notice {n}"))
-                .frame(strip)
-                .show(ui, |ui| ui.label(text));
+        if let Some(text) = problem(&status, t) {
+            Panel::top("firewall problem").frame(strip).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(WARNING).size(16.0).color(colors.warn));
+                    ui.label(text);
+                });
+            });
         }
         if !status.available {
             Panel::top("administrator").frame(strip).show(ui, |ui| {
@@ -145,25 +148,6 @@ impl Firewall {
                         action = Some(Action::Elevate);
                     }
                 });
-            });
-        }
-        if !status.on {
-            let off = paper.inner_margin(Margin::symmetric(12, 10));
-            Panel::top("off").frame(off).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(t.fw_off).strong());
-                    let enable = Button::new(t.fw_enable);
-                    if ui.add_enabled(status.available, enable).clicked() {
-                        orders.push(FirewallCommand::Enable);
-                    }
-                });
-                // Whoever has something here already knows.
-                if table.total() == 0 && filter.trim().is_empty() {
-                    ui.label(t.fw_what);
-                    ui.label(t.fw_how);
-                }
-                ui.label(t.fw_kept);
             });
         }
         Panel::top("commands").frame(strip).show(ui, |ui| {
@@ -287,7 +271,7 @@ impl Firewall {
         }
     }
 
-    /// Turning it off and its rules, on the right.
+    /// Turning it on and off, and its rules, on the right.
     fn state(
         &mut self,
         ui: &mut Ui,
@@ -307,10 +291,20 @@ impl Firewall {
                 ui.label(t.fw_sure);
                 return;
             }
+            let what = [t.fw_what, t.fw_how, t.fw_kept].join("\n\n");
             if status.on {
                 let disable = Button::new(t.fw_disable);
                 self.leaving = ui.add_enabled(status.available, disable).clicked();
+                ui.colored_label(palette(ui).quiet, t.fw_on);
+            } else {
+                let enable = ui.add_enabled(status.available, Button::new(t.fw_enable));
+                if enable.on_hover_text(&what).clicked() {
+                    orders.push(FirewallCommand::Enable);
+                }
+                info(ui, &what);
+                ui.strong(t.fw_off);
             }
+            ui.add_space(8.0);
             for (side, name, help) in [
                 (Side::Windows, t.fw_windows, t.fw_windows_help),
                 (Side::Own, t.own_rules, t.own_rules_help),
@@ -321,22 +315,21 @@ impl Firewall {
                     self.side = (!open).then_some(side);
                 }
             }
-            if status.on {
-                ui.colored_label(palette(ui).quiet, t.fw_on);
+            if status.simplewall {
+                ui.add_space(8.0);
+                warning(ui, "simplewall", t.fw_simplewall);
             }
         });
     }
 }
 
-fn notices(status: &FirewallStatus, t: &'static Texts) -> Vec<&'static str> {
-    let problem = status.problem.map(|problem| match problem {
+fn problem(status: &FirewallStatus, t: &'static Texts) -> Option<&'static str> {
+    status.problem.map(|problem| match problem {
         FirewallProblem::Damaged => t.fw_damaged,
         FirewallProblem::Filters => t.fw_filters,
         FirewallProblem::Watch => t.fw_watch,
         FirewallProblem::Autostart => t.fw_autostart,
-    });
-    let both = status.simplewall.then_some(t.fw_simplewall);
-    problem.into_iter().chain(both).collect()
+    })
 }
 
 fn windows(
@@ -475,7 +468,7 @@ mod tests {
     #[test]
     fn off_it_explains_itself_and_turns_on() {
         let mut harness = stage(answering(|status| status.on = false));
-        harness.get_by_label("El cortafuegos está apagado");
+        harness.get_by_label("Cortafuegos apagado");
         assert!(harness.query_by_label("Desactivar").is_none());
         assert_eq!(harness.state().firewall.waiting(), None);
         click(&mut harness, "Activar");
@@ -507,10 +500,25 @@ mod tests {
             let rect = |label| harness.get_by_label(label).rect();
             // What the window puts above and below takes about 150 more.
             let own = rect(lang.t().own_rules);
-            assert!(own.bottom() < 260.0, "{own}");
-            let kept = rect(lang.t().fw_kept);
-            assert!(kept.right() <= crate::window::MIN_SIZE[0], "{kept}");
-            assert!(harness.query_by_label(lang.t().fw_what).is_none());
+            assert!(own.bottom() < 180.0, "{own}");
+        }
+    }
+
+    #[test]
+    fn what_it_does_and_simplewall_are_signs_that_tell_on_pointing_at_them() {
+        for lang in [Lang::Es, Lang::En] {
+            let t = lang.t();
+            let mut harness = stage(answering(|status| status.on = false));
+            harness.state_mut().lang = lang;
+            harness.run_steps(4);
+            for text in [t.fw_what, t.fw_simplewall] {
+                let sign = harness.get_by_label_contains(text).rect();
+                assert!(sign.width() < 100.0 && sign.height() < 27.0, "{sign}");
+                harness.hover_at(sign.center());
+                harness.run_steps(60);
+                let told = harness.get_all_by_label_contains(text).count();
+                assert_eq!(told, 2, "the sign and what it says");
+            }
         }
     }
 
@@ -845,18 +853,49 @@ mod tests {
 
     #[test]
     fn half_a_screen_is_enough() {
-        for lang in [Lang::Es, Lang::En] {
-            let mut harness = sized(answering(|_| {}), crate::window::MIN_SIZE);
+        for (lang, on) in [
+            (Lang::Es, true),
+            (Lang::En, true),
+            (Lang::Es, false),
+            (Lang::En, false),
+        ] {
+            let fake = answering(|status| status.on = on);
+            let mut harness = sized(fake, crate::window::MIN_SIZE);
             harness.state_mut().lang = lang;
             harness.run_steps(4);
             let t = lang.t();
-            let on = harness.get_by_label(t.fw_on).rect();
+            let (state, turn) = if on {
+                (t.fw_on, t.fw_disable)
+            } else {
+                (t.fw_off, t.fw_enable)
+            };
+            let sign = harness.get_by_label(t.fw_simplewall).rect();
+            assert!(sign.left() >= 0.0, "{sign}");
+            let on = harness.get_by_label(state).rect();
             let first = [t.fw_allow, t.fw_allow_hour, t.fw_block, t.fw_forget];
-            for label in first.into_iter().chain([t.own_rules, t.fw_disable]) {
+            for label in first.into_iter().chain([t.own_rules, turn]) {
                 let rect = harness.get_by_label(label).rect();
                 assert!(rect.right() <= crate::window::MIN_SIZE[0], "{label} {rect}");
                 assert!(!first.contains(&label) || rect.bottom() <= on.top());
             }
+        }
+    }
+
+    #[test]
+    fn one_row_has_room_for_everything() {
+        for lang in [Lang::Es, Lang::En] {
+            let fake = answering(|status| status.on = false);
+            let mut harness = sized(fake, [ONE_ROW + 40.0, 600.0]); // 8 around it all, and 12 in the strip
+            harness.state_mut().lang = lang;
+            harness.run_steps(4);
+            let t = lang.t();
+            let rect = |label| harness.get_by_label(label).rect();
+            let (last, sign) = (rect(t.fw_forget), rect(t.fw_simplewall));
+            assert!(last.right() < sign.left(), "{last} {sign}");
+            assert!(
+                (last.center().y - sign.center().y).abs() < 4.0,
+                "{last} {sign}"
+            );
         }
     }
 

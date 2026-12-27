@@ -119,8 +119,8 @@ texts! {
         "{name} puede conectarse durante 1 hora",
         "{name} can connect for 1 hour";
     fw_off:
-        "El cortafuegos está apagado",
-        "The firewall is off";
+        "Cortafuegos apagado",
+        "Firewall off";
     fw_what:
         "Al activarlo, ningún programa podrá conectarse sin tu permiso. Net Controller te preguntará la primera vez que lo intente cada uno, y recordará la respuesta aunque se actualice.",
         "Once it is on, no program can connect without your permission. Net Controller asks the first time each one tries, and remembers the answer even after updates.";
@@ -317,8 +317,8 @@ texts! {
         "No se pudo preparar el arranque con Windows. Se seguirá bloqueando, pero solo te preguntará con Net Controller abierta.",
         "Could not set up starting with Windows. Blocking continues, but it only asks while Net Controller is open.";
     fw_nobody:
-        "Nadie ha intentado conectarse todavía.",
-        "Nobody has tried to connect yet.";
+        "Aquí saldrá cada programa que intente conectarse con el cortafuegos activado.",
+        "Every program that tries to connect with the firewall on will show here.";
     fw_wants_out:
         "{name} quiere conectarse",
         "{name} wants to connect";

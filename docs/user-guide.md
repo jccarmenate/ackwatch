@@ -113,7 +113,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 ### Before turning it on
 
 - **With a VPN, allow the VPN first:** until then nothing connects and no names are resolved.
-- **Alongside simplewall**, each program needs permission in both.
+- **Alongside simplewall**, each program needs permission in both. The tab shows ⚠ simplewall while it is active.
 - In full screen the notice does not appear: it stays in the tab.
 - **Turn it off before deleting Net Controller**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (close Net Controller first; the service stops by itself while it is done):
 

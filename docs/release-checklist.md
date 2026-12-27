@@ -38,7 +38,7 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Turn it off: the list and the rules are still there. Change one and turn it on: it holds.
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
 - [ ] Unplug a USB drive with an allowed program: it stays in the list.
-- [ ] Alongside simplewall: the tab says so, and a program needs permission in both.
+- [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
 - [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.
 - [ ] `net-controller.exe --desactivar-cortafuegos`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.
 - [ ] Turn it off from the tab: the same.

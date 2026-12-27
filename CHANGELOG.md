@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.23 — unreleased
+
+**The Firewall tab is tidier**: the texts at the top no longer push the list down.
+
+- What the firewall does is told on pointing at the ⓘ or at *Turn on*.
+- That simplewall is also active is a warning sign, which tells what it means on pointing at it.
+- Whether it is on or off is always beside the button that changes it, and what goes wrong has a warning sign in front.
+
 ## 0.2.22 — 2026-12-27
 
 **Nothing about the firewall is lost any more**, as in simplewall:

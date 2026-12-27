@@ -3,8 +3,8 @@
 use std::{path::Path, sync::Arc};
 
 use eframe::egui::{
-    Color32, Context, FontData, FontDefinitions, FontFamily, FontId, FontTweak, RichText, Stroke,
-    TextStyle, Theme, Ui, Visuals, vec2,
+    Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Label,
+    RichText, Stroke, TextStyle, Theme, Ui, Visuals, WidgetInfo, accesskit::Role, vec2,
 };
 
 /// The DIN of road signs; it comes with Windows. Only in tabs and totals.
@@ -39,6 +39,8 @@ pub fn install(ctx: &Context) {
         0.0,
         &[FontFamily::Proportional, signs, FontFamily::Monospace],
     );
+    // Only for the marks that Segoe UI does not have.
+    add("seguisym.ttf", 0.0, &[FontFamily::Proportional]);
     ctx.set_fonts(fonts);
     for (theme, colors) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
         ctx.set_visuals_of(theme, visuals(theme, colors));
@@ -90,7 +92,27 @@ pub fn signs(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).font(signs_font(size))
 }
 
-/// Color means direction: green comes in, purple goes out. It is used for nothing else.
+pub const WARNING: &str = "⚠";
+
+/// Something to beware of, told on pointing at it.
+pub fn warning(ui: &mut Ui, name: &str, help: &str) {
+    let text = RichText::new(format!("{WARNING} {name}"));
+    mark(ui, text.color(palette(ui).warn), help);
+}
+
+/// An explanation, told on pointing at it.
+pub fn info(ui: &mut Ui, help: &str) {
+    let text = RichText::new("ⓘ").size(16.0);
+    mark(ui, text.color(palette(ui).quiet), help);
+}
+
+fn mark(ui: &mut Ui, text: RichText, help: &str) {
+    let shown = ui.add(Label::new(text).selectable(false));
+    shown.widget_info(|| WidgetInfo::labeled(Role::Label, true, help));
+    shown.on_hover_cursor(CursorIcon::Help).on_hover_text(help);
+}
+
+/// Color means direction: green comes in, purple goes out. Besides, only a warning has one.
 pub struct Palette {
     pub base: Color32,
     pub paper: Color32,
@@ -103,6 +125,7 @@ pub struct Palette {
     pub up: Color32,
     pub born: Color32,
     pub gone: Color32,
+    pub warn: Color32,
 }
 
 pub static LIGHT: Palette = Palette {
@@ -117,6 +140,7 @@ pub static LIGHT: Palette = Palette {
     up: rgb(0x8338b0),
     born: rgb(0xd9f0dc),
     gone: rgb(0xf8dbdb),
+    warn: rgb(0x8f6400),
 };
 
 pub static DARK: Palette = Palette {
@@ -131,6 +155,7 @@ pub static DARK: Palette = Palette {
     up: rgb(0xba7ee6),
     born: rgb(0x1f4030),
     gone: rgb(0x4d2b2e),
+    warn: rgb(0xe0b040),
 };
 
 const fn rgb(hex: u32) -> Color32 {

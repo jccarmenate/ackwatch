@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.35 — unreleased
+## 0.2.35 — 2026-12-27
 
 - **Packets says what goes wrong**: what is repeated, what is missing, and the connections that nobody answers, that are refused or that are cut. Pointing at it explains it, *Conversations* adds up what is repeated or lost, and `issue:repeated` finds it. In doubt it says nothing.
 - **Capture only…** keeps what passes a filter, written like the capture filters of Wireshark and with examples, so more time of it fits.

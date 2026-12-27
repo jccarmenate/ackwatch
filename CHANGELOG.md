@@ -2,6 +2,11 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.29 — unreleased
+
+- **"Allow for 1 hour" no longer outlives Net Controller.** Closed before the hour was over, and without the service, the program stayed allowed until it was opened again. Now the permission ends on closing.
+- **Captured packets are not lost without asking.** It only asked before opening another capture; now also before quitting, restarting as administrator, and turning the Windows service on or off.
+
 ## 0.2.28 — 2026-12-27
 
 - **A wrong clock no longer deletes the history or the usage.** With the date years ahead, even for a moment, everything looked too old and was deleted. Now what is old is only deleted after a week of use with that date.

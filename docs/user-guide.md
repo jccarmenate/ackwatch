@@ -80,7 +80,7 @@ It captures what goes in and out through the chosen adapter, or from this comput
 
 - **Follow the conversation**, with a right click on a packet or a double click on a conversation, leaves only its packets in the list and shows below what each side said, in order, as text or as bytes. If it is encrypted it cannot be read, and the site is shown if it was seen.
 - **Conversations**, **Programs** and **Protocols**, next to *Packets*, add up what was captured: how many packets, how much was received and sent, and for how long. The search, the order and *Export to CSV* work the same.
-- **Save…** writes all of them to a file that Wireshark opens, with each program as a comment. It includes the contents, so be careful who you give it to.
+- **Save…** writes all of them to a file that Wireshark opens, with each program as a comment. It includes the contents, so be careful who you give it to. What has not been saved is only in memory: before quitting, restarting as administrator, turning the service on or off, or opening another capture, it asks.
 - **Open…** reads a saved capture, from Net Controller or from Wireshark (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
 
 **What is captured stays in memory**, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it.
@@ -126,7 +126,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 
 - The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
 - The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
-- **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries.
+- **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries. It also ends if Net Controller is closed, or its service stops: nobody would be there to end it. If the power goes out it lasts until Net Controller opens again.
 - **Hours…** blocks a program from one time to another on the chosen days, even if it is allowed, and also cuts what it is downloading. They may end the next day: the day is the one when they start. They go by file name, so they hold for every version, and *Forget* does not remove them.
 
 ### My rules

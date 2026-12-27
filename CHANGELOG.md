@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.34 — unreleased
+## 0.2.34 — 2026-12-27
 
 - **Ports says whether Windows Firewall blocks each one**: visible from the network, from some addresses only, blocked, or that there is no telling. Pointing at it says why. It only looks at Windows Firewall, and changes nothing in it.
 - **The alert about a port** no longer comes for one that Windows Firewall blocks. If it is opened later, it comes then.

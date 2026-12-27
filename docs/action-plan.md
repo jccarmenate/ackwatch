@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.31
+2026-11-10 · updated on 2026-12-27, with version 0.2.32
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -183,7 +183,7 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | HTTP.sys reservations | `HttpQueryServiceConfiguration` |
 | Ping and traceroute (pending) | `IcmpSendEcho2` / `Icmp6SendEcho2` |
 | Wi-Fi (pending) | Native WLAN API |
-| Close connection (pending) | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
+| Close connection | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
 
 ### External dependencies with conditions
 
@@ -294,6 +294,8 @@ From Phase 0:
 
 **Exit criterion:** filter a million packets in less than 500 ms; every syntax error points at the exact column; the same filter works in the packet and connection views.
 
+**Where it is:** 0.2.32 brings the search by fields, the same in every table: `pid:`, `port:`, `ip:`, `program:`, `site:`, `country:` and `owner:`, with ranges, what to leave out and what it does not understand. 237,000 packets are searched in 29 ms. It is much simpler than this language and covers almost all of it, so the language is dropped unless someone misses it.
+
 ### Phase 5 — Background service, history and alerts (5 weeks) → 0.5
 
 Here the engine separates from the interface, because history and alerts require watching with the window closed.
@@ -334,7 +336,7 @@ Here the engine separates from the interface, because history and alerts require
 **Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel; the rest of this list is still pending, and the installer will have to remove the filters when uninstalling.
 
 - The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
-- Close a specific connection (IPv4) and end a process, with confirmation.
+- Close a specific connection (IPv4): **done in 0.2.32**. End a process, with confirmation: pending.
 - When uninstalling, the rules are offered for deletion.
 
 **Exit criterion:** every action is visible and reversible from the panel; after uninstalling no orphan rule remains; no destructive action runs without confirmation.

@@ -120,6 +120,8 @@ As administrator. It is turned on in *Settings*.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
 - [ ] Without the list of addresses, Connections has no Country. *Settings*, *Download the list*: the columns appear by themselves, also without administrator and with the service on. Without network it says why, above the table.
+- [ ] As administrator, *Close the connection…* on one of the browser asks first, and then the row goes away. Without administrator, and on one over UDP or IPv6, it is off and says why.
+- [ ] `pid:` with the number of a process shows only its rows. In Ports, `country:x` says that the table does not have it.
 - [ ] *Look up in VirusTotal* and *See whose it is* open the browser on that address. A connection inside the machine does not have them.
 
 ## Packets

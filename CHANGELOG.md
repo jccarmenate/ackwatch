@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.32 — unreleased
+
+- **The search understands fields.** `pid:1234`, `port:443` or `port:8000-9000`, `ip:10.0.0.0/8`, `program:`, `site:`, `country:` and `owner:` look in one thing only, so that `pid:80` no longer finds port 80 nor PID 8080. A dash in front leaves out: `-program:chrome`. Words together go between quotes. If a table does not have that field, it says so.
+- *See its connections* and *See its packets* use it: they show those of that process, and not those of others with the same number somewhere.
+- **Close a connection**, from its menu and after asking. It needs administrator, and Windows only does it with TCP over IPv4. The program may connect again: to prevent it, block it.
+- Looking up an address from the connections inside the details of a process did nothing. Now it opens the page.
+
 ## 0.2.31 — 2026-12-27
 
 - **Its own files cannot be used to gain administrator.** The settings and the last error are kept in folders of the user. Another program could redirect them to a protected one, and Net Controller, open as administrator, would have written there. Now Windows refuses it, unless an administrator made the redirection. Windows 10 without recent updates may not have this protection.

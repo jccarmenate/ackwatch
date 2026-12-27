@@ -12,9 +12,10 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 
 ## Finding your way
 
-- **Search** (Ctrl+F) looks for a name, PID, address, port, domain or service.
+- **Search** (Ctrl+F) looks for a name, PID, address, port, domain or service. [By fields](#searching-by-fields), it looks in one thing only.
 - **Choosing a row** shows its program in the panel on the right: its data, its firewall rule, its connections and its traffic. A double click or Enter also takes the keyboard there, and Esc closes it. With nothing chosen, the panel sums up the computer: its way out to the Internet, the ports visible from the network and the firewall. *Panel* hides it.
 - **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and, if the firewall is on, block it or write a rule for a connection.
+- **Close the connection**, in the menu of a connection, cuts it after asking. It needs administrator, and Windows only does it with TCP over IPv4. The program may connect again right away: to prevent it, block it in the firewall.
 - **Look up in VirusTotal** and **See whose it is**, in the same menu, open that page in the browser with the address of a connection, a conversation or a program of the firewall.
 - **Columns:** a click on a header sorts, dragging its edge changes the width and a double click on the edge puts them back.
 - **Export to CSV** saves everything the search matches, not only what is in view, with your region's separator so that Excel opens it in columns.
@@ -27,6 +28,21 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 | Enter | Go to the panel of the chosen row |
 | Esc | Close it |
 | Menu or Shift+F10 | Menu of the row |
+
+### Searching by fields
+
+Plain words look everywhere, so `80` also finds the PID 8080. With the name of a field and a colon, the search looks in that one only:
+
+| Write | To see |
+| --- | --- |
+| `pid:1234` | That process, and not 12345 |
+| `port:443`, `port:8000-9000` | That port, or those between the two |
+| `ip:192.168.1.20`, `ip:10.0.0.0/8` | That address, or that network |
+| `program:chrome` | Programs with that in their name |
+| `site:example` | Sites with that in their name |
+| `country:germany`, `owner:"Google LLC"` | Where the other end is and whose it is, with the [lists of addresses](#connections) |
+
+Several go together and all must match: `program:chrome port:443`. A dash in front leaves out: `port:443 -program:chrome`. The fields also work in Spanish: `puerto:`, `programa:`, `sitio:`, `país:` and `dueño:`. Not every table has them all: when it lacks one, it says so.
 
 **Closing the main window** leaves the on-screen speed and the icon by the clock running. With the on-screen speed hidden, the program ends, unless the firewall is on or, without the service, there are quotas to count: then it stays in the icon. Opening Net Controller again brings the running one to the front.
 

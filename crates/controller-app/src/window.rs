@@ -661,9 +661,10 @@ impl Window {
             let order = Command::CloseConnection { id: tie.id };
             self.message = match ask(order).into_iter().next() {
                 Some(Event::ConnectionClosed) => Told::Done(told(t.cut_done)),
-                Some(Event::Error { code, .. }) if code == ErrorCode::NotFound => {
-                    Told::Failed(t.cut_gone.into())
-                }
+                Some(Event::Error {
+                    code: ErrorCode::NotFound,
+                    ..
+                }) => Told::Failed(t.cut_gone.into()),
                 Some(Event::Error { message, .. }) => {
                     Told::Failed(t.cut_failed.replace("{why}", &message))
                 }

@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.21 — unreleased
+## 0.2.21 — 2026-12-27
 
 - **A power cut no longer spoils what is saved**: decisions, quotas, usage and history reach the disk before taking the place of the previous ones.
 - **Measuring recovers by itself.** If Windows refuses to measure, or stops doing it halfway, it says so and tries again every few seconds, instead of showing every program at zero until it is reopened.

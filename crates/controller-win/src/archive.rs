@@ -1,4 +1,4 @@
-//! The history on disk, a file for each day. Only administrators can open it: it says where every
+//! The history on disk, a file for each day, and the alerts next to it. Only administrators can open it: it says where every
 //! user of the machine has connected.
 
 use std::{
@@ -8,7 +8,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use controller_engine::journal::{Archive, Day};
+use controller_engine::{
+    alerts::Alerts,
+    journal::{Archive, Day},
+};
+use serde::Serialize;
 use windows::{
     Win32::{Foundation::ERROR_ALREADY_EXISTS, Storage::FileSystem::CreateDirectoryW},
     core::HSTRING,
@@ -18,6 +22,8 @@ use crate::{
     install::{read, replace},
     security,
 };
+
+const ALERTS: &str = "alerts.json";
 
 /// `None`: Windows does not say where it goes.
 pub struct Folder(pub Option<PathBuf>);
@@ -41,22 +47,34 @@ impl Archive for Folder {
     }
 
     fn save(&self, day: u32, rows: &Day) -> io::Result<()> {
-        if let Some(above) = self.path()?.parent() {
-            fs::create_dir_all(above)?;
-        }
-        create_private(self.path()?)?;
-        let text = serde_json::to_vec(rows)?;
-        replace(&self.file(day)?, |new| new.write_all(&text))
+        self.write(self.file(day)?, rows)
     }
 
     fn remove(&self, day: u32) -> io::Result<()> {
         fs::remove_file(self.file(day)?)
+    }
+
+    fn load_alerts(&self) -> io::Result<Alerts> {
+        read(&self.path()?.join(ALERTS))
+    }
+
+    fn save_alerts(&self, alerts: &Alerts) -> io::Result<()> {
+        self.write(self.path()?.join(ALERTS), alerts)
     }
 }
 
 impl Folder {
     fn path(&self) -> io::Result<&Path> {
         self.0.as_deref().ok_or(io::ErrorKind::NotFound.into())
+    }
+
+    fn write(&self, file: PathBuf, value: &impl Serialize) -> io::Result<()> {
+        if let Some(above) = self.path()?.parent() {
+            fs::create_dir_all(above)?;
+        }
+        create_private(self.path()?)?;
+        let text = serde_json::to_vec(value)?;
+        replace(&file, |new| new.write_all(&text))
     }
 
     fn file(&self, day: u32) -> io::Result<PathBuf> {
@@ -122,6 +140,11 @@ mod tests {
         assert_eq!(archive.load(100).unwrap(), Day::default());
         archive.save(100, &rows()).unwrap();
         fs::write(folder.path().join("note.txt"), "").unwrap();
+        let mut alerts = Alerts::default();
+        assert_eq!(archive.load_alerts().unwrap(), alerts);
+        alerts.start(["chrome.exe".into()].into_iter(), 1);
+        archive.save_alerts(&alerts).unwrap();
+        assert_eq!(archive.load_alerts().unwrap(), alerts);
         assert_eq!(archive.days().unwrap(), [100]);
         assert_eq!(archive.load(100).unwrap(), rows());
         archive.remove(100).unwrap();

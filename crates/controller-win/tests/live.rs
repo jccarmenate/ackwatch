@@ -132,7 +132,7 @@ fn asks_windows_for_a_proxy() {
 #[ignore = "to look at"]
 fn prints_the_network() {
     println!("{:#?}", adapters::adapters().unwrap());
-    println!("{:#?}", proxies::settings());
+    println!("{:#?}", proxies::settings(None));
     println!("{:#?}", WindowsProbe.reserved_urls());
     println!("{:?}", WindowsProbe.proxies_for("https://example.com/"));
     let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));

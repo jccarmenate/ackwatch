@@ -8,7 +8,10 @@ use std::{
 use controller_protocol::{By, Column, Event, HistoryRow, Past, Proto, Query, date};
 use serde::{Deserialize, Serialize};
 
-use crate::view::{self, Cell, Table};
+use crate::{
+    alerts::Alerts,
+    view::{self, Cell, Table},
+};
 
 /// How many days are kept, with today: a year of whole weeks.
 pub const KEPT: u32 = 364;
@@ -100,6 +103,9 @@ pub trait Archive: Send + Sync {
     fn load(&self, day: u32) -> io::Result<Day>;
     fn save(&self, day: u32, rows: &Day) -> io::Result<()>;
     fn remove(&self, day: u32) -> io::Result<()>;
+    /// With nothing saved, empty. `InvalidData`: it was damaged and is no longer there.
+    fn load_alerts(&self) -> io::Result<Alerts>;
+    fn save_alerts(&self, alerts: &Alerts) -> io::Result<()>;
 }
 
 #[derive(Default)]

@@ -118,6 +118,12 @@ impl Guard {
         shared.working() && shared.firewall.over.contains(&name.to_lowercase())
     }
 
+    /// Whether it asks about this program, or has asked.
+    pub fn asked(&self, path: &str) -> bool {
+        let shared = lock(&self.shared);
+        shared.working() && shared.firewall.knows(path)
+    }
+
     /// The user's own rules that are on.
     pub fn rules(&self) -> Vec<CustomRule> {
         let rules = &lock(&self.shared).firewall.rules.custom;

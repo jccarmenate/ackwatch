@@ -9,6 +9,8 @@ use std::{
 
 use controller_engine::{
     Engine,
+    alerts::Alerts,
+    firewall::{Presence, Rules},
     journal::{Archive, Day, Found, Journal, Route, Shelf, Sum},
     monitor::Monitor,
     source::{LinkType, PacketSource, RawPacket, SourceError},
@@ -773,6 +775,7 @@ fn without_measuring_nothing_goes_into_the_account() {
 struct Disk {
     usage: Arc<Mutex<Usage>>,
     days: Arc<Mutex<BTreeMap<u32, Day>>>,
+    alerts: Arc<Mutex<Alerts>>,
     broken: Option<io::ErrorKind>,
 }
 
@@ -795,6 +798,16 @@ impl Archive for Disk {
     }
     fn remove(&self, day: u32) -> io::Result<()> {
         self.days.lock().unwrap().remove(&day);
+        Ok(())
+    }
+    fn load_alerts(&self) -> io::Result<Alerts> {
+        match self.broken {
+            Some(why) => Err(why.into()),
+            None => Ok(self.alerts.lock().unwrap().clone()),
+        }
+    }
+    fn save_alerts(&self, alerts: &Alerts) -> io::Result<()> {
+        *self.alerts.lock().unwrap() = alerts.clone();
         Ok(())
     }
 }
@@ -2035,4 +2048,372 @@ fn opens_a_file_instead_of_what_there_was() {
         panic!()
     };
     assert_eq!(rows[0].at_us, 0);
+}
+
+const HOUR: u64 = 3_600_000;
+/// Once the first day, when it only learns, is over.
+const LATER: u64 = 2_000 + 24 * HOUR;
+
+/// It has watched for a day.
+fn watching() -> Monitor {
+    let mut monitor = monitor_with(FULL);
+    monitor.start_alerts(Alerts::default(), 2_000);
+    monitor
+}
+
+fn alerts(monitor: &Monitor) -> Vec<Alert> {
+    match monitor.query(&sorted(View::Alerts, Column::LastSeen, false), LATER) {
+        Event::AlertRows { rows, .. } => rows,
+        event => panic!("{event:?}"),
+    }
+}
+
+fn listener(pid: u32, local: &str, proto: Proto) -> Socket {
+    Socket {
+        proto,
+        local: addr(local),
+        remote: None,
+        pid: Some(pid),
+        state: None,
+        opened_ms: None,
+    }
+}
+
+#[test]
+fn the_first_time_a_program_connects_is_told_once() {
+    let mut monitor = watching();
+    let connect = |monitor: &mut Monitor, pid, local: &str, remote: &str, now| {
+        monitor.apply(traffic(pid, local, remote, 100), now);
+        monitor.note_history(15, now, true);
+        alerts(monitor).len()
+    };
+    // The first day it only learns.
+    assert_eq!(connect(&mut monitor, 10, WIFI, WEB, 3_000), 0);
+    // The same one again, the machine itself and the local network are nothing new.
+    let other = "192.168.1.10:50001";
+    assert_eq!(connect(&mut monitor, 10, other, WEB, LATER), 0);
+    assert_eq!(
+        connect(&mut monitor, 1, "127.0.0.1:50002", "127.0.0.1:80", LATER),
+        0
+    );
+    let near = "192.168.1.77:80";
+    assert_eq!(
+        connect(&mut monitor, 1, "192.168.1.10:50003", near, LATER),
+        0
+    );
+    let new = "192.168.1.10:50004";
+    assert_eq!(connect(&mut monitor, 1, new, WEB, LATER), 1);
+    assert_eq!(connect(&mut monitor, 1, other, WEB, LATER), 1);
+    let alert = alerts(&monitor).remove(0);
+    assert_eq!(alert.name.as_deref(), Some("explorer.exe"));
+    let What::Connected { remote, host, .. } = alert.what else {
+        panic!("{alert:?}")
+    };
+    assert_eq!(remote.unwrap().port, addr(WEB).port());
+    assert_eq!(host, None);
+}
+
+#[test]
+fn without_history_an_alert_does_not_say_where() {
+    let places = |monitor: &Monitor| {
+        let rows = alerts(monitor).into_iter();
+        let known = rows.filter(
+            |alert| matches!(&alert.what, What::Connected { remote, .. } if remote.is_some()),
+        );
+        known.count()
+    };
+    let mut monitor = watching();
+    monitor.apply(traffic(10, WIFI, WEB, 100), LATER);
+    monitor.note_history(15, LATER, true);
+    assert_eq!(places(&monitor), 1);
+    monitor.forget_places();
+    assert_eq!(places(&monitor), 0);
+    monitor.keep_history(false).unwrap();
+    monitor.apply(traffic(1, "192.168.1.10:50001", WEB, 100), LATER);
+    monitor.note_history(15, LATER, true);
+    assert_eq!((places(&monitor), alerts(&monitor).len()), (0, 2));
+}
+
+#[test]
+fn a_new_port_is_told_if_the_network_reaches_it() {
+    let mut monitor = watching();
+    let mut open = |sockets: &[Socket], now| {
+        monitor.set_sockets(sockets, now);
+        alerts(&monitor).len()
+    };
+    let tcp = |pid, local| listener(pid, local, Proto::Tcp);
+    assert_eq!(open(&[tcp(10, "0.0.0.0:8080")], 3_000), 0);
+    assert_eq!(open(&[tcp(10, "0.0.0.0:8080")], LATER), 0);
+    assert_eq!(open(&[tcp(10, "127.0.0.1:9000")], LATER), 0);
+    let udp = listener(10, "0.0.0.0:9000", Proto::Udp);
+    assert_eq!(open(&[udp], LATER), 0);
+    // Of another program, and on another port.
+    assert_eq!(open(&[tcp(1, "0.0.0.0:8080")], LATER), 1);
+    assert_eq!(open(&[tcp(10, "0.0.0.0:9000")], LATER), 2);
+    // Those that Windows hands out are different each time.
+    assert_eq!(open(&[tcp(10, "0.0.0.0:49700")], LATER), 3);
+    assert_eq!(open(&[tcp(10, "0.0.0.0:51234")], LATER), 3);
+    assert_eq!(alerts(&monitor)[1].what, What::Listening { port: 9_000 });
+}
+
+#[test]
+fn using_much_more_than_usual_is_told_once_a_day() {
+    const MB: u64 = 1 << 20;
+    let told = |before: &[u64], today: u64| {
+        let mut usage = Usage::default();
+        for (day, used) in before.iter().enumerate() {
+            usage.add(90 + day as u32, "chrome.exe", None, (used * MB, 0));
+        }
+        usage.add(100, "chrome.exe", None, (0, today * MB));
+        let mut monitor = watching();
+        monitor.merge_usage(usage);
+        monitor.count_usage(100);
+        monitor.tick(LATER);
+        monitor.tick(LATER);
+        alerts(&monitor)
+    };
+    assert_eq!(told(&[100, 200, 300], 599), []);
+    assert_eq!(told(&[1, 1, 1], 499), []);
+    // Without other days there is nothing usual.
+    assert_eq!(told(&[100, 200], 5_000), []);
+    let alerts = told(&[100, 200, 300], 600);
+    let (used, usual) = (600 * MB, 200 * MB);
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].what, What::Spike { used, usual });
+}
+
+#[test]
+fn a_change_of_proxy_is_told_and_the_environment_is_not_windows() {
+    let proxy = |origin, kind, value: &str| ProxySetting {
+        origin,
+        kind,
+        value: value.into(),
+    };
+    let (user, server) = (ProxyOrigin::User, ProxyKind::Server);
+    let one = proxy(user, server, "127.0.0.1:8080");
+    let mut monitor = watching();
+    monitor.set_proxies(vec![], 3_000);
+    let mut change = |proxies: &[ProxySetting]| {
+        monitor.set_proxies(proxies.to_vec(), LATER);
+        alerts(&monitor)
+    };
+    assert_eq!(
+        change(&[proxy(ProxyOrigin::Environment, server, "HTTP_PROXY=a")]),
+        []
+    );
+    assert_eq!(change(&[proxy(user, ProxyKind::Detect, "WPAD")]), []);
+    let now = |proxies: Vec<_>| What::Proxy { now: proxies };
+    let all = [one.clone(), proxy(user, ProxyKind::Exceptions, "<local>")];
+    assert_eq!(change(&all)[0].what, now(vec![one.clone()]));
+    assert_eq!(change(&[one]).len(), 1);
+    assert_eq!(change(&[])[1].what, now(vec![]));
+}
+
+#[test]
+fn alerts_are_marked_and_can_be_turned_off() {
+    let mut monitor = watching();
+    let port = |monitor: &mut Monitor, pid, port: u16| {
+        let socket = listener(pid, &format!("0.0.0.0:{port}"), Proto::Tcp);
+        monitor.set_sockets(&[socket], LATER);
+    };
+    let card = |monitor: &Monitor, now| monitor.alert_status(now).notice.map(|alert| alert.id);
+    for number in [1_000, 1_001, 1_002] {
+        port(&mut monitor, 10, number);
+    }
+    let status = monitor.alert_status(LATER);
+    assert_eq!((status.watching, status.unseen), (true, 3));
+    assert_eq!(card(&monitor, LATER), Some(1));
+    // The card goes away and it is still unseen; seen, both.
+    monitor.alert(AlertCommand::Told { id: 1 }).unwrap();
+    assert_eq!(monitor.alert_status(LATER).unseen, 3);
+    assert_eq!(card(&monitor, LATER), Some(2));
+    monitor.alert(AlertCommand::Seen { id: 2 }).unwrap();
+    assert_eq!(monitor.alert_status(LATER).unseen, 2);
+    assert_eq!(card(&monitor, LATER), Some(3));
+    // It is about what has just happened.
+    assert_eq!(card(&monitor, LATER + HOUR), None);
+    monitor.alert(AlertCommand::AllSeen).unwrap();
+    assert_eq!(monitor.alert_status(LATER).unseen, 0);
+
+    let mute = |on| AlertCommand::Mute {
+        name: "chrome.exe".into(),
+        on,
+    };
+    monitor.alert(mute(true)).unwrap();
+    assert_eq!(monitor.alert_status(LATER).muted, ["chrome.exe"]);
+    port(&mut monitor, 10, 1_003);
+    assert_eq!(alerts(&monitor).len(), 3);
+    monitor.alert(mute(false)).unwrap();
+    let kind = |on| AlertCommand::Kind {
+        kind: AlertKind::Listening,
+        on,
+    };
+    monitor.alert(kind(false)).unwrap();
+    port(&mut monitor, 10, 1_004);
+    assert_eq!(alerts(&monitor).len(), 3);
+    // What happened meanwhile does not come back.
+    monitor.alert(kind(true)).unwrap();
+    port(&mut monitor, 10, 1_004);
+    assert_eq!(alerts(&monitor).len(), 3);
+    port(&mut monitor, 10, 1_005);
+    assert_eq!(alerts(&monitor).len(), 4);
+    // A month later they go.
+    monitor.tick(LATER + 31 * 24 * HOUR);
+    assert_eq!(alerts(&monitor), []);
+}
+
+#[test]
+fn an_alert_says_who_signs_it_once_it_is_known() {
+    let mut monitor = watching();
+    monitor.set_sockets(&[listener(10, "0.0.0.0:1000", Proto::Tcp)], LATER);
+    let signed = |monitor: &Monitor| alerts(monitor)[0].signature.clone().unwrap().status;
+    assert_eq!(signed(&monitor), SignatureStatus::Pending);
+    let unsigned = Signature {
+        status: SignatureStatus::Unsigned,
+        signer: None,
+    };
+    monitor.set_signature(r"C:\chrome.exe", unsigned);
+    assert_eq!(signed(&monitor), SignatureStatus::Unsigned);
+}
+
+#[test]
+fn what_has_already_been_used_is_not_new() {
+    let mut usage = Usage::default();
+    usage.add(100, "chrome.exe", None, (1, 0));
+    let mut monitor = monitor_with(FULL);
+    monitor.merge_usage(usage);
+    monitor.start_alerts(Alerts::default(), 2_000);
+    monitor.apply(traffic(10, WIFI, WEB, 100), LATER);
+    monitor.note_history(15, LATER, true);
+    assert_eq!(alerts(&monitor), []);
+}
+
+#[test]
+fn alerts_survive_closing_and_a_damaged_file_starts_again() {
+    let run = |disk: &Disk| {
+        let system = FakeSystem(mpsc::channel().0, Session::Fine);
+        let mut engine = Engine::with_monitor(Box::new(Counting(system, disk.clone())));
+        wait_for(
+            &mut engine,
+            &Command::AlertStatus,
+            |event| matches!(event, Event::Alerts(status) if status.watching == (disk.broken != Some(io::ErrorKind::ResourceBusy))),
+        );
+        drop(engine);
+        disk.alerts.lock().unwrap().clone()
+    };
+    let mut disk = Disk::default();
+    let first = run(&disk);
+    assert_ne!(first, Alerts::default());
+    assert_eq!(run(&disk), first);
+    // What cannot be read is not overwritten.
+    disk.broken = Some(io::ErrorKind::ResourceBusy);
+    assert_eq!(run(&disk), first);
+    disk.broken = Some(io::ErrorKind::InvalidData);
+    let again = run(&disk);
+    assert!(again != first && again != Alerts::default());
+}
+
+/// Of a program, a second ago.
+fn connected(id: u64, name: &str) -> serde_json::Value {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    serde_json::json!({
+        "id": id, "at_ms": now.unwrap().as_millis() as u64 - 1_000, "seen": false,
+        "name": name, "path": format!(r"C:\{name}"), "signature": null,
+        "what": {
+            "kind": "connected", "host": "example.com", "place": null,
+            "remote": { "ip": "93.184.216.34", "port": 443 },
+        },
+    })
+}
+
+fn with_alerts(list: &[serde_json::Value]) -> Disk {
+    let saved = serde_json::json!({
+        "learning_until_ms": 1, "programs": ["chrome.exe"], "last_id": list.len(), "list": list,
+    });
+    let disk = Disk::default();
+    *disk.alerts.lock().unwrap() = serde_json::from_value(saved).unwrap();
+    disk
+}
+
+/// A firewall that is on and has decided about Chrome.
+struct Decided;
+
+impl Wall for Decided {
+    fn available(&self) -> bool {
+        true
+    }
+    fn windows_rules(&self) -> &'static [(&'static str, bool)] {
+        &[]
+    }
+    fn apply(&mut self, _: &Rules) -> io::Result<()> {
+        Ok(())
+    }
+    fn remove(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+    fn watch(&mut self, _: AttemptSink) -> io::Result<()> {
+        Ok(())
+    }
+    fn load(&self) -> io::Result<Rules> {
+        let mut rules = Rules {
+            on: true,
+            ..Rules::default()
+        };
+        rules.decide(r"C:\Chrome.exe", Decision::Allow, None);
+        Ok(rules)
+    }
+    fn save(&self, _: &Rules) -> io::Result<()> {
+        Ok(())
+    }
+    fn moment(&self) -> (usize, u16) {
+        (0, 0)
+    }
+    fn account(&self, _: &str) -> bool {
+        false
+    }
+    fn tools(&self) -> WallTools {
+        WallTools {
+            verifier: Arc::new(|_| unreachable!()),
+            presence: Box::new(|_| Presence::Exists),
+            autostart: Box::new(|_| Ok(())),
+            simplewall: Box::new(|| false),
+        }
+    }
+}
+
+#[test]
+fn what_the_firewall_asks_has_no_second_card() {
+    let start = || {
+        let disk = with_alerts(&[connected(1, "chrome.exe"), connected(2, "curl.exe")]);
+        let system = FakeSystem(mpsc::channel().0, Session::Fine);
+        Engine::with_monitor(Box::new(Counting(system, disk)))
+    };
+    let card = |engine: &mut Engine, id| {
+        wait_for(engine, &Command::AlertStatus, |event| {
+            matches!(event, Event::Alerts(status) if status.unseen == 2
+                && status.notice.as_ref().map(|alert| alert.id) == Some(id))
+        });
+    };
+    card(&mut start(), 1);
+    card(&mut start().with_firewall(Box::new(Decided)), 2);
+}
+
+#[test]
+fn deleting_the_history_deletes_where_the_alerts_say_they_went() {
+    let disk = with_alerts(&[connected(1, "curl.exe")]);
+    let said = || {
+        let alerts = serde_json::to_string(&*disk.alerts.lock().unwrap()).unwrap();
+        alerts.contains("example.com")
+    };
+    assert!(said());
+    let system = FakeSystem(mpsc::channel().0, Session::Fine);
+    let mut engine = Engine::with_monitor(Box::new(Counting(system, disk.clone())));
+    wait_for(
+        &mut engine,
+        &Command::AlertStatus,
+        |event| matches!(event, Event::Alerts(status) if status.unseen == 1),
+    );
+    engine.handle(Command::ClearHistory);
+    // At once, without waiting for the next time it saves.
+    assert!(!said());
 }

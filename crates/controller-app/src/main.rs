@@ -1,6 +1,7 @@
 //! Net Controller's window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alerts;
 mod chart;
 mod desk;
 mod detail;
@@ -39,7 +40,9 @@ use std::{
 };
 
 use controller_engine::Engine;
-use controller_protocol::{Command, Event, FirewallStatus, Query, QuotaNotice};
+use controller_protocol::{
+    AlertCommand, AlertStatus, Command, Event, FirewallStatus, Query, QuotaNotice, View,
+};
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
@@ -89,6 +92,7 @@ struct App {
     firewall: Poll<(), FirewallStatus>,
     /// Whether there are quotas to keep an eye on, and what to tell about them.
     quotas: Poll<(), (bool, Option<QuotaNotice>)>,
+    alerts: Poll<(), AlertStatus>,
     notices: Notices,
     /// The notice window, which is not destroyed either.
     card: Option<Card>,
@@ -335,12 +339,18 @@ impl App {
         let ask = &mut |command| self.link.ask(command);
         let before = self.notices.shown.clone();
         for order in self.answers.1.try_iter() {
+            // Among the answers, only that of "See" leaves it unseen: the list is what shows it.
+            if matches!(order, Command::Alerts(AlertCommand::Told { .. })) {
+                self.window.go(View::Alerts);
+                self.desk.act(Act::Open, &mut self.settings);
+            }
             let answer = ask(order).pop();
             if let Some(shown) = &mut self.notices.shown {
                 shown.failed = matches!(answer, None | Some(Event::Error { .. }));
             }
             self.firewall = Poll::new(FIREWALL_EVERY);
             self.quotas = Poll::new(FIREWALL_EVERY);
+            self.alerts = Poll::new(FIREWALL_EVERY);
         }
         let now = Instant::now();
         let time = now.duration_since(self.started).as_secs_f64();
@@ -353,14 +363,20 @@ impl App {
             });
         let quota = self.quotas.value();
         let quota = quota.and_then(|(_, notice)| notice.as_ref());
+        self.alerts
+            .refresh((), time, |()| alerts::status(&mut *ask));
+        let alert = self.alerts.value();
+        let alert = alert.and_then(|status| status.notice.as_ref());
         let Some(status) = self.firewall.value() else {
             return;
         };
-        let over = self.notices.update(status, quota, desktop::fullscreen, now);
+        let notices = &mut self.notices;
+        let over = notices.update(status, quota, alert, desktop::fullscreen, now);
         if let Some(order) = over {
             let _ = ask(order);
             self.firewall = Poll::new(FIREWALL_EVERY);
             self.quotas = Poll::new(FIREWALL_EVERY);
+            self.alerts = Poll::new(FIREWALL_EVERY);
         }
         if self.notices.shown == before {
             return;
@@ -603,6 +619,7 @@ fn open(background: bool) -> eframe::Result {
                 overlay: None,
                 firewall: Poll::new(FIREWALL_EVERY),
                 quotas: Poll::new(FIREWALL_EVERY),
+                alerts: Poll::new(FIREWALL_EVERY),
                 notices: Notices::default(),
                 card: None,
                 answers: channel(),

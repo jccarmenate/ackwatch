@@ -16,7 +16,7 @@ pub struct Fake {
     pub no_history: bool,
     /// What it answers when asked for a packet.
     pub no_packet: Option<Event>,
-    /// What it answers to any firewall command, to any quota, and to opening or saving packets.
+    /// What it answers to any firewall or alert command, to any quota, and to opening or saving packets.
     pub refusal: Option<Event>,
 }
 
@@ -48,6 +48,7 @@ impl Fake {
             | Command::Ignore { .. }
             | Command::KeepHistory { .. }
             | Command::ClearHistory
+            | Command::Alerts(_)
             | Command::Capture(CaptureCommand::Open { .. })
             | Command::SaveCapture { .. },
             Some(refusal),
@@ -67,6 +68,7 @@ impl Fake {
             | Command::ClearHistory => {
                 matches!(event, Event::QuotaStatus { .. })
             }
+            Command::AlertStatus | Command::Alerts(_) => matches!(event, Event::Alerts(_)),
             Command::Places | Command::UpdatePlaces => matches!(event, Event::Places { .. }),
             Command::Network | Command::ProxyFor { .. } | Command::FindProxies => {
                 matches!(event, Event::Network(_))
@@ -93,6 +95,7 @@ impl Fake {
                 View::History => matches!(event, Event::HistoryRows { .. }),
                 View::Firewall => matches!(event, Event::FirewallRows { .. }),
                 View::Network => false,
+                View::Alerts => matches!(event, Event::AlertRows { .. }),
             },
             _ => false,
         };
@@ -103,6 +106,7 @@ impl Fake {
             match &mut event {
                 Event::UsageRows { total, rows, .. } => (*total, *rows) = (0, Vec::new()),
                 Event::HistoryRows { total, rows, .. } => (*total, *rows) = (0, Vec::new()),
+                Event::AlertRows { total, rows, .. } => (*total, *rows) = (0, Vec::new()),
                 _ => {}
             }
         }

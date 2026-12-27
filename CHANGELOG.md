@@ -2,6 +2,15 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.26 — unreleased
+
+**Alerts**: Net Controller tells you when something is not as usual.
+
+- When a program connects to the Internet for the first time, opens a port that can be reached from the network, or uses much more than usual, and when the proxy of Windows changes.
+- A card in the corner says it, with who signs the program and where it connected. From there it can be left out for good.
+- The new *Alerts* tab keeps the last 30 days, marks those not seen yet, and turns each kind on or off.
+- For the first 24 hours it only learns what is usual. It needs administrator or the Windows service, and only administrators can see the list.
+
 ## 0.2.25 — 2026-12-27
 
 - With a low window and notices on top, the summary of the computer is no longer written over the traffic chart: it scrolls, and with less height still the chart leaves it its place.

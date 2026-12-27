@@ -15,7 +15,7 @@ opens without asking for administrator.
 - Nothing that needs administrator today can be done without it tomorrow.
 - It can be turned off and removed from the window, leaving nothing running.
 
-**Not now:** alerts, other computers, an API for other programs, an installer, different permissions per user.
+**Not now:** alerts (built later, in [alerts-design.md](alerts-design.md)), other computers, an API for other programs, an installer, different permissions per user.
 
 ## Ways to do it
 

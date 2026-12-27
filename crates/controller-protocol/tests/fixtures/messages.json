@@ -66,7 +66,14 @@
     { "cmd": "query", "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": { "conversation": 3 }, "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "packet", "id": 7 },
     { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng" },
-    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "spanish": false, "offset": 0, "limit": 50 }
+    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "alerts", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "spanish": true, "offset": 0, "limit": 50 },
+    { "cmd": "alert_status" },
+    { "cmd": "alerts", "do": "told", "id": 4 },
+    { "cmd": "alerts", "do": "seen", "id": 4 },
+    { "cmd": "alerts", "do": "all_seen" },
+    { "cmd": "alerts", "do": "kind", "kind": "spike", "on": false },
+    { "cmd": "alerts", "do": "mute", "name": "curl.exe", "on": true }
   ],
   "events": [
     { "evt": "welcome", "protocol": 15, "engine_version": "0.0.0" },
@@ -346,6 +353,56 @@
       ],
       "sealed": { "from": 2, "protocol": "TLS", "host": "example.com" }, "more": true
     },
-    { "evt": "conversation", "parts": [], "sealed": null, "more": false }
+    { "evt": "conversation", "parts": [], "sealed": null, "more": false },
+    {
+      "evt": "alerts",
+      "watching": true, "learning_until_ms": null, "unseen": 2,
+      "notice": {
+        "id": 4, "at_ms": 1766360000000, "seen": false,
+        "name": "curl.exe", "path": "C:\\Tools\\curl.exe",
+        "signature": { "status": "unsigned", "signer": null },
+        "what": {
+          "kind": "connected",
+          "remote": { "ip": "93.184.215.14", "port": 443 },
+          "host": "example.com",
+          "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting" }
+        }
+      },
+      "off": ["proxy"], "muted": ["updater.exe"]
+    },
+    { "evt": "alerts", "watching": true, "learning_until_ms": 1766446400000, "unseen": 0, "notice": null, "off": [], "muted": [] },
+    {
+      "evt": "alert_rows",
+      "total": 4, "offset": 0,
+      "rows": [
+        {
+          "id": 4, "at_ms": 1766360000000, "seen": false,
+          "name": "curl.exe", "path": "C:\\Tools\\curl.exe",
+          "signature": { "status": "unsigned", "signer": null },
+          "what": {
+            "kind": "connected",
+            "remote": { "ip": "93.184.215.14", "port": 443 },
+            "host": "example.com",
+            "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting" }
+          }
+        },
+        {
+          "id": 3, "at_ms": 1766350000000, "seen": false,
+          "name": "node.exe", "path": "C:\\Program Files\\nodejs\\node.exe",
+          "signature": { "status": "valid", "signer": "OpenJS Foundation" },
+          "what": { "kind": "listening", "port": 3000 }
+        },
+        {
+          "id": 2, "at_ms": 1766340000000, "seen": true,
+          "name": "backup.exe", "path": null, "signature": null,
+          "what": { "kind": "spike", "used": 3221225472, "usual": 209715200 }
+        },
+        {
+          "id": 1, "at_ms": 1766330000000, "seen": true,
+          "name": null, "path": null, "signature": null,
+          "what": { "kind": "proxy", "now": [{ "origin": "user", "kind": "server", "value": "127.0.0.1:8080" }] }
+        }
+      ]
+    }
   ]
 }

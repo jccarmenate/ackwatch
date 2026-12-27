@@ -7,10 +7,11 @@ use std::{
 };
 
 use controller_protocol::{
-    AdapterRow, By, CaptureAdapter, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event,
-    Exposure, Level, LocalProxy, NetworkStatus, Past, PortRow, ProcessKey, ProcessRow, Proto,
-    ProxyLookup, ProxyProtocol, ProxyScan, ProxySetting, Query, Quota, QuotaNotice, Reach,
-    RowState, Scope, Signature, SignatureStatus, TcpState, TopProcess, UsageRow, View, can_be_cut,
+    AdapterRow, Alert, AlertCommand, AlertStatus, By, CaptureAdapter, Column, ConnectionRow,
+    CustomRule, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy, NetworkStatus, Past,
+    PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan, ProxySetting,
+    Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature, SignatureStatus, TcpState,
+    TopProcess, UsageRow, View, What, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -21,6 +22,7 @@ const NAME_WAIT_MS: u64 = 10_000;
 const PASSING: u16 = 49_152;
 
 use crate::{
+    alerts::{AlertTable, Alerts, Who},
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
     journal::{Found, Journal, Route, Shelf, Sum, Want},
     names::Names,
@@ -41,6 +43,8 @@ pub struct Monitor {
     places: Arc<Places>,
     usage: Usage,
     journal: Journal,
+    /// `None`: what is usual could not be read yet.
+    alerts: Option<Alerts>,
     today: u32,
     network: NetworkStatus,
     /// Last reading of the adapters and when it was taken.
@@ -75,6 +79,7 @@ impl Monitor {
             places: Arc::default(),
             usage: Usage::default(),
             journal: Journal::default(),
+            alerts: None,
             today: 0,
             network: NetworkStatus::default(),
             counters: None,
@@ -159,6 +164,38 @@ impl Monitor {
         self.flows
             .reconcile(sockets, |pid| processes.current(pid), now_ms);
         self.first_sockets_ms.get_or_insert(now_ms);
+        self.note_ports(now_ms);
+    }
+
+    /// Tells about those that can be reached from the network, the first time. UDP ones change all
+    /// the time.
+    fn note_ports(&mut self, now_ms: u64) {
+        let Some(mut alerts) = self.alerts.take() else {
+            return;
+        };
+        let told = |port: &Port| {
+            port.closed_ms.is_none()
+                && port.proto == Proto::Tcp
+                && exposure(port) == Exposure::Exposed
+        };
+        for port in self.ports().into_iter().filter(told) {
+            let owner = port.owner.and_then(|owner| self.processes.get(owner));
+            if let Some(owner) = owner
+                && alerts.listens(&owner.info.name, port.number)
+            {
+                let what = What::Listening { port: port.number };
+                alerts.raise(Some(self.who(owner)), what, now_ms);
+            }
+        }
+        self.alerts = Some(alerts);
+    }
+
+    fn who(&self, process: &Process) -> Who {
+        Who {
+            name: process.info.name.clone(),
+            path: process.info.path.clone(),
+            signature: self.signature(process),
+        }
     }
 
     /// There are connections from unknown processes: time to ask for the list again.
@@ -290,7 +327,10 @@ impl Monitor {
         }
     }
 
-    pub fn set_proxies(&mut self, proxies: Vec<ProxySetting>) {
+    pub fn set_proxies(&mut self, proxies: Vec<ProxySetting>, now_ms: u64) {
+        if let Some(alerts) = &mut self.alerts {
+            alerts.proxies(&proxies, now_ms);
+        }
         self.network.proxies = Some(proxies);
     }
 
@@ -311,6 +351,9 @@ impl Monitor {
     }
 
     pub fn set_signature(&mut self, path: &str, signature: Signature) {
+        if let Some(alerts) = &mut self.alerts {
+            alerts.signed(path, &signature);
+        }
         self.signatures.insert(path.into(), signature);
     }
 
@@ -384,6 +427,7 @@ impl Monitor {
         let listening = self.flows.listening().iter();
         let listening = listening.filter(|held| held.proto == Proto::Tcp);
         let listening: HashSet<_> = listening.map(|held| held.local.port()).collect();
+        let mut first = Vec::new();
         for flow in self.flows.iter_mut() {
             let now = (flow.down_bytes, flow.up_bytes);
             let before = flow.noted.unwrap_or_default();
@@ -398,10 +442,6 @@ impl Monitor {
                 continue;
             }
             let owner = flow.owner.and_then(|owner| self.processes.get(owner));
-            let name = owner.map(Process::full_name).unwrap_or_default();
-            if self.usage.no_history || self.usage.ignored.contains(&name) {
-                continue;
-            }
             let (local, remote) = (flow.local.port(), flow.remote.port());
             let inbound = match flow.proto {
                 Proto::Tcp => listening.contains(&local),
@@ -410,6 +450,17 @@ impl Monitor {
                 Proto::Udp => remote >= PASSING && local < PASSING,
             };
             let host = flow.host.as_ref().map(|host| host.name.clone());
+            if let (Some(owner), Some(alerts)) = (owner, &mut self.alerts)
+                && !inbound
+                && reach(flow) == Reach::Internet
+                && alerts.connects(&owner.info.name)
+            {
+                first.push((owner.key, flow.remote, host.clone()));
+            }
+            let name = owner.map(Process::full_name).unwrap_or_default();
+            if self.usage.no_history || self.usage.ignored.contains(&name) {
+                continue;
+            }
             let route = Route {
                 name,
                 host: host.unwrap_or_else(|| flow.remote.ip().to_string()),
@@ -424,6 +475,82 @@ impl Monitor {
             };
             self.journal.add(self.today, hour, route, sum);
         }
+        for (owner, remote, host) in first {
+            let Some(who) = self.processes.get(owner).map(|owner| self.who(owner)) else {
+                continue;
+            };
+            // Where each one connects is only kept with the history.
+            let kept = !self.usage.no_history;
+            let place = self.places.atlas().of(remote.ip());
+            let what = What::Connected {
+                remote: kept.then(|| endpoint(remote)),
+                host: host.filter(|_| kept),
+                place: place.filter(|_| kept),
+            };
+            if let Some(alerts) = &mut self.alerts {
+                alerts.raise(Some(who), what, now_ms);
+            }
+        }
+    }
+
+    /// From now on it tells what is not usual. `saved`: what was known.
+    pub fn start_alerts(&mut self, mut saved: Alerts, now_ms: u64) {
+        saved.start(self.usage.programs(), now_ms);
+        self.alerts = Some(saved);
+    }
+
+    /// `None`: not started.
+    pub fn alerts(&self) -> Option<&Alerts> {
+        self.alerts.as_ref()
+    }
+
+    pub fn forget_places(&mut self) {
+        if let Some(alerts) = &mut self.alerts {
+            alerts.forget_places();
+        }
+    }
+
+    /// Nor without permission to read what is usual.
+    fn watched(&self) -> Result<&Alerts, Event> {
+        self.counting()?;
+        self.alerts.as_ref().ok_or_else(|| not_here(View::Alerts))
+    }
+
+    pub fn alert(&mut self, command: AlertCommand) -> Result<(), Event> {
+        self.watched()?;
+        if let Some(alerts) = &mut self.alerts {
+            alerts.command(command);
+        }
+        Ok(())
+    }
+
+    pub fn alert_status(&self, now_ms: u64) -> AlertStatus {
+        let watched = self.watched();
+        watched.map_or_else(|_| AlertStatus::default(), |alerts| alerts.status(now_ms))
+    }
+
+    /// Those that use much more than usual, and the alerts that are too old.
+    fn note_spikes(&mut self, now_ms: u64) {
+        let Some(mut alerts) = self.alerts.take() else {
+            return;
+        };
+        for (name, used, usual) in self.usage.spikes(self.today) {
+            if alerts.spikes(&name, self.today) {
+                let path = self.usage.path(&name);
+                let known = path.as_ref().and_then(|path| self.signatures.get(path));
+                let who = Who {
+                    signature: known.cloned().unwrap_or(Signature {
+                        status: SignatureStatus::Unknown,
+                        signer: None,
+                    }),
+                    name,
+                    path,
+                };
+                alerts.raise(Some(who), What::Spike { used, usual }, now_ms);
+            }
+        }
+        alerts.expire(now_ms);
+        self.alerts = Some(alerts);
     }
 
     pub fn journal(&mut self) -> &mut Journal {
@@ -522,6 +649,7 @@ impl Monitor {
 
     /// Closes the seconds that have passed and removes what has expired.
     pub fn tick(&mut self, now_ms: u64) {
+        self.note_spikes(now_ms);
         self.processes.sample(now_ms);
         self.flows.expire(now_ms);
         // Kept once known: the same address may have another name later.
@@ -696,6 +824,11 @@ impl Monitor {
                     }
                 })
             }
+            View::Alerts => self.select_alerts(query).map(|items| Event::AlertRows {
+                total: items.len() as u32,
+                offset: query.offset,
+                rows: view::page(&items, query).to_vec(),
+            }),
             View::Packets | View::History | View::Firewall | View::Network => {
                 Err(not_here(query.view))
             }
@@ -739,6 +872,11 @@ impl Monitor {
             View::Usage => {
                 let items = view::select(&UsageTable, self.usage.rows(self.today), query)?;
                 let csv = view::csv(&UsageTable, &items, separator);
+                (csv, items.len() as u32)
+            }
+            View::Alerts => {
+                let items = self.select_alerts(query)?;
+                let csv = view::csv(&alert_table(query), &items, separator);
                 (csv, items.len() as u32)
             }
             View::Packets | View::History | View::Firewall | View::Network => {
@@ -816,6 +954,10 @@ impl Monitor {
         Ok((table, items))
     }
 
+    fn select_alerts(&self, query: &Query) -> Result<Vec<Alert>, Event> {
+        view::select(&alert_table(query), self.watched()?.rows(), query)
+    }
+
     /// What listens, by port: one for each protocol and program.
     fn ports(&self) -> Vec<Port> {
         let mut all: BTreeMap<_, Vec<&Listener>> = BTreeMap::new();
@@ -885,6 +1027,12 @@ impl Monitor {
             },
             None => known(SignatureStatus::Unknown),
         }
+    }
+}
+
+fn alert_table(query: &Query) -> AlertTable {
+    AlertTable {
+        spanish: query.spanish,
     }
 }
 

@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.25, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.26, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -20,6 +20,7 @@ One window for what usually takes three: a live list of connections and ports, a
 | **History** | Who each application has connected to, when and how much, going back a year |
 | **Firewall** | Who may use the network, until when and with which rules |
 | **Network** | Adapters, DNS servers and proxies, also those hidden in policies and environment variables |
+| **Alerts** | What was not as usual: a program that connects for the first time, a port opened to the network, heavy use or a change of proxy |
 
 The lists can be searched, sorted and exported to CSV, and everything can be done from the keyboard. The [user guide](docs/user-guide.md) explains each tab in detail.
 
@@ -54,7 +55,7 @@ It opens without administrator, and the rest is added only if you want it:
 
 | To have | You need |
 | --- | --- |
-| The usage, speed and RTT of each program, quotas, history and the firewall | *Restart as administrator* |
+| The usage, speed and RTT of each program, quotas, history, alerts and the firewall | *Restart as administrator* |
 | All of that counted with the window closed, from the moment Windows starts | *Settings*, *Keep counting with the window closed*: it installs a [Windows service](docs/user-guide.md#windows-service) |
 | Packets | [Npcap](https://npcap.com/#download), which is not included |
 | The country and owner of each address | *Settings*, which downloads the list when you ask |

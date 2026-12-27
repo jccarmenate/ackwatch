@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.25
+2026-11-10 · updated on 2026-12-27, with version 0.2.26
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -13,7 +13,7 @@
 | 8, firewall only | Built, with rules of your own, hours and quotas; using it every day and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
 | 2 | Built, except the firewall state per port; testing it with a real proxy and PAC is missing | — |
 | 3 | Packets built, with Npcap; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
-| 5 | History and the Windows service built; alerts are missing | [service-design.md](service-design.md) |
+| 5 | Built, except the alerts about DNS, the hosts file and notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
 | 6 | Country and owner built; reputation, its alerts and the map are missing | [destinations-design.md](destinations-design.md) |
 | 4, 7, 9 and 10 | Not started | Written when each one starts |
 
@@ -304,7 +304,7 @@ Here the engine separates from the interface, because history and alerts require
 - The interface stops running elevated: **done in 0.2.12** for looking; changing things still needs administrator, because the service cannot tell one program of the user from another.
 - History: **done in 0.2.11**, without waiting for the service: per-hour aggregates of application × destination × port, metadata only, a file per day for a year, only for administrators; it can be turned off and deleted. A year of 3,000 rows a day is 79 MB and is read in 0.6 s, so SQLite is not needed.
 - **History** view: **done in 0.2.11**, except comparing two stretches. With the service on, also what happens with the window closed.
-- Alert engine: new listening port, an app's first outbound connection, unsigned binary with traffic, spike over the baseline, change of proxy, DNS or hosts file. Windows notifications; mute per rule.
+- Alert engine: **done in 0.2.26** ([design](alerts-design.md)): new listening port, an app's first outbound connection, saying whether it is signed, spike over its average and change of proxy, with a card of its own and each program or kind muted. Pending: DNS, hosts file and notifications of Windows.
 
 **Exit criterion:** a week running without memory leaks or uncontrolled database growth; each type of alert fires in its test case and not in the control case; an unprivileged user cannot read the history.
 

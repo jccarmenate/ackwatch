@@ -1,5 +1,7 @@
 //! The proxies configured on this machine, wherever they are.
 
+use std::io;
+
 use controller_protocol::{ProxyKind, ProxyOrigin, ProxySetting};
 use windows::{
     Win32::{
@@ -9,13 +11,16 @@ use windows::{
             WinHttpGetDefaultProxyConfiguration, WinHttpGetIEProxyConfigForCurrentUser,
         },
         System::Registry::{
-            HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
+            HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS, KEY_READ, RRF_RT_REG_DWORD,
+            RRF_RT_REG_SZ, RegGetValueW, RegOpenKeyExW,
         },
     },
-    core::{HSTRING, PWSTR},
+    core::{HSTRING, Owned, PWSTR, w},
 };
 
-pub fn settings() -> Vec<ProxySetting> {
+/// `account`: whose, when it is not whoever runs this. If they have not signed in it is not known.
+pub fn settings(account: Option<&str>) -> io::Result<Vec<ProxySetting>> {
+    let theirs = account.map(of_account).transpose()?;
     let mut all = Vec::new();
     let mut add = |origin, kind, value: Option<String>| {
         // Turned off, Windows leaves it empty.
@@ -28,18 +33,16 @@ pub fn settings() -> Vec<ProxySetting> {
         }
     };
 
-    let mut user = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default();
-    // SAFETY: it only fills in the structure. With nothing configured it fails and leaves it empty.
-    let _ = unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut user) };
-    // SAFETY: the texts are null or belong to us, and each one is taken once.
-    let [server, exceptions, script] =
-        [user.lpszProxy, user.lpszProxyBypass, user.lpszAutoConfigUrl]
-            .map(|text| unsafe { take(text) });
-    add(ProxyOrigin::User, ProxyKind::Server, server);
-    add(ProxyOrigin::User, ProxyKind::Exceptions, exceptions);
-    add(ProxyOrigin::User, ProxyKind::Script, script);
-    let detect = user.fAutoDetect.as_bool().then(|| "WPAD".to_string());
-    add(ProxyOrigin::User, ProxyKind::Detect, detect);
+    if let Some([server, script]) = theirs {
+        add(ProxyOrigin::User, ProxyKind::Server, server);
+        add(ProxyOrigin::User, ProxyKind::Script, script);
+    } else {
+        let [server, exceptions, script, detect] = own();
+        add(ProxyOrigin::User, ProxyKind::Server, server);
+        add(ProxyOrigin::User, ProxyKind::Exceptions, exceptions);
+        add(ProxyOrigin::User, ProxyKind::Script, script);
+        add(ProxyOrigin::User, ProxyKind::Detect, detect);
+    }
 
     let mut machine = WINHTTP_PROXY_INFO::default();
     // SAFETY: same as above.
@@ -84,7 +87,48 @@ pub fn settings() -> Vec<ProxySetting> {
             );
         }
     }
-    all
+    Ok(all)
+}
+
+/// Server, exceptions, script and whether they are looked for.
+fn own() -> [Option<String>; 4] {
+    let mut user = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default();
+    // SAFETY: it only fills in the structure. With nothing configured it fails and leaves it empty.
+    let _ = unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut user) };
+    // SAFETY: the texts are null or belong to us, and each one is taken once.
+    let [server, exceptions, script] =
+        [user.lpszProxy, user.lpszProxyBypass, user.lpszAutoConfigUrl]
+            .map(|text| unsafe { take(text) });
+    let detect = user.fAutoDetect.as_bool().then(|| "WPAD".to_string());
+    [server, exceptions, script, detect]
+}
+
+/// Server and script of another account, by its SID.
+fn of_account(account: &str) -> io::Result<[Option<String>; 2]> {
+    let mut key = HKEY::default();
+    let path = HSTRING::from(format!(
+        r"{account}\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+    ));
+    // SAFETY: the path lives during the call, and the key is closed when dropped.
+    let key = unsafe {
+        RegOpenKeyExW(HKEY_USERS, &path, None, KEY_READ, &mut key).ok()?;
+        Owned::new(key)
+    };
+    let (mut on, mut size) = (0_u32, size_of::<u32>() as u32);
+    // SAFETY: it writes at most `size` bytes. If it is not there, it stays off.
+    let _ = unsafe {
+        RegGetValueW(
+            *key,
+            None,
+            w!("ProxyEnable"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut on).cast()),
+            Some(&mut size),
+        )
+    };
+    let server = text(*key, "", "ProxyServer").filter(|_| on != 0);
+    Ok([server, text(*key, "", "AutoConfigURL")])
 }
 
 /// SAFETY: `text` is null or a text that WinHTTP handed over, and it is not used again.
@@ -141,6 +185,22 @@ mod tests {
         ] {
             assert_eq!(without_password(value), shown);
         }
+    }
+
+    #[test]
+    fn the_service_finds_those_of_the_account() {
+        let user = |account: Option<&str>| {
+            let mut all = settings(account).unwrap();
+            all.retain(|proxy| {
+                proxy.origin == ProxyOrigin::User
+                    && matches!(proxy.kind, ProxyKind::Server | ProxyKind::Script)
+            });
+            all
+        };
+        let account = crate::security::account().unwrap();
+        assert_eq!(user(Some(&account)), user(None));
+        // Whoever has not signed in is not someone without a proxy.
+        assert!(settings(Some("S-1-5-21-1-2-3-4")).is_err());
     }
 
     #[test]

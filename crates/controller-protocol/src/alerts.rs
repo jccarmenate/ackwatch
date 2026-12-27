@@ -1,0 +1,92 @@
+//! What is told when something is not as usual.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Endpoint, Place, ProxySetting, Signature};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Alert {
+    pub id: u64,
+    pub at_ms: u64,
+    pub seen: bool,
+    /// The program. `None`: it is about none.
+    pub name: Option<String>,
+    pub path: Option<String>,
+    /// `None`: it does not matter here.
+    pub signature: Option<Signature>,
+    pub what: What,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum What {
+    /// To the Internet, for the first time.
+    Connected {
+        /// `None`: where is not kept.
+        remote: Option<Endpoint>,
+        host: Option<String>,
+        place: Option<Place>,
+    },
+    /// On a port that can be reached from the network.
+    Listening { port: u16 },
+    /// Today, against its daily average, in bytes.
+    Spike { used: u64, usual: u64 },
+    /// Those there are now. Empty: none.
+    Proxy { now: Vec<ProxySetting> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertKind {
+    Connected,
+    Listening,
+    Spike,
+    Proxy,
+}
+
+impl What {
+    pub fn kind(&self) -> AlertKind {
+        match self {
+            What::Connected { .. } => AlertKind::Connected,
+            What::Listening { .. } => AlertKind::Listening,
+            What::Spike { .. } => AlertKind::Spike,
+            What::Proxy { .. } => AlertKind::Proxy,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum AlertCommand {
+    /// Its card has been shown. It is still unseen in the list.
+    Told {
+        id: u64,
+    },
+    Seen {
+        id: u64,
+    },
+    AllSeen,
+    Kind {
+        kind: AlertKind,
+        on: bool,
+    },
+    /// Not to tell about this program, or to tell again.
+    Mute {
+        name: String,
+        on: bool,
+    },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AlertStatus {
+    /// It is watching. Otherwise, for want of permissions, the rest is not known.
+    pub watching: bool,
+    /// Until then it only learns what is usual.
+    pub learning_until_ms: Option<u64>,
+    pub unseen: u32,
+    /// What has just happened, for the card.
+    pub notice: Option<Alert>,
+    /// The kinds that are off.
+    pub off: Vec<AlertKind>,
+    pub muted: Vec<String>,
+}

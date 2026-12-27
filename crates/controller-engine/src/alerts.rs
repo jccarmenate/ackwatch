@@ -1,0 +1,276 @@
+//! What is usual on this machine, and what was not.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use controller_protocol::{
+    Alert, AlertCommand, AlertKind, AlertStatus, Column, ProxyKind, ProxyOrigin, ProxySetting,
+    Signature, SignatureStatus, What,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::view::{self, Cell, Table};
+
+const HOUR_MS: u64 = 60 * 60_000;
+/// For this long everything is usual.
+const LEARNING_MS: u64 = 24 * HOUR_MS;
+const KEPT_MS: u64 = 30 * 24 * HOUR_MS;
+/// After this it is no longer worth a card.
+const RECENT_MS: u64 = 10 * 60_000;
+/// Nobody reads more: the oldest goes.
+const MOST: usize = 1_000;
+/// From here on, Windows hands ports out: they are different each time.
+const PASSING: u16 = 49_152;
+
+/// Programs go by file name, like in `Usage`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alerts {
+    /// `None`: it has not started yet.
+    learning_until_ms: Option<u64>,
+    /// Those that have connected.
+    programs: BTreeSet<String>,
+    ports: BTreeMap<String, BTreeSet<u16>>,
+    /// The last day each one used too much.
+    spikes: BTreeMap<String, u32>,
+    /// `None`: not known yet.
+    proxies: Option<Vec<ProxySetting>>,
+    off: BTreeSet<AlertKind>,
+    muted: BTreeSet<String>,
+    /// Oldest first.
+    list: Vec<Alert>,
+    last_id: u64,
+    /// The last one whose card was shown.
+    told: u64,
+}
+
+/// Who it is about.
+pub struct Who {
+    pub name: String,
+    pub path: Option<String>,
+    pub signature: Signature,
+}
+
+impl Alerts {
+    /// `used`: the programs that are already known to use the network.
+    pub fn start(&mut self, used: impl Iterator<Item = String>, now_ms: u64) {
+        if self.learning_until_ms.is_none() {
+            self.learning_until_ms = Some(now_ms + LEARNING_MS);
+            self.programs.extend(used);
+        }
+        // Nobody is checking it any more.
+        for alert in &mut self.list {
+            if let Some(signature) = &mut alert.signature
+                && signature.status == SignatureStatus::Pending
+            {
+                signature.status = SignatureStatus::Unknown;
+            }
+        }
+    }
+
+    /// `true` the first time.
+    pub fn connects(&mut self, name: &str) -> bool {
+        !self.programs.contains(name) && self.programs.insert(name.into())
+    }
+
+    /// `true` the first time.
+    pub fn listens(&mut self, name: &str, port: u16) -> bool {
+        let port = port.min(PASSING);
+        let known = self.ports.get(name).is_some_and(|all| all.contains(&port));
+        !known && self.ports.entry(name.into()).or_default().insert(port)
+    }
+
+    /// `true` the first time that day.
+    pub fn spikes(&mut self, name: &str, today: u32) -> bool {
+        let told = self.spikes.get(name) == Some(&today);
+        !told && self.spikes.insert(name.into(), today) != Some(today)
+    }
+
+    /// The proxies there are now.
+    pub fn proxies(&mut self, all: &[ProxySetting], now_ms: u64) {
+        // What each program has in its environment, and what does not go through one, are not a
+        // change of proxy. Looking for one on the network comes and goes with the network.
+        let windows = |proxy: &&ProxySetting| {
+            matches!(proxy.origin, ProxyOrigin::User | ProxyOrigin::Machine)
+                && matches!(proxy.kind, ProxyKind::Server | ProxyKind::Script)
+        };
+        let now: Vec<_> = all.iter().filter(windows).cloned().collect();
+        let before = self.proxies.replace(now.clone());
+        if before.is_some_and(|before| before != now) {
+            self.raise(None, What::Proxy { now }, now_ms);
+        }
+    }
+
+    /// Puts it in the list, unless it is not to be told.
+    pub fn raise(&mut self, who: Option<Who>, what: What, now_ms: u64) {
+        let muted = who
+            .as_ref()
+            .is_some_and(|who| self.muted.contains(&who.name));
+        if self.learning(now_ms).is_some() || self.off.contains(&what.kind()) || muted {
+            return;
+        }
+        let (name, path, signature) = match who {
+            Some(who) => (Some(who.name), who.path, Some(who.signature)),
+            None => (None, None, None),
+        };
+        self.last_id += 1;
+        self.list.push(Alert {
+            id: self.last_id,
+            at_ms: now_ms,
+            seen: false,
+            name,
+            path,
+            signature,
+            what,
+        });
+        if self.list.len() > MOST {
+            self.list.remove(0);
+        }
+    }
+
+    pub fn expire(&mut self, now_ms: u64) {
+        self.list.retain(|alert| alert.at_ms + KEPT_MS > now_ms);
+    }
+
+    pub fn signed(&mut self, path: &str, signature: &Signature) {
+        for alert in &mut self.list {
+            if alert.path.as_deref() == Some(path)
+                && let Some(known) = &mut alert.signature
+                && known.status == SignatureStatus::Pending
+            {
+                *known = signature.clone();
+            }
+        }
+    }
+
+    /// The history has been deleted, and this says the same.
+    pub fn forget_places(&mut self) {
+        for alert in &mut self.list {
+            if let What::Connected {
+                remote,
+                host,
+                place,
+            } = &mut alert.what
+            {
+                (*remote, *host, *place) = (None, None, None);
+            }
+        }
+    }
+
+    pub fn command(&mut self, command: AlertCommand) {
+        let mut see = |which: &dyn Fn(&Alert) -> bool| {
+            let seen = self.list.iter_mut().filter(|alert| which(alert));
+            seen.for_each(|alert| alert.seen = true);
+        };
+        match command {
+            AlertCommand::Told { id } => self.told = self.told.max(id),
+            AlertCommand::Seen { id } => see(&|alert| alert.id == id),
+            AlertCommand::AllSeen => see(&|_| true),
+            AlertCommand::Kind { kind, on: true } => drop(self.off.remove(&kind)),
+            AlertCommand::Kind { kind, on: false } => drop(self.off.insert(kind)),
+            AlertCommand::Mute { name, on: false } => drop(self.muted.remove(&name)),
+            AlertCommand::Mute { name, on: true } => {
+                see(&|alert| alert.name.as_ref() == Some(&name));
+                self.muted.insert(name);
+            }
+        }
+    }
+
+    fn learning(&self, now_ms: u64) -> Option<u64> {
+        self.learning_until_ms.filter(|until| now_ms < *until)
+    }
+
+    pub fn status(&self, now_ms: u64) -> AlertStatus {
+        let unseen = || self.list.iter().filter(|alert| !alert.seen);
+        let mut cards = unseen().filter(|alert| {
+            alert.id > self.told
+                && now_ms.saturating_sub(alert.at_ms) < RECENT_MS
+                && !self.off.contains(&alert.what.kind())
+        });
+        AlertStatus {
+            watching: true,
+            learning_until_ms: self.learning(now_ms),
+            notice: cards.next().cloned(),
+            unseen: unseen().count() as u32,
+            off: self.off.iter().copied().collect(),
+            muted: self.muted.iter().cloned().collect(),
+        }
+    }
+
+    pub fn rows(&self) -> Vec<Alert> {
+        self.list.clone()
+    }
+}
+
+pub struct AlertTable {
+    /// For the names of the countries.
+    pub spanish: bool,
+}
+
+impl AlertTable {
+    fn details(&self, what: &What) -> Vec<String> {
+        match what {
+            What::Connected {
+                remote,
+                host,
+                place,
+            } => {
+                let port = remote.as_ref().map(|remote| remote.port);
+                let site = host.as_ref().or(remote.as_ref().map(|remote| &remote.ip));
+                let site = site.zip(port).map(|(site, port)| format!("{site}:{port}"));
+                let place = |column| match view::place(place.as_ref(), column, self.spanish) {
+                    Some(Cell::Text(text)) => Some(text),
+                    _ => None,
+                };
+                let all = [site, place(Column::Country), place(Column::Owner)];
+                all.into_iter().flatten().collect()
+            }
+            What::Listening { port } => vec![port.to_string()],
+            What::Spike { used, usual } => vec![used.to_string(), usual.to_string()],
+            What::Proxy { now } => now.iter().map(|proxy| proxy.value.clone()).collect(),
+        }
+    }
+}
+
+impl Table for AlertTable {
+    type Item = Alert;
+    const COLUMNS: &'static [Column] = &[
+        Column::LastSeen,
+        Column::Alert,
+        Column::Name,
+        Column::Info,
+        Column::Signature,
+        Column::Path,
+    ];
+
+    fn cell(&self, alert: &Alert, column: Column) -> Option<Cell> {
+        match column {
+            Column::LastSeen => Some(Cell::Number(alert.at_ms)),
+            Column::Alert => Some(Cell::label(alert.what.kind())),
+            Column::Name => Some(Cell::text(alert.name.as_ref()?)),
+            Column::Info => {
+                let details = self.details(&alert.what);
+                (!details.is_empty()).then(|| Cell::Text(details.join(" · ")))
+            }
+            Column::Signature => Some(Cell::label(alert.signature.as_ref()?.status)),
+            Column::Path => Some(Cell::text(alert.path.as_ref()?)),
+            _ => None,
+        }
+    }
+
+    fn haystack(&self, alert: &Alert) -> String {
+        let mut text = self.details(&alert.what);
+        text.extend(alert.name.clone());
+        text.extend(alert.path.clone());
+        text.extend(
+            alert
+                .signature
+                .as_ref()
+                .and_then(|signature| signature.signer.clone()),
+        );
+        text.join("\n")
+    }
+
+    fn tie(&self, alert: &Alert) -> u64 {
+        alert.id
+    }
+}

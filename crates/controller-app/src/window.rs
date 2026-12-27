@@ -1,8 +1,9 @@
 //! The main window: toolbar, notices, views and status bar.
 
 use controller_protocol::{
-    AdapterRow, BasicReason, CaptureCommand, Command, Decision, ErrorCode, Event, Exposure,
-    FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess, View,
+    AdapterRow, AlertCommand, AlertStatus, BasicReason, CaptureCommand, Command, Decision,
+    ErrorCode, Event, Exposure, FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess,
+    View,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Key, Label, Layout, Margin,
@@ -13,6 +14,7 @@ use eframe::egui::{
 };
 
 use crate::{
+    alerts,
     chart::{self, Chart},
     detail::{Detail, fact, named},
     firewall::{self, Firewall},
@@ -31,7 +33,7 @@ use crate::{
     views::period,
 };
 
-const VIEWS: [View; 8] = [
+const VIEWS: [View; 9] = [
     View::Processes,
     View::Connections,
     View::Ports,
@@ -40,6 +42,7 @@ const VIEWS: [View; 8] = [
     View::History,
     View::Firewall,
     View::Network,
+    View::Alerts,
 ];
 const STATUS_EVERY: f64 = 0.5;
 const PLACES_EVERY: f64 = 1.0;
@@ -58,7 +61,7 @@ pub const ONE_ROW: f32 = 960.0;
 const MACHINE_EVERY: f64 = 2.0;
 /// How long what went well is told for, in seconds.
 const TOLD: f64 = 8.0;
-const KEYS: [Key; 8] = [
+const KEYS: [Key; 9] = [
     Key::Num1,
     Key::Num2,
     Key::Num3,
@@ -67,6 +70,7 @@ const KEYS: [Key; 8] = [
     Key::Num6,
     Key::Num7,
     Key::Num8,
+    Key::Num9,
 ];
 
 /// What there is to say about what was just done.
@@ -104,12 +108,15 @@ pub enum Action {
 
 pub struct Window {
     view: View,
+    /// The one of the last frame.
+    before: View,
     /// One per view; the network's is not used.
-    tables: [Table; 8],
+    tables: [Table; 9],
     firewall: Firewall,
     packets: Packets,
     network: Network,
     history: History,
+    alerts: Poll<(), AlertStatus>,
     port: Poll<u16, Event>,
     filter: String,
     status: Poll<(), Event>,
@@ -142,6 +149,7 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::History => t.history,
         View::Firewall => t.firewall,
         View::Network => t.network,
+        View::Alerts => t.alerts,
     }
 }
 
@@ -149,11 +157,13 @@ impl Window {
     pub fn new() -> Self {
         Self {
             view: View::Processes,
+            before: View::Processes,
             tables: VIEWS.map(|view| Table::new(view, None)),
             firewall: Firewall::new(),
             packets: Packets::new(),
             network: Network::new(),
             history: History::new(),
+            alerts: Poll::new(STATUS_EVERY),
             port: Poll::new(PORT_EVERY),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
@@ -233,6 +243,14 @@ impl Window {
             .refresh((), now, |()| ask(Command::Places).into_iter().next());
         self.told_places(settings.lang.t());
         self.firewall.refresh(now, &mut *ask);
+        // While they are being looked at, those that are new stay marked.
+        if std::mem::replace(&mut self.before, self.view) == View::Alerts
+            && self.view != View::Alerts
+        {
+            ask(Command::Alerts(AlertCommand::AllSeen));
+            self.alerts = Poll::new(STATUS_EVERY);
+        }
+        self.alerts.refresh((), now, |()| alerts::status(&mut *ask));
         if self.view == View::Packets || self.packets.running() {
             self.packets.refresh(now, &mut *ask);
         }
@@ -273,6 +291,8 @@ impl Window {
                 Some(t.empty_history)
             }
             View::Usage if status.reason == Some(BasicReason::NotElevated) => Some(t.empty_usage),
+            View::Alerts if self.service == Service::On && !self.elevated => Some(t.alerts_admin),
+            View::Alerts if status.reason == Some(BasicReason::NotElevated) => Some(t.alerts_basic),
             _ => None,
         };
         // The view itself says it, with the same button.
@@ -361,6 +381,18 @@ impl Window {
                 .show(ui, |ui| {
                     self.packets.content(ui, &mut *ask, id, settings.lang);
                 });
+        }
+        if let Some(known) = self.alerts.value()
+            && self.view == View::Alerts
+            && !blank
+        {
+            let row = Frame::new().fill(colors.paper);
+            let row = row.inner_margin(Margin::symmetric(12, 6));
+            let bar = |ui: &mut Ui| alerts::bar(ui, known, table::now_ms(), settings.lang);
+            if let Some(order) = Panel::top("alerts").frame(row).show(ui, bar).inner {
+                self.message = alerted(&mut *ask, order, t);
+                self.alerts = Poll::new(STATUS_EVERY);
+            }
         }
         if self.view == View::History {
             table.past = Some(self.history.past());
@@ -475,6 +507,17 @@ impl Window {
                 let minutes = firewall::HOUR;
                 let order = FirewallCommand::AllowFor { path, minutes };
                 self.message = decided(&mut *ask, order, t.menu_passed, &name, t);
+            }
+            Some(Chosen::Mute(name)) => {
+                let order = AlertCommand::Mute {
+                    name: name.clone(),
+                    on: true,
+                };
+                self.message = match alerted(&mut *ask, order, t) {
+                    Told::Nothing => Told::Done(t.alert_muted.replace("{name}", &name)),
+                    failed => failed,
+                };
+                self.alerts = Poll::new(STATUS_EVERY);
             }
             Some(Chosen::Ignore { name, on }) => {
                 let done = match on {
@@ -656,8 +699,10 @@ impl Window {
 
     /// Whether the side panel shows. An application may be many processes, or none by now.
     fn sided(&self, settings: &Settings) -> bool {
-        !matches!(self.view, View::Usage | View::History | View::Packets)
-            && (settings.side || self.detail.is_some())
+        !matches!(
+            self.view,
+            View::Usage | View::History | View::Packets | View::Alerts
+        ) && (settings.side || self.detail.is_some())
     }
 
     /// What went wrong last, until it is closed.
@@ -710,7 +755,7 @@ impl Window {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 if !matches!(
                     self.view,
-                    View::Usage | View::History | View::Packets | View::Firewall
+                    View::Usage | View::History | View::Packets | View::Firewall | View::Alerts
                 ) {
                     let shown = self.sided(settings);
                     let panel = ui.selectable_label(shown, t.panel);
@@ -895,8 +940,10 @@ impl Window {
         let mut action = None;
         ui.spacing_mut().item_spacing.x = 0.0;
         let waiting = self.firewall.waiting();
+        let unseen = self.alerts.value().map(|alerts| alerts.unseen);
         let count = |view| match view {
             View::Firewall => waiting,
+            View::Alerts => unseen.filter(|unseen| *unseen > 0),
             View::Packets | View::Usage | View::History | View::Network => None,
             _ => status.counts.map(|counts| counts[view as usize]),
         };
@@ -1061,6 +1108,16 @@ fn decided(ask: Ask, order: FirewallCommand, done: &str, name: &str, t: &Texts) 
     }
 }
 
+/// Gives the order about the alerts. Something to say, only if it failed.
+fn alerted(ask: Ask, order: AlertCommand, t: &Texts) -> Told {
+    match ask(Command::Alerts(order)).pop() {
+        Some(Event::Error { message, .. }) => {
+            Told::Failed(t.alerts_failed.replace("{why}", &message))
+        }
+        _ => Told::Nothing,
+    }
+}
+
 /// The strip that names a panel.
 fn heading(ui: &mut Ui, name: &str) {
     let colors = palette(ui);
@@ -1172,8 +1229,8 @@ fn about_port(event: &Event, t: &'static Texts) -> Vec<String> {
 
 /// Whether it shows figures that are missing without administrator.
 fn measures(view: View) -> bool {
-    use View::{Connections, History, Processes, Usage};
-    matches!(view, Processes | Connections | Usage | History)
+    use View::{Alerts, Connections, History, Processes, Usage};
+    matches!(view, Processes | Connections | Usage | History | Alerts)
 }
 
 /// The latest known about the monitor.
@@ -2167,6 +2224,104 @@ mod tests {
         let export = harness.get_by_label("Exportar a CSV").rect();
         let search = harness.get_by_label("Buscar").rect();
         assert!(search.right() < export.left(), "{search} {export}");
+    }
+
+    fn ordered(harness: &Harness<Stage>) -> Vec<AlertCommand> {
+        let asked = harness.state().fake.asked.iter();
+        let orders = asked.filter_map(|command| match command {
+            Command::Alerts(order) => Some(order.clone()),
+            _ => None,
+        });
+        orders.collect()
+    }
+
+    #[test]
+    fn the_alerts_are_new_until_they_have_been_looked_at() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Alertas 2");
+        harness.get_by_label_contains("example.com, Alemania");
+        harness.get_by_label_contains("Puerto 3000");
+        harness.get_by_label_contains("3 GB hoy, y su media es de 200 MB al día");
+        assert_eq!(harness.query_all_by_label_contains("nuevo").count(), 2);
+        assert_eq!(ordered(&harness), []);
+        click(&mut harness, "Red");
+        assert_eq!(ordered(&harness), [AlertCommand::AllSeen]);
+    }
+
+    #[test]
+    fn each_kind_of_alert_is_turned_off_and_a_program_brought_back() {
+        use controller_protocol::AlertKind;
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Alertas 2");
+        click(&mut harness, "Primera conexión");
+        click(&mut harness, "Cambio de proxy"); // it was off
+        click(&mut harness, "Sin aviso: 1");
+        click(&mut harness, "Volver a avisar de updater.exe");
+        let kind = |kind, on| AlertCommand::Kind { kind, on };
+        let name = "updater.exe".to_string();
+        let expected = [
+            kind(AlertKind::Connected, false),
+            kind(AlertKind::Proxy, true),
+            AlertCommand::Mute { name, on: false },
+        ];
+        assert_eq!(ordered(&harness), expected);
+        harness.state_mut().fake.refusal = Some(Event::Error {
+            code: ErrorCode::Refused,
+            message: "no".into(),
+        });
+        menu(&mut harness, "node.exe", "No avisar de este programa");
+        let name = "node.exe".to_string();
+        let last = ordered(&harness).pop();
+        assert_eq!(last, Some(AlertCommand::Mute { name, on: true }));
+        harness.get_by_label("No se pudo cambiar: no");
+    }
+
+    #[test]
+    fn without_alerts_it_says_why() {
+        let quiet = || Fake {
+            no_history: true,
+            ..Fake::default()
+        };
+        let mut harness = stage(quiet());
+        click(&mut harness, "Alertas 2");
+        harness.get_by_label("Nada fuera de lo normal en los últimos 30 días");
+        let mut fake = basic(BasicReason::NotElevated);
+        fake.no_history = true;
+        fake.answers.push(Event::Alerts(Box::default()));
+        let mut harness = stage(fake);
+        click(&mut harness, "Alertas");
+        harness.get_by_label_contains("Solo se vigila con Net Controller abierto");
+        assert!(harness.query_by_label("Primera conexión").is_none());
+        let mut harness = stage(quiet());
+        (
+            harness.state_mut().window.service,
+            harness.state_mut().window.elevated,
+        ) = (Service::On, false);
+        click(&mut harness, "Alertas 2");
+        harness.get_by_label_contains("hacen falta permisos de administrador");
+    }
+
+    #[test]
+    fn the_first_day_it_says_that_it_is_learning_and_it_fits() {
+        let soon = table::now_ms() + 5 * 3_600_000;
+        let fake = Fake {
+            answers: vec![Event::Alerts(Box::new(AlertStatus {
+                watching: true,
+                learning_until_ms: Some(soon),
+                muted: vec!["updater.exe".into()],
+                ..AlertStatus::default()
+            }))],
+            ..Fake::default()
+        };
+        let mut harness = stage(fake);
+        narrow(&mut harness);
+        harness.state_mut().window.go(View::Alerts);
+        harness.run_steps(5);
+        harness.get_by_label_contains("Quedan 5 h");
+        for name in ["Primera conexión", "Cambio de proxy", "Sin aviso: 1"] {
+            let rect = harness.get_by_label(name).rect();
+            assert!(rect.right() < MIN_SIZE[0], "{name} {rect}");
+        }
     }
 
     #[test]

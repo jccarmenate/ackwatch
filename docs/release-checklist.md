@@ -80,6 +80,17 @@ As administrator:
 - [ ] *7 days*, a click on a bar and the arrows: each time the dates, the bars and the rows are those of that stretch.
 - [ ] *Keep history* off: a new page does not appear. *Delete…*: nothing is left, and Usage has not changed.
 
+## My alerts
+
+As administrator, once the first 24 hours are over:
+
+- [ ] A copy of `curl.exe` with a new name asks for `https://example.com`: a card says that it connected for the first time, who signs it and where. A second time, nothing.
+- [ ] *Do not tell about this program*, and then *Left out*: it is there, and can be brought back.
+- [ ] A program that listens on every address, on a port below 49152: a card. Only on 127.0.0.1: nothing.
+- [ ] Turn on a proxy in the settings of Windows: a card within seconds. Turn it off: another one.
+- [ ] In full screen there is no card, and the tab says how many have not been seen.
+- [ ] Without administrator, `type "$env:ProgramFiles\Net Controller\history\alerts.json"` is denied.
+
 ## Service
 
 As administrator. It is turned on in *Settings*.

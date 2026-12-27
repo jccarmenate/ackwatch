@@ -1,13 +1,17 @@
-//! The notices: a program wants to connect, or has reached its quota.
+//! The notices: a program wants to connect, has reached its quota, or does something unusual.
 
 use std::time::{Duration, Instant};
 
 use controller_protocol::{
-    Command, Decision, FirewallCommand, FirewallStatus, Notice, Period, QuotaNotice,
+    Alert, AlertCommand, Command, Decision, FirewallCommand, FirewallStatus, Notice, Period,
+    QuotaNotice,
 };
-use eframe::egui::{Button, Color32, Frame, Label, Margin, RichText, Ui, Vec2, accesskit, vec2};
+use eframe::egui::{
+    Button, Color32, FontId, Frame, Label, Margin, RichText, Ui, Vec2, accesskit, text::LayoutJob,
+    vec2,
+};
 
-use crate::{firewall::HOUR, look::DARK, texts::Lang, views};
+use crate::{alerts, firewall::HOUR, look::DARK, texts::Lang, views};
 
 /// With a line more when it is known where the address is.
 pub fn size(news: &News) -> Vec2 {
@@ -30,6 +34,7 @@ pub struct Notices {
 pub enum News {
     Connect(Notice),
     Quota(QuotaNotice),
+    Alert(Alert),
 }
 
 impl News {
@@ -40,6 +45,8 @@ impl News {
                 Command::Firewall(FirewallCommand::Later { path: path.clone() })
             }
             News::Quota(QuotaNotice { name, .. }) => Command::QuotaSeen { name: name.clone() },
+            // It is still unseen in the list.
+            News::Alert(alert) => Command::Alerts(AlertCommand::Told { id: alert.id }),
         }
     }
 }
@@ -58,6 +65,7 @@ impl Notices {
         &mut self,
         status: &FirewallStatus,
         quota: Option<&QuotaNotice>,
+        alert: Option<&Alert>,
         busy: impl FnOnce() -> bool,
         now: Instant,
     ) -> Option<Command> {
@@ -65,6 +73,7 @@ impl Notices {
         let asking = asking.filter(|_| status.on && status.available);
         // First, whoever is waiting for an answer.
         let news = asking.or(quota.cloned().map(News::Quota));
+        let news = news.or(alert.cloned().map(News::Alert));
         let Some(news) = news.filter(|_| !busy()) else {
             self.shown = None;
             return None;
@@ -76,8 +85,11 @@ impl Notices {
                     return Some(news.dismiss());
                 }
                 // Nothing else changes while it is being read.
-                if let (News::Connect(old), News::Connect(new)) = (&mut shown.news, news) {
-                    old.more = new.more;
+                match (&mut shown.news, news) {
+                    (News::Connect(old), News::Connect(new)) => old.more = new.more,
+                    // Checking it may take longer than telling about it.
+                    (News::Alert(old), News::Alert(new)) => old.signature = new.signature,
+                    _ => {}
                 }
             }
             _ => {
@@ -110,6 +122,7 @@ pub fn show(ui: &mut Ui, shown: &Shown, lang: Lang, now: Instant) -> Option<Comm
         match &shown.news {
             News::Connect(notice) => connect(ui, notice, shown.failed, ready, lang),
             News::Quota(notice) => quota(ui, notice, ready, lang),
+            News::Alert(alert) => unusual(ui, alert, ready, lang),
         }
     })
     .inner
@@ -139,6 +152,41 @@ fn quota(ui: &mut Ui, notice: &QuotaNotice, ready: bool, lang: Lang) -> Option<C
     let read = ui.add_enabled(ready, Button::new(t.quota_ok));
     let name = notice.name.clone();
     read.clicked().then_some(Command::QuotaSeen { name })
+}
+
+/// `Told` is that it is to be seen in the list.
+fn unusual(ui: &mut Ui, alert: &Alert, ready: bool, lang: Lang) -> Option<Command> {
+    let t = lang.t();
+    let font = FontId::proportional(16.0);
+    let title = alerts::title(alert, t);
+    let mut title = LayoutJob::simple(title, font, Color32::WHITE, ui.available_width());
+    title.wrap.max_rows = 2;
+    ui.add(Label::new(title));
+    let signature = alert.signature.as_ref();
+    let signature = signature.map(|signature| views::signature(signature, lang));
+    for text in signature
+        .into_iter()
+        .chain([alerts::details(&alert.what, lang)])
+    {
+        line(ui, text, 13.0, DARK.ink);
+    }
+    ui.add_space(4.0);
+    let id = alert.id;
+    let mute = alert.name.clone();
+    let mute = mute.map(|name| (t.alert_mute, AlertCommand::Mute { name, on: true }));
+    let mut answer = None;
+    ui.horizontal(|ui| {
+        let own = [
+            (t.quota_ok, AlertCommand::Seen { id }),
+            (t.alert_see, AlertCommand::Told { id }),
+        ];
+        for (text, order) in own.into_iter().chain(mute) {
+            if ui.add_enabled(ready, Button::new(text)).clicked() {
+                answer = Some(Command::Alerts(order));
+            }
+        }
+    });
+    answer
 }
 
 fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) -> Option<Command> {
@@ -248,21 +296,24 @@ mod tests {
     fn one_at_a_time_and_each_with_its_minute() {
         let start = Instant::now();
         let mut notices = Notices::default();
-        assert_eq!(notices.update(&status("a"), None, || false, start), None);
         assert_eq!(
-            notices.update(&status("a"), None, || false, after(start, 59.0)),
+            notices.update(&status("a"), None, None, || false, start),
+            None
+        );
+        assert_eq!(
+            notices.update(&status("a"), None, None, || false, after(start, 59.0)),
             None
         );
         let later = Command::Firewall(FirewallCommand::Later { path: "a".into() });
-        let over = notices.update(&status("a"), None, || false, after(start, 60.0));
+        let over = notices.update(&status("a"), None, None, || false, after(start, 60.0));
         assert_eq!(over, Some(later));
         assert!(notices.shown.is_none());
         assert_eq!(
-            notices.update(&status("b"), None, || false, after(start, 61.0)),
+            notices.update(&status("b"), None, None, || false, after(start, 61.0)),
             None
         );
         assert_eq!(
-            notices.update(&status("b"), None, || false, after(start, 119.0)),
+            notices.update(&status("b"), None, None, || false, after(start, 119.0)),
             None
         );
         let news = &notices.shown.as_ref().unwrap().news;
@@ -273,17 +324,20 @@ mod tests {
     fn it_does_not_interrupt_a_game_nor_speak_when_off() {
         let start = Instant::now();
         let mut notices = Notices::default();
-        assert_eq!(notices.update(&status("a"), None, || true, start), None);
+        assert_eq!(
+            notices.update(&status("a"), None, None, || true, start),
+            None
+        );
         assert!(notices.shown.is_none());
-        notices.update(&status("a"), None, || false, start);
+        notices.update(&status("a"), None, None, || false, start);
         assert!(notices.shown.is_some());
         // Time does not run while a game is on: on return it starts again.
         assert_eq!(
-            notices.update(&status("a"), None, || true, after(start, 70.0)),
+            notices.update(&status("a"), None, None, || true, after(start, 70.0)),
             None
         );
         assert_eq!(
-            notices.update(&status("a"), None, || false, after(start, 71.0)),
+            notices.update(&status("a"), None, None, || false, after(start, 71.0)),
             None
         );
         assert!(notices.shown.is_some());
@@ -301,7 +355,7 @@ mod tests {
                 ..status("a")
             },
         ] {
-            assert_eq!(notices.update(&off, None, || false, start), None);
+            assert_eq!(notices.update(&off, None, None, || false, start), None);
             assert!(notices.shown.is_none());
         }
     }
@@ -453,15 +507,15 @@ mod tests {
         let start = Instant::now();
         let mut notices = Notices::default();
         let quota = reached(|_| {});
-        notices.update(&status("a"), Some(&quota), || false, start);
+        notices.update(&status("a"), Some(&quota), None, || false, start);
         let shown = |notices: &Notices| notices.shown.clone().unwrap().news;
         assert!(matches!(shown(&notices), News::Connect(_)));
         let off = FirewallStatus::default();
-        notices.update(&off, Some(&quota), || false, start);
+        notices.update(&off, Some(&quota), None, || false, start);
         assert_eq!(shown(&notices), News::Quota(quota.clone()));
         // It keeps growing, but it is the same notice.
         let more = reached(|quota| quota.used += 1);
-        let over = notices.update(&off, Some(&more), || false, after(start, 60.0));
+        let over = notices.update(&off, Some(&more), None, || false, after(start, 60.0));
         assert_eq!(over, Some(quota_seen()));
     }
 
@@ -494,5 +548,99 @@ mod tests {
             (notice.blocked, notice.quota.block) = (false, false);
         };
         say(only_tells, "sigue conectado");
+    }
+
+    fn alert(change: impl FnOnce(&mut Alert)) -> Alert {
+        let mut events = canonical().into_iter();
+        let found = events.find_map(|event| match event {
+            Event::Alerts(status) => status.notice,
+            _ => None,
+        });
+        let mut alert = found.unwrap();
+        change(&mut alert);
+        alert
+    }
+
+    #[test]
+    fn an_alert_waits_behind_the_rest_and_ends_by_itself_unseen() {
+        let start = Instant::now();
+        let mut notices = Notices::default();
+        let (off, quota) = (FirewallStatus::default(), reached(|_| {}));
+        let checking = alert(|alert| {
+            alert.signature.as_mut().unwrap().status = SignatureStatus::Pending;
+        });
+        notices.update(&off, Some(&quota), Some(&checking), || false, start);
+        let shown = |notices: &Notices| notices.shown.clone().unwrap().news;
+        assert!(matches!(shown(&notices), News::Quota(_)));
+        notices.update(&off, None, Some(&checking), || true, start);
+        assert!(notices.shown.is_none());
+        notices.update(&off, None, Some(&checking), || false, start);
+        assert_eq!(shown(&notices), News::Alert(checking));
+        // Who signed it is known later, and it is the same notice.
+        let known = alert(|_| {});
+        let over = notices.update(&off, None, Some(&known), || false, after(start, 59.0));
+        assert_eq!((over, shown(&notices)), (None, News::Alert(known.clone())));
+        let over = notices.update(&off, None, Some(&known), || false, after(start, 60.0));
+        let told = AlertCommand::Told { id: known.id };
+        assert_eq!(over, Some(Command::Alerts(told)));
+    }
+
+    #[test]
+    fn an_alert_says_what_happened_and_its_buttons_answer() {
+        let mute = "No avisar de este programa";
+        let name = || "curl.exe".to_string();
+        for (button, answer) in [
+            ("Entendido", AlertCommand::Seen { id: 4 }),
+            ("Ver", AlertCommand::Told { id: 4 }),
+            (
+                mute,
+                AlertCommand::Mute {
+                    name: name(),
+                    on: true,
+                },
+            ),
+        ] {
+            let mut harness = stage(|shown| shown.news = News::Alert(alert(|_| {})), 1.0);
+            harness.get_by_label("curl.exe se ha conectado a Internet por primera vez");
+            harness.get_by_label("Sin firma");
+            harness.get_by_label("example.com, Alemania, Example Hosting");
+            harness.get_by_label(button).click();
+            harness.run_steps(3);
+            assert_eq!(harness.state().answers, [Command::Alerts(answer)]);
+        }
+    }
+
+    #[test]
+    fn an_alert_fits_whatever_it_is_about() {
+        use controller_protocol::What;
+        for what in [
+            What::Listening { port: 65_535 },
+            What::Spike {
+                used: 123_456_789_012,
+                usual: 12_345_678_901,
+            },
+            What::Proxy { now: vec![] },
+        ] {
+            let proxy = matches!(what, What::Proxy { .. });
+            let about = alert(|alert| {
+                alert.what = what;
+                alert.name = (!proxy).then(|| "very long name".repeat(8));
+                alert.signature.take_if(|_| proxy);
+            });
+            let harness = stage(|shown| shown.news = News::Alert(about), 1.0);
+            let size = size(&harness.state().shown.news);
+            let mute = "No avisar de este programa";
+            assert_eq!(harness.query_by_label(mute).is_none(), proxy);
+            for button in ["Entendido", "Ver", mute] {
+                let Some(button) = harness.query_by_label(button) else {
+                    continue;
+                };
+                let rect = button.rect();
+                assert!(
+                    rect.right() < size.x - 8.0 && rect.bottom() < size.y - 8.0,
+                    "{rect}"
+                );
+            }
+        }
     }
 }

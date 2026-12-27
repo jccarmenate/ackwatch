@@ -73,6 +73,8 @@ pub enum Chosen {
         name: String,
         on: bool,
     },
+    /// Not telling about it any more.
+    Mute(String),
     /// Letting it connect for an hour.
     Pass {
         path: String,
@@ -142,6 +144,11 @@ struct Active {
     index: usize,
     id: Option<String>,
     process: Option<ProcessKey>,
+}
+
+pub fn now_ms() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0, |now| now.as_millis() as u64)
 }
 
 fn copied(line: &Line) -> String {
@@ -245,7 +252,8 @@ impl Table {
             // What can be reached from the network, first.
             View::Ports => Some((Column::Exposure, false)),
             View::Usage | View::History => Some((Column::Total, true)),
-            View::Packets | View::Firewall | View::Network => None,
+            // The alerts come with the latest one first.
+            View::Packets | View::Firewall | View::Network | View::Alerts => None,
         };
         let usual = usual.map(|(column, desc)| Sort { column, desc });
         let own = self.sort.filter(|_| !self.arriving());
@@ -426,6 +434,11 @@ impl Table {
                     chosen = Some(ignore(&line));
                 }
             }
+            if let Some(name) = line.name.as_ref().filter(|_| self.view == View::Alerts)
+                && item(ui, t.alert_mute, true).clicked()
+            {
+                chosen = Some(Chosen::Mute(name.clone()));
+            }
             let path = line.path.as_ref().filter(|_| own);
             if let Some(path) = path
                 && item(ui, t.menu_folder, true).clicked()
@@ -495,9 +508,7 @@ impl Table {
         let offset = ((top / ROW) as usize / STEP * STEP).saturating_sub(EXTRA);
         let limit = (self.height / ROW).ceil() as usize + 2 * EXTRA + STEP;
         let query = self.query(filter, offset as u32, limit as u32, lang);
-        let now_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |now| now.as_millis() as u64);
+        let now_ms = now_ms();
         let now = ui.input(|input| input.time);
         let key = (query, self.shape(), lang);
         self.poll.refresh(key, now, |(query, shape, lang)| {
@@ -793,6 +804,8 @@ impl Table {
                 "" if self.view == View::Packets => t.empty_packets.into(),
                 _ if self.story().is_some_and(|story| story.loading) => t.history_loading.into(),
                 "" if self.view == View::History => t.empty_history.into(),
+                "" if self.view == View::Alerts && !self.measured => t.alerts_blind.into(),
+                "" if self.view == View::Alerts => t.empty_alerts.into(),
                 "" if network => t.empty_network.into(),
                 "" => t.empty.to_string(),
                 _ if network => t.no_match_network.replace("{filter}", filter),

@@ -1057,6 +1057,99 @@ texts! {
     ignore_failed:
         "No se pudo cambiar: {why}",
         "It could not be changed: {why}";
+    alerts:
+        "Alertas",
+        "Alerts";
+    alert:
+        "Alerta",
+        "Alert";
+    alert_when:
+        "Hace",
+        "Ago";
+    alert_details:
+        "Detalles",
+        "Details";
+    alert_connected:
+        "Primera conexión",
+        "First connection";
+    alert_connected_help:
+        "Avisa la primera vez que un programa se conecta a Internet. Una vez por programa, aunque se actualice.",
+        "Tells you the first time a program connects to the Internet. Once per program, even if it is updated.";
+    alert_connected_title:
+        "{name} se ha conectado a Internet por primera vez",
+        "{name} has connected to the Internet for the first time";
+    alert_listening:
+        "Puerto abierto",
+        "Open port";
+    alert_listening_help:
+        "Avisa cuando un programa abre un puerto TCP al que se puede llegar desde la red. Una vez por programa y puerto.",
+        "Tells you when a program opens a TCP port that can be reached from the network. Once per program and port.";
+    alert_listening_title:
+        "{name} ha abierto un puerto que se ve desde la red",
+        "{name} has opened a port that can be reached from the network";
+    alert_port:
+        "Puerto {port}",
+        "Port {port}";
+    alert_spike:
+        "Mucho consumo",
+        "Heavy use";
+    alert_spike_help:
+        "Avisa cuando un programa gasta en un día el triple de su media, y al menos 500 MB. Una vez al día.",
+        "Tells you when a program uses in one day three times its average, and at least 500 MB. Once a day.";
+    alert_spike_title:
+        "{name} está gastando mucho más de lo normal",
+        "{name} is using much more than usual";
+    alert_used:
+        "{used} hoy, y su media es de {usual} al día",
+        "{used} today, and its average is {usual} a day";
+    alert_proxy:
+        "Cambio de proxy",
+        "Proxy change";
+    alert_proxy_help:
+        "Avisa cuando cambia el proxy de Windows: por él pasa lo que haces en Internet.",
+        "Tells you when the proxy of Windows changes: what you do on the Internet goes through it.";
+    alert_proxy_title:
+        "Ha cambiado el proxy de Windows",
+        "The proxy of Windows has changed";
+    alert_no_proxy:
+        "Ya no hay ninguno",
+        "There is none any more";
+    alert_see:
+        "Ver",
+        "See";
+    alert_mute:
+        "No avisar de este programa",
+        "Do not tell about this program";
+    alert_muted:
+        "Ya no se avisará de {name}",
+        "{name} will no longer be told about";
+    alerts_which:
+        "Avisar de:",
+        "Tell about:";
+    alerts_muted:
+        "Sin aviso: {count}",
+        "Left out: {count}";
+    alerts_unmute:
+        "Volver a avisar de {name}",
+        "Tell about {name} again";
+    alerts_learning:
+        "Las primeras 24 horas solo aprende qué es lo normal en este equipo, y no avisa. Quedan {time}.",
+        "For the first 24 hours it only learns what is usual on this computer, and tells nothing. {time} left.";
+    alerts_failed:
+        "No se pudo cambiar: {why}",
+        "It could not be changed: {why}";
+    alerts_admin:
+        "Para ver las alertas hacen falta permisos de administrador.",
+        "Seeing the alerts needs administrator permissions.";
+    alerts_basic:
+        "Aquí aparece lo que se sale de lo normal: un programa que se conecta por primera vez, un puerto que se abre a la red, mucho consumo o un cambio de proxy. Solo se vigila con Net Controller abierto como administrador o, si lo activas en Ajustes, siempre.",
+        "What is not as usual appears here: a program that connects for the first time, a port opened to the network, heavy use or a change of proxy. It is only watched with Net Controller open as administrator or, if you turn it on in Settings, always.";
+    alerts_blind:
+        "Ahora mismo no se vigila nada",
+        "Nothing is being watched right now";
+    empty_alerts:
+        "Nada fuera de lo normal en los últimos 30 días",
+        "Nothing unusual in the last 30 days";
     history:
         "Historial",
         "History";

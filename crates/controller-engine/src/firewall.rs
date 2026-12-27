@@ -305,6 +305,13 @@ impl Firewall {
         });
     }
 
+    /// Whether there is a decision about it, or one is waited for.
+    pub fn knows(&self, path: &str) -> bool {
+        let path = key(path);
+        let decided = |app: &App| key(&app.path) == path;
+        self.seen.contains_key(&path) || self.rules.apps.iter().any(decided)
+    }
+
     /// `true` the first time it is seen since opening: its signature must be checked and reported with `verified`.
     pub fn attempt(&mut self, attempt: Attempt, now_ms: u64) -> bool {
         let key = key(&attempt.path);

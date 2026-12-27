@@ -8,6 +8,11 @@ use serde::{Deserialize, Serialize};
 
 /// How many are kept, with today.
 const DAYS: u32 = 30;
+/// What it takes to use much more than usual: this much in a day, so many times the daily average,
+/// and as many other days to know it.
+const SPIKE: u64 = 500 << 20;
+const SPIKE_TIMES: u64 = 3;
+const SPIKE_DAYS: usize = 3;
 
 // shortcut: applications are told apart by name, so that a new version in another folder is still
 // the same one. Two different ones with the same file name add up, until the path is needed too.
@@ -87,6 +92,35 @@ impl Usage {
 
     pub fn path(&self, name: &str) -> Option<String> {
         self.paths.get(name).cloned()
+    }
+
+    /// The file of each application, without its services.
+    pub fn programs(&self) -> impl Iterator<Item = String> {
+        let names = self.days.values().flat_map(BTreeMap::keys);
+        names.map(|name| {
+            let file = name.rsplit_once(" (").map(|(_, file)| file);
+            let file = file.and_then(|file| file.strip_suffix(')'));
+            file.unwrap_or(name).into()
+        })
+    }
+
+    /// Those that have used today much more than usual, with both amounts.
+    pub fn spikes(&self, today: u32) -> Vec<(String, u64, u64)> {
+        let sum = |apps: &BTreeMap<String, (u64, u64)>, name: &String| {
+            apps.get(name).map(|(down, up)| down + up)
+        };
+        let Some(now) = self.days.get(&today) else {
+            return Vec::new();
+        };
+        let much = now.keys().filter_map(|name| {
+            let used = sum(now, name).filter(|used| *used >= SPIKE)?;
+            let before = self.days.range(..today);
+            let before: Vec<_> = before.filter_map(|(_, apps)| sum(apps, name)).collect();
+            let usual = before.iter().sum::<u64>() / before.len().max(1) as u64;
+            let more = before.len() >= SPIKE_DAYS && used >= usual.saturating_mul(SPIKE_TIMES);
+            more.then(|| (name.clone(), used, usual))
+        });
+        much.collect()
     }
 
     pub fn has_quotas(&self) -> bool {

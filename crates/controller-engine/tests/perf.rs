@@ -10,6 +10,7 @@ use std::{
 
 use controller_dissect::{RAW_IP, dissect};
 use controller_engine::{
+    alerts::Alerts,
     journal::{Archive, Day, Journal, KEPT, Route, Shelf, Sum},
     monitor::Monitor,
     packets::Packets,
@@ -166,6 +167,12 @@ impl Archive for Year {
         unreachable!()
     }
     fn remove(&self, _: u32) -> io::Result<()> {
+        unreachable!()
+    }
+    fn load_alerts(&self) -> io::Result<Alerts> {
+        unreachable!()
+    }
+    fn save_alerts(&self, _: &Alerts) -> io::Result<()> {
         unreachable!()
     }
 }

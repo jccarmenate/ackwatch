@@ -1,5 +1,6 @@
 //! The engine: owner of the data. It knows no Windows API.
 
+pub mod alerts;
 mod capture;
 pub mod firewall;
 pub mod flows;
@@ -22,7 +23,9 @@ mod view;
 
 use std::{io::ErrorKind, path::Path, sync::Arc};
 
-use controller_protocol::{Command, ErrorCode, Event, PROTOCOL_VERSION, Query, View};
+use controller_protocol::{
+    AlertCommand, AlertKind, Command, ErrorCode, Event, PROTOCOL_VERSION, Query, View,
+};
 
 use capture::Capture;
 use guard::{CLEAN_EVERY, Guard};
@@ -128,6 +131,15 @@ impl Engine {
                 runner.change(|monitor| monitor.quota_seen(&name));
                 self.quotas(runner)
             }),
+            Command::AlertStatus => self.run(|runner| self.alerts(runner)),
+            Command::Alerts(command) => {
+                self.run(
+                    |runner| match runner.change(|monitor| monitor.alert(command)) {
+                        Ok(()) => self.alerts(runner),
+                        Err(refused) => refused,
+                    },
+                )
+            }
             Command::Query(query) if query.view == View::Firewall => {
                 self.guard(|guard| guard.query(&query))
             }
@@ -163,6 +175,26 @@ impl Engine {
             }
         }
         Event::QuotaStatus { watching, notice }
+    }
+
+    /// The firewall already asks who connects: there is no second card for the same.
+    fn alerts(&self, runner: &Runner) -> Event {
+        loop {
+            let status = runner.ask(|monitor, now| monitor.alert_status(now));
+            let asked = status.notice.as_ref().filter(|alert| {
+                let path = alert.path.as_deref();
+                let guard = self.guard.as_ref().zip(path);
+                alert.what.kind() == AlertKind::Connected
+                    && guard.is_some_and(|(guard, path)| guard.asked(path))
+            });
+            let Some(id) = asked.map(|alert| alert.id) else {
+                return Event::Alerts(Box::new(status));
+            };
+            if let Err(refused) = runner.change(|monitor| monitor.alert(AlertCommand::Told { id }))
+            {
+                return refused;
+            }
+        }
     }
 
     fn account(&self, edit: impl FnOnce(&mut Monitor) -> Result<(), Event>) -> Vec<Event> {

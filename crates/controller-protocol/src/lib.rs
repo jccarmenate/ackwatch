@@ -2,17 +2,19 @@
 //!
 //! What is not known travels as `null`, never as 0. The `_rate` fields are bytes per second.
 
+mod alerts;
 mod network;
 mod packets;
 mod rows;
 
 use serde::{Deserialize, Serialize};
 
+pub use alerts::*;
 pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 17;
+pub const PROTOCOL_VERSION: u32 = 18;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -85,6 +87,9 @@ pub enum Command {
     },
     /// Deletes all of it. The same.
     ClearHistory,
+    AlertStatus,
+    /// It answers like `AlertStatus`.
+    Alerts(AlertCommand),
     /// Whether there are lists with the place of each address.
     Places,
     /// Downloads the newest ones. It answers like `Places`, before it ends.
@@ -202,6 +207,8 @@ pub enum View {
     Firewall,
     /// It has no rows: it is asked for with `Command::Network`.
     Network,
+    /// What was not as usual in the last 30 days.
+    Alerts,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -251,6 +258,8 @@ pub enum Column {
     Info,
     Packets,
     Duration,
+    /// What an alert is about.
+    Alert,
 }
 
 // u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.
@@ -352,6 +361,12 @@ pub enum Event {
         /// There are quotas and traffic is measured: closing the program would stop counting.
         watching: bool,
         notice: Option<QuotaNotice>,
+    },
+    Alerts(Box<AlertStatus>),
+    AlertRows {
+        total: u32,
+        offset: u32,
+        rows: Vec<Alert>,
     },
     Network(Box<NetworkStatus>),
     PortCheck {

@@ -46,7 +46,7 @@ fn may(administrator: bool, command: &Command) -> bool {
             View::Processes | View::Connections | View::Ports | View::Usage | View::Firewall => {
                 true
             }
-            View::History => administrator,
+            View::History | View::Alerts => administrator,
             View::Packets | View::Network => false,
         },
         Command::Firewall(_)
@@ -54,7 +54,9 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::QuotaSeen { .. }
         | Command::Ignore { .. }
         | Command::KeepHistory { .. }
-        | Command::ClearHistory => administrator,
+        | Command::ClearHistory
+        | Command::AlertStatus
+        | Command::Alerts(_) => administrator,
         // They open files or packets from the network, or are different for each user.
         Command::OpenCapture { .. }
         | Command::CaptureStatus
@@ -167,7 +169,7 @@ fn serve() -> io::Result<()> {
         PLACES,
         move |administrator, command| answer(&mut lock(&asked), administrator, command),
     )?;
-    *lock(&engine) = Engine::with_monitor(Box::new(WindowsSource::new()))
+    *lock(&engine) = Engine::with_monitor(Box::new(WindowsSource::of_account(account)))
         .with_firewall(Box::new(WindowsWall::new()));
     report(SERVICE_RUNNING)?;
     while stopped.recv_timeout(Duration::from_secs(1)) == Err(mpsc::RecvTimeoutError::Timeout) {
@@ -409,10 +411,13 @@ mod tests {
             .filter(|order| !refused(true).contains(order))
             .collect();
         let administrator = [
+            "alert_status",
+            "alerts",
             "clear_history",
             "firewall",
             "ignore",
             "keep_history",
+            "query alerts",
             "query history",
             "quota_seen",
             "set_quota",

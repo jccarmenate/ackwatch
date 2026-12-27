@@ -78,6 +78,8 @@ pub fn speaks_spanish() -> bool {
 pub struct WindowsSource {
     /// It neither measures nor keeps anything: the service does.
     only_looks: bool,
+    /// Whose proxies are told. `None`: those of whoever runs it.
+    account: Option<String>,
     etw: Option<EtwSession>,
     /// What was already read about each process, by PID and start: it does not change, and reading it is costly.
     known: HashMap<(u32, u64), ProcessInfo>,
@@ -86,6 +88,14 @@ pub struct WindowsSource {
 impl WindowsSource {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// For the service, which runs as the system: with the proxies of who turned it on.
+    pub fn of_account(account: String) -> Self {
+        Self {
+            account: Some(account),
+            ..Self::default()
+        }
     }
 
     /// For what the service does not do: packets and the network as the user has it.
@@ -145,7 +155,7 @@ impl SystemSource for WindowsSource {
     }
 
     fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
-        Ok(proxies::settings())
+        proxies::settings(self.account.as_deref())
     }
 
     fn counters(&mut self) -> io::Result<Counters> {

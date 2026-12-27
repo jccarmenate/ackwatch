@@ -1,0 +1,38 @@
+# Alerts · design
+
+Approved by the user on 2026-12-27, for 0.2.26. For whoever wants to know when something on the machine stops being as
+always, without watching the window.
+
+## What it does
+
+| It tells when… | Not to be a nuisance |
+| --- | --- |
+| A program **connects to the Internet for the first time**, with who signs it | Once per file name: an update does not count as another |
+| A program **opens a port that can be reached from the network** | Once per program and port, TCP only. From 49152 on, where Windows hands them out, all of them are one |
+| A program **uses much more than usual** | From three times its daily average and 500 MB on, with at least three other days of use. Once a day |
+| The **proxy of Windows changes** | Once per change |
+
+The notice is the card of the firewall and the quotas, with *Got it*, *See* and *Do not tell about this program*. The
+**Alerts** tab keeps the last 30 days, with a mark on those not seen, and turns each kind on or off.
+
+**Not now:** changes of DNS (a VPN may change them every time it connects), addresses with a bad reputation (its lists
+have their own licenses), notifications of Windows.
+
+## Decisions
+
+- **For the first 24 hours it only learns.** Whatever is there by then is usual. The programs already in Usage are too.
+- **What is learned is learned whatever is turned off**, so turning a kind on again does not bring everything at once.
+- **It needs what Usage needs:** administrator or the service. The list says where each program connects, so only
+  administrators can see it, and it is kept in the same protected folder as the history, in `alerts.json`.
+- **Without history, or once it is deleted, an alert does not say where** the program connected.
+- **Behind the firewall, no second question:** if it already asked about a program, that it connected for the first time
+  goes to the list and there is no card. The other kinds still have theirs.
+- **A card is for what has just happened**, up to 10 minutes. What happened with the window closed or in full screen is
+  in the list, with its number on the tab.
+- **The proxy is that of the account that turned the service on.** The service runs as the system, whose own proxy is
+  nobody's. The variables of the environment are left out: they are different for each program. So are the exceptions,
+  the automatic detection and the policies of the browsers.
+- **What is new stays marked while the tab is open**, and is seen on leaving it. *See*, in the card, leaves it marked.
+- **The alerts do not keep Net Controller open:** with the window closed, watching is up to the service, and the card needs
+  Net Controller open as administrator, like the other notices.
+- `svchost.exe` counts as one program for the first connection: which services it carries changes all the time.

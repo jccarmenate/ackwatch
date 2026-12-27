@@ -5,7 +5,7 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 - [Finding your way](#finding-your-way)
 - [With and without administrator](#with-and-without-administrator)
 - [On-screen speed](#on-screen-speed)
-- [Processes](#processes) · [Connections](#connections) · [Ports](#ports) · [Packets](#packets) · [Usage and quotas](#usage-and-quotas) · [History](#history) · [Firewall](#firewall) · [Network](#network)
+- [Processes](#processes) · [Connections](#connections) · [Ports](#ports) · [Packets](#packets) · [Usage and quotas](#usage-and-quotas) · [History](#history) · [Firewall](#firewall) · [Network](#network) · [Alerts](#alerts)
 - [Windows service](#windows-service)
 - [What it keeps and what it sends](#what-it-keeps-and-what-it-sends)
 - [Known limits](#known-limits)
@@ -21,7 +21,7 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 
 | Keys | What they do |
 | --- | --- |
-| Ctrl+1 to Ctrl+8 | Change the view |
+| Ctrl+1 to Ctrl+9 | Change the view |
 | Ctrl+F | Search |
 | Ctrl+C | Copy the row |
 | Enter | Go to the panel of the chosen row |
@@ -39,8 +39,9 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 | Bytes and speed of each program, RTT and retransmissions | No: Windows does not give them | Yes |
 | Domains | Those Windows remembers for the address, in gray | The one each program asked for |
 | Usage, quotas and history | Not counted | Counted |
+| Alerts | Not watched | Watched |
 
-*Restart as administrator* turns them on. With the service on, the window does not need administrator, except for the history, the command lines and changing anything.
+*Restart as administrator* turns them on. With the service on, the window does not need administrator, except for the history, the alerts, the command lines and changing anything.
 
 ## On-screen speed
 
@@ -150,14 +151,32 @@ They are looked at in order, and the first one that fits decides over the decisi
 - Which proxy Windows would use for an address.
 - On request, which programs on this machine answer as a proxy.
 
+## Alerts
+
+What was not as usual, in the last 30 days. Something new also shows a card in the corner, which can be answered with *Got it*, *See* or *Do not tell about this program*.
+
+| It tells when… | And not again |
+| --- | --- |
+| A program connects to the Internet for the first time | Even if it is updated, since it goes by its file name |
+| A program opens a TCP port that can be reached from the network | For that program and that port |
+| A program uses three times its daily average, and at least 500 MB | Until the next day |
+| The proxy of Windows changes | Until it changes again |
+
+- **For the first 24 hours it only learns** what is usual on this computer, and tells nothing.
+- It only watches while Net Controller is open as administrator, or always with the [service](#windows-service). The card needs it open as administrator: what happens meanwhile is in the list, with its number on the tab.
+- What is new is marked until you leave the tab.
+- Above the list, each kind is turned on or off, and *Left out* brings back a program that was not to be told about.
+- With the firewall on, a program it has already asked about goes to the list without another card. In full screen there are no cards either.
+- An alert is not a verdict: most first connections are of programs you have just installed. Who signs it and where it connects are there to tell.
+
 ## Windows service
 
-Off by default. *Settings*, *Keep counting with the window closed*, turns it on and off, as administrator. From then on usage, quotas, history and the firewall's own chores work from the moment Windows starts, before anyone signs in and with no window open. The status bar says *Service on*.
+Off by default. *Settings*, *Keep counting with the window closed*, turns it on and off, as administrator. From then on usage, quotas, history, alerts and the firewall's own chores work from the moment Windows starts, before anyone signs in and with no window open. The status bar says *Service on*.
 
 - It is the same program, copied to `Program Files\Net Controller`, as the service `NetController`. If it fails, Windows starts it again in 5 seconds.
-- **Without administrator**, the account that turned it on sees everything except the history and the command lines of the processes, which may carry passwords, and changes nothing. That also goes for any other program of that account: Windows says which user asks, not which program. Other accounts see what they would without the service.
+- **Without administrator**, the account that turned it on sees everything except the history, the alerts and the command lines of the processes, which may carry passwords, and changes nothing. That also goes for any other program of that account: Windows says which user asks, not which program. Other accounts see what they would without the service.
 - **Packets** and **Network** are still done by the window: the service never opens a capture, nor a file that someone asks it for.
-- **Notices**, of the firewall and of the quotas, need a window open as administrator: a service cannot show them.
+- **Notices**, of the firewall, of the quotas and of the alerts, need a window open as administrator: a service cannot show them.
 - **Updating:** a newer Net Controller says that the service is of another version and offers to update it.
 - **Turning it off** removes the service and leaves what it counted. If the window does not open, `sc.exe stop NetController` and `sc.exe delete NetController` do the same, as administrator.
 
@@ -175,6 +194,7 @@ On the machine, in `Program Files\Net Controller`:
 | --- | --- | --- |
 | What each application has used per day, its quota and whether it is counted, without where it connected | `usage.json` | Every user of the machine |
 | The history | `history` | Only administrators, since it covers every user of the machine |
+| The alerts of the last 30 days, the programs and ports already known, and what is left out | `history\alerts.json` | The same |
 
 If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. What was already saved stays whole.
 

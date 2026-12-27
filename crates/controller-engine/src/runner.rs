@@ -17,6 +17,7 @@ use controller_protocol::{
 };
 
 use crate::{
+    alerts::Alerts,
     journal::{Archive, Found, HistoryTable, KEPT, Shelf, Want},
     monitor::Monitor,
     places::Places,
@@ -158,8 +159,13 @@ impl Runner {
         for day in self.archive.days()? {
             self.archive.remove(day)?;
         }
-        lock(&self.monitor).journal().clear();
-        Ok(())
+        let alerts = {
+            let mut monitor = lock(&self.monitor);
+            monitor.journal().clear();
+            monitor.forget_places();
+            monitor.alerts().cloned()
+        };
+        alerts.map_or(Ok(()), |alerts| self.archive.save_alerts(&alerts))
     }
 
     /// What there is so far, and whether it is still being read.
@@ -345,6 +351,7 @@ fn run(
     lock(monitor).set_coverage(coverage);
     let signatures = spawn_verifier(source.verifier(), monitor);
     let mut saved = None;
+    let mut usual = None;
     let archive = source.archive();
 
     // No lock while asking. If something fails, what was known stands, except the speed.
@@ -364,6 +371,9 @@ fn run(
         };
         if beat % SAVE_EVERY == 0 {
             keep_usage(&*source, monitor, &mut saved);
+            if coverage.level == Level::Full {
+                keep_alerts(&*archive, monitor, writing, &mut usual, clock.now_ms());
+            }
         }
         if beat % HISTORY_EVERY == 0 {
             keep_history(&*archive, monitor, writing, source.day());
@@ -380,7 +390,7 @@ fn run(
         if beat % SLOW_EVERY == 0
             && let Ok(proxies) = source.proxies()
         {
-            lock(monitor).set_proxies(proxies);
+            lock(monitor).set_proxies(proxies, clock.now_ms());
         }
         if beat % COUNTERS_EVERY == 0 {
             let counters = source.counters().unwrap_or_default();
@@ -442,7 +452,38 @@ fn run(
     lock(monitor).count_usage(today);
     lock(monitor).note_history(source.hour(), clock.now_ms(), true);
     keep_usage(&*source, monitor, &mut saved);
+    if usual.is_some() {
+        keep_alerts(&*archive, monitor, writing, &mut usual, clock.now_ms());
+    }
     keep_history(&*archive, monitor, writing, today);
+}
+
+/// Saves them if they have changed. `saved` is what the disk has: until it can be read there are none.
+fn keep_alerts(
+    archive: &dyn Archive,
+    monitor: &Mutex<Monitor>,
+    writing: &Mutex<()>,
+    saved: &mut Option<Alerts>,
+    now_ms: u64,
+) {
+    let _writing = lock(writing);
+    if saved.is_none() {
+        let found = match archive.load_alerts() {
+            Ok(found) => found,
+            // It has been set aside, and it learns again.
+            Err(error) if error.kind() == ErrorKind::InvalidData => Alerts::default(),
+            Err(_) => return, // it is tried again in a minute
+        };
+        lock(monitor).start_alerts(found.clone(), now_ms);
+        *saved = Some(found);
+    }
+    let alerts = lock(monitor).alerts().cloned();
+    if *saved != alerts
+        && let Some(alerts) = alerts
+        && archive.save_alerts(&alerts).is_ok()
+    {
+        *saved = Some(alerts);
+    }
 }
 
 /// Saves what is new and removes what is too old.

@@ -4,13 +4,14 @@ use std::net::{IpAddr, SocketAddr};
 
 use controller_engine::places::far;
 use controller_protocol::{
-    AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure, FirewallRow,
-    HistoryRow, Hours, PacketRow, Period, Place, PortRow, ProcessKey, ProcessRow, Quota, RowState,
-    Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow, View,
-    goes_by_services,
+    Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, Event, Exposure,
+    FirewallRow, HistoryRow, Hours, PacketRow, Period, Place, PortRow, ProcessKey, ProcessRow,
+    Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow, UsageRow,
+    View, What, goes_by_services,
 };
 
 use crate::{
+    alerts,
     format::{UNKNOWN, age, bytes, duration, number, rate},
     history::{self, Story},
     rules::blank,
@@ -227,6 +228,15 @@ static FIREWALL: [ColumnDef; 8] = [
     column(Column::Path, |t| t.path, 400.0, false),
 ];
 
+static ALERTS: [ColumnDef; 6] = [
+    column(Column::LastSeen, |t| t.alert_when, 110.0, false),
+    column(Column::Alert, |t| t.alert, 150.0, false),
+    column(Column::Name, |t| t.program, 180.0, false),
+    column(Column::Info, |t| t.alert_details, 280.0, false),
+    column(Column::Signature, |t| t.signature, 200.0, false),
+    column(Column::Path, |t| t.path, 300.0, false),
+];
+
 /// What decides which columns are shown.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shape {
@@ -255,6 +265,7 @@ impl Shape {
             View::History => &HISTORY,
             View::Firewall => &FIREWALL,
             View::Network => &[],
+            View::Alerts => &ALERTS,
         }
     }
 
@@ -295,6 +306,7 @@ impl Shape {
             View::History if self.by != By::Application => Column::Host,
             View::Ports if self.nested => Column::Address,
             View::Firewall => Column::Path,
+            View::Alerts => Column::Info,
             View::Packets => match self.sums {
                 None => Column::Info,
                 Some(Traffic::Applications) => Column::Name,
@@ -365,6 +377,11 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             offset,
             rows,
         } => (total, offset, lines(rows, |row| app(row, lang, now_ms))),
+        Event::AlertRows {
+            total,
+            offset,
+            rows,
+        } => (total, offset, lines(rows, |row| alert(row, lang, now_ms))),
         _ => return None,
     };
     for line in &mut lines {
@@ -868,6 +885,44 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
     }
 }
 
+fn alert(row: Alert, lang: Lang, now_ms: u64) -> Line {
+    let (kind, help) = alerts::kind(row.what.kind(), lang.t());
+    let remote = match &row.what {
+        What::Connected { remote, .. } => remote.as_ref(),
+        _ => None,
+    };
+    let site = site(remote.and_then(|end| end.ip.parse().ok()));
+    let who = row.name.as_deref();
+    let signature = row.signature.as_ref();
+    Line {
+        id: row.id.to_string(),
+        cells: vec![
+            age(row.at_ms, now_ms).into(),
+            Cell {
+                help: Some(help),
+                ..kind.into()
+            },
+            who.map_or(Cell::default(), |who| program(Some(who), &[], &row.path)),
+            alerts::details(&row.what, lang).into(),
+            signature.map_or(Cell::default(), |own| self::signature(own, lang).into()),
+            row.path.clone().unwrap_or_default().into(),
+        ],
+        process: None,
+        name: row.name,
+        path: row.path,
+        quota: None,
+        ignored: false,
+        hours: None,
+        rule: None,
+        talk: None,
+        site,
+        state: match row.seen {
+            true => RowState::Normal,
+            false => RowState::New,
+        },
+    }
+}
+
 pub fn endpoint(end: &Endpoint) -> String {
     if end.ip.contains(':') {
         format!("[{}]:{}", end.ip, end.port)
@@ -943,6 +998,7 @@ mod tests {
             View::Usage,
             View::History,
             View::Firewall,
+            View::Alerts,
         ] {
             for (nested, measured, placed, sums) in [
                 (false, true, true, None),

@@ -1,6 +1,6 @@
 # Alerts · design
 
-Approved by the user on 2026-12-27, for 0.2.26. For whoever wants to know when something on the machine stops being as
+Approved by the user on 2026-12-27, for 0.2.26, and the last two kinds, for 0.2.34. For whoever wants to know when something on the machine stops being as
 always, without watching the window.
 
 ## What it does
@@ -11,11 +11,13 @@ always, without watching the window.
 | A program **opens a port that can be reached from the network** | Once per program and port, TCP only. From 49152 on, where Windows hands them out, all of them are one |
 | A program **uses much more than usual** | From three times its daily average and 500 MB on, with at least three other days of use. Once a day |
 | The **proxy of Windows changes** | Once per change |
+| Somebody **sets other DNS servers by hand** on an adapter | Once per server and adapter. Those of the network (DHCP) and those of a VPN do not count |
+| A name **appears in the `hosts` file**, or starts leading to another address of the Internet | One alert for all of them, with the first three and how many. A change to another address of the local network, as Docker makes, and removing lines do not count |
 
 The notice is the card of the firewall and the quotas, with *Got it*, *See* and *Do not tell about this program*. The
 **Alerts** tab keeps the last 30 days, with a mark on those not seen, and turns each kind on or off.
 
-**Not now:** changes of DNS (a VPN may change them every time it connects), addresses with a bad reputation (its lists
+**Not now:** which program changed the DNS or the `hosts` file, that Windows Firewall is turned off, addresses with a bad reputation (its lists
 have their own licenses), notifications of Windows.
 
 ## Decisions
@@ -37,4 +39,8 @@ have their own licenses), notifications of Windows.
   Net Controller open as administrator, like the other notices.
 - **A known name in another folder is told** (since 0.2.28): whatever wants to go unnoticed takes the name of another
   program. For those known from before, the first folder seen is taken as good.
+- **A port that Windows Firewall blocks is not told, nor learned** (since 0.2.34): it is told if it opens later. When
+  there is no telling, it is told.
+- **For whoever comes from an earlier version**, the DNS servers and the names in `hosts` that there are the first time
+  are usual, as with the proxy.
 - `svchost.exe` counts as one program for the first connection: which services it carries changes all the time.

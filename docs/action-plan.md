@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.33
+2026-11-10 · updated on 2026-12-27, with version 0.2.34
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -11,9 +11,9 @@
 | 0 | Finished ([results](spikes/SUMMARY.md)) | [phase-0-plan.md](plans/phase-0-plan.md) |
 | 1 | Built; a week of real use is missing | [phase-1-plan.md](plans/phase-1-plan.md), [rust-ui-plan.md](plans/rust-ui-plan.md) |
 | 8, firewall only | Built, with rules of your own, hours and quotas; using it every day and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
-| 2 | Built, except the firewall state per port; testing it with a real proxy and PAC is missing | — |
+| 2 | Built; testing it with a real proxy and PAC is missing | — |
 | 3 | Packets built, with Npcap; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
-| 5 | Built, except the alerts about DNS, the hosts file and notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
+| 5 | Built, except the notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
 | 6 | Country and owner built; reputation, its alerts and the map are missing | [destinations-design.md](destinations-design.md) |
 | 7 | Built, except comparing DNS servers, and the ports and certificates of other machines | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
 | 4, 9 and 10 | Not started | Written when each one starts |
@@ -180,7 +180,7 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | System and effective proxy | Internet Settings registry, `WinHttpGetIEProxyConfigForCurrentUser`, `WinHttpGetDefaultProxyConfiguration`, `NetworkInformation.GetProxyConfigurationAsync` for an address |
 | Adapters, routes, VPN/tunnels | `GetAdaptersAddresses`, `GetIpForwardTable2` |
 | Our firewall | Windows Filtering Platform (`Fwpm*`) |
-| Windows Firewall rules, for the state of each port (pending) | COM `INetFwPolicy2` |
+| Windows Firewall, for the state of each port | Its rules, in the registry: COM leaves out what some are for. COM `INetFwPolicy2`, for whether it is on |
 | HTTP.sys reservations | `HttpQueryServiceConfiguration` |
 | Ping and traceroute | `IcmpSendEcho`; `Icmp6SendEcho2` pending |
 | Wi-Fi | Native WLAN API |
@@ -306,7 +306,7 @@ Here the engine separates from the interface, because history and alerts require
 - The interface stops running elevated: **done in 0.2.12** for looking; changing things still needs administrator, because the service cannot tell one program of the user from another.
 - History: **done in 0.2.11**, without waiting for the service: per-hour aggregates of application × destination × port, metadata only, a file per day for a year, only for administrators; it can be turned off and deleted. A year of 3,000 rows a day is 79 MB and is read in 0.6 s, so SQLite is not needed.
 - **History** view: **done in 0.2.11**, except comparing two stretches. With the service on, also what happens with the window closed.
-- Alert engine: **done in 0.2.26** ([design](alerts-design.md)): new listening port, an app's first outbound connection, saying whether it is signed, spike over its average and change of proxy, with a card of its own and each program or kind muted. Pending: DNS, hosts file and notifications of Windows.
+- Alert engine: **done in 0.2.26** ([design](alerts-design.md)): new listening port, an app's first outbound connection, saying whether it is signed, spike over its average and change of proxy, with a card of its own and each program or kind muted. DNS and hosts file: **done in 0.2.34**. Pending: notifications of Windows.
 
 **Exit criterion:** a week running without memory leaks or uncontrolled database growth; each type of alert fires in its test case and not in the control case; an unprivileged user cannot read the history.
 

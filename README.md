@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.33, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.34, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -14,13 +14,13 @@ One window for what usually takes three: a live list of connections and ports, a
 | --- | --- |
 | **Processes** | Who is using the network right now, how much, who signed it and which services it hosts |
 | **Connections** | Where each program connects: domain, country, owner, RTT, retransmissions and how long it has been open |
-| **Ports** | What is listening, whether the network can see it, and why a port cannot be used |
+| **Ports** | What is listening, whether the network can reach it or Windows Firewall blocks it, and why a port cannot be used |
 | **Packets** | What goes in and out, with the program of each packet. Follows conversations, and opens and saves files that Wireshark understands |
 | **Usage** | How much each application has used today and in 30 days, with quotas that warn or block |
 | **History** | Who each application has connected to, when and how much, going back a year |
 | **Firewall** | Who may use the network, until when and with which rules |
 | **Network** | Where the connection fails and what to do, who is on the way to an address and how much is lost, the Wi-Fi, and the proxies, also those hidden in policies and environment variables |
-| **Alerts** | What was not as usual: a program that connects for the first time, a port opened to the network, heavy use or a change of proxy |
+| **Alerts** | What was not as usual: a program that connects for the first time, a port opened to the network, heavy use, or a change of proxy, of DNS or of the `hosts` file |
 
 The lists can be searched, sorted and exported to CSV, and everything can be done from the keyboard. The [user guide](docs/user-guide.md) explains each tab in detail.
 

@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.34 — unreleased
+
+- **Ports says whether Windows Firewall blocks each one**: visible from the network, from some addresses only, blocked, or that there is no telling. Pointing at it says why. It only looks at Windows Firewall, and changes nothing in it.
+- **The alert about a port** no longer comes for one that Windows Firewall blocks. If it is opened later, it comes then.
+- **New alert: DNS.** When somebody sets by hand, on an adapter, servers it had never had. Those that each network or a VPN gives do not count.
+- **New alert: the `hosts` file.** When a name appears in it, or one starts leading to another address of the Internet: it is a way of taking you to a fake site.
+- What there is the first time is taken as good, nothing is sent, and the two new alerts can be turned off in their tab.
+
 ## 0.2.33 — 2026-12-27
 
 - **Where does it fail?**, in Network. It goes through the way to the Internet (adapter, address, router, Internet, names, sign-in page and proxy), stops at the first thing that does not work and says what to do. If it is a firewall or a VPN of this computer that does not let it out, it says so instead of blaming the network.

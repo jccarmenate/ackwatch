@@ -89,6 +89,9 @@ As administrator, once the first 24 hours are over:
 - [ ] A program that listens on every address, on a port below 49152: a card. Only on 127.0.0.1: nothing.
 - [ ] Turn on a proxy in the settings of Windows: a card within seconds. Turn it off: another one.
 - [ ] In full screen there is no card, and the tab says how many have not been seen.
+- [ ] With Windows Firewall on, a new program that listens on the network without a rule is *Blocked by Windows* in Ports, and another computer cannot connect to it. Allowed, within half a minute it is *Visible from the network*, the other computer connects, and the alert comes.
+- [ ] Other DNS servers set by hand on the Wi-Fi: one alert. Back to automatic and set again: none. Connecting the VPN: none.
+- [ ] A line `203.0.113.9 test.example` in `hosts`: one alert. Removed: none.
 - [ ] Without administrator, `type "$env:ProgramFiles\Net Controller\history\alerts.json"` is denied.
 
 ## Service

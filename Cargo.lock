@@ -524,7 +524,7 @@ dependencies = [
 
 [[package]]
 name = "controller-cli"
-version = "0.2.33"
+version = "0.2.34"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -534,11 +534,11 @@ dependencies = [
 
 [[package]]
 name = "controller-dissect"
-version = "0.2.33"
+version = "0.2.34"
 
 [[package]]
 name = "controller-engine"
-version = "0.2.33"
+version = "0.2.34"
 dependencies = [
  "controller-dissect",
  "controller-protocol",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "controller-protocol"
-version = "0.2.33"
+version = "0.2.34"
 dependencies = [
  "serde",
  "serde_json",
@@ -558,7 +558,7 @@ dependencies = [
 
 [[package]]
 name = "controller-win"
-version = "0.2.33"
+version = "0.2.34"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -1642,7 +1642,7 @@ dependencies = [
 
 [[package]]
 name = "net-controller"
-version = "0.2.33"
+version = "0.2.34"
 dependencies = [
  "controller-engine",
  "controller-protocol",

@@ -82,7 +82,17 @@ If another firewall is on, such as simplewall, it has to let Net Controller out 
 
 ## Ports
 
-The ports that are listening, marked as visible from the network or only from this machine.
+The ports that are listening, and who can reach each one. Pointing at it says why:
+
+| Reach | What it means |
+| --- | --- |
+| **Visible from the network** | A rule of Windows Firewall lets it through, or that firewall is off |
+| **From some addresses only** | The rule lets some through only: almost always, those of your local network |
+| **Visible, perhaps blocked** | It listens on the network, and the rules do not say clearly whether it is blocked. Without administrator there are more of these, since Windows does not say which program some of them are |
+| **Blocked by Windows** | No rule lets it through, or one forbids it |
+| **This computer only** | It does not listen on the network |
+
+It is what Windows Firewall says, read every 30 seconds and never changed. simplewall, the antivirus and other firewalls, Net Controller's included, are not looked at. With two networks at once, the most open one counts.
 
 **"Why can't I use this port?"** Search for its number: it says whether it is free, who has it or whether Windows reserves it.
 
@@ -190,12 +200,15 @@ What was not as usual, in the last 30 days. Something new also shows a card in t
 | It tells when… | And not again |
 | --- | --- |
 | A program connects to the Internet for the first time | Even if it is updated. Another one with the same name in another folder is told |
-| A program opens a TCP port that can be reached from the network | For that program and that port |
+| A program opens a TCP port that can be reached from the network. One that Windows Firewall blocks is told if it stops being blocked | For that program and that port |
 | A program uses three times its daily average, and at least 500 MB | Until the next day |
 | The proxy of Windows changes | Until it changes again |
+| Somebody sets other DNS servers by hand on an adapter. Those that each network or a VPN gives do not count | For those servers on that adapter |
+| A name appears in the `hosts` file of Windows, or one starts leading to another address of the Internet | For that name and that address |
 
 - **For the first 24 hours it only learns** what is usual on this computer, and tells nothing.
 - It only watches while Net Controller is open as administrator, or always with the [service](#windows-service). The card needs it open as administrator: what happens meanwhile is in the list, with its number on the tab.
+- DNS servers and the `hosts` file decide where each site is, so they are a way of taking you to a fake one. Which program changed them is not known, and neither is a change made inside the router. What there is the first time, and during those 24 hours, is taken as good. In a `hosts` file with more than 5,000 names, only those that lead to the Internet are told.
 - What is new is marked until you leave the tab.
 - Above the list, each kind is turned on or off, and *Left out* brings back a program that was not to be told about.
 - With the firewall on, a program it has already asked about goes to the list without another card. In full screen there are no cards either.
@@ -229,7 +242,7 @@ On the machine, in `Program Files\Net Controller`:
 | What each application has used per day, its quota and whether it is counted, without where it connected | `usage.json` | Every user of the machine |
 | What the firewall allows and blocks, your own rules, the programs waiting for an answer with where each one last tried to go, and the addresses of the sites that your rules name | `decisiones.json` and its copy, `decisiones.copia` | Every user of the machine |
 | The history | `history` | Only administrators, since it covers every user of the machine |
-| The alerts of the last 30 days, the programs and ports already known, and what is left out | `history\alerts.json` | The same |
+| The alerts of the last 30 days, the programs, ports, DNS servers and names of the `hosts` file already known, and what is left out | `history\alerts.json` | The same |
 
 If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. What was already saved stays whole.
 
@@ -240,7 +253,7 @@ If Net Controller cannot open or breaks, a message says why, and the last error 
 ## Known limits
 
 - **With a VPN on**, what goes through it is counted in each program and not again in the VPN's, whose connection is marked *Carries the VPN*. The connection is recognized because the VPN gives its server a route of its own in Windows; one that does not, such as WireGuard's own program, may still show it twice: use *Do not count*. When the VPN has just connected it may take 5 seconds to notice. The total comes from the physical adapters, with headers and encryption, so it is somewhat more than the sum of the programs. In Packets, the VPN's adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
-- **Ports** does not say whether the Windows firewall blocks each one.
+- **Ports** leaves out some rules of Windows Firewall: those for wireless screens, sharing with who is near and Teredo, and those that block only one account. If an organization manages the firewall, it does not say whether a port is blocked.
 - **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood: that is what Wireshark is for.
 - **As administrator, it does not save in a redirected folder** (a junction made without administrator) nor open captures from one, since any program could use it to have protected files changed. Choose the real folder. The rules that name a program that way do work.
 - **The program is not signed and has no installer yet.** Windows may warn when opening it.

@@ -175,7 +175,7 @@ static CONNECTIONS: [ColumnDef; 12] = [
 static PORTS: [ColumnDef; 6] = [
     column(Column::Port, |t| t.port, 80.0, false),
     column(Column::Proto, |t| t.proto, 80.0, false),
-    column(Column::Exposure, |t| t.exposure, 180.0, false),
+    column(Column::Exposure, |t| t.exposure, 220.0, false),
     column(Column::Name, |t| t.program, 300.0, false),
     column(Column::Address, |t| t.address, 280.0, false),
     column(Column::Pid, |t| t.pid, 80.0, true),

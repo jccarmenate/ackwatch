@@ -59,6 +59,7 @@
     { "cmd": "clear_history" },
     { "cmd": "places" },
     { "cmd": "update_places" },
+    { "cmd": "keep_listed", "on": true },
     { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": { "days": 7, "back": 0, "by": "destination" }, "traffic": null, "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "capture_status" },
     { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}", "filter": "port 443" },
@@ -121,7 +122,7 @@
           "id": 7, "process": { "pid": 4242, "started_ms": 1766360000000 }, "process_name": "chrome.exe",
           "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [], "proto": "tcp",
           "local": { "ip": "10.8.0.2", "port": 50000 }, "remote": { "ip": "93.184.216.34", "port": 443 },
-          "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc." },
+          "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc.", "listed": null },
           "host": { "name": "example.com", "guess": false },
           "tcp_state": "established", "state": "normal", "scope": "tunnel", "since_ms": 1766360005000,
           "down_bytes": 1048576, "up_bytes": 2048, "rtt_us": 23000, "retransmits": 1
@@ -160,8 +161,8 @@
       },
       "command_line": "chrome.exe --type=renderer", "loopback_bytes": 512, "down": [0, 10], "up": [0, 0]
     },
-    { "evt": "places", "month": [2026, 12], "downloading": false, "problem": null },
-    { "evt": "places", "month": null, "downloading": true, "problem": "no network" },
+    { "evt": "places", "month": [2026, 12], "downloading": false, "problem": null, "listed": { "since_ms": 1766360000000, "downloading": false, "problem": null } },
+    { "evt": "places", "month": null, "downloading": true, "problem": "no network", "listed": { "since_ms": null, "downloading": true, "problem": "no network" } },
     { "evt": "connection_closed" },
     { "evt": "exported", "rows": 600 },
     { "evt": "csv", "text": "name;pid\r\nJosé.exe;10\r\n", "rows": 1 },
@@ -184,15 +185,15 @@
       "offset": 0,
       "rows": [
         {
-          "name": "chrome.exe", "path": "C:\\Program Files\\Google\\chrome.exe", "host": "example.com", "port": 443, "inbound": false, "proto": "tcp",
+          "name": "chrome.exe", "path": "C:\\Program Files\\Google\\chrome.exe", "host": "example.com", "land": null, "port": 443, "inbound": false, "proto": "tcp",
           "connections": 12, "down_bytes": 52428800, "up_bytes": 1048576, "last_day": 155585, "last_hour": 15
         },
         {
-          "name": null, "path": null, "host": "192.168.1.20", "port": 3389, "inbound": true, "proto": "tcp",
+          "name": null, "path": null, "host": "192.168.1.20", "land": null, "port": 3389, "inbound": true, "proto": "tcp",
           "connections": 1, "down_bytes": 2048, "up_bytes": 4096, "last_day": 155584, "last_hour": 9
         },
         {
-          "name": "chrome.exe", "path": null, "host": null, "port": null, "inbound": false, "proto": null,
+          "name": "chrome.exe", "path": null, "host": null, "land": null, "port": null, "inbound": false, "proto": null,
           "connections": 40, "down_bytes": 1024, "up_bytes": 0, "last_day": 155579, "last_hour": 0
         }
       ],
@@ -200,6 +201,25 @@
       "first_day": 155579,
       "loading": false,
       "keeping": true
+    },
+    {
+      "evt": "history_rows", "total": 3, "offset": 0,
+      "rows": [
+        {
+          "name": null, "path": null, "host": null, "land": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" } }, "port": null, "inbound": false, "proto": null,
+          "connections": 12, "down_bytes": 3000, "up_bytes": 1000, "last_day": 155585, "last_hour": 15
+        },
+        {
+          "name": null, "path": null, "host": null, "land": "local", "port": null, "inbound": false, "proto": null,
+          "connections": 1, "down_bytes": 995, "up_bytes": 0, "last_day": 155584, "last_hour": 9
+        },
+        {
+          "name": null, "path": null, "host": null, "land": "unknown", "port": null, "inbound": false, "proto": null,
+          "connections": 1, "down_bytes": 5, "up_bytes": 0, "last_day": 155579, "last_hour": 0
+        }
+      ],
+      "bars": [[5, 0], [0, 0], [0, 0], [0, 0], [0, 0], [995, 0], [3000, 1000]],
+      "first_day": 155579, "loading": false, "keeping": true
     },
     { "evt": "quota_status", "watching": false, "notice": null },
     {
@@ -247,7 +267,7 @@
         "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe",
         "signature": { "status": "valid", "signer": "Discord Inc." },
         "remote": { "ip": "162.159.135.232", "port": 443 },
-        "place": { "country": null, "owner": "Cloudflare, Inc." }, "proto": "tcp", "inbound": false, "more": 1
+        "place": { "country": null, "owner": "Cloudflare, Inc.", "listed": null }, "proto": "tcp", "inbound": false, "more": 1
       },
       "problem": null
     },
@@ -296,7 +316,7 @@
         "hops": [
           { "address": "192.168.1.1", "name": "router.home", "place": null, "sent": 10, "lost": 0, "last_us": 2100, "mean_us": 2500, "worst_us": 9000 },
           { "address": null, "name": null, "place": null, "sent": 10, "lost": 10, "last_us": null, "mean_us": null, "worst_us": null },
-          { "address": "93.184.216.34", "name": null, "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc." }, "sent": 10, "lost": 1, "last_us": 23000, "mean_us": 25000, "worst_us": 90000 }
+          { "address": "93.184.216.34", "name": null, "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc.", "listed": null }, "sent": 10, "lost": 1, "last_us": 23000, "mean_us": 25000, "worst_us": 90000 }
         ]
       },
       "nearby": { "found": [2412, 2437, 2437, 5180] }
@@ -358,7 +378,7 @@
           "conversation": 3, "pid": 4242, "process_name": "chrome.exe",
           "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [],
           "local": "192.168.1.10:50000", "remote": "1.2.3.4:80",
-          "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc." }, "protocol": "HTTP", "packets": 12, "losses": 3,
+          "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc.", "listed": null }, "protocol": "HTTP", "packets": 12, "losses": 3,
           "down_bytes": 1650, "up_bytes": 78, "bytes": 1728, "duration_us": 200000
         },
         {
@@ -389,7 +409,7 @@
           "kind": "connected",
           "remote": { "ip": "93.184.215.14", "port": 443 },
           "host": "example.com",
-          "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting" }
+          "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting", "listed": null }
         }
       },
       "off": ["proxy"], "muted": ["updater.exe"]
@@ -397,8 +417,19 @@
     { "evt": "alerts", "watching": true, "learning_until_ms": 1766446400000, "unseen": 0, "notice": null, "off": [], "muted": [] },
     {
       "evt": "alert_rows",
-      "total": 6, "offset": 0,
+      "total": 7, "offset": 0,
       "rows": [
+        {
+          "id": 7, "at_ms": 1766360000000, "seen": true,
+          "name": "viewer.exe", "path": "C:\\Tools\\viewer.exe",
+          "signature": { "status": "unsigned", "signer": null },
+          "what": {
+            "kind": "listed",
+            "remote": { "ip": "203.0.113.9", "port": 443 },
+            "host": null,
+            "place": { "country": null, "owner": null, "listed": "203.0.113.0/24" }
+          }
+        },
         {
           "id": 4, "at_ms": 1766360000000, "seen": false,
           "name": "curl.exe", "path": "C:\\Tools\\curl.exe",
@@ -407,7 +438,7 @@
             "kind": "connected",
             "remote": { "ip": "93.184.215.14", "port": 443 },
             "host": "example.com",
-            "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting" }
+            "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting", "listed": null }
           }
         },
         {

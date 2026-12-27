@@ -13,14 +13,19 @@ use eframe::egui::{
 
 use crate::{alerts, firewall::HOUR, look::DARK, texts::Lang, views};
 
-/// With a line more when it is known where the address is, or the program.
+/// With a line more when it is known where the address is, or the program, and if it has a bad name.
 pub fn size(news: &News) -> Vec2 {
-    let placed = match news {
-        News::Connect(notice) => notice.place.is_some(),
-        News::Alert(alert) => folder(alert).is_some(),
-        News::Quota(_) => false,
+    let more = match news {
+        News::Connect(Notice { place, .. }) => {
+            let place = place.as_ref();
+            let known = place.is_some_and(|place| place.country.is_some() || place.owner.is_some());
+            let listed = place.is_some_and(|place| place.listed.is_some());
+            u8::from(known) + u8::from(listed)
+        }
+        News::Alert(alert) => folder(alert).is_some().into(),
+        News::Quota(_) => 0,
     };
-    vec2(360.0, if placed { 184.0 } else { 162.0 })
+    vec2(360.0, 162.0 + 22.0 * f32::from(more))
 }
 
 /// Without an answer, it goes away. If it wanted to connect, it stays blocked.
@@ -161,7 +166,8 @@ fn quota(ui: &mut Ui, notice: &QuotaNotice, ready: bool, lang: Lang) -> Option<C
 /// From where it has connected: it may only have the name of a known one.
 fn folder(alert: &Alert) -> Option<&str> {
     let path = alert.path.as_deref();
-    let path = path.filter(|_| matches!(alert.what, What::Connected { .. }));
+    let about = matches!(alert.what, What::Connected { .. } | What::Listed { .. });
+    let path = path.filter(|_| about);
     Some(path?.rsplit_once('\\')?.0)
 }
 
@@ -240,7 +246,12 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
         let country = place.country.as_ref();
         let country = country.map(|country| country.name(lang == Lang::Es));
         let known: Vec<_> = country.into_iter().chain(place.owner.as_deref()).collect();
-        line(ui, known.join(", "), 13.0, DARK.ink);
+        if !known.is_empty() {
+            line(ui, known.join(", "), 13.0, DARK.ink);
+        }
+        if place.listed.is_some() {
+            line(ui, t.listed_notice.into(), 13.0, Color32::WHITE);
+        }
     }
     line(ui, notice.path.clone(), 12.0, DARK.quiet);
     ui.add_space(4.0);
@@ -283,7 +294,7 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{Endpoint, Event, Pointed, Signature, SignatureStatus};
+    use controller_protocol::{Endpoint, Event, Place, Pointed, Signature, SignatureStatus};
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
@@ -623,10 +634,53 @@ mod tests {
         }
     }
 
+    fn listed() -> What {
+        What::Listed {
+            remote: Some(Endpoint {
+                ip: "2001:db8:1111:2222:3333:4444:5555:6666".into(),
+                port: 443,
+            }),
+            host: None,
+            place: Some(Place {
+                listed: Some("2001:db8:1111::/48".into()),
+                ..Place::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn a_network_with_a_bad_name_is_told() {
+        let about = alert(|alert| alert.what = listed());
+        let harness = stage(|shown| shown.news = News::Alert(about), 1.0);
+        harness.get_by_label("curl.exe se ha conectado a una red con mala fama");
+        harness.get_by_label_contains("red 2001:db8:1111::/48");
+
+        // And also when it asks for permission, with whatever else is known of it.
+        for (owner, height) in [(None, 184.0), (Some("Edge"), 206.0)] {
+            let place = Place {
+                country: None,
+                owner: owner.map(Into::into),
+                listed: Some("203.0.113.0/24".into()),
+            };
+            let change = |shown: &mut Shown| {
+                let News::Connect(notice) = &mut shown.news else {
+                    unreachable!()
+                };
+                notice.place = Some(place);
+            };
+            let harness = stage(change, 1.0);
+            assert_eq!(size(&harness.state().shown.news).y, height);
+            harness.get_by_label("Esa red tiene mala fama (Spamhaus)");
+            let button = harness.get_by_label("Bloquear").rect();
+            assert!(button.bottom() < height - 8.0, "{button}");
+        }
+    }
+
     #[test]
     fn an_alert_fits_whatever_it_is_about() {
         for what in [
             alert(|_| {}).what,
+            listed(),
             What::Listening { port: 65_535 },
             What::Spike {
                 used: 123_456_789_012,

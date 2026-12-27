@@ -733,7 +733,7 @@ fn csv_ignores_the_page() {
     assert_eq!((rows, csv.lines().count()), (600, 601));
     assert_eq!(
         csv.lines().next().unwrap(),
-        "\u{feff}name,pid,proto,local,remote,host,country,owner,state,down_bytes,up_bytes,rtt,retransmits,age"
+        "\u{feff}name,pid,proto,local,remote,host,country,owner,listed,state,down_bytes,up_bytes,rtt,retransmits,age"
     );
 }
 
@@ -1249,6 +1249,7 @@ fn route(name: &str, host: &str, port: u16) -> Route {
         port,
         inbound: false,
         proto: Proto::Tcp,
+        country: None,
     }
 }
 
@@ -1355,7 +1356,14 @@ fn the_history_survives_closing_and_can_be_deleted() {
         journal.merge(TODAY, day);
         let today = past(1, 0, By::Application);
         let want = journal.want(today.past.unwrap(), TODAY);
-        let found = journal.find(&Shelf::default(), &want, By::Application, &today, |_| None);
+        let found = journal.find(
+            &Shelf::default(),
+            &want,
+            By::Application,
+            &today,
+            |_| None,
+            &[],
+        );
         found
             .ok()
             .and_then(|found| Some(found.rows.first()?.down_bytes))
@@ -1455,7 +1463,14 @@ fn a_day_with_too_many_places_adds_up_the_rest() {
     journal.merge(100, day);
     let query = past(1, 0, By::Connection);
     let want = journal.want(query.past.unwrap(), 100);
-    let found = journal.find(&Shelf::default(), &want, By::Connection, &query, |_| None);
+    let found = journal.find(
+        &Shelf::default(),
+        &want,
+        By::Connection,
+        &query,
+        |_| None,
+        &[],
+    );
     let found = found.unwrap_or_else(|error| panic!("{error:?}"));
     assert_eq!(found.rows.len(), 20_000);
     assert_eq!(

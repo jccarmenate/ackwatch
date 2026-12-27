@@ -66,15 +66,30 @@ pub struct ConnectionRow {
 pub type Month = (u32, u32);
 
 /// Where an address is and whose it is, as far as is known.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Place {
     pub country: Option<Country>,
     pub owner: Option<String>,
+    /// The network it is in, like `203.0.113.0/24`, if it has a bad name.
+    pub listed: Option<String>,
+}
+
+/// The list of the networks with a bad name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListedStatus {
+    /// When the one here was brought. `None`: they are not marked.
+    pub since_ms: Option<u64>,
+    pub downloading: bool,
+    /// What went wrong the last time.
+    pub problem: Option<String>,
 }
 
 /// Its name in each language.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Country {
+    /// Its two letters. Before 0.2.36 they were not kept.
+    #[serde(default)]
+    pub code: String,
     pub es: String,
     pub en: String,
 }
@@ -118,6 +133,17 @@ pub struct UsageRow {
     pub ignored: bool,
 }
 
+/// Where the other end of a connection was.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Land {
+    Country(Country),
+    /// In the network of this machine.
+    Local,
+    /// It was not known then, or not kept.
+    Unknown,
+}
+
 /// What has gone between a program and a place.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HistoryRow {
@@ -127,6 +153,8 @@ pub struct HistoryRow {
     /// The domain or, without it, the address. `None`: it is added up. Empty: the rest of a day
     /// with too many.
     pub host: Option<String>,
+    /// `None`: it is not added up by country.
+    pub land: Option<Land>,
     pub port: Option<u16>,
     /// The port is this machine's: the others came to it.
     pub inbound: bool,

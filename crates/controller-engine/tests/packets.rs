@@ -3,7 +3,7 @@ use std::{collections::HashSet, net::IpAddr, path::Path};
 use controller_dissect::{RAW_IP, dissect};
 use controller_engine::{
     packets::{Packets, Program},
-    places::Atlas,
+    places::{Atlas, Listed},
     replay::{PcapFileSource, Saved},
     source::RawPacket,
 };
@@ -585,8 +585,8 @@ fn how_it_adds_up() {
     assert_eq!(
         lines,
         [
-            "name;pid;local;remote;country;owner;proto;packets;losses;down_bytes;up_bytes;total;duration",
-            ";;;;;;TCP;3;0;40;80;120;300"
+            "name;pid;local;remote;country;owner;listed;proto;packets;losses;down_bytes;up_bytes;total;duration",
+            ";;;;;;;TCP;3;0;40;80;120;300"
         ]
     );
 }
@@ -789,11 +789,15 @@ fn conversations_say_where_they_go() {
     let owners = "93.0.0.0,93.255.255.255,1,Edge\n";
     let names = |_: &str| {
         Some(Country {
+            code: "DE".into(),
             es: "Alemania".into(),
             en: "Germany".into(),
         })
     };
+    let listed = "{\"cidr\":\"93.184.0.0/16\"}\n{\"records\":1}\n";
+    let listed = Listed::read(listed.as_bytes()).unwrap();
     let atlas = Atlas::read(countries.as_bytes(), owners.as_bytes(), names).unwrap();
+    let atlas = atlas.with(listed);
     let mut packets = Packets::default();
     let far = ([93, 184, 216, 34], 443);
     add(&mut packets, 1, piece(PROGRAM, far, SYN, (0, 0), b""));
@@ -824,6 +828,8 @@ fn conversations_say_where_they_go() {
         ("germany edge", false, 1),
         ("country:germany owner:edge port:443", false, 1),
         ("ip:93.0.0.0/8", false, 1),
+        ("lista:sí", true, 1),
+        ("lista:sí -país:alemania", true, 0),
     ] {
         let rows = ask(filter, Traffic::Conversations, spanish);
         assert_eq!(rows.len(), count, "{filter}");

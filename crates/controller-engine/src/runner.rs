@@ -158,7 +158,7 @@ impl Runner {
                 message: "it is still being read".into(),
             });
         }
-        let csv = view::csv(&HistoryTable, &found.rows, separator);
+        let csv = view::csv(&HistoryTable(query.spanish), &found.rows, separator);
         Ok((csv, found.rows.len() as u32))
     }
 

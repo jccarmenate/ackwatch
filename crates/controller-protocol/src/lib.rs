@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 23;
+pub const PROTOCOL_VERSION: u32 = 24;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -106,6 +106,11 @@ pub enum Command {
     Places,
     /// Downloads the newest ones. It answers like `Places`, before it ends.
     UpdatePlaces,
+    /// Whether the networks with a bad name are marked. Their list is brought now and then once a
+    /// day, or removed. It answers like `Places`, before it ends.
+    KeepListed {
+        on: bool,
+    },
 }
 
 /// They answer with the resulting state, or with an error and everything as it was.
@@ -185,6 +190,7 @@ pub enum By {
     Connection,
     Application,
     Destination,
+    Country,
 }
 
 /// All but the first one are answered with `Event::TrafficRows`.
@@ -251,6 +257,8 @@ pub enum Column {
     Country,
     /// Whose the address is.
     Owner,
+    /// Whether its network has a bad name.
+    Listed,
     Exposure,
     Status,
     Hours,
@@ -399,6 +407,7 @@ pub enum Event {
         downloading: bool,
         /// Why the last ones could not be downloaded or read.
         problem: Option<String>,
+        listed: ListedStatus,
     },
     ConnectionClosed,
     Exported {

@@ -242,7 +242,7 @@ impl SystemSource for WindowsSource {
     }
 
     fn maps(&self) -> Option<Arc<dyn Maps>> {
-        Some(Arc::new(places::Lists::new()))
+        Some(Arc::new(places::Lists::new(self.only_looks)))
     }
 }
 

@@ -55,6 +55,8 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::Ignore { .. }
         | Command::KeepHistory { .. }
         | Command::ClearHistory
+        // Another program could turn it off so as not to be told about.
+        | Command::KeepListed { .. }
         | Command::AlertStatus
         | Command::Alerts(_)
         | Command::CloseConnection { .. } => administrator,
@@ -425,6 +427,7 @@ mod tests {
             "firewall",
             "ignore",
             "keep_history",
+            "keep_listed",
             "query alerts",
             "query history",
             "quota_seen",

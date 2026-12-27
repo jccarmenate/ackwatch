@@ -479,6 +479,9 @@ impl Monitor {
         let listening = self.flows.listening().iter();
         let listening = listening.filter(|held| held.proto == Proto::Tcp);
         let listening: HashSet<_> = listening.map(|held| held.local.port()).collect();
+        // Where each one connects is only kept with the history.
+        let kept = !self.usage.no_history;
+        let atlas = self.places.atlas();
         let mut first = Vec::new();
         for flow in self.flows.iter_mut() {
             let now = (flow.down_bytes, flow.up_bytes);
@@ -505,9 +508,18 @@ impl Monitor {
             if let (Some(owner), Some(alerts)) = (owner, &mut self.alerts)
                 && !inbound
                 && reach(flow) == Reach::Internet
-                && alerts.connects(&owner.info.name, owner.info.path.as_deref())
             {
-                first.push((owner.key, flow.remote, host.clone()));
+                let name = &owner.info.name;
+                if alerts.connects(name, owner.info.path.as_deref()) {
+                    first.push((owner.key, flow.remote, host.clone(), false));
+                }
+                // Anyone can send a datagram here: it counts if it is answered.
+                if let Some(network) = atlas.listed(flow.remote.ip())
+                    && (flow.proto == Proto::Tcp || now.1 > 0)
+                    && alerts.meets(name, if kept { network } else { "" })
+                {
+                    first.push((owner.key, flow.remote, host.clone(), true));
+                }
             }
             let name = owner.map(Process::full_name).unwrap_or_default();
             if self.usage.no_history || self.usage.ignored.contains(&name) {
@@ -519,6 +531,7 @@ impl Monitor {
                 port: if inbound { local } else { remote },
                 inbound,
                 proto: flow.proto,
+                country: atlas.code(flow.remote.ip()),
             };
             let sum = Sum {
                 down: now.0 - before.0,
@@ -527,17 +540,24 @@ impl Monitor {
             };
             self.journal.add(self.today, hour, route, sum);
         }
-        for (owner, remote, host) in first {
+        for (owner, remote, host, listed) in first {
             let Some(who) = self.processes.get(owner).map(|owner| self.who(owner)) else {
                 continue;
             };
-            // Where each one connects is only kept with the history.
-            let kept = !self.usage.no_history;
-            let place = self.places.atlas().of(remote.ip());
-            let what = What::Connected {
-                remote: kept.then(|| endpoint(remote)),
-                host: host.filter(|_| kept),
-                place: place.filter(|_| kept),
+            let place = atlas.of(remote.ip()).filter(|_| kept);
+            let remote = kept.then(|| endpoint(remote));
+            let host = host.filter(|_| kept);
+            let what = match listed {
+                true => What::Listed {
+                    remote,
+                    host,
+                    place,
+                },
+                false => What::Connected {
+                    remote,
+                    host,
+                    place,
+                },
             };
             if let Some(alerts) = &mut self.alerts {
                 alerts.raise(Some(who), what, now_ms);
@@ -631,7 +651,9 @@ impl Monitor {
         query: &Query,
     ) -> Result<Found, Event> {
         let path = |name: &str| self.usage.path(name);
-        self.journal.find(shelf, want, by, query, path)
+        let atlas = self.places.atlas();
+        self.journal
+            .find(shelf, want, by, query, path, atlas.countries())
     }
 
     pub fn merge_usage(&mut self, saved: Usage) {
@@ -1319,6 +1341,7 @@ impl<'a> Table for FlowTable<'a> {
         Column::Host,
         Column::Country,
         Column::Owner,
+        Column::Listed,
         Column::State,
         Column::DownBytes,
         Column::UpBytes,
@@ -1336,7 +1359,7 @@ impl<'a> Table for FlowTable<'a> {
             Column::Local => Some(Cell::Address(flow.local)),
             Column::Remote => Some(Cell::Address(flow.remote)),
             Column::Host => flow.host.as_ref().map(|host| Cell::text(&host.name)),
-            Column::Country | Column::Owner => view::place(
+            Column::Country | Column::Owner | Column::Listed => view::place(
                 self.atlas.of(flow.remote.ip()).as_ref(),
                 column,
                 self.spanish,

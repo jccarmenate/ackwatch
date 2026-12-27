@@ -177,6 +177,10 @@ impl Engine {
                 runner.places.update();
                 runner.places.status()
             }),
+            Command::KeepListed { on } => self.run(|runner| {
+                runner.places.keep_listed(on);
+                runner.places.status()
+            }),
             Command::ExportCsv { query, separator } => vec![self.export(&query, separator)],
         }
     }

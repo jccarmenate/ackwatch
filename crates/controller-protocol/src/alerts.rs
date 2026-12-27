@@ -27,6 +27,13 @@ pub enum What {
         host: Option<String>,
         place: Option<Place>,
     },
+    /// To a network with a bad name.
+    Listed {
+        /// `None`: where is not kept.
+        remote: Option<Endpoint>,
+        host: Option<String>,
+        place: Option<Place>,
+    },
     /// On a port that can be reached from the network.
     Listening { port: u16 },
     /// Today, against its daily average, in bytes.
@@ -53,6 +60,7 @@ pub struct Pointed {
 #[serde(rename_all = "snake_case")]
 pub enum AlertKind {
     Connected,
+    Listed,
     Listening,
     Spike,
     Proxy,
@@ -64,6 +72,7 @@ impl What {
     pub fn kind(&self) -> AlertKind {
         match self {
             What::Connected { .. } => AlertKind::Connected,
+            What::Listed { .. } => AlertKind::Listed,
             What::Listening { .. } => AlertKind::Listening,
             What::Spike { .. } => AlertKind::Spike,
             What::Proxy { .. } => AlertKind::Proxy,

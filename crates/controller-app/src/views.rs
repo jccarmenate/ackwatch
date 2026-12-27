@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use controller_engine::places::far;
 use controller_protocol::{
     Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event, Exposure,
-    FirewallRow, HistoryRow, Hours, Issue, PacketRow, Period, Place, PortRow, ProcessKey,
+    FirewallRow, HistoryRow, Hours, Issue, Land, PacketRow, Period, Place, PortRow, ProcessKey,
     ProcessRow, Proto, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic,
     TrafficRow, UsageRow, View, What, goes_by_services,
 };
@@ -220,7 +220,8 @@ static USAGE: [ColumnDef; 6] = [
 ];
 
 // They fit in the narrowest window.
-static HISTORY: [ColumnDef; 9] = [
+static HISTORY: [ColumnDef; 10] = [
+    column(Column::Country, |t| t.country, 240.0, false),
     column(Column::Name, |t| t.program, 200.0, false),
     column(Column::Host, |t| t.destination, 260.0, false),
     column(Column::Port, |t| t.port, 130.0, false),
@@ -295,17 +296,23 @@ impl Shape {
                 place || matches!(column.id, Column::Name | Column::Remote | Column::Losses)
             }
             (View::History, _) => match self.by {
-                By::Connection => false,
+                By::Connection => place,
                 By::Application => {
-                    matches!(column.id, Column::Host | Column::Port | Column::Proto)
+                    place || matches!(column.id, Column::Host | Column::Port | Column::Proto)
                 }
                 By::Destination => {
-                    matches!(column.id, Column::Name | Column::Port | Column::Proto)
+                    place || matches!(column.id, Column::Name | Column::Port | Column::Proto)
                 }
+                By::Country => matches!(
+                    column.id,
+                    Column::Name | Column::Host | Column::Port | Column::Proto
+                ),
             },
             _ => false,
         };
-        let known = (self.measured || !column.measured()) && (self.placed || !place);
+        // The history keeps the country, and says it when it was not known.
+        let placed = self.placed || self.view == View::History;
+        let known = (self.measured || !column.measured()) && (placed || !place);
         !(self.nested && who) && !added && known
     }
 
@@ -318,7 +325,11 @@ impl Shape {
     pub fn grows(self) -> Column {
         match self.view {
             View::Connections => Column::Host,
-            View::History if self.by != By::Application => Column::Host,
+            View::History => match self.by {
+                By::Connection | By::Destination => Column::Host,
+                By::Application => Column::Name,
+                By::Country => Column::Country,
+            },
             View::Ports if self.nested => Column::Address,
             View::Firewall => Column::Path,
             View::Alerts => Column::Info,
@@ -385,13 +396,14 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             loading,
             keeping,
         } => {
+            let all = bars.iter().map(|(down, up)| down + up).sum();
             story = Some(Story {
                 bars,
                 first_day,
                 loading,
                 keeping,
             });
-            (total, offset, lines(rows, |row| past(row, lang)))
+            (total, offset, lines(rows, |row| past(row, all, lang)))
         }
         Event::FirewallRows {
             total,
@@ -490,6 +502,19 @@ fn site(address: Option<IpAddr>) -> Option<String> {
     Some(far(address?)?.to_string())
 }
 
+/// The same, marked if its network has a bad name.
+fn judged(cell: Cell, place: Option<&Place>, lang: Lang) -> Cell {
+    let t = lang.t();
+    match place.is_some_and(|place| place.listed.is_some()) {
+        true => Cell {
+            mark: Some(t.listed_mark),
+            help: Some(t.listed_mark_help),
+            ..cell
+        },
+        false => cell,
+    }
+}
+
 /// The country and the owner.
 pub fn place(place: Option<&Place>, lang: Lang) -> [Cell; 2] {
     let country = place.and_then(|place| place.country.as_ref());
@@ -553,7 +578,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
             help: carrier.then_some(t.scope_carrier_help),
             ..program(row.process_name.as_deref(), &row.services, &row.path)
         },
-        remote,
+        judged(remote, row.place.as_ref(), lang),
         state.unwrap_or(UNKNOWN.into()),
         country,
         owner,
@@ -676,7 +701,7 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
     };
     let cells = vec![
         program(known.or(pid.as_deref()), &row.services, &row.path),
-        or_unknown(row.remote),
+        judged(or_unknown(row.remote), row.place.as_ref(), lang),
         country,
         owner,
         or_unknown(Some(row.protocol).filter(|name| !name.is_empty())),
@@ -815,18 +840,41 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
     }
 }
 
-fn past(row: HistoryRow, lang: Lang) -> Line {
+/// Where it was, and how much of `all` it is.
+fn land(row: &HistoryRow, all: u64, lang: Lang) -> Cell {
+    let t = lang.t();
+    let share = (row.down_bytes + row.up_bytes) as f64 / all.max(1) as f64 * 100.0;
+    let note = match share < 1.0 {
+        true => "< 1 %".into(),
+        false => format!("{} %", number(share, 0, lang)),
+    };
+    let (name, help) = match &row.land {
+        Some(Land::Country(country)) => (country.name(lang == Lang::Es), None),
+        Some(Land::Local) => (t.history_local, None),
+        Some(Land::Unknown) => (t.history_unknown, Some(t.history_unknown_help)),
+        None => return Cell::default(),
+    };
+    Cell {
+        note,
+        help,
+        ..name.into()
+    }
+}
+
+/// `all`: what moved in that time, among what was searched for.
+fn past(row: HistoryRow, all: u64, lang: Lang) -> Line {
     let t = lang.t();
     let count = |value| Cell::from(bytes(Some(value), lang));
     let or_unknown = |text: Option<String>| Cell::from(text.unwrap_or(UNKNOWN.into()));
     let port = row.port.map(|port| port.to_string());
     let proto = row.proto.map(|proto| format!("{proto:?}").to_uppercase());
     let id = format!(
-        "{:?},{:?},{port:?},{proto:?},{}",
-        row.name, row.host, row.inbound
+        "{:?},{:?},{:?},{port:?},{proto:?},{}",
+        row.name, row.host, row.land, row.inbound
     );
     let last = history::day(row.last_day, t);
     let cells = vec![
+        land(&row, all, lang),
         program(row.name.as_deref(), &[], &row.path),
         match row.host.as_deref() {
             Some("") => Cell {
@@ -916,7 +964,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
 fn alert(row: Alert, lang: Lang, now_ms: u64) -> Line {
     let (kind, help) = alerts::kind(row.what.kind(), lang.t());
     let remote = match &row.what {
-        What::Connected { remote, .. } => remote.as_ref(),
+        What::Connected { remote, .. } | What::Listed { remote, .. } => remote.as_ref(),
         _ => None,
     };
     let site = site(remote.and_then(|end| end.ip.parse().ok()));
@@ -1064,6 +1112,53 @@ mod tests {
                     assert_eq!(line.cells.len(), shape.columns().len(), "{shape:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn what_is_in_a_network_with_a_bad_name_is_marked() {
+        let t = Lang::En.t();
+        let mark = |mut event| {
+            let place = Place {
+                listed: Some("203.0.113.0/24".into()),
+                ..Place::default()
+            };
+            let (view, sums) = match &mut event {
+                Event::ConnectionRows { rows, .. } => {
+                    rows[0].place = Some(place);
+                    (View::Connections, None)
+                }
+                Event::TrafficRows { rows, .. } => {
+                    rows[0].place = Some(place);
+                    (View::Packets, Some(Traffic::Conversations))
+                }
+                _ => return None,
+            };
+            let shape = Shape {
+                view,
+                nested: false,
+                measured: true,
+                placed: false,
+                by: By::Connection,
+                sums,
+            };
+            let lines = page(event, shape, Lang::En, 0).unwrap().lines;
+            let marked = |line: &Line| {
+                let cell = line
+                    .cells
+                    .iter()
+                    .find(|cell| cell.mark == Some(t.listed_mark));
+                cell.and_then(|cell| cell.help) == Some(t.listed_mark_help)
+            };
+            Some(lines.iter().map(marked).collect::<Vec<_>>())
+        };
+        let marks: Vec<_> = crate::fake::canonical()
+            .into_iter()
+            .filter_map(mark)
+            .collect();
+        assert!(marks.len() > 1);
+        for marks in marks {
+            assert!(marks[0] && !marks[1..].contains(&true), "{marks:?}");
         }
     }
 }

@@ -469,7 +469,7 @@ impl Packets {
             for flow in self.flows.values() {
                 let place = atlas.of(flow.sides().1.ip());
                 let names = placed.entry(flow.talk).or_default();
-                for column in [Column::Country, Column::Owner] {
+                for column in [Column::Country, Column::Owner, Column::Listed] {
                     if let Some(Cell::Text(name)) =
                         view::place(place.as_ref(), column, query.spanish)
                     {
@@ -772,6 +772,7 @@ impl Table for TrafficTable {
         Column::Remote,
         Column::Country,
         Column::Owner,
+        Column::Listed,
         Column::Proto,
         Column::Packets,
         Column::Losses,
@@ -788,7 +789,9 @@ impl Table for TrafficTable {
             Column::Pid => Cell::Number(row.pid?.into()),
             Column::Local => end(&row.local)?,
             Column::Remote => end(&row.remote)?,
-            Column::Country | Column::Owner => view::place(row.place.as_ref(), column, self.0)?,
+            Column::Country | Column::Owner | Column::Listed => {
+                view::place(row.place.as_ref(), column, self.0)?
+            }
             Column::Proto => Cell::text(Some(&*row.protocol).filter(|name| !name.is_empty())?),
             Column::Packets => Cell::Number(row.packets.into()),
             Column::Losses => Cell::Number(row.losses.into()),
@@ -850,7 +853,7 @@ impl<'a> Table for PacketTable<'a> {
             Column::Destination => {
                 end(kept.destination, kept.ports.map(|ports| ports.destination))?
             }
-            Column::Country | Column::Owner => {
+            Column::Country | Column::Owner | Column::Listed => {
                 let mut names = self.1.get(&flow?.talk)?.iter();
                 Cell::text(&names.find(|(of, _)| *of == column)?.1)
             }

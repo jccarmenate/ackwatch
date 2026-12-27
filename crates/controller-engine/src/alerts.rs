@@ -45,6 +45,8 @@ pub struct Alerts {
     programs: BTreeSet<String>,
     /// And from where, whatever the version: another one may take the name of a known one.
     folders: BTreeMap<String, BTreeSet<String>>,
+    /// The networks with a bad name that each one has connected to. Empty: where is not kept.
+    met: BTreeMap<String, BTreeSet<String>>,
     ports: BTreeMap<String, BTreeSet<u16>>,
     /// The last day each one used too much.
     spikes: BTreeMap<String, u32>,
@@ -101,6 +103,12 @@ impl Alerts {
         let others = !folders.is_empty();
         let unseen = folders.insert(shape(path));
         new || others && unseen
+    }
+
+    /// `true` the first time that it connects to this network, which has a bad name.
+    pub fn meets(&mut self, name: &str, network: &str) -> bool {
+        let known = self.met.entry(name.into()).or_default();
+        !known.contains(network) && known.insert(network.into())
     }
 
     /// `true` the first time.
@@ -195,7 +203,9 @@ impl Alerts {
         let muted = who
             .as_ref()
             .is_some_and(|who| self.muted.contains(&who.name));
-        if self.learning(now_ms).is_some() || self.off.contains(&what.kind()) || muted {
+        // A bad name is not a matter of what is usual.
+        let learning = self.learning(now_ms).is_some() && what.kind() != AlertKind::Listed;
+        if learning || self.off.contains(&what.kind()) || muted {
             return;
         }
         let (name, path, signature) = match who {
@@ -239,8 +249,14 @@ impl Alerts {
 
     /// The history has been deleted, and this says the same.
     pub fn forget_places(&mut self) {
+        self.met.clear();
         for alert in &mut self.list {
             if let What::Connected {
+                remote,
+                host,
+                place,
+            }
+            | What::Listed {
                 remote,
                 host,
                 place,
@@ -323,15 +339,22 @@ impl AlertTable {
                 remote,
                 host,
                 place,
+            }
+            | What::Listed {
+                remote,
+                host,
+                place,
             } => {
                 let port = remote.as_ref().map(|remote| remote.port);
                 let site = host.as_ref().or(remote.as_ref().map(|remote| &remote.ip));
                 let site = site.zip(port).map(|(site, port)| format!("{site}:{port}"));
-                let place = |column| match view::place(place.as_ref(), column, self.spanish) {
+                let known = place;
+                let place = |column| match view::place(known.as_ref(), column, self.spanish) {
                     Some(Cell::Text(text)) => Some(text),
                     _ => None,
                 };
-                let all = [site, place(Column::Country), place(Column::Owner)];
+                let network = known.as_ref().and_then(|place| place.listed.clone());
+                let all = [site, place(Column::Country), place(Column::Owner), network];
                 all.into_iter().flatten().collect()
             }
             What::Listening { port } => vec![port.to_string()],

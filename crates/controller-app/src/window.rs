@@ -21,7 +21,7 @@ use crate::{
     chart::{self, Chart},
     detail::{Detail, fact, named},
     firewall::{self, Firewall},
-    format::{UNKNOWN, bytes},
+    format::{UNKNOWN, age, bytes},
     history::History,
     link::Service,
     look::{palette, signs},
@@ -891,6 +891,7 @@ impl Window {
             month,
             downloading: false,
             problem,
+            ..
         }) = self.places.value()
         else {
             return;
@@ -906,20 +907,22 @@ impl Window {
         }
     }
 
-    /// The lists with the country and the owner of each address.
+    /// The lists with the country and the owner of each address, and with the bad names.
     fn lists(&mut self, ui: &mut Ui, ask: Ask, t: &'static Texts) -> Option<Action> {
         let Some(Event::Places {
             month,
             downloading,
             problem,
-        }) = self.places.value()
+            listed,
+        }) = self.places.value().cloned()
         else {
             return None;
         };
         ui.label(t.places);
+        let failed = |why: String| t.places_problem.replace("{why}", &why);
         let told = match (problem, month) {
-            (Some(why), _) => t.places_problem.replace("{why}", why),
-            (None, Some(month)) => t.places_month.replace("{month}", &month_name(*month, t)),
+            (Some(why), _) => failed(why),
+            (None, Some(month)) => t.places_month.replace("{month}", &month_name(month, t)),
             (None, None) => t.places_none.into(),
         };
         aside(ui, told);
@@ -941,7 +944,42 @@ impl Window {
             self.fetching = true;
             self.places = Poll::new(PLACES_EVERY); // what it knew is no longer so
         }
-        credit.then(|| Action::Site("https://db-ip.com".into()))
+        let action = credit.then(|| Action::Site("https://db-ip.com".into()));
+
+        ui.separator();
+        ui.label(t.listed);
+        // It is ticked while it is brought for the first time.
+        let mut on = listed.since_ms.is_some() || listed.downloading;
+        // The service keeps it for everyone.
+        let able = (self.elevated || self.service == Service::Off) && !listed.downloading;
+        let row = ui.horizontal(|ui| {
+            let keep = ui.add_enabled(able, Checkbox::new(&mut on, t.listed_keep));
+            let credit = RichText::new("Spamhaus Project").underline();
+            let at_the_end = Layout::right_to_left(Align::Center);
+            let credit = ui.with_layout(at_the_end, |ui| ui.link(credit)).inner;
+            let keep = keep.on_hover_text(t.listed_local);
+            (keep.changed(), credit.clicked())
+        });
+        let (changed, credit) = row.inner;
+        if changed {
+            ask(Command::KeepListed { on });
+            self.places = Poll::new(PLACES_EVERY);
+        }
+        aside(ui, t.listed_help);
+        let since = |since| {
+            t.listed_since
+                .replace("{age}", &age(since, table::now_ms()))
+        };
+        let told = match (listed.downloading, listed.problem) {
+            (true, _) => Some(t.places_busy.into()),
+            (false, Some(why)) => Some(failed(why)),
+            (false, None) => listed.since_ms.map(since),
+        };
+        if let Some(told) = told {
+            aside(ui, told);
+        }
+        let more = || Action::Site("https://www.spamhaus.org/drop/".into());
+        action.or(credit.then(more))
     }
 
     /// What the settings button opens.
@@ -1429,7 +1467,7 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{CaptureStatus, RowState, Traffic};
+    use controller_protocol::{CaptureStatus, ListedStatus, RowState, Traffic};
     use egui_kittest::{
         Harness,
         kittest::{NodeT, Queryable},
@@ -2609,6 +2647,7 @@ mod tests {
                 month: None,
                 downloading: false,
                 problem: None,
+                listed: ListedStatus::default(),
             };
             let mut harness = stage(Fake {
                 answers: vec![missing],
@@ -2629,6 +2668,7 @@ mod tests {
                 [t.language, "Español", "English"],
                 [t.overlay, t.overlay, t.overlay_edit],
                 [t.places_get, t.places_get, "IP Geolocation by DB-IP"],
+                [t.listed_keep, t.listed_keep, "Spamhaus Project"],
             ] {
                 let [first, next, last] = row.map(|label| at(&harness, label));
                 assert!(first.left() <= next.left() && next.right() <= last.right());
@@ -2637,6 +2677,8 @@ mod tests {
             }
             // It installs something: that is said without having to look for it.
             at(&harness, t.service_help);
+            // Nor what is downloaded by itself.
+            at(&harness, t.listed_help);
             assert!(harness.query_by_label(t.history_admin).is_none());
             // And why it cannot be changed, with the way out.
             harness.state_mut().window.elevated = false;
@@ -2939,6 +2981,7 @@ mod tests {
                 month,
                 downloading,
                 problem: problem.map(Into::into),
+                listed: ListedStatus::default(),
             }]
         };
         let mut harness = stage(Fake {
@@ -2984,6 +3027,96 @@ mod tests {
         click(&mut harness, "IP Geolocation by DB-IP");
         let site = Action::Site("https://db-ip.com".into());
         assert_eq!(harness.state().actions, [site]);
+    }
+
+    #[test]
+    fn the_bad_names_are_marked_only_if_that_is_turned_on() {
+        let places = |since_ms, downloading, problem: Option<&str>| {
+            vec![Event::Places {
+                month: None,
+                downloading: false,
+                problem: None,
+                listed: ListedStatus {
+                    since_ms,
+                    downloading,
+                    problem: problem.map(Into::into),
+                },
+            }]
+        };
+        let mut harness = stage(Fake {
+            answers: places(None, false, None),
+            ..Fake::default()
+        });
+        let told = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter();
+            let told = asked.filter_map(|command| match command {
+                Command::KeepListed { on } => Some(*on),
+                _ => None,
+            });
+            told.collect::<Vec<_>>()
+        };
+        let keep = "Marcarlas y avisar de ellas";
+        let ticked = |harness: &Harness<Stage>| {
+            let state = harness.get_by_label(keep).accesskit_node().toggled();
+            state == Some(eframe::egui::accesskit::Toggled::True)
+        };
+        click(&mut harness, "Ajustes");
+        assert!(!ticked(&harness));
+        assert!(told(&harness).is_empty());
+        harness.state_mut().fake.answers = places(None, true, None);
+        click(&mut harness, keep);
+        assert_eq!(told(&harness), [true]);
+        assert!(ticked(&harness));
+        harness.get_by_label("Descargando…");
+        click(&mut harness, keep);
+        assert_eq!(told(&harness), [true], "one at a time");
+
+        let later = |harness: &mut Harness<Stage>, answers| {
+            harness.state_mut().fake.answers = answers;
+            harness.run_steps(60);
+        };
+        later(&mut harness, places(None, false, Some("WinHTTP 12029")));
+        assert!(!ticked(&harness));
+        harness.get_by_label("No se pudo: WinHTTP 12029");
+        let since = table::now_ms() - 3 * 3_600_000;
+        later(&mut harness, places(Some(since), false, None));
+        assert!(ticked(&harness));
+        harness.get_by_label("Lista de hace 3 h");
+        click(&mut harness, keep);
+        assert_eq!(told(&harness), [true, false]);
+        click(&mut harness, "Spamhaus Project");
+        let site = Action::Site("https://www.spamhaus.org/drop/".into());
+        assert_eq!(harness.state().actions, [site]);
+
+        // The service keeps it for everyone: not anybody can turn it off.
+        let window = &mut harness.state_mut().window;
+        (window.service, window.elevated) = (Service::On, false);
+        harness.run_steps(4);
+        click(&mut harness, keep);
+        assert_eq!(told(&harness), [true, false]);
+    }
+
+    #[test]
+    fn the_history_is_shown_by_country() {
+        let countries = crate::fake::canonical().into_iter().filter(
+            |event| matches!(event, Event::HistoryRows { rows, .. } if rows[0].land.is_some()),
+        );
+        let mut harness = stage(Fake {
+            answers: countries.collect(),
+            ..Fake::default()
+        });
+        click(&mut harness, "Historial");
+        click(&mut harness, "7 días");
+        click(&mut harness, "Países");
+        assert_eq!(
+            last_past(&harness),
+            (7, 0, controller_protocol::By::Country)
+        );
+        assert!(harness.query_by_label("Programa").is_none());
+        harness.get_by_label("País");
+        harness.get_by_label_contains("Alemania 80 % 12 2,9 KB 1000 B 3,9 KB");
+        harness.get_by_label_contains("Red local 20 % 1 995 B");
+        harness.get_by_label_contains("Sin anotar < 1 % 1 5 B");
     }
 
     #[test]

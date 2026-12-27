@@ -28,6 +28,7 @@ pub fn status(ask: Ask) -> Option<AlertStatus> {
 pub fn kind(kind: AlertKind, t: &'static Texts) -> (&'static str, &'static str) {
     match kind {
         AlertKind::Connected => (t.alert_connected, t.alert_connected_help),
+        AlertKind::Listed => (t.alert_listed, t.alert_listed_help),
         AlertKind::Listening => (t.alert_listening, t.alert_listening_help),
         AlertKind::Spike => (t.alert_spike, t.alert_spike_help),
         AlertKind::Proxy => (t.alert_proxy, t.alert_proxy_help),
@@ -39,6 +40,7 @@ pub fn kind(kind: AlertKind, t: &'static Texts) -> (&'static str, &'static str) 
 pub fn title(alert: &Alert, t: &'static Texts) -> String {
     let title = match alert.what {
         What::Connected { .. } => t.alert_connected_title,
+        What::Listed { .. } => t.alert_listed_title,
         What::Listening { .. } => t.alert_listening_title,
         What::Spike { .. } => t.alert_spike_title,
         What::Proxy { .. } => t.alert_proxy_title,
@@ -55,12 +57,19 @@ pub fn details(what: &What, lang: Lang) -> String {
             remote,
             host,
             place,
+        }
+        | What::Listed {
+            remote,
+            host,
+            place,
         } => {
             let ip = remote.as_ref().map(|Endpoint { ip, .. }| ip.clone());
             let country = place.as_ref().and_then(|place| place.country.as_ref());
             let country = country.map(|country| country.name(lang == Lang::Es).into());
             let owner = place.as_ref().and_then(|place| place.owner.clone());
-            let all = [host.clone().or(ip), country, owner];
+            let network = place.as_ref().and_then(|place| place.listed.as_ref());
+            let network = network.map(|network| t.listed_network.replace("{network}", network));
+            let all = [host.clone().or(ip), country, owner, network];
             all.into_iter().flatten().collect::<Vec<_>>().join(", ")
         }
         What::Listening { port } => t.alert_port.replace("{port}", &port.to_string()),
@@ -97,6 +106,7 @@ pub fn bar(ui: &mut Ui, status: &AlertStatus, now_ms: u64, lang: Lang) -> Option
         ui.colored_label(palette(ui).quiet, t.alerts_which);
         for which in [
             AlertKind::Connected,
+            AlertKind::Listed,
             AlertKind::Listening,
             AlertKind::Spike,
             AlertKind::Proxy,

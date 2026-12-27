@@ -198,6 +198,7 @@ fn a_year_of_history() {
                 port: 443,
                 inbound: false,
                 proto: Proto::Tcp,
+                country: Some([b'A' + (place % 25) as u8, b'A' + (place % 8) as u8]),
             };
             let sum = Sum {
                 down: 10_000,
@@ -236,8 +237,18 @@ fn a_year_of_history() {
         offset: 0,
         limit: 50,
     };
+    let countries: Vec<_> = (0..200_u8)
+        .map(|n| {
+            let code: String = [b'A' + n / 8, b'A' + n % 8]
+                .map(char::from)
+                .iter()
+                .collect();
+            let (es, en) = (format!("País {n}"), format!("Country {n}"));
+            Country { code, es, en }
+        })
+        .collect();
     let start = Instant::now();
-    let found = journal.find(&shelf, &want, past.by, &query, |_| None);
+    let found = journal.find(&shelf, &want, past.by, &query, |_| None, &countries);
     let search = start.elapsed();
     assert_eq!(found.ok().map(|found| found.rows.len()), Some(100_000));
     println!("{size} MB, read {read:?}, search {search:?}");

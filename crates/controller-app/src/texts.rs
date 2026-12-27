@@ -532,9 +532,36 @@ texts! {
     bad_value:
         "No se entiende «{what}». Se escribe así: pid:1234, puerto:8000-9000, ip:10.0.0.0/8",
         "“{what}” is not understood. It is written like this: pid:1234, port:8000-9000, ip:10.0.0.0/8";
+    listed:
+        "Redes con mala fama",
+        "Networks with a bad reputation";
+    listed_mark:
+        "mala fama",
+        "bad reputation";
+    listed_mark_help:
+        "Su red está en la lista DROP de Spamhaus: redes en manos de delincuentes, según quienes la hacen. Está marcada, no bloqueada.",
+        "Its network is on the DROP list by Spamhaus: networks run by criminals, according to those who make it. It is marked, not blocked.";
+    listed_keep:
+        "Marcarlas y avisar de ellas",
+        "Mark them and tell about them";
+    listed_help:
+        "Descarga una lista pequeña de spamhaus.org una vez al día, hasta que lo apagues. No bloquea nada, y no estar en ella no significa ser de fiar.",
+        "It downloads a small list from spamhaus.org once a day, until you turn it off. It blocks nothing, and not being on it does not mean being safe.";
+    listed_local:
+        "Las direcciones se comparan en este equipo: ninguna sale de él.",
+        "The addresses are compared on this computer: none of them leaves it.";
+    listed_since:
+        "Lista de hace {age}",
+        "List from {age} ago";
+    listed_network:
+        "red {network}",
+        "network {network}";
+    listed_notice:
+        "Esa red tiene mala fama (Spamhaus)",
+        "That network has a bad reputation (Spamhaus)";
     search_help:
-        "Busca en todo o, con dos puntos, en un solo dato:\npid:1234\npuerto:443 o puerto:8000-9000\nip:10.0.0.0/8\nprograma:chrome\nsitio:ejemplo.com\npaís:Alemania\ndueño:\"Google LLC\"\naviso:repetido (en Paquetes)\n\nCon un guion delante se quita: -programa:chrome",
-        "It looks everywhere or, with a colon, in one thing only:\npid:1234\nport:443 or port:8000-9000\nip:10.0.0.0/8\nprogram:chrome\nsite:example.com\ncountry:Germany\nowner:\"Google LLC\"\nissue:repeated (in Packets)\n\nWith a dash in front it is left out: -program:chrome";
+        "Busca en todo o, con dos puntos, en un solo dato:\npid:1234\npuerto:443 o puerto:8000-9000\nip:10.0.0.0/8\nprograma:chrome\nsitio:ejemplo.com\npaís:Alemania\ndueño:\"Google LLC\"\naviso:repetido (en Paquetes)\nlista:sí (redes con mala fama)\n\nCon un guion delante se quita: -programa:chrome",
+        "It looks everywhere or, with a colon, in one thing only:\npid:1234\nport:443 or port:8000-9000\nip:10.0.0.0/8\nprogram:chrome\nsite:example.com\ncountry:Germany\nowner:\"Google LLC\"\nissue:repeated (in Packets)\nlist:yes (networks with a bad reputation)\n\nWith a dash in front it is left out: -program:chrome";
     sig_valid:
         "Válida",
         "Valid";
@@ -1135,6 +1162,15 @@ texts! {
     alert_connected_title:
         "{name} se ha conectado a Internet por primera vez",
         "{name} has connected to the Internet for the first time";
+    alert_listed:
+        "Mala fama",
+        "Bad reputation";
+    alert_listed_help:
+        "Avisa cuando un programa se conecta a una red de la lista de Spamhaus, una vez por cada red, también el primer día. Hay que activar la lista en Ajustes.",
+        "Tells you when a program connects to a network on the list by Spamhaus, once for each network, also on the first day. The list has to be turned on in Settings.";
+    alert_listed_title:
+        "{name} se ha conectado a una red con mala fama",
+        "{name} has connected to a network with a bad reputation";
     alert_listening:
         "Puerto abierto",
         "Open port";
@@ -1214,8 +1250,8 @@ texts! {
         "Volver a avisar de {name}",
         "Tell about {name} again";
     alerts_learning:
-        "Las primeras 24 horas solo aprende qué es lo normal en este equipo, y no avisa. Quedan {time}.",
-        "For the first 24 hours it only learns what is usual on this computer, and tells nothing. {time} left.";
+        "Las primeras 24 horas solo aprende qué es lo normal en este equipo, y no avisa más que de las redes con mala fama. Quedan {time}.",
+        "For the first 24 hours it only learns what is usual on this computer, and only tells about networks with a bad reputation. {time} left.";
     alerts_failed:
         "No se pudo cambiar: {why}",
         "It could not be changed: {why}";
@@ -1267,6 +1303,18 @@ texts! {
     history_destinations:
         "Destinos",
         "Destinations";
+    history_countries:
+        "Países",
+        "Countries";
+    history_local:
+        "Red local",
+        "Local network";
+    history_unknown:
+        "Sin anotar",
+        "Not noted";
+    history_unknown_help:
+        "El país se anota desde la versión 0.2.36, y solo si está la lista de direcciones, que se descarga en Ajustes.",
+        "The country is noted since version 0.2.36, and only with the list of addresses, which is downloaded in Settings.";
     history_total:
         "Total",
         "Total";

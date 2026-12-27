@@ -1,16 +1,18 @@
-//! The lists with the country and the owner of each address, from DB-IP.com (CC BY 4.0). They are
-//! kept as they come: the month is in their name.
+//! The lists with the country and the owner of each address, from DB-IP.com (CC BY 4.0), and that of
+//! the networks with a bad name, from the Spamhaus Project (DROP). They are kept as they come: the
+//! month of the first ones is in their name, and the other says inside whose it is and of when.
 
 use std::{
     ffi::CString,
     fs,
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 use controller_engine::{
     disk::replace,
-    places::{Atlas, Maps},
+    places::{Atlas, Listed, Maps},
 };
 use controller_protocol::{Country, Month};
 use flate2::bufread::GzDecoder;
@@ -21,7 +23,7 @@ use windows::{
             INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE,
         },
     },
-    core::{PCSTR, s, w},
+    core::{PCSTR, PCWSTR, s, w},
 };
 
 use crate::{
@@ -32,37 +34,73 @@ use crate::{
 /// The country and the owner.
 const LISTS: [&str; 2] = ["dbip-country-lite", "dbip-asn-lite"];
 const ENDING: &str = ".csv.gz";
+const DB_IP: PCWSTR = w!("download.db-ip.com");
+const SPAMHAUS: PCWSTR = w!("www.spamhaus.org");
 /// Each takes some 7 MB, and 30 once open.
 const LARGEST_OPEN: u64 = 256 << 20;
 
+/// Both versions, one after the other.
+const LISTED: &str = "spamhaus-drop.json";
+
 /// The folders where they may be. They are kept in the first one if it is allowed: no other program
 /// can change them there.
-pub struct Lists(Vec<PathBuf>);
+pub struct Lists {
+    folders: Vec<PathBuf>,
+    /// The service is who brings the networks again.
+    only_looks: bool,
+}
 
 impl Lists {
-    pub fn new() -> Self {
+    pub fn new(only_looks: bool) -> Self {
         let own = folders::local().map(|folder| folder.join("Net Controller"));
-        Self([install::folder(), own].into_iter().flatten().collect())
+        Self {
+            folders: [install::folder(), own].into_iter().flatten().collect(),
+            only_looks,
+        }
     }
 
     fn newest(&self) -> Option<(Month, &Path)> {
         // Of two that are the same, `max` takes the last one.
-        let folders = self.0.iter().rev();
+        let folders = self.folders.iter().rev();
         let found = folders.filter_map(|folder| Some((latest(folder)?, folder.as_path())));
         found.max_by_key(|(month, _)| *month)
     }
 
-    fn keep(&self, month: Month, lists: &[Vec<u8>; 2]) -> io::Result<()> {
+    /// In the first folder that is allowed.
+    fn first(&self, keep: impl Fn(&Path) -> io::Result<()>) -> io::Result<()> {
         let mut done = Err(ErrorKind::NotFound.into());
-        for folder in &self.0 {
-            done = keep(folder, month, lists);
+        for folder in &self.folders {
+            done = keep(folder);
             let refused = |error: &io::Error| error.kind() == ErrorKind::PermissionDenied;
             if !done.as_ref().is_err_and(refused) {
                 break;
             }
         }
-        done?;
-        let all = self.0.iter().flat_map(|folder| kept(folder));
+        done
+    }
+
+    /// The newest one, and when it was brought.
+    fn newest_listed(&self) -> Option<(SystemTime, PathBuf)> {
+        let files = self.folders.iter().rev().map(|folder| folder.join(LISTED));
+        let found = files.filter_map(|file| Some((file.metadata().ok()?.modified().ok()?, file)));
+        found.max_by_key(|(at, _)| *at)
+    }
+
+    fn keep_listed(&self, parts: &[Vec<u8>]) -> io::Result<()> {
+        for part in parts {
+            Listed::read(&**part)?; // what cannot be understood is not kept
+        }
+        self.first(|folder| {
+            fs::create_dir_all(folder)?;
+            replace(&folder.join(LISTED), |new| {
+                parts.iter().try_for_each(|part| new.write_all(part))
+            })
+        })
+    }
+
+    fn keep(&self, month: Month, lists: &[Vec<u8>; 2]) -> io::Result<()> {
+        self.first(|folder| keep(folder, month, lists))?;
+        let all = self.folders.iter().flat_map(|folder| kept(folder));
         for (_, path) in all.filter(|(old, _)| *old < month) {
             let _ = fs::remove_file(path); // someone may be reading it: it will go next month
         }
@@ -93,16 +131,47 @@ impl Maps for Lists {
             if have >= Some(month) {
                 return Ok(());
             }
-            let Some(countries) = download(&file(LISTS[0], month))? else {
+            let get = |list| download(DB_IP, &format!("/free/{}", file(list, month)));
+            let Some(countries) = get(LISTS[0])? else {
                 continue;
             };
-            let Some(owners) = download(&file(LISTS[1], month))? else {
+            let Some(owners) = get(LISTS[1])? else {
                 continue;
             };
             read(&*countries, &*owners)?; // what cannot be understood is not kept
             return self.keep(month, &[countries, owners]);
         }
         Err(ErrorKind::NotFound.into())
+    }
+
+    fn listed(&self) -> Option<SystemTime> {
+        self.newest_listed().map(|(at, _)| at)
+    }
+
+    fn load_listed(&self) -> io::Result<Listed> {
+        let (_, file) = self.newest_listed().ok_or(ErrorKind::NotFound)?;
+        Listed::read(BufReader::new(fs::File::open(file)?))
+    }
+
+    fn update_listed(&self) -> io::Result<()> {
+        if self.only_looks {
+            return Ok(());
+        }
+        let get = |version| {
+            let part = download(SPAMHAUS, &format!("/drop/drop_{version}.json"))?;
+            part.ok_or(io::Error::from(ErrorKind::NotFound))
+        };
+        self.keep_listed(&[get("v4")?, get("v6")?])
+    }
+
+    fn remove_listed(&self) -> io::Result<()> {
+        for folder in &self.folders {
+            match fs::remove_file(folder.join(LISTED)) {
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                removed => removed?,
+            }
+        }
+        Ok(())
     }
 }
 
@@ -172,19 +241,14 @@ fn country(code: &str) -> Option<Country> {
         (status.0 <= 0 && !name.is_empty()).then_some(name) // above zero are the errors
     };
     let (es, en) = (name(s!("es"))?, name(s!("en"))?);
-    Some(Country { es, en })
+    let code = code.into();
+    Some(Country { code, es, en })
 }
 
-fn download(name: &str) -> io::Result<Option<Vec<u8>>> {
+fn download(host: PCWSTR, path: &str) -> io::Result<Option<Vec<u8>>> {
     let port = INTERNET_DEFAULT_HTTPS_PORT;
     let session = session(WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, "")?;
-    let got = get(
-        &session,
-        w!("download.db-ip.com"),
-        port,
-        WINHTTP_FLAG_SECURE,
-        &format!("/free/{name}"),
-    );
+    let got = get(&session, host, port, WINHTTP_FLAG_SECURE, path);
     // Windows has no words for them.
     got.map_err(
         |error| match error.raw_os_error().map(|code| code & 0xffff) {
@@ -216,6 +280,74 @@ mod tests {
         .map(pressed)
     }
 
+    fn lists_in(folders: Vec<PathBuf>) -> Lists {
+        Lists {
+            folders,
+            only_looks: false,
+        }
+    }
+
+    #[test]
+    fn the_networks_are_kept_as_they_come_until_they_are_not_wanted() {
+        let folder = tempfile::tempdir().unwrap();
+        let [safe, own] = ["safe", "own"].map(|name| folder.path().join(name));
+        let all = lists_in(vec![safe.clone(), own.clone()]);
+        assert_eq!(all.listed(), None);
+        all.remove_listed().unwrap(); // there is nothing to remove
+        let parts = [
+            &b"{\"cidr\":\"203.0.113.0/24\"}\n{\"type\":\"metadata\",\"records\":1}\n"[..],
+            &b"{\"cidr\":\"2001:db8::/32\"}\n{\"type\":\"metadata\",\"records\":1}\n"[..],
+        ];
+        let parts = parts.map(Vec::from);
+        // Neither one cut short nor one that is missing takes the place of a good one.
+        let cut = parts[1][..30].to_vec();
+        for wrong in [cut, Vec::new(), b"<html>".into()] {
+            assert!(all.keep_listed(&[parts[0].clone(), wrong]).is_err());
+        }
+        assert_eq!(all.listed(), None);
+        all.keep_listed(&parts).unwrap();
+        assert!(all.listed().unwrap().elapsed().unwrap().as_secs() < 60);
+        assert_eq!(fs::read(safe.join(LISTED)).unwrap(), parts.concat());
+        let atlas = Atlas::default().with(all.load_listed().unwrap());
+        for bad in ["203.0.113.7", "2001:db8::1"] {
+            assert!(atlas.listed(bad.parse().unwrap()).is_some(), "{bad}");
+        }
+        // Wherever it is.
+        fs::create_dir(&own).unwrap();
+        fs::copy(safe.join(LISTED), own.join(LISTED)).unwrap();
+        all.remove_listed().unwrap();
+        assert_eq!(all.listed(), None);
+
+        // Who only looks does not bring anything.
+        let looks = Lists {
+            only_looks: true,
+            ..lists_in(vec![safe])
+        };
+        looks.update_listed().unwrap();
+        assert_eq!(looks.listed(), None);
+    }
+
+    /// With the real one. At most once a day: whoever makes it blocks those who ask for more.
+    #[test]
+    #[ignore = "it needs the network"]
+    fn the_live_networks_are_downloaded_and_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let lists = lists_in(vec![folder.path().into()]);
+        lists.update_listed().unwrap();
+        let text = fs::read_to_string(folder.path().join(LISTED)).unwrap();
+        println!("{} lines, {} bytes", text.lines().count(), text.len());
+        assert!(text.contains("The Spamhaus Project"));
+        let start = std::time::Instant::now();
+        let atlas = Atlas::default().with(lists.load_listed().unwrap());
+        println!("read in {:?}", start.elapsed());
+        for line in text.lines().filter(|line| line.contains("cidr")) {
+            let network = line.split('"').nth(3).unwrap();
+            let first = network.split('/').next().unwrap().parse().unwrap();
+            assert!(atlas.listed(first).is_some(), "{network}");
+        }
+        assert_eq!(atlas.listed([8, 8, 8, 8].into()), None);
+    }
+
     #[test]
     fn windows_names_the_countries() {
         let german = country("DE").unwrap();
@@ -230,7 +362,7 @@ mod tests {
     fn the_newest_ones_with_both_are_used() {
         let folder = tempfile::tempdir().unwrap();
         let [safe, own] = ["safe", "own"].map(|name| folder.path().join(name));
-        let all = Lists(vec![safe.clone(), own.clone()]);
+        let all = lists_in(vec![safe.clone(), own.clone()]);
         assert_eq!(all.latest(), None);
         keep(&own, (2026, 11), &lists()).unwrap();
         assert_eq!(all.latest(), Some((2026, 11)));
@@ -258,7 +390,7 @@ mod tests {
     #[ignore = "it needs the network, and brings 12 MB"]
     fn live_lists_are_downloaded_and_read() {
         let folder = tempfile::tempdir().unwrap();
-        let lists = Lists(vec![folder.path().into()]);
+        let lists = lists_in(vec![folder.path().into()]);
         lists.update(None).unwrap();
         let start = std::time::Instant::now();
         let atlas = lists.load(lists.latest().unwrap()).unwrap();

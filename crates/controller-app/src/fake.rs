@@ -82,7 +82,9 @@ impl Fake {
                 matches!(event, Event::QuotaStatus { .. })
             }
             Command::AlertStatus | Command::Alerts(_) => matches!(event, Event::Alerts(_)),
-            Command::Places | Command::UpdatePlaces => matches!(event, Event::Places { .. }),
+            Command::Places | Command::UpdatePlaces | Command::KeepListed { .. } => {
+                matches!(event, Event::Places { .. })
+            }
             Command::Network
             | Command::ProxyFor { .. }
             | Command::FindProxies

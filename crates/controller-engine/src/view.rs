@@ -11,6 +11,8 @@ use serde::Serialize;
 use crate::rule::{Range, range, within};
 
 pub const MAX_PAGE: usize = 500;
+/// What the cells say that only say something when it is so.
+const YES: &str = "yes";
 
 /// A cell's value, for sorting and for exporting.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,11 +34,12 @@ impl Cell {
     }
 }
 
-/// The country or the owner of an address.
+/// The country or the owner of an address, or whether it has a bad name.
 pub fn place(place: Option<&Place>, column: Column, spanish: bool) -> Option<Cell> {
     let place = place?;
     match column {
         Column::Country => Some(Cell::text(place.country.as_ref()?.name(spanish))),
+        Column::Listed => place.listed.as_ref().map(|_| Cell::text(YES)),
         _ => Some(Cell::text(place.owner.as_ref()?)),
     }
 }
@@ -59,10 +62,12 @@ enum Kind {
     Number,
     Address,
     Text,
+    /// Yes or no.
+    Whether,
 }
 
 /// What can be written before a colon, and the columns where it is looked for.
-const FIELDS: [(&[&str], Kind, &[Column]); 8] = [
+const FIELDS: [(&[&str], Kind, &[Column]); 9] = [
     (&["pid"], Kind::Number, &[Column::Pid]),
     (
         &["port", "puerto"],
@@ -92,6 +97,7 @@ const FIELDS: [(&[&str], Kind, &[Column]); 8] = [
     (&["country", "país", "pais"], Kind::Text, &[Column::Country]),
     (&["owner", "dueño"], Kind::Text, &[Column::Owner]),
     (&["issue", "aviso"], Kind::Text, &[Column::Issue]),
+    (&["list", "lista"], Kind::Whether, &[Column::Listed]),
 ];
 
 /// What is searched for: every term has to be met. Among them, `pid:80` looks only at the PID,
@@ -116,7 +122,7 @@ impl Search {
         });
         let mut search = Self::default();
         for term in terms {
-            let (wanted, term) = match term.strip_prefix('-') {
+            let (mut wanted, term) = match term.strip_prefix('-') {
                 Some(rest) => (false, rest),
                 None => (true, term),
             };
@@ -145,6 +151,14 @@ impl Search {
                 Kind::Text => Some(Term::Text(places, value.to_lowercase())),
                 Kind::Number => numbers(&value).map(|ends| Term::Number(places, ends)),
                 Kind::Address => range(&value).map(|ends| Term::Address(places, ends)),
+                Kind::Whether => {
+                    let value = value.to_lowercase();
+                    let no = "no".starts_with(&value);
+                    wanted ^= no;
+                    // Also while it is being written.
+                    let known = no || [YES, "sí", "si"].iter().any(|yes| yes.starts_with(&value));
+                    known.then(|| Term::Text(places, YES.into()))
+                }
             };
             let term = term.ok_or_else(|| Event::Error {
                 code: ErrorCode::BadValue,

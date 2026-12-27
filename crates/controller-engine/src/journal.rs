@@ -5,7 +5,7 @@ use std::{
     io,
 };
 
-use controller_protocol::{By, Column, Event, HistoryRow, Past, Proto, Query, date};
+use controller_protocol::{By, Column, Country, Event, HistoryRow, Land, Past, Proto, Query, date};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -28,6 +28,15 @@ pub fn expired(days: impl Iterator<Item = u32>, kept: u32, today: u32) -> Vec<u3
 /// Of one day. Past it, the new ones are added up together: an ordinary day has a few thousand.
 const MAX_ROWS: usize = 20_000;
 
+/// The two letters of a country.
+pub type Code = [u8; 2];
+/// In the place of those of a country, for what is in the network of this machine.
+pub const LOCAL: Code = *b"--";
+
+pub fn code(text: &str) -> Option<Code> {
+    text.as_bytes().try_into().ok()
+}
+
 /// Who, and where to.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Route {
@@ -39,6 +48,8 @@ pub struct Route {
     /// The port is this machine's.
     pub inbound: bool,
     pub proto: Proto,
+    /// Where the other end was then. `None`: it is not known.
+    pub country: Option<Code>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -56,7 +67,20 @@ impl Sum {
     }
 }
 
-type Saved = (u8, String, String, u16, bool, Proto, u64, u64, u32);
+/// Without a country it is as before 0.2.36, and that version can still read it.
+#[derive(Clone, Serialize, Deserialize)]
+struct Saved(
+    u8,
+    String,
+    String,
+    u16,
+    bool,
+    Proto,
+    u64,
+    u64,
+    u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")] Option<String>,
+);
 
 /// What happened in a day, by hour.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,13 +90,14 @@ pub struct Day(BTreeMap<(u8, Route), Sum>);
 impl From<Vec<Saved>> for Day {
     fn from(rows: Vec<Saved>) -> Self {
         let mut day = Self::default();
-        for (hour, name, host, port, inbound, proto, down, up, connections) in rows {
+        for Saved(hour, name, host, port, inbound, proto, down, up, connections, land) in rows {
             let route = Route {
                 name,
                 host,
                 port,
                 inbound,
                 proto,
+                country: land.and_then(|land| code(&land)),
             };
             let sum = Sum {
                 down,
@@ -91,7 +116,10 @@ impl From<Day> for Vec<Saved> {
             let (down, up) = (sum.down, sum.up);
             let (port, inbound, proto) = (to.port, to.inbound, to.proto);
             let (name, host, count) = (to.name, to.host, sum.connections);
-            (hour, name, host, port, inbound, proto, down, up, count)
+            let land = to.country.map(|code| String::from_utf8_lossy(&code).into());
+            Saved(
+                hour, name, host, port, inbound, proto, down, up, count, land,
+            )
         };
         day.0.into_iter().map(row).collect()
     }
@@ -286,7 +314,8 @@ impl Journal {
         }
     }
 
-    /// Among what was read and what is held here.
+    /// Among what was read and what is held here. `path` is that of a program, and `countries`,
+    /// those that can be named.
     // shortcut: it goes through all of it every time, about 120 ms with a million rows: move it to
     // the thread that reads if a machine ever gets here in normal use.
     pub fn find(
@@ -296,20 +325,32 @@ impl Journal {
         by: By,
         query: &Query,
         path: impl Fn(&str) -> Option<String>,
+        countries: &[Country],
     ) -> Result<Found, Event> {
         let span = want.span;
+        let countries = countries.iter();
+        let table = RouteTable {
+            countries: countries
+                .filter_map(|country| Some((code(&country.code)?, country)))
+                .collect(),
+            spanish: query.spanish,
+        };
         let search = Search::new(&query.filter, RouteTable::COLUMNS)?;
         let mut bars = vec![(0, 0); span.bars()];
         let mut groups: BTreeMap<Route, (Sum, (u32, u8))> = BTreeMap::new();
-        let fits = |route: &Route| search.fits(&RouteTable, route);
+        let fits = |route: &Route| search.fits(&table, route);
         let mut add = |route: &Route, sum: Sum, last: (u32, u8)| {
             let mut route = route.clone();
             if by != By::Connection {
                 (route.port, route.inbound, route.proto) = (0, false, Proto::Tcp);
             }
+            if by != By::Country {
+                route.country = None;
+            }
             match by {
                 By::Application => route.host.clear(),
                 By::Destination => route.name.clear(),
+                By::Country => (route.name, route.host) = Default::default(),
                 By::Connection => {}
             }
             let group = groups.entry(route).or_default();
@@ -332,7 +373,8 @@ impl Journal {
         let row = |(route, (sum, last)): (Route, (Sum, (u32, u8)))| HistoryRow {
             path: path(&route.name),
             name: Some(route.name).filter(|name| !name.is_empty()),
-            host: (by != By::Application).then_some(route.host),
+            host: matches!(by, By::Connection | By::Destination).then_some(route.host),
+            land: (by == By::Country).then(|| table.land(route.country)),
             // Those added up together have none.
             port: (by == By::Connection && route.port > 0).then_some(route.port),
             inbound: route.inbound,
@@ -349,7 +391,7 @@ impl Journal {
         };
         let rows = groups.into_iter().map(row).collect();
         Ok(Found {
-            rows: view::select(&HistoryTable, rows, &sorted)?,
+            rows: view::select(&HistoryTable(query.spanish), rows, &sorted)?,
             bars,
             first_day: span.first,
         })
@@ -357,16 +399,43 @@ impl Journal {
 }
 
 /// To search in it, before adding up.
-struct RouteTable;
+struct RouteTable<'a> {
+    countries: HashMap<Code, &'a Country>,
+    spanish: bool,
+}
 
-impl Table for RouteTable {
+impl RouteTable<'_> {
+    fn land(&self, noted: Option<Code>) -> Land {
+        match noted {
+            None => Land::Unknown,
+            Some(LOCAL) => Land::Local,
+            Some(code) => Land::Country(match self.countries.get(&code) {
+                Some(country) => Country::clone(country),
+                // The list is no longer here, or not yet.
+                None => {
+                    let code = String::from_utf8_lossy(&code).into_owned();
+                    let (es, en) = (code.clone(), code.clone());
+                    Country { code, es, en }
+                }
+            }),
+        }
+    }
+
+    fn country(&self, route: &Route) -> Option<&str> {
+        let country = self.countries.get(&route.country?)?;
+        Some(country.name(self.spanish))
+    }
+}
+
+impl Table for RouteTable<'_> {
     type Item = Route;
-    const COLUMNS: &'static [Column] = &[Column::Name, Column::Host, Column::Port];
+    const COLUMNS: &'static [Column] = &[Column::Name, Column::Host, Column::Country, Column::Port];
 
     fn cell(&self, route: &Route, column: Column) -> Option<Cell> {
         match column {
             Column::Name => Some(Cell::text(&route.name)),
             Column::Host => Some(Cell::text(&route.host)),
+            Column::Country => Some(Cell::text(self.country(route)?)),
             Column::Port => Some(Cell::Number(route.port.into())),
             _ => None,
         }
@@ -377,7 +446,11 @@ impl Table for RouteTable {
             Proto::Tcp => "tcp",
             Proto::Udp => "udp",
         };
-        format!("{}\n{}\n{}\n{proto}", route.name, route.host, route.port)
+        let country = self.country(route).unwrap_or_default();
+        format!(
+            "{}\n{}\n{}\n{proto}\n{country}",
+            route.name, route.host, route.port
+        )
     }
 
     fn tie(&self, _: &Route) -> u64 {
@@ -385,13 +458,15 @@ impl Table for RouteTable {
     }
 }
 
-pub struct HistoryTable;
+/// Whether the countries go in Spanish.
+pub struct HistoryTable(pub bool);
 
 impl Table for HistoryTable {
     type Item = HistoryRow;
     const COLUMNS: &'static [Column] = &[
         Column::Name,
         Column::Host,
+        Column::Country,
         Column::Port,
         Column::Proto,
         Column::Direction,
@@ -406,6 +481,11 @@ impl Table for HistoryTable {
         Some(match column {
             Column::Name => Cell::text(row.name.as_deref()?),
             Column::Host => Cell::text(row.host.as_deref()?),
+            Column::Country => match row.land.as_ref()? {
+                Land::Country(country) => Cell::text(country.name(self.0)),
+                Land::Local => Cell::text("local"),
+                Land::Unknown => return None,
+            },
             Column::Port => Cell::Number(row.port?.into()),
             Column::Proto => Cell::label(row.proto?),
             Column::Direction => Cell::text(match (row.port?, row.inbound) {

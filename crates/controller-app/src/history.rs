@@ -109,6 +109,7 @@ impl History {
             (By::Connection, t.connections),
             (By::Application, t.history_applications),
             (By::Destination, t.history_destinations),
+            (By::Country, t.history_countries),
         ] {
             ui.selectable_value(&mut self.past.by, by, name);
         }

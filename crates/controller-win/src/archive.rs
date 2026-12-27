@@ -138,6 +138,7 @@ mod tests {
             port: 443,
             inbound: false,
             proto: Proto::Tcp,
+            country: Some(*b"DE"),
         };
         let mut day = Day::default();
         day.add(

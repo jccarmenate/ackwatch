@@ -47,6 +47,7 @@ pub mod tcp_stats;
 mod way;
 mod web;
 mod wifi;
+pub mod wireshark;
 
 use etw::EtwSession;
 use windows::Win32::{

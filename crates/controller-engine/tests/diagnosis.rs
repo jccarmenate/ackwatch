@@ -115,7 +115,7 @@ impl Probe for Net {
     fn can_capture(&self) -> bool {
         unreachable!()
     }
-    fn capture(&self, _: &str) -> io::Result<Box<dyn PacketSource>> {
+    fn capture(&self, _: &str, _: &str) -> io::Result<Box<dyn PacketSource>> {
         unreachable!()
     }
 

@@ -8,7 +8,7 @@ use controller_protocol::{
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Color32, ComboBox, FontId, Frame, Id, Label, Layout, Margin,
-    Modal, Panel, RichText, Role, ScrollArea, Ui, WidgetInfo,
+    Modal, Panel, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
 
@@ -41,6 +41,10 @@ pub struct Packets {
     talking: bool,
     /// What waits for the answer to whether to lose so many that are not saved.
     losing: Option<(Action, u32)>,
+    /// What is let through when capturing. Empty: everything.
+    only: String,
+    /// It is installed.
+    pub wireshark: bool,
 }
 
 struct Shown {
@@ -68,6 +72,8 @@ impl Packets {
             talk: None,
             talking: false,
             losing: None,
+            only: String::new(),
+            wireshark: false,
         }
     }
 
@@ -163,6 +169,12 @@ impl Packets {
         let save = ui.add_enabled(some && !reading, Button::new(t.capture_save));
         if save.on_hover_text(t.capture_save_help).clicked() {
             action = Some(Action::SavePackets);
+        }
+        if self.wireshark {
+            let give = ui.add_enabled(some && !reading, Button::new(t.wireshark_open));
+            if give.on_hover_text(t.wireshark_help).clicked() {
+                action = Some(Action::Wireshark);
+            }
         }
         if ui.add_enabled(some, Button::new(t.capture_clear)).clicked() {
             order = Some(CaptureCommand::Clear);
@@ -266,6 +278,8 @@ impl Packets {
             self.adapter.clone_from(&adapter);
         }
 
+        ui.add_enabled_ui(!status.running, |ui| self.filter(ui, t));
+
         let text = match status.running {
             true => t.capture_stop,
             false => t.capture_start,
@@ -275,9 +289,42 @@ impl Packets {
             return None;
         }
         Some(match (status.running, adapter) {
-            (false, Some(adapter)) => CaptureCommand::Start { adapter },
+            (false, Some(adapter)) => CaptureCommand::Start {
+                adapter,
+                filter: self.only.trim().into(),
+            },
             _ => CaptureCommand::Stop,
         })
+    }
+
+    /// What to let through, and examples of how it is written.
+    fn filter(&mut self, ui: &mut Ui, t: &'static Texts) {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        let only = TextEdit::singleline(&mut self.only).hint_text(t.capture_only);
+        let only = ui.add(only.desired_width(170.0));
+        only.widget_info(|| {
+            let mut info = WidgetInfo::labeled(Role::TextInput, ui.is_enabled(), t.capture_only);
+            info.current_text_value = Some(self.only.clone());
+            info
+        });
+        only.on_hover_text(t.capture_only_help)
+            .on_disabled_hover_text(t.capture_only_help);
+        let examples = ui.menu_button("▾", |ui| {
+            for (name, filter) in [
+                (t.capture_only_all, ""),
+                (t.capture_only_web, "port 80 or port 443"),
+                (t.capture_only_names, "port 53"),
+                (t.capture_only_address, "host 192.168.1.1"),
+                (t.capture_only_port, "port 8080"),
+            ] {
+                if ui.button(name).on_hover_text(filter).clicked() {
+                    self.only = filter.into();
+                }
+            }
+        });
+        let examples = examples.response;
+        examples.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.capture_only_examples));
+        examples.on_hover_text(t.capture_only_examples);
     }
 
     /// What the chosen one says, and its bytes, or what the whole conversation says.
@@ -393,8 +440,11 @@ fn about(ui: &mut Ui, status: &CaptureStatus, t: &'static Texts) {
         gone.on_hover_text(t.capture_discarded_help);
     }
     if let Some(why) = &status.problem {
-        let text = t.capture_failed.replace("{why}", why);
-        ui.add(Label::new(text).truncate());
+        let text = match status.bad_filter {
+            true => t.capture_bad_filter,
+            false => t.capture_failed,
+        };
+        ui.add(Label::new(text.replace("{why}", why)).truncate());
     }
 }
 

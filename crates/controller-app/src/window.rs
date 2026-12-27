@@ -105,6 +105,8 @@ pub enum Action {
     Site(String),
     SavePackets,
     OpenPackets,
+    /// Giving every packet to Wireshark.
+    Wireshark,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
     Quit,
@@ -117,7 +119,7 @@ pub struct Window {
     /// One per view; the network's is not used.
     tables: [Table; 9],
     firewall: Firewall,
-    packets: Packets,
+    pub packets: Packets,
     network: Network,
     history: History,
     alerts: Poll<(), AlertStatus>,
@@ -157,6 +159,13 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
         View::Network => t.network,
         View::Alerts => t.alerts,
     }
+}
+
+/// Whether every packet is in that file, for another program. They still count as not saved.
+pub fn copied(ask: Ask, path: &Path) -> bool {
+    let path = path.to_string_lossy().into_owned();
+    let done = ask(Command::SaveCapture { path, copy: true });
+    matches!(done[..], [Event::Exported { .. }])
 }
 
 impl Window {
@@ -202,7 +211,7 @@ impl Window {
     }
 
     pub fn save_packets(&mut self, ask: Ask, path: String, lang: Lang) {
-        self.message = match ask(Command::SaveCapture { path }).first() {
+        self.message = match ask(Command::SaveCapture { path, copy: false }).first() {
             Some(Event::Exported { rows }) => {
                 let rows = rows.to_string();
                 Told::Done(lang.t().capture_saved.replace("{rows}", &rows))
@@ -1563,9 +1572,12 @@ mod tests {
         click(&mut harness, "Paquetes");
         assert!(harness.query_by_label("Capturando paquetes").is_none());
         harness.get_by_label_contains("Elige un paquete");
+        click(&mut harness, "Ejemplos de filtro");
+        click(&mut harness, "Webs");
         click(&mut harness, "Capturar");
         let start = Command::Capture(CaptureCommand::Start {
             adapter: r"\Device\NPF_{A1}".into(),
+            filter: "port 80 or port 443".into(),
         });
         assert!(harness.state().fake.asked.contains(&start));
 
@@ -1613,6 +1625,42 @@ mod tests {
         click(&mut harness, "Detener");
         let stop = Command::Capture(CaptureCommand::Stop);
         assert!(harness.state().fake.asked.contains(&stop));
+    }
+
+    #[test]
+    fn a_filter_that_is_not_understood_says_why() {
+        let mut harness = stage(capture(|status| {
+            status.running = false;
+            status.bad_filter = true;
+            status.problem = Some("syntax error".into());
+        }));
+        click(&mut harness, "Paquetes");
+        harness.get_by_label("Ese filtro no se entiende: syntax error");
+        // While it captures it cannot be changed, and is still in view.
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Paquetes");
+        let filter = harness.get_by_label("Capturar solo…");
+        assert!(filter.accesskit_node().is_disabled());
+    }
+
+    #[test]
+    fn what_goes_wrong_is_in_the_list_and_added_up() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Paquetes");
+        harness.get_by_label_contains("Repetido");
+        click(&mut harness, "Conversaciones");
+        harness.get_by_label_contains("3 (25,0 %)");
+    }
+
+    #[test]
+    fn wireshark_is_only_offered_where_it_is() {
+        let mut harness = stage(capture(|status| status.running = false));
+        click(&mut harness, "Paquetes");
+        assert!(harness.query_by_label("Abrir en Wireshark").is_none());
+        harness.state_mut().window.packets.wireshark = true;
+        harness.run_steps(4);
+        click(&mut harness, "Abrir en Wireshark");
+        assert_eq!(harness.state().actions, [Action::Wireshark]);
     }
 
     #[test]
@@ -1786,8 +1834,12 @@ mod tests {
     fn a_conversation_is_followed_and_read() {
         let mut harness = stage(capture(|status| status.running = false));
         click(&mut harness, "Paquetes");
-        harness.get_by_role(Role::TextInput).focus();
-        harness.get_by_role(Role::TextInput).type_text("dns");
+        harness
+            .get_by_role_and_label(Role::TextInput, "Buscar")
+            .focus();
+        harness
+            .get_by_role_and_label(Role::TextInput, "Buscar")
+            .type_text("dns");
         harness.run_steps(4);
         menu(&mut harness, "DNS 71 B", "Seguir la conversación");
         let query = harness.state().fake.last_query();

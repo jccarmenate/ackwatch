@@ -61,7 +61,7 @@
     { "cmd": "update_places" },
     { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": { "days": 7, "back": 0, "by": "destination" }, "traffic": null, "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "capture_status" },
-    { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}" },
+    { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}", "filter": "port 443" },
     { "cmd": "capture", "do": "stop" },
     { "cmd": "capture", "do": "clear" },
     { "cmd": "capture", "do": "open", "path": "C:\\capturas\\a.pcapng" },
@@ -69,7 +69,7 @@
     { "cmd": "query", "view": "packets", "filter": "", "sort": { "column": "packets", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": "conversations", "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "query", "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": { "conversation": 3 }, "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "packet", "id": 7 },
-    { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng" },
+    { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng", "copy": false },
     { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "query", "view": "alerts", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "spanish": true, "offset": 0, "limit": 50 },
     { "cmd": "alert_status" },
@@ -314,11 +314,11 @@
         { "id": "\\Device\\NPF_{A1}", "name": "Wi-Fi", "default_route": true },
         { "id": "\\Device\\NPF_Loopback", "name": null, "default_route": false }
       ],
-      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "file": null, "unsaved": true
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "file": null, "unsaved": true
     },
     {
       "evt": "capture", "available": false, "running": false, "adapter": null, "adapters": [],
-      "packets": 3, "missed": 0, "discarded": 0, "problem": null,
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false,
       "file": { "path": "C:\\capturas\\a.pcapng", "short": "beginning" }, "unsaved": false
     },
     {
@@ -328,16 +328,16 @@
           "id": 7, "at_us": 0, "process": { "pid": 4242, "started_ms": 1766360000000 }, "pid": 4242,
           "process_name": "chrome.exe", "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [],
           "inbound": false, "protocol": "DNS", "source": "192.168.1.10:50000", "destination": "192.168.1.1:53",
-          "bytes": 71, "info": "A example.com", "conversation": 3
+          "bytes": 71, "info": "A example.com", "conversation": 3, "issue": null
         },
         {
           "id": 8, "at_us": 1250300, "process": null, "pid": 77, "process_name": null, "path": null, "services": [],
           "inbound": true, "protocol": "TCP", "source": "1.2.3.4:443", "destination": "192.168.1.10:50001",
-          "bytes": 60, "info": "ACK seq=5 ack=9 win=4096 len=0", "conversation": 4
+          "bytes": 60, "info": "ACK seq=5 ack=9 win=4096 len=0", "conversation": 4, "issue": "repeated"
         },
         {
           "id": 9, "at_us": 2000000, "process": null, "pid": null, "process_name": null, "path": null, "services": [],
-          "inbound": null, "protocol": "", "source": null, "destination": null, "bytes": 60, "info": "", "conversation": null
+          "inbound": null, "protocol": "", "source": null, "destination": null, "bytes": 60, "info": "", "conversation": null, "issue": null
         }
       ]
     },
@@ -358,12 +358,12 @@
           "conversation": 3, "pid": 4242, "process_name": "chrome.exe",
           "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "services": [],
           "local": "192.168.1.10:50000", "remote": "1.2.3.4:80",
-          "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc." }, "protocol": "HTTP", "packets": 12,
+          "place": { "country": { "es": "Alemania", "en": "Germany" }, "owner": "Edgecast Inc." }, "protocol": "HTTP", "packets": 12, "losses": 3,
           "down_bytes": 1650, "up_bytes": 78, "bytes": 1728, "duration_us": 200000
         },
         {
           "conversation": null, "pid": null, "process_name": null, "path": null, "services": [],
-          "local": null, "remote": null, "place": null, "protocol": "ARP", "packets": 2,
+          "local": null, "remote": null, "place": null, "protocol": "ARP", "packets": 2, "losses": 0,
           "down_bytes": 0, "up_bytes": 0, "bytes": 84, "duration_us": 0
         }
       ]

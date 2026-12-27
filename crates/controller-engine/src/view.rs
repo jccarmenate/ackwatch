@@ -62,7 +62,7 @@ enum Kind {
 }
 
 /// What can be written before a colon, and the columns where it is looked for.
-const FIELDS: [(&[&str], Kind, &[Column]); 7] = [
+const FIELDS: [(&[&str], Kind, &[Column]); 8] = [
     (&["pid"], Kind::Number, &[Column::Pid]),
     (
         &["port", "puerto"],
@@ -91,6 +91,7 @@ const FIELDS: [(&[&str], Kind, &[Column]); 7] = [
     (&["site", "sitio"], Kind::Text, &[Column::Host]),
     (&["country", "país", "pais"], Kind::Text, &[Column::Country]),
     (&["owner", "dueño"], Kind::Text, &[Column::Owner]),
+    (&["issue", "aviso"], Kind::Text, &[Column::Issue]),
 ];
 
 /// What is searched for: every term has to be met. Among them, `pid:80` looks only at the PID,

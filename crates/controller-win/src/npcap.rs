@@ -5,7 +5,7 @@ use std::{
     ffi::{CStr, CString, c_char, c_int, c_uchar, c_void},
     io,
     path::PathBuf,
-    ptr::null,
+    ptr::{null, null_mut},
     sync::OnceLock,
 };
 
@@ -47,12 +47,22 @@ struct Stats {
     rest: [u32; 4],
 }
 
+/// `bpf_program`: a filter, once understood.
+#[repr(C)]
+struct Program {
+    length: u32,
+    steps: *mut c_void,
+}
+
 /// What is used of `wpcap.dll`.
 struct Library {
     open: unsafe extern "C" fn(*const c_char, c_int, c_int, c_int, *mut c_char) -> Handle,
     buffer: unsafe extern "C" fn(Handle, c_int) -> c_int,
     link: unsafe extern "C" fn(Handle) -> c_int,
     next: unsafe extern "C" fn(Handle, *mut *const Header, *mut *const c_uchar) -> c_int,
+    compile: unsafe extern "C" fn(Handle, *mut Program, *const c_char, c_int, u32) -> c_int,
+    filter: unsafe extern "C" fn(Handle, *mut Program) -> c_int,
+    free: unsafe extern "C" fn(*mut Program),
     stats: unsafe extern "C" fn(Handle, *mut Stats) -> c_int,
     error: unsafe extern "C" fn(Handle) -> *const c_char,
     close: unsafe extern "C" fn(Handle),
@@ -106,6 +116,9 @@ fn library() -> io::Result<&'static Library> {
         buffer: function!(c"pcap_setbuff"),
         link: function!(c"pcap_datalink"),
         next: function!(c"pcap_next_ex"),
+        compile: function!(c"pcap_compile"),
+        filter: function!(c"pcap_setfilter"),
+        free: function!(c"pcap_freecode"),
         stats: function!(c"pcap_stats"),
         error: function!(c"pcap_geterr"),
         close: function!(c"pcap_close"),
@@ -120,7 +133,8 @@ pub struct Capture {
 }
 
 impl Capture {
-    pub fn open(device: &str) -> io::Result<Self> {
+    /// `filter` is in the language of Npcap. If it is not understood, it fails with `InvalidInput`.
+    pub fn open(device: &str, filter: &str) -> io::Result<Self> {
         let library = library()?;
         let device = CString::new(device)?;
         let mut why = [0; ERROR];
@@ -137,7 +151,49 @@ impl Capture {
         // With the usual one it works too, only that it fills up sooner.
         // SAFETY: the handle is open.
         unsafe { (library.buffer)(handle, BUFFER) };
+        capture.only(filter)?;
         Ok(capture)
+    }
+
+    fn only(&self, filter: &str) -> io::Result<()> {
+        if filter.trim().is_empty() {
+            return Ok(());
+        }
+        let text = CString::new(filter)?;
+        let mut program = Program {
+            length: 0,
+            steps: null_mut(),
+        };
+        const OPTIMIZE: c_int = 1;
+        /// Only `ip broadcast` needs it: without it, that says so.
+        const UNKNOWN_MASK: u32 = u32::MAX;
+        let library = self.library;
+        // SAFETY: the handle is open, the text ends in zero, and it only writes in `program`.
+        let read = unsafe {
+            (library.compile)(
+                self.handle,
+                &mut program,
+                text.as_ptr(),
+                OPTIMIZE,
+                UNKNOWN_MASK,
+            )
+        };
+        if read != 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, self.why()));
+        }
+        // SAFETY: it was just compiled for this handle, which keeps its own copy.
+        let set = unsafe { (library.filter)(self.handle, &mut program) };
+        // SAFETY: it was compiled, and nobody uses it afterwards.
+        unsafe { (library.free)(&mut program) };
+        match set {
+            0 => Ok(()),
+            _ => Err(io::Error::other(self.why())),
+        }
+    }
+
+    fn why(&self) -> String {
+        // SAFETY: the handle is open and its text ends in zero.
+        unsafe { text((self.library.error)(self.handle)) }
     }
 }
 
@@ -158,11 +214,7 @@ impl PacketSource for Capture {
         match unsafe { (self.library.next)(self.handle, &mut header, &mut data) } {
             1 => {}
             0 => return Ok(None),
-            _ => {
-                // SAFETY: the handle is open and its text ends in zero.
-                let why = unsafe { text((self.library.error)(self.handle)) };
-                return Err(SourceError::Io(io::Error::other(why)));
-            }
+            _ => return Err(SourceError::Io(io::Error::other(self.why()))),
         }
         // SAFETY: with a 1, both point to the packet until the next call, and `kept` is how
         // much of it there is.
@@ -204,16 +256,54 @@ unsafe fn text(text: *const c_char) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        net::UdpSocket,
+        time::{Duration, Instant},
+    };
+
     use super::*;
 
     #[test]
     fn what_is_not_there_says_why() {
         // On a machine without Npcap, like the one of the tests on GitHub, that is the reason.
-        let Err(error) = Capture::open(&device("{nothing}", false)) else {
+        let Err(error) = Capture::open(&device("{nothing}", false), "") else {
             panic!("it opened an adapter that does not exist")
         };
         assert!(!error.to_string().is_empty());
         assert_eq!(library().is_ok(), installed());
+    }
+
+    /// Only where there is Npcap, and only what this test sends to itself.
+    #[test]
+    fn only_what_the_filter_lets_through() {
+        if !installed() {
+            return;
+        }
+        let itself = device("", true);
+        let Err(error) = Capture::open(&itself, "port what") else {
+            panic!("it took a filter that makes no sense")
+        };
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        assert!(!error.to_string().is_empty());
+
+        let socket = || UdpSocket::bind("127.0.0.1:0").unwrap();
+        let (from, wanted, other) = (socket(), socket(), socket());
+        let port = wanted.local_addr().unwrap().port();
+        let mut capture = Capture::open(&itself, &format!("udp dst port {port}")).unwrap();
+        for _ in 0..20 {
+            from.send_to(b"other", other.local_addr().unwrap()).unwrap();
+            from.send_to(b"wanted", wanted.local_addr().unwrap())
+                .unwrap();
+        }
+        let mut seen = 0;
+        let until = Instant::now() + Duration::from_secs(5);
+        while seen < 20 && Instant::now() < until {
+            if let Some(packet) = capture.next_packet().unwrap() {
+                assert!(packet.data.ends_with(b"wanted"));
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 20);
     }
 
     #[test]

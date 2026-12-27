@@ -11,6 +11,8 @@ pub enum CaptureCommand {
     /// What there was is kept, and the new goes after it.
     Start {
         adapter: String,
+        /// Only what it lets through, in the language of Npcap. Empty: everything.
+        filter: String,
     },
     Stop,
     /// Forgets the packets.
@@ -36,6 +38,8 @@ pub struct CaptureStatus {
     pub discarded: u64,
     /// Why it could not start, or stopped.
     pub problem: Option<String>,
+    /// That is because the filter is not understood.
+    pub bad_filter: bool,
     /// The one the packets come from, if they were not captured here. While `running`, it is being
     /// read.
     pub file: Option<Box<CaptureFile>>,
@@ -90,6 +94,42 @@ pub struct PacketRow {
     pub bytes: u32,
     pub info: String,
     pub conversation: Option<u32>,
+    pub issue: Option<Issue>,
+}
+
+/// What a packet says that went wrong. Only over TCP: the rest does not number what it sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Issue {
+    /// It had already been sent.
+    Repeated,
+    /// Something before it has not been seen: lost, late or not captured.
+    Missing,
+    /// The same, when the capture is known to have lost packets by itself.
+    NotCaptured,
+    /// It asks again for a connection, and nobody has answered.
+    NoAnswer,
+    /// The connection asked for is not wanted.
+    Refused,
+    /// It ends the connection without waiting for the other side.
+    Cut,
+}
+
+impl Issue {
+    pub fn name(self, spanish: bool) -> &'static str {
+        match (self, spanish) {
+            (Self::Repeated, true) => "Repetido",
+            (Self::Repeated, false) => "Repeated",
+            (Self::Missing | Self::NotCaptured, true) => "Falta algo antes",
+            (Self::Missing | Self::NotCaptured, false) => "Something missing before",
+            (Self::NoAnswer, true) => "Sin respuesta",
+            (Self::NoAnswer, false) => "No answer",
+            (Self::Refused, true) => "Rechazada",
+            (Self::Refused, false) => "Refused",
+            (Self::Cut, true) => "Cortada",
+            (Self::Cut, false) => "Cut off",
+        }
+    }
 }
 
 /// Packets added up. What does not apply to the kind of sum is empty.
@@ -107,6 +147,8 @@ pub struct TrafficRow {
     pub place: Option<Place>,
     pub protocol: String,
     pub packets: u32,
+    /// How many of them were repeated, or came with something missing before.
+    pub losses: u32,
     /// Together they may be less than `bytes`: not every packet says which way it goes.
     pub down_bytes: u64,
     pub up_bytes: u64,

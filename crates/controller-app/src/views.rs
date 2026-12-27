@@ -5,9 +5,9 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use controller_engine::places::far;
 use controller_protocol::{
     Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event, Exposure,
-    FirewallRow, HistoryRow, Hours, PacketRow, Period, Place, PortRow, ProcessKey, ProcessRow,
-    Proto, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic, TrafficRow,
-    UsageRow, View, What, goes_by_services,
+    FirewallRow, HistoryRow, Hours, Issue, PacketRow, Period, Place, PortRow, ProcessKey,
+    ProcessRow, Proto, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic,
+    TrafficRow, UsageRow, View, What, goes_by_services,
 };
 
 use crate::{
@@ -182,7 +182,7 @@ static PORTS: [ColumnDef; 6] = [
 ];
 
 // They fit in the narrowest window.
-static PACKETS: [ColumnDef; 8] = [
+static PACKETS: [ColumnDef; 9] = [
     column(Column::Time, |t| t.time, 96.0, true),
     column(Column::Name, |t| t.program, 170.0, false),
     column(Column::Direction, |t| t.direction, 70.0, false),
@@ -190,17 +190,19 @@ static PACKETS: [ColumnDef; 8] = [
     column(Column::Destination, |t| t.destination, 170.0, false),
     column(Column::Proto, |t| t.proto, 80.0, false),
     column(Column::Bytes, |t| t.size, 74.0, true),
+    column(Column::Issue, |t| t.issue, 130.0, false),
     column(Column::Info, |t| t.contents, 200.0, false),
 ];
 
 /// Packets added up. Which ones are shown depends on by what.
-static TRAFFIC: [ColumnDef; 10] = [
+static TRAFFIC: [ColumnDef; 11] = [
     column(Column::Name, |t| t.program, 210.0, false),
     column(Column::Remote, |t| t.talk_remote, 250.0, false),
     column(Column::Country, |t| t.country, 120.0, false),
     column(Column::Owner, |t| t.owner, 180.0, false),
     column(Column::Proto, |t| t.proto, 90.0, false),
     column(Column::Packets, |t| t.packets, 90.0, true),
+    column(Column::Losses, |t| t.losses, 150.0, true),
     column(Column::DownBytes, |t| t.received, 90.0, true),
     column(Column::UpBytes, |t| t.sent, 90.0, true),
     column(Column::Total, |t| t.history_total, 90.0, true),
@@ -287,10 +289,10 @@ impl Shape {
         let place = matches!(column.id, Column::Country | Column::Owner);
         let added = match (self.view, self.sums) {
             (View::Packets, Some(Traffic::Applications)) => {
-                place || matches!(column.id, Column::Remote | Column::Proto)
+                place || matches!(column.id, Column::Remote | Column::Proto | Column::Losses)
             }
             (View::Packets, Some(Traffic::Protocols)) => {
-                place || matches!(column.id, Column::Name | Column::Remote)
+                place || matches!(column.id, Column::Name | Column::Remote | Column::Losses)
             }
             (View::History, _) => match self.by {
                 By::Connection => false,
@@ -620,6 +622,17 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         or_unknown(row.destination),
         or_unknown(Some(row.protocol).filter(|name| !name.is_empty())),
         bytes(Some(row.bytes.into()), lang).into(),
+        row.issue.map_or(Cell::default(), |issue| Cell {
+            help: Some(match issue {
+                Issue::Repeated => t.issue_repeated,
+                Issue::Missing => t.issue_missing,
+                Issue::NotCaptured => t.issue_not_captured,
+                Issue::NoAnswer => t.issue_no_answer,
+                Issue::Refused => t.issue_refused,
+                Issue::Cut => t.issue_cut,
+            }),
+            ..issue.name(lang == Lang::Es).into()
+        }),
         row.info.into(),
     ];
     Line {
@@ -668,6 +681,7 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
         owner,
         or_unknown(Some(row.protocol).filter(|name| !name.is_empty())),
         row.packets.to_string().into(),
+        losses(row.losses, row.packets, lang).into(),
         side(row.down_bytes),
         side(row.up_bytes),
         bytes(Some(row.bytes), lang).into(),
@@ -681,6 +695,22 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
         site,
         cells,
         ..Line::default()
+    }
+}
+
+/// How many, and of every hundred.
+fn losses(lost: u32, packets: u32, lang: Lang) -> String {
+    if lost == 0 {
+        return String::new();
+    }
+    let share = f64::from(lost) * 100.0 / f64::from(packets);
+    let text = match share < 0.1 {
+        true => format!("{lost} (<0.1 %)"),
+        false => format!("{lost} ({share:.1} %)"),
+    };
+    match lang {
+        Lang::Es => text.replace('.', ","),
+        Lang::En => text,
     }
 }
 

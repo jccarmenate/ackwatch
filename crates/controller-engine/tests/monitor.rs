@@ -1607,8 +1607,11 @@ impl Probe for FakeProbe {
     fn can_capture(&self) -> bool {
         true
     }
-    fn capture(&self, adapter: &str) -> io::Result<Box<dyn PacketSource>> {
+    fn capture(&self, adapter: &str, filter: &str) -> io::Result<Box<dyn PacketSource>> {
         match adapter {
+            _ if filter == "nonsense" => {
+                Err(io::Error::new(io::ErrorKind::InvalidInput, "syntax error"))
+            }
             "wifi" => Ok(Box::new(FakeWire(0))),
             _ => Err(io::Error::other("no such adapter")),
         }
@@ -1820,6 +1823,7 @@ fn captures_packets_and_says_whose_they_are() {
     });
     let start = |adapter: &str| CaptureCommand::Start {
         adapter: adapter.into(),
+        filter: String::new(),
     };
     assert!(capture(&mut engine, start("wifi")).running);
     let packets = Command::Query(query(View::Packets));
@@ -1852,7 +1856,17 @@ fn captures_packets_and_says_whose_they_are() {
     wait_for(
         &mut engine,
         &Command::CaptureStatus,
-        |event| matches!(event, Event::Capture(status) if !status.running && status.problem.as_deref() == Some("no such adapter")),
+        |event| matches!(event, Event::Capture(status) if !status.running && !status.bad_filter && status.problem.as_deref() == Some("no such adapter")),
+    );
+    let filtered = CaptureCommand::Start {
+        adapter: "wifi".into(),
+        filter: "nonsense".into(),
+    };
+    capture(&mut engine, filtered);
+    wait_for(
+        &mut engine,
+        &Command::CaptureStatus,
+        |event| matches!(event, Event::Capture(status) if !status.running && status.bad_filter && status.problem.as_deref() == Some("syntax error")),
     );
 }
 
@@ -2181,6 +2195,7 @@ fn opens_a_file_instead_of_what_there_was() {
     let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let start = CaptureCommand::Start {
         adapter: "wifi".into(),
+        filter: String::new(),
     };
     capture(&mut engine, start.clone());
     let some = |event: &Event| matches!(event, Event::Capture(status) if status.packets > 2);
@@ -2192,11 +2207,17 @@ fn opens_a_file_instead_of_what_there_was() {
     let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
     let open = |name: &str| CaptureCommand::Open { path: path(name) };
     let whole = path("whole.pcapng");
-    let saved = engine.handle(Command::SaveCapture {
-        path: whole.clone(),
-    });
     let rows = taken.packets;
-    assert_eq!(saved, [Event::Exported { rows }]);
+    // A copy for another program does not count as saved.
+    for (copy, unsaved) in [(true, true), (false, false)] {
+        let saved = engine.handle(Command::SaveCapture {
+            path: whole.clone(),
+            copy,
+        });
+        assert_eq!(saved, [Event::Exported { rows }]);
+        let status = capture(&mut engine, CaptureCommand::Stop);
+        assert_eq!(status.unsaved, unsaved);
+    }
     let bytes = std::fs::read(&whole).unwrap();
     std::fs::write(path("cut.pcapng"), &bytes[..bytes.len() - 10]).unwrap();
     std::fs::write(path("other.pcapng"), "hello world").unwrap();
@@ -2225,6 +2246,7 @@ fn opens_a_file_instead_of_what_there_was() {
     // Over itself, what could not be read would be lost.
     let over = Command::SaveCapture {
         path: path("cut.pcapng"),
+        copy: false,
     };
     let refused = engine.handle(over).remove(0);
     let code = match refused {

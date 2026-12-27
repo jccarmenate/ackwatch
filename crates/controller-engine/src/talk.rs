@@ -138,6 +138,6 @@ impl<'a> Talk<'a> {
 }
 
 /// The numbers go round.
-fn distance(from: u32, to: u32) -> i64 {
+pub fn distance(from: u32, to: u32) -> i64 {
     i64::from(to.wrapping_sub(from) as i32)
 }

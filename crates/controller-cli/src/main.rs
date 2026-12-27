@@ -15,7 +15,7 @@ use controller_win::WindowsSource;
 const USAGE: &str = "usage:
   controller-cli pipe
   controller-cli monitor [--seconds N] [--json]
-  controller-cli capture <seconds> <path.pcapng> [adapter | loopback]";
+  controller-cli capture <seconds> <path.pcapng> [adapter | loopback] [filter]";
 
 fn main() -> io::Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -25,8 +25,11 @@ fn main() -> io::Result<ExitCode> {
             Some((seconds, json)) => monitor(seconds, json),
             None => usage(),
         },
-        ["capture", seconds, path, ref rest @ ..] if rest.len() < 2 => match seconds.parse() {
-            Ok(seconds) => capture(seconds, path, rest.first().copied()),
+        ["capture", seconds, path, ref rest @ ..] if rest.len() < 3 => match seconds.parse() {
+            Ok(seconds) => {
+                let filter = rest.get(1).copied().unwrap_or_default();
+                capture(seconds, path, rest.first().copied(), filter)
+            }
             Err(_) => usage(),
         },
         _ => usage(),
@@ -99,7 +102,7 @@ fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
 
 /// Captures from the named adapter or, without a name, from the one that leads to the Internet,
 /// and saves it.
-fn capture(seconds: u64, path: &str, name: Option<&str>) -> io::Result<ExitCode> {
+fn capture(seconds: u64, path: &str, name: Option<&str>, filter: &str) -> io::Result<ExitCode> {
     let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));
     std::thread::sleep(Duration::from_secs(1)); // the adapters and the programs
     let mut status = |command| match engine.handle(command).pop() {
@@ -117,14 +120,17 @@ fn capture(seconds: u64, path: &str, name: Option<&str>) -> io::Result<ExitCode>
         return Ok(ExitCode::FAILURE);
     };
     println!("{adapter:?}");
-    let adapter = adapter.id;
-    status(Command::Capture(CaptureCommand::Start { adapter }));
+    let (adapter, filter) = (adapter.id, filter.into());
+    status(Command::Capture(CaptureCommand::Start { adapter, filter }));
     std::thread::sleep(Duration::from_secs(seconds));
     println!("{:?}", status(Command::CaptureStatus));
     status(Command::Capture(CaptureCommand::Stop));
     println!(
         "{:?}",
-        engine.handle(Command::SaveCapture { path: path.into() })
+        engine.handle(Command::SaveCapture {
+            path: path.into(),
+            copy: false,
+        })
     );
     Ok(ExitCode::SUCCESS)
 }

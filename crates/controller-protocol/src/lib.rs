@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 22;
+pub const PROTOCOL_VERSION: u32 = 23;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -35,6 +35,8 @@ pub enum Command {
     /// Saves every packet, in pcapng.
     SaveCapture {
         path: String,
+        /// It is only for another program to see them: they still count as not saved.
+        copy: bool,
     },
     MonitorStatus,
     Query(Query),
@@ -270,6 +272,9 @@ pub enum Column {
     Duration,
     /// What an alert is about.
     Alert,
+    Issue,
+    /// Packets repeated, or with something missing before.
+    Losses,
 }
 
 // u64 values travel as JSON numbers: exact as long as they do not exceed 2^53.

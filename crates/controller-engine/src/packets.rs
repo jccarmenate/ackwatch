@@ -11,8 +11,8 @@ use std::{
 
 use controller_dissect::{Packet, Ports, dissect};
 use controller_protocol::{
-    CaptureStatus, Column, ErrorCode, Event, PacketField, PacketLayer, PacketRow, ProcessKey,
-    Proto, Query, Traffic, TrafficRow,
+    CaptureStatus, Column, ErrorCode, Event, Issue, PacketField, PacketLayer, PacketRow,
+    ProcessKey, Proto, Query, Traffic, TrafficRow,
 };
 use pcap_file::{
     DataLink, PcapError,
@@ -27,6 +27,7 @@ use pcap_file::{
 
 use crate::{
     disk::replace,
+    losses::Losses,
     places::Atlas,
     replay::Saved,
     source::RawPacket,
@@ -41,7 +42,7 @@ const MAX_BYTES: usize = 256 << 20;
 /// What each one takes besides its data, roughly.
 const OVERHEAD: usize = 300;
 /// After such a silence, the same ports may belong to someone else.
-const IDLE_US: u64 = 60_000_000;
+pub const IDLE_US: u64 = 60_000_000;
 /// How long the owner of new traffic is looked for.
 const SEARCH_US: u64 = 5_000_000;
 
@@ -71,6 +72,9 @@ pub struct Packets {
     /// Without a known program, for now.
     pending: Vec<u32>,
     unsaved: bool,
+    losses: Losses,
+    /// The capture itself has lost some.
+    behind: bool,
 }
 
 struct Kept {
@@ -86,6 +90,7 @@ struct Kept {
     destination: Option<IpAddr>,
     ports: Option<Ports>,
     info: String,
+    issue: Option<Issue>,
     /// What can be searched, in lowercase.
     text: Box<str>,
 }
@@ -139,6 +144,8 @@ impl Packets {
             next_flow: 0,
             pending: Vec::new(),
             unsaved: false,
+            losses: Losses::default(),
+            behind: false,
         }
     }
 
@@ -149,6 +156,11 @@ impl Packets {
             next_flow: self.next_flow,
             ..Self::with_room(self.room.0, self.room.1)
         };
+    }
+
+    /// From here on, what is missing may be because of the capture.
+    pub fn fell_behind(&mut self) {
+        self.behind = true;
     }
 
     /// `ours` are the addresses of this machine.
@@ -192,6 +204,7 @@ impl Packets {
         inbound: Option<bool>,
     ) -> Option<u32> {
         let flow = self.flow(&packet, inbound, raw.ts_us);
+        let issue = self.issue(&packet, &raw);
         self.first_us.get_or_insert(raw.ts_us);
         let mut kept = Kept {
             id: self.next_id,
@@ -206,6 +219,7 @@ impl Packets {
             destination: packet.destination,
             ports: packet.ports,
             info: packet.info,
+            issue,
             text: Box::default(),
         };
         let ends = [kept.source(), kept.destination()].map(Option::unwrap_or_default);
@@ -215,6 +229,19 @@ impl Packets {
         self.bytes += kept.data.len() + OVERHEAD;
         self.kept.push_back(kept);
         flow
+    }
+
+    fn issue(&mut self, packet: &Packet, raw: &RawPacket) -> Option<Issue> {
+        let (ports, segment) = (packet.ports?, packet.segment?);
+        let from = SocketAddr::new(packet.source?, ports.source);
+        let to = SocketAddr::new(packet.destination?, ports.destination);
+        // What was not captured of it is at the end.
+        let cut = raw.orig_len.saturating_sub(raw.data.len() as u32);
+        let length = (packet.payload.len() as u32).saturating_add(cut);
+        match self.losses.of(from, to, segment, length, raw.ts_us) {
+            Some(Issue::Missing) if self.behind => Some(Issue::NotCaptured),
+            issue => issue,
+        }
     }
 
     fn flow(&mut self, packet: &Packet, inbound: Option<bool>, now_us: u64) -> Option<u32> {
@@ -293,6 +320,7 @@ impl Packets {
             self.flows.remove(&id);
             if self.current.get(&ends) == Some(&id) {
                 self.current.remove(&ends);
+                self.losses.forget(ends.1, ends.2);
             }
         }
     }
@@ -356,7 +384,7 @@ impl Packets {
             (self.kept.len(), shown.map(|kept| self.row(kept)).collect())
         } else {
             let (mut total, mut rows) = (0, Vec::new());
-            for kept in self.matching(&search, query.traffic, HashMap::new()) {
+            for kept in self.matching(&search, query, HashMap::new()) {
                 if total >= from && rows.len() < limit {
                     rows.push(self.row(kept));
                 }
@@ -374,10 +402,11 @@ impl Packets {
     fn matching(
         &self,
         search: &Search,
-        of: Option<Traffic>,
+        query: &Query,
         places: HashMap<u32, Names>,
     ) -> impl Iterator<Item = &Kept> {
-        let table = PacketTable(self, places);
+        let of = query.traffic;
+        let table = PacketTable(self, places, query.spanish);
         self.kept.iter().filter(move |kept| {
             if let Some(Traffic::Conversation(id)) = of
                 && self.whose(kept).is_none_or(|flow| flow.talk != id)
@@ -401,10 +430,9 @@ impl Packets {
             return Ok((text, rows.len() as u32));
         }
         let search = Search::new(&query.filter, PacketTable::COLUMNS)?;
-        let items: Vec<_> = self
-            .matching(&search, query.traffic, HashMap::new())
-            .collect();
-        let text = view::csv(&PacketTable(self, HashMap::new()), &items, separator);
+        let items: Vec<_> = self.matching(&search, query, HashMap::new()).collect();
+        let table = PacketTable(self, HashMap::new(), query.spanish);
+        let text = view::csv(&table, &items, separator);
         Ok((text, items.len() as u32))
     }
 
@@ -450,7 +478,7 @@ impl Packets {
                 }
             }
         }
-        for kept in self.matching(&search, None, placed) {
+        for kept in self.matching(&search, query, placed) {
             let flow = self.whose(kept);
             let named = flow.and_then(|flow| flow.program.as_ref());
             let pid = flow.and_then(|flow| flow.pid);
@@ -476,6 +504,8 @@ impl Packets {
             row.packets += 1;
             let bytes = u64::from(kept.orig_len);
             row.bytes += bytes;
+            let lost = matches!(kept.issue, Some(Issue::Repeated | Issue::Missing));
+            row.losses += u32::from(lost);
             let sent = match (by, flow) {
                 (Traffic::Conversations, Some(flow)) => Some(Self::sent(kept, flow)),
                 // shortcut: within this machine all of it is sent, by whoever sends it; count it
@@ -528,6 +558,7 @@ impl Packets {
                 _ => protocol.into(),
             },
             packets: 0,
+            losses: 0,
             down_bytes: 0,
             up_bytes: 0,
             bytes: 0,
@@ -537,9 +568,8 @@ impl Packets {
 
     pub fn conversation(&self, id: u32) -> Event {
         let (mut talk, mut any) = (Talk::default(), false);
-        let all = Search::default();
-        for kept in self.matching(&all, Some(Traffic::Conversation(id)), HashMap::new()) {
-            let Some(flow) = self.whose(kept) else {
+        for kept in &self.kept {
+            let Some(flow) = self.whose(kept).filter(|flow| flow.talk == id) else {
                 continue;
             };
             any = true;
@@ -575,6 +605,7 @@ impl Packets {
             bytes: kept.orig_len,
             info: kept.info.clone(),
             conversation: flow.map(|flow| flow.talk),
+            issue: kept.issue,
         }
     }
 
@@ -619,8 +650,14 @@ impl Packets {
     /// In pcapng, with the direction of each packet, and its program in the comment. How many there
     /// were.
     pub fn save(&mut self, path: &Path) -> io::Result<u32> {
-        replace(path, |file| self.write(file))?;
+        let count = self.copy(path)?;
         self.unsaved = false;
+        Ok(count)
+    }
+
+    /// The same, for something that will not last: they are still not saved.
+    pub fn copy(&self, path: &Path) -> io::Result<u32> {
+        replace(path, |file| self.write(file))?;
         Ok(self.kept.len() as u32)
     }
 
@@ -737,6 +774,7 @@ impl Table for TrafficTable {
         Column::Owner,
         Column::Proto,
         Column::Packets,
+        Column::Losses,
         Column::DownBytes,
         Column::UpBytes,
         Column::Total,
@@ -753,6 +791,7 @@ impl Table for TrafficTable {
             Column::Country | Column::Owner => view::place(row.place.as_ref(), column, self.0)?,
             Column::Proto => Cell::text(Some(&*row.protocol).filter(|name| !name.is_empty())?),
             Column::Packets => Cell::Number(row.packets.into()),
+            Column::Losses => Cell::Number(row.losses.into()),
             Column::DownBytes => Cell::Number(row.down_bytes),
             Column::UpBytes => Cell::Number(row.up_bytes),
             Column::Total => Cell::Number(row.bytes),
@@ -773,8 +812,8 @@ impl Table for TrafficTable {
 /// Of a conversation, in lowercase: its countries and their owners.
 type Names = Vec<(Column, String)>;
 
-/// The names are only to search for them.
-struct PacketTable<'a>(&'a Packets, HashMap<u32, Names>);
+/// The names are only to search for them. At the end, whether the issues go in Spanish.
+struct PacketTable<'a>(&'a Packets, HashMap<u32, Names>, bool);
 
 impl<'a> Table for PacketTable<'a> {
     type Item = &'a Kept;
@@ -788,6 +827,7 @@ impl<'a> Table for PacketTable<'a> {
         Column::Proto,
         Column::Bytes,
         Column::Info,
+        Column::Issue,
     ];
 
     fn cell(&self, kept: &Self::Item, column: Column) -> Option<Cell> {
@@ -817,6 +857,7 @@ impl<'a> Table for PacketTable<'a> {
             Column::Proto => Cell::text(kept.protocol),
             Column::Bytes => Cell::Number(kept.orig_len.into()),
             Column::Info => Cell::text(&kept.info),
+            Column::Issue => Cell::text(kept.issue?.name(self.2)),
             _ => return None,
         })
     }

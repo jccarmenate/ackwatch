@@ -154,7 +154,8 @@ pub trait Probe: Send + Sync {
     /// Whether there is something to capture packets with.
     fn can_capture(&self) -> bool;
     /// Listens to everything that goes through an adapter, by its `id`.
-    fn capture(&self, adapter: &str) -> io::Result<Box<dyn PacketSource>>;
+    /// Only what `filter` lets through. If it is not understood, it fails with `InvalidInput`.
+    fn capture(&self, adapter: &str, filter: &str) -> io::Result<Box<dyn PacketSource>>;
 }
 
 pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;

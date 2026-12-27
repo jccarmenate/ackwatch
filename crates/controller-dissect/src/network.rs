@@ -240,6 +240,9 @@ impl Reading<'_> {
             sequence,
             answered: on(&4).then_some(answered),
             opens: on(&1),
+            ends: on(&0),
+            cuts: on(&2),
+            window,
         });
         let ack = match on(&4) {
             true => format!(" ack={answered}"),

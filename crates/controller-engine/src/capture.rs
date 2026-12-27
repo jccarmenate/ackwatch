@@ -2,7 +2,7 @@
 
 use std::{
     fs::File,
-    io::BufReader,
+    io::{self, BufReader},
     path::Path,
     sync::{
         Arc, Mutex, MutexGuard,
@@ -47,7 +47,7 @@ struct Session {
     stop: AtomicBool,
     missed: AtomicU64,
     /// It ended, and why if it was not asked to.
-    end: Mutex<Option<Option<String>>>,
+    end: Mutex<Option<Option<io::Error>>>,
 }
 
 impl Capture {
@@ -66,7 +66,10 @@ impl Capture {
         status.file = self.file.as_ref().map(|file| lock(file).clone().into());
         if let Some((session, _)) = &self.session {
             status.running = !ended;
-            status.problem = lock(&session.end).clone().flatten();
+            if let Some(Some(error)) = &*lock(&session.end) {
+                status.problem = Some(error.to_string());
+                status.bad_filter = error.kind() == io::ErrorKind::InvalidInput;
+            }
             status.missed += session.missed.load(Ordering::Relaxed);
         }
         Event::Capture(status)
@@ -74,7 +77,7 @@ impl Capture {
 
     pub fn command(&mut self, command: CaptureCommand, runner: &Runner) -> Result<(), SourceError> {
         match command {
-            CaptureCommand::Start { adapter } => {
+            CaptureCommand::Start { adapter, filter } => {
                 self.stop();
                 // Those of a file are of another moment, or of another computer.
                 if self.file.is_some() {
@@ -85,7 +88,7 @@ impl Capture {
                 let (probe, monitor) = (runner.probe.clone(), runner.monitor.clone());
                 let (packets, shared) = (self.packets.clone(), session.clone());
                 let thread = thread::spawn(move || {
-                    let end = listen(&adapter, &*probe, &monitor, &packets, &shared);
+                    let end = listen((&adapter, &filter), &*probe, &monitor, &packets, &shared);
                     *lock(&shared.end) = Some(end.err());
                 });
                 self.session = Some((session, thread));
@@ -191,13 +194,13 @@ fn read(
 }
 
 fn listen(
-    adapter: &str,
+    (adapter, filter): (&str, &str),
     probe: &dyn Probe,
     monitor: &Mutex<Monitor>,
     packets: &Mutex<Packets>,
     session: &Session,
-) -> Result<(), String> {
-    let mut source = probe.capture(adapter).map_err(|error| error.to_string())?;
+) -> io::Result<()> {
+    let mut source = probe.capture(adapter, filter)?;
     let link = source.link_type().into();
     let (mut asked, mut lost) = (None::<Instant>, 0);
     while !session.stop.load(Ordering::Relaxed) {
@@ -212,22 +215,26 @@ fn listen(
                     batch.push((raw, read));
                 }
                 Ok(None) => break,
-                Err(SourceError::Io(error)) => failed = Some(error.to_string()),
-                Err(_) => failed = Some(String::new()),
+                Err(SourceError::Io(error)) => failed = Some(error),
+                Err(_) => failed = Some(io::ErrorKind::InvalidData.into()),
             }
             if failed.is_some() {
                 break;
             }
         }
+        // Known before what comes after them is added.
+        let missed = source.missed();
         let ours = lock(monitor).addresses().clone();
         let pending = {
             let mut packets = lock(packets);
+            if missed > 0 {
+                packets.fell_behind();
+            }
             for (raw, read) in batch {
                 packets.add(raw, link, read, &ours);
             }
             packets.pending()
         };
-        let missed = source.missed();
         session
             .missed
             .fetch_add(missed.saturating_sub(lost), Ordering::Relaxed);

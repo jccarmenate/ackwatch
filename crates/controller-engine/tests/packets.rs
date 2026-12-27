@@ -338,11 +338,11 @@ fn as_a_table() {
     let lines: Vec<_> = csv.trim_start_matches('\u{feff}').lines().collect();
     assert_eq!(
         lines[0],
-        "time;name;pid;direction;source;destination;proto;bytes;info"
+        "time;name;pid;direction;source;destination;proto;bytes;info;issue"
     );
     assert_eq!(
         lines[2],
-        "0.000250;Chrome.exe;10;in;1.2.3.4:443;192.168.1.10:50000;TCP;40;SYN ACK seq=5 ack=9 win=4096 len=0"
+        "0.000250;Chrome.exe;10;in;1.2.3.4:443;192.168.1.10:50000;TCP;40;SYN ACK seq=5 ack=9 win=4096 len=0;"
     );
 }
 
@@ -585,8 +585,8 @@ fn how_it_adds_up() {
     assert_eq!(
         lines,
         [
-            "name;pid;local;remote;country;owner;proto;packets;down_bytes;up_bytes;total;duration",
-            ";;;;;;TCP;3;40;80;120;300"
+            "name;pid;local;remote;country;owner;proto;packets;losses;down_bytes;up_bytes;total;duration",
+            ";;;;;;TCP;3;0;40;80;120;300"
         ]
     );
 }
@@ -842,4 +842,236 @@ fn conversations_say_where_they_go() {
     );
     let programs = ask("", Traffic::Applications, true);
     assert!(programs.iter().all(|row| row.place.is_none()));
+}
+
+/// The issue of each packet, in order.
+fn issues(packets: &Packets) -> Vec<Option<Issue>> {
+    let (_, rows) = rows(packets, &query(""));
+    rows.into_iter().map(|row| row.issue).collect()
+}
+
+/// One after the other, a millisecond apart.
+fn sequence(pieces: &[Vec<u8>]) -> Packets {
+    let mut packets = Packets::default();
+    for (at, piece) in (1..).zip(pieces) {
+        add(&mut packets, at * 1000, piece.clone());
+    }
+    packets
+}
+
+fn up(flags: u8, numbers: (u32, u32), said: &[u8]) -> Vec<u8> {
+    piece(PROGRAM, WEB, flags, numbers, said)
+}
+
+fn down(flags: u8, numbers: (u32, u32), said: &[u8]) -> Vec<u8> {
+    piece(WEB, PROGRAM, flags, numbers, said)
+}
+
+const FIN: u8 = 0x01;
+const RST: u8 = 0x04;
+
+#[test]
+fn a_healthy_conversation_has_nothing_to_tell() {
+    let healthy = sequence(&[
+        up(SYN, (u32::MAX - 3, 0), b""), // the numbers go round
+        down(SYN | ACK, (100, u32::MAX - 2), b""),
+        up(ACK, (u32::MAX - 2, 101), b""),
+        up(ACK, (u32::MAX - 2, 101), b"hello"),
+        up(ACK, (2, 101), b" there"),
+        down(ACK, (101, 8), b"hi"),
+        down(ACK, (103, 8), b""),
+        // To know whether it is still there, with and without a byte that was already said.
+        up(ACK, (7, 103), b""),
+        up(ACK, (7, 103), b"e"),
+        up(ACK, (7, 103), b"e"),
+        down(FIN | ACK, (103, 8), b""),
+        up(ACK, (8, 104), b""),
+        // It had already said goodbye: nothing is lost.
+        up(RST | ACK, (8, 104), b""),
+    ]);
+    assert_eq!(issues(&healthy), [None; 13]);
+}
+
+#[test]
+fn what_is_sent_again_and_what_is_missing() {
+    let packets = sequence(&[
+        up(ACK, (10, 1), b"one"),
+        up(ACK, (13, 1), b"two"),
+        up(ACK, (13, 1), b"two"),
+        // The next two, put together with something new.
+        up(ACK, (13, 1), b"twothree"),
+        // Nine bytes that have not been seen.
+        up(ACK, (30, 1), b"five"),
+        up(ACK, (34, 1), b"six"),
+        // They come late, in two times: it is not known whether they were lost.
+        up(ACK, (21, 1), b"fou"),
+        up(ACK, (24, 1), b"r  .  "),
+        up(ACK, (21, 1), b"fou"),
+        up(FIN | ACK, (37, 1), b""),
+        up(FIN | ACK, (37, 1), b""),
+    ]);
+    let (again, missing) = (Some(Issue::Repeated), Some(Issue::Missing));
+    assert_eq!(
+        issues(&packets),
+        [
+            None, None, again, again, missing, None, None, None, again, None, again
+        ]
+    );
+    let rows = sums(&packets, Traffic::Conversations, "");
+    assert_eq!((rows[0].losses, rows[0].packets), (5, 11));
+}
+
+#[test]
+fn in_doubt_nothing_is_told() {
+    // From before the capture began: it was not seen, so it is not known to be repeated.
+    let begun = sequence(&[up(ACK, (100, 1), b"now"), up(ACK, (90, 1), b"before")]);
+    assert_eq!(issues(&begun), [None; 2]);
+    // Another connection with the same ports, whose beginning was not seen.
+    let other = sequence(&[
+        up(ACK, (100, 1), b"now"),
+        up(ACK, (2_000_000_000, 1), b"far"),
+        up(ACK, (2_000_000_003, 1), b"near"),
+    ]);
+    assert_eq!(issues(&other), [None; 3]);
+    // The other side is full, and is asked whether it still is.
+    let full = |numbers| {
+        let mut data = down(ACK, numbers, b"");
+        data[34..36].copy_from_slice(&[0, 0]);
+        data
+    };
+    let waiting = sequence(&[
+        up(ACK, (10, 1), b"all of it"),
+        full((1, 19)),
+        up(ACK, (19, 1), b"n"),
+        full((1, 19)),
+        up(ACK, (19, 1), b"n"),
+        full((1, 19)),
+        down(ACK, (1, 19), b""),
+        up(ACK, (19, 1), b"now yes"),
+    ]);
+    assert_eq!(issues(&waiting), [None; 8]);
+    // After a long silence.
+    let mut quiet = Packets::default();
+    add(&mut quiet, 1, up(ACK, (10, 1), b"one"));
+    add(&mut quiet, 100_000_000, up(ACK, (500, 1), b"two"));
+    assert_eq!(issues(&quiet), [None; 2]);
+}
+
+#[test]
+fn a_connection_that_is_not_answered_refused_or_cut() {
+    let (silence, refused) = (Some(Issue::NoAnswer), Some(Issue::Refused));
+    let alone = sequence(&[
+        up(SYN, (5, 0), b""),
+        up(SYN, (5, 0), b""),
+        up(SYN, (5, 0), b""),
+        down(SYN | ACK, (9, 6), b""),
+        down(SYN | ACK, (9, 6), b""),
+    ]);
+    let again = Some(Issue::Repeated);
+    assert_eq!(issues(&alone), [None, silence, silence, None, again]);
+    // Windows insists when it is told no.
+    let closed = sequence(&[
+        up(SYN, (5, 0), b""),
+        down(RST | ACK, (0, 6), b""),
+        up(SYN, (5, 0), b""),
+        down(RST | ACK, (0, 6), b""),
+        up(SYN, (5, 0), b""),
+        up(SYN, (5, 0), b""),
+    ]);
+    assert_eq!(
+        issues(&closed),
+        [None, refused, None, refused, None, silence]
+    );
+    let cut = sequence(&[
+        up(SYN, (5, 0), b""),
+        down(SYN | ACK, (9, 6), b""),
+        up(ACK, (6, 10), b"hello"),
+        down(RST | ACK, (10, 11), b""),
+        down(RST, (10, 0), b""),
+        // The same ports, for another one.
+        up(SYN, (5_000, 0), b""),
+        down(SYN | ACK, (70, 5_001), b""),
+        up(ACK, (5_001, 71), b"hello"),
+    ]);
+    let mut expected = [None; 8];
+    expected[3] = Some(Issue::Cut);
+    assert_eq!(issues(&cut), expected);
+}
+
+/// Within this machine each side has its own flow.
+#[test]
+fn also_within_this_machine() {
+    let (one, other) = ((OURS, 50_000), (OURS, 3000));
+    let packets = sequence(&[
+        piece(one, other, SYN, (1, 0), b""),
+        piece(other, one, RST | ACK, (0, 2), b""),
+        piece(one, other, SYN, (90, 0), b""),
+        piece(other, one, SYN | ACK, (1, 91), b""),
+        piece(one, other, ACK, (91, 2), b"ping"),
+        piece(one, other, ACK, (91, 2), b"ping"),
+        piece(other, one, ACK, (2, 95), b"pong"),
+    ]);
+    let mut expected = [None; 7];
+    expected[1] = Some(Issue::Refused);
+    expected[5] = Some(Issue::Repeated);
+    assert_eq!(issues(&packets), expected);
+}
+
+#[test]
+fn what_the_capture_lost_is_not_blamed_on_the_network() {
+    let mut packets = Packets::default();
+    add(&mut packets, 1, up(ACK, (10, 1), b"one"));
+    packets.fell_behind();
+    add(&mut packets, 2, up(ACK, (30, 1), b"two"));
+    assert_eq!(issues(&packets), [None, Some(Issue::NotCaptured)]);
+    assert_eq!(sums(&packets, Traffic::Conversations, "")[0].losses, 0);
+    packets.clear();
+    add(&mut packets, 3, up(ACK, (10, 1), b"one"));
+    add(&mut packets, 4, up(ACK, (30, 1), b"two"));
+    assert_eq!(issues(&packets), [None, Some(Issue::Missing)]);
+}
+
+/// Some captures keep only the beginning of each packet.
+#[test]
+fn a_packet_kept_by_half_misses_nothing() {
+    let mut packets = Packets::default();
+    for (at, number) in [(1, 10), (2, 110)] {
+        let mut data = up(ACK, (number, 1), &[7; 100]);
+        let orig_len = data.len() as u32;
+        data.truncate(60);
+        let read = dissect(RAW_IP, &data);
+        let raw = RawPacket {
+            ts_us: at,
+            orig_len,
+            data,
+        };
+        packets.add(raw, RAW_IP, read, &HashSet::new());
+    }
+    assert_eq!(issues(&packets), [None; 2]);
+}
+
+#[test]
+fn an_issue_can_be_searched_and_exported() {
+    let packets = sequence(&[
+        up(ACK, (10, 1), b"one"),
+        up(ACK, (10, 1), b"one"),
+        up(ACK, (30, 1), b"two"),
+    ]);
+    let found = |filter: &str, spanish| {
+        let query = Query {
+            spanish,
+            ..query(filter)
+        };
+        let (_, rows) = rows(&packets, &query);
+        rows.iter().map(|row| row.id).collect::<Vec<_>>()
+    };
+    assert_eq!(found("aviso:repetido", true), [2]);
+    assert_eq!(found("issue:repeated", false), [2]);
+    assert_eq!(found("aviso:falta", true), [3]);
+    assert_eq!(found("-aviso:falta", true), [1, 2]);
+    assert_eq!(found("aviso:", true), [1, 2, 3]);
+    let (csv, _) = packets
+        .csv(&query("issue:repeated"), ';', &Atlas::default())
+        .unwrap();
+    assert!(csv.contains(";Repeated\r\n"), "{csv}");
 }

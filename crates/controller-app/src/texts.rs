@@ -533,8 +533,8 @@ texts! {
         "No se entiende «{what}». Se escribe así: pid:1234, puerto:8000-9000, ip:10.0.0.0/8",
         "“{what}” is not understood. It is written like this: pid:1234, port:8000-9000, ip:10.0.0.0/8";
     search_help:
-        "Busca en todo o, con dos puntos, en un solo dato:\npid:1234\npuerto:443 o puerto:8000-9000\nip:10.0.0.0/8\nprograma:chrome\nsitio:ejemplo.com\npaís:Alemania\ndueño:\"Google LLC\"\n\nCon un guion delante se quita: -programa:chrome",
-        "It looks everywhere or, with a colon, in one thing only:\npid:1234\nport:443 or port:8000-9000\nip:10.0.0.0/8\nprogram:chrome\nsite:example.com\ncountry:Germany\nowner:\"Google LLC\"\n\nWith a dash in front it is left out: -program:chrome";
+        "Busca en todo o, con dos puntos, en un solo dato:\npid:1234\npuerto:443 o puerto:8000-9000\nip:10.0.0.0/8\nprograma:chrome\nsitio:ejemplo.com\npaís:Alemania\ndueño:\"Google LLC\"\naviso:repetido (en Paquetes)\n\nCon un guion delante se quita: -programa:chrome",
+        "It looks everywhere or, with a colon, in one thing only:\npid:1234\nport:443 or port:8000-9000\nip:10.0.0.0/8\nprogram:chrome\nsite:example.com\ncountry:Germany\nowner:\"Google LLC\"\nissue:repeated (in Packets)\n\nWith a dash in front it is left out: -program:chrome";
     sig_valid:
         "Válida",
         "Valid";
@@ -1498,6 +1498,66 @@ texts! {
     capture_help:
         "Guarda en memoria lo que envían y reciben los programas, también su contenido, hasta que lo vacíes o cierres Net Controller.",
         "Keeps in memory what programs send and receive, their contents too, until you clear it or close Net Controller.";
+    capture_only:
+        "Capturar solo…",
+        "Capture only…";
+    capture_only_help:
+        "Lo que no pasa no se guarda, así que cabe más tiempo de lo que buscas. Se escribe como los filtros de captura de Wireshark: port 443, host 192.168.1.1, net 10.0.0.0/8, udp, not port 443. Se unen con and y or.\nPara verlo por programa usa el buscador.",
+        "What does not pass is not kept, so more time of what you want fits. It is written like the capture filters of Wireshark: port 443, host 192.168.1.1, net 10.0.0.0/8, udp, not port 443. They are joined with and and or.\nTo see it by program use the search.";
+    capture_only_examples:
+        "Ejemplos de filtro",
+        "Examples of filters";
+    capture_only_all:
+        "Todo",
+        "Everything";
+    capture_only_web:
+        "Webs",
+        "Web sites";
+    capture_only_names:
+        "Consultas de nombres (DNS)",
+        "Name queries (DNS)";
+    capture_only_address:
+        "Una dirección",
+        "One address";
+    capture_only_port:
+        "Un puerto",
+        "One port";
+    capture_bad_filter:
+        "Ese filtro no se entiende: {why}",
+        "That filter is not understood: {why}";
+    wireshark_open:
+        "Abrir en Wireshark",
+        "Open in Wireshark";
+    wireshark_help:
+        "Todos los paquetes, con su contenido y el programa de cada uno. Es una copia que se borra al cerrar Net Controller: no cuenta como guardarlos.",
+        "Every packet, with its contents and the program of each one. It is a copy that is deleted when Net Controller is closed: it does not count as saving them.";
+    wireshark_failed:
+        "No se pudo abrir en Wireshark. Guarda los paquetes y abre ese archivo.",
+        "It could not be opened in Wireshark. Save the packets and open that file.";
+    issue:
+        "Aviso",
+        "Issue";
+    issue_repeated:
+        "Ya se había enviado: se perdió por el camino, o la confirmación tardó en llegar.",
+        "It had already been sent: it was lost on the way, or the confirmation took long to come.";
+    issue_missing:
+        "No se ha visto algo que iba antes: se perdió, llega desordenado o no se capturó.",
+        "Something that went before it has not been seen: it was lost, it comes out of order or it was not captured.";
+    issue_not_captured:
+        "No se ha visto algo que iba antes. Esta captura perdió paquetes por ir demasiado deprisa, así que puede no ser cosa de la red.",
+        "Something that went before it has not been seen. This capture missed packets because they came too fast, so it may not be the network.";
+    issue_no_answer:
+        "Vuelve a pedir la conexión: nadie ha contestado a la anterior.",
+        "It asks for the connection again: nobody has answered the previous time.";
+    issue_refused:
+        "El otro lado no acepta la conexión: ahí no escucha nadie, o un cortafuegos la rechaza.",
+        "The other side does not accept the connection: nobody listens there, or a firewall refuses it.";
+    issue_cut:
+        "Corta la conexión de golpe, sin despedirse. Algunos programas lo hacen siempre al terminar.",
+        "It cuts the connection at once, without saying goodbye. Some programs always do it when they end.";
+    losses:
+        "Repetidos o perdidos",
+        "Repeated or lost";
     capture_clear:
         "Vaciar",
         "Clear";

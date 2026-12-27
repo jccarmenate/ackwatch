@@ -114,8 +114,8 @@ impl Probe for WindowsProbe {
         npcap::installed()
     }
 
-    fn capture(&self, adapter: &str) -> io::Result<Box<dyn PacketSource>> {
-        Ok(Box::new(npcap::Capture::open(adapter)?))
+    fn capture(&self, adapter: &str, filter: &str) -> io::Result<Box<dyn PacketSource>> {
+        Ok(Box::new(npcap::Capture::open(adapter, filter)?))
     }
 }
 

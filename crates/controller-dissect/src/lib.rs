@@ -46,6 +46,13 @@ pub struct Segment {
     pub answered: Option<u32>,
     /// It asks for a connection, or accepts it.
     pub opens: bool,
+    /// It has nothing more to say.
+    pub ends: bool,
+    /// It ends the connection at once.
+    pub cuts: bool,
+    /// How much more fits in whoever sends it. While opening, or not, it may be scaled: only the
+    /// zero says something by itself.
+    pub window: u16,
 }
 
 #[derive(Debug, Clone)]

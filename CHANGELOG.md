@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.20 — unreleased
+## 0.2.20 — 2026-12-27
 
 - **What goes through a VPN is counted once**, in the program that uses it: the VPN's own process no longer adds it again in Processes, Usage and History. Its connection stays in Connections, with what it moves, marked *Carries the VPN*.
 - What had already been counted twice stays in Usage and History until it is too old.

@@ -37,7 +37,24 @@ was said, without going to Wireshark.
 - Protocol 14: `CaptureCommand::Open`, `CaptureStatus.file` and `.unsaved`, `Command::Conversation`,
   `Query.traffic` and `PacketRow.conversation`.
 
+## Losses, filter and Wireshark
+
+Approved on 2026-12-27, for 0.2.35.
+
+- **What goes wrong is said as each packet comes**, and stays with it: what made room for others is not needed.
+- **In doubt, nothing.** A false one would make whoever reads it blame the network. What arrives late to fill a gap,
+  the bytes that ask whether the other side is still there or has room, a cut after saying goodbye, and what is from
+  before the capture have no issue. A gap when the capture itself has missed packets says so, and is not added up.
+- **Compared with tshark** in 28,842 invented packets: the same repeated ones and the same gaps. tshark also calls
+  repeated or out of order what fills a gap, which here is only told once, at the gap.
+- **The filter is that of Npcap**, and not the one of the search: it is more complete and the driver applies it, so
+  what does not pass costs nothing. It cannot go by program, which is not known until later.
+- **Wireshark reads files**, so it needs a copy. It is opened by the shell of Windows, without the permissions that
+  Net Controller may have, with the program Windows has for captures.
+- Protocol 23: `PacketRow.issue`, `TrafficRow.losses`, `CaptureCommand::Start.filter`, `CaptureStatus.bad_filter`
+  and `SaveCapture.copy`.
+
 ## Left out
 
-Filters with conditions, connection problems (retransmissions, resets), colors, *Open in Wireshark*, long
-captures on disk, capturing without Npcap and opening files with a double click in Windows.
+Filters with conditions, colors, alerts about losses, giving Wireshark only a part, long captures on disk,
+capturing without Npcap and opening files with a double click in Windows.

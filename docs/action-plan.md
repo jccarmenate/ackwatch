@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.34
+2026-11-10 · updated on 2026-12-27, with version 0.2.35
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -282,7 +282,9 @@ From Phase 0:
 
 **Where it is:** 0.2.9 brings capturing with Npcap, the dissectors of the list except 802.11 and the SNI of QUIC, the store in memory, the view, saving with the process, and going from a process or a connection to its packets and back. 0.2.14 opens files, joins TCP to follow a conversation, and adds up conversations, programs and protocols ([design](packets-design.md)). Measured on 2026-12-24 without administrator: 90,000 packets at 101 Mbit/s over loopback, none lost and all with their process; 3,047 real packets, from a VPN, Wi-Fi and loopback, read the same as tshark (length, addresses, ports and SNI); reading 300,000 packets takes 1 s and searching them, 6 ms. On 2026-12-25, 77 real TCP conversations add up the same as in tshark, and the 62 that were read say the same; opening 256 MB takes 1 s and adding it up, 13 ms.
 
-**What is left:** pktmon when Npcap is absent, the capture filter, the temporary file on disk, warnings about retransmissions and losses, 802.11, the SNI of QUIC, color rules, from byte to field in the hexadecimal, "Open in Wireshark" and fuzzing with cargo-fuzz (today a test mutates packets).
+0.2.35 brings the warnings about retransmissions and losses, the capture filter and "Open in Wireshark".
+
+**What is left:** pktmon when Npcap is absent, the temporary file on disk, 802.11, the SNI of QUIC, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng shows the process in Wireshark.
 

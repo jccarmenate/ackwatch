@@ -140,6 +140,9 @@ As administrator. It is turned on in *Settings*.
 - [ ] Open that file here, on this computer and on one without Npcap: the same programs. With something captured and not saved, it asks first.
 - [ ] Double click on a conversation without encryption, in *Conversations*: what each side said, the same as *Follow* in Wireshark.
 - [ ] A large download while capturing: the window stays smooth and nothing is said to be missed.
+- [ ] The same download far from the Wi-Fi router: there are issues, *Conversations* adds them up, and Wireshark has them on the same packets. Next to the router, almost none.
+- [ ] Capture only `port 53`: there is nothing else. With `port what` it does not start, and says why.
+- [ ] *Open in Wireshark*, also as administrator: the same packets, with their programs. On closing Net Controller and then Wireshark, and opening Net Controller again, the folder `Wireshark` in `%LOCALAPPDATA%\Net Controller` is gone.
 - [ ] Turn off the adapter while capturing: it stops and says why. Close the window while capturing: on opening it again it is not capturing, and what was captured is still there.
 
 ## Use

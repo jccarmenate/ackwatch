@@ -273,7 +273,7 @@ pub enum Column {
     /// What an alert is about.
     Alert,
     Issue,
-    /// Packets repeated, or with something missing before.
+    /// Packets repeated, or with a gap before.
     Losses,
 }
 

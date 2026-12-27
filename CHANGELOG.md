@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.35 — unreleased
+
+- **Packets says what goes wrong**: what is repeated, what is missing, and the connections that nobody answers, that are refused or that are cut. Pointing at it explains it, *Conversations* adds up what is repeated or lost, and `issue:repeated` finds it. In doubt it says nothing.
+- **Capture only…** keeps what passes a filter, written like the capture filters of Wireshark and with examples, so more time of it fits.
+- **Open in Wireshark**, if it is installed: all the packets, each with its program. It is a temporary copy, which is deleted later, and does not count as saving them.
+
 ## 0.2.34 — 2026-12-27
 
 - **Ports says whether Windows Firewall blocks each one**: visible from the network, from some addresses only, blocked, or that there is no telling. Pointing at it says why. It only looks at Windows Firewall, and changes nothing in it.

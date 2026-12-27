@@ -40,6 +40,7 @@ Plain words look everywhere, so `80` also finds the PID 8080. With the name of a
 | `ip:192.168.1.20`, `ip:10.0.0.0/8` | That address, or that network |
 | `program:chrome` | Programs with that in their name |
 | `site:example` | Sites with that in their name |
+| `issue:repeated` | In Packets, those with that [issue](#packets) |
 | `country:germany`, `owner:"Google LLC"` | Where the other end is and whose it is, with the [lists of addresses](#connections) |
 
 Several go together and all must match: `program:chrome port:443`. A dash in front leaves out: `port:443 -program:chrome`. The fields also work in Spanish: `puerto:`, `programa:`, `sitio:`, `país:` and `dueño:`. Not every table has them all: when it lacks one, it says so.
@@ -100,12 +101,25 @@ It is what Windows Firewall says, read every 30 seconds and never changed. simpl
 
 It captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. It needs [Npcap](https://npcap.com/#download), not administrator.
 
-1. Choose where to listen and press *Capture*. The list follows the new packets until you choose one.
+1. Choose where to listen and press *Capture*. In *Capture only…* you can say what to keep: see below. The list follows the new packets until you choose one.
 2. Below is what it says, field by field; pressing a field marks its bytes.
 3. The search also looks at what each packet says: `dns example`, `chrome 443`.
 
 - **Follow the conversation**, with a right click on a packet or a double click on a conversation, leaves only its packets in the list and shows below what each side said, in order, as text or as bytes. If it is encrypted it cannot be read, and the site is shown if it was seen.
 - **Conversations**, **Programs** and **Protocols**, next to *Packets*, add up what was captured: how many packets, how much was received and sent, and for how long. The search, the order and *Export to CSV* work the same.
+- **Issue** says what goes wrong, only over TCP, and pointing at it explains it. In *Conversations*, *Repeated or lost* adds up the first two: order by it to see the worst.
+
+  | Issue | What has happened |
+  | --- | --- |
+  | **Repeated** | It had already been sent: it was lost, or the confirmation took long |
+  | **Gap before** | There is a gap: it was lost, it comes out of order or it was not captured. If this capture itself missed packets, it says so and it is not added up |
+  | **No answer** | It asks again for a connection that nobody answers |
+  | **Refused** | The other side does not accept the connection |
+  | **Cut off** | It ends the connection at once. Some programs always do it when they end |
+
+  In doubt it says nothing. A few of them are normal, above all on Wi-Fi.
+- **Capture only…** keeps what passes a filter, and so more time of it fits. It is written like the [capture filters of Wireshark](https://wiki.wireshark.org/CaptureFilters): `port 443`, `host 192.168.1.1`, `udp and not port 53`. The arrow next to it has examples. The name of a site after `host` is looked up once, when starting. What does not pass cannot be got back. It does not know programs: for that, the search.
+- **Open in Wireshark**, if it is installed, gives it all the packets in a temporary copy, contents included. It is deleted when Net Controller is closed or, if Wireshark still has it open, the next time Net Controller starts. It does not count as saving them.
 - **Save…** writes all of them to a file that Wireshark opens, with each program as a comment. It includes the contents, so be careful who you give it to. What has not been saved is only in memory: before quitting, restarting as administrator, turning the service on or off, or opening another capture, it asks.
 - **Open…** reads a saved capture, from Net Controller or from Wireshark (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
 

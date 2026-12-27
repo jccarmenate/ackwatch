@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.23 — unreleased
+## 0.2.23 — 2026-12-27
 
 **The Firewall tab is tidier**: the texts at the top no longer push the list down.
 

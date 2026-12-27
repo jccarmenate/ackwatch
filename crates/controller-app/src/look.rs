@@ -1,7 +1,8 @@
 //! Fonts and colors.
 
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
+use controller_win::folders;
 use eframe::egui::{
     Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Label,
     RichText, Stroke, TextStyle, Theme, Ui, Visuals, WidgetInfo, accesskit::Role, vec2,
@@ -11,11 +12,11 @@ use eframe::egui::{
 const SIGNS: &str = "signs";
 
 pub fn install(ctx: &Context) {
-    let folder = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
+    let folder = folders::windows().unwrap_or_else(|_| r"C:\Windows".into());
     let mut fonts = FontDefinitions::empty();
     // If one is missing, the system puts another in its place.
     let mut add = |file: &str, lower: f32, families: &[FontFamily]| {
-        if let Ok(data) = std::fs::read(Path::new(&folder).join("Fonts").join(file)) {
+        if let Ok(data) = std::fs::read(folder.join("Fonts").join(file)) {
             let data = FontData::from_owned(data).tweak(FontTweak {
                 y_offset_factor: lower,
                 ..FontTweak::default()

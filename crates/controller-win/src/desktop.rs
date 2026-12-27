@@ -1,6 +1,6 @@
 //! What the small windows need from the desktop.
 
-use std::{fs, io, os::windows::process::CommandExt, path::PathBuf, process::Command};
+use std::{fs, io, os::windows::process::CommandExt, process::Command};
 
 use windows::{
     Win32::{
@@ -84,18 +84,17 @@ pub fn fullscreen() -> bool {
 pub fn show_in_folder(path: &str) -> io::Result<()> {
     // It does not understand the usual quoting. A path cannot contain quotes.
     let argument = format!("/select,\"{path}\"");
-    explorer().raw_arg(argument).spawn().map(drop)
+    explorer()?.raw_arg(argument).spawn().map(drop)
 }
 
 /// In the browser, and without the permissions this program may have.
 pub fn open_site(address: &str) -> io::Result<()> {
-    explorer().arg(address).spawn().map(drop)
+    explorer()?.arg(address).spawn().map(drop)
 }
 
 /// By its full path: looking it up could find another one with the same name.
-fn explorer() -> Command {
-    let windows = std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into());
-    Command::new(PathBuf::from(windows).join("explorer.exe"))
+fn explorer() -> io::Result<Command> {
+    Ok(Command::new(folders::windows()?.join("explorer.exe")))
 }
 
 /// The notification sound the user has set.
@@ -181,6 +180,23 @@ mod tests {
         },
         core::w,
     };
+
+    /// Any program can change it for the user, and this one may be running as administrator.
+    #[test]
+    fn the_environment_does_not_choose_the_explorer() {
+        const FAKE: &str = r"C:\fake";
+        if std::env::var_os("WINDIR").is_some_and(|folder| folder == FAKE) {
+            let explorer = super::explorer().unwrap();
+            let real = crate::folders::system().unwrap();
+            let real = real.with_file_name("explorer.exe");
+            assert_eq!(explorer.get_program(), real);
+            return;
+        }
+        // The environment is of the whole process: in another one.
+        let mut again = std::process::Command::new(std::env::current_exe().unwrap());
+        again.arg("the_environment_does_not_choose_the_explorer");
+        assert!(again.env("WINDIR", FAKE).status().unwrap().success());
+    }
 
     #[test]
     fn nothing_of_the_window_is_left_to_windows() {

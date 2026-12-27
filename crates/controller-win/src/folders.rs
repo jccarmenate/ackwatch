@@ -6,12 +6,16 @@ use windows::{
     Win32::{
         System::Com::CoTaskMemFree,
         UI::Shell::{
-            FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_System, KF_FLAG_DEFAULT,
-            SHGetKnownFolderPath,
+            FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_System, FOLDERID_Windows,
+            KF_FLAG_DEFAULT, SHGetKnownFolderPath,
         },
     },
     core::GUID,
 };
+
+pub fn windows() -> io::Result<PathBuf> {
+    known(&FOLDERID_Windows)
+}
 
 pub fn system() -> io::Result<PathBuf> {
     known(&FOLDERID_System)

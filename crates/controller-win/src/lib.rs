@@ -26,7 +26,7 @@ pub mod dns;
 pub mod elevation;
 pub mod etw;
 pub mod firewall;
-mod folders;
+pub mod folders;
 pub mod icons;
 pub mod install;
 pub mod npcap;

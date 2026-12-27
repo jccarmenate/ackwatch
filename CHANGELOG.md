@@ -2,6 +2,10 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.25 — unreleased
+
+- With a low window and notices on top, the summary of the computer is no longer written over the traffic chart: it scrolls, and with less height still the chart leaves it its place.
+
 ## 0.2.24 — 2026-12-27
 
 - **It opens on any Windows 10 or 11.** Before, it needed the Visual C++ libraries, which not every machine has. Now they are inside the program.

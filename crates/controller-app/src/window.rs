@@ -6,8 +6,8 @@ use controller_protocol::{
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Key, Label, Layout, Margin,
-    Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, Sense, Stroke,
-    StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
+    Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, ScrollArea, Sense,
+    Stroke, StrokeKind, TextEdit, TextStyle, ThemePreference, Ui, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
     vec2,
 };
@@ -47,6 +47,8 @@ const PLACES_EVERY: f64 = 1.0;
 const PORT_EVERY: f64 = 2.0;
 /// Half of a Full HD screen at 150%.
 pub const MIN_SIZE: [f32; 2] = [620.0, 600.0];
+/// The least height of the side panel where the traffic also fits.
+const CHARTED: f32 = 320.0;
 /// The narrowest one where everything goes in one row.
 #[cfg(test)]
 pub const USUAL: [f32; 2] = [1210.0, 600.0];
@@ -562,20 +564,23 @@ impl Window {
     fn side(&mut self, ui: &mut Ui, ask: Ask, status: &Status, lang: Lang) -> Option<Chosen> {
         let t = lang.t();
         let inside = Frame::new().inner_margin(Margin::symmetric(12, 6));
-        Panel::bottom("traffic")
-            .resizable(false)
-            .exact_size((ui.available_height() * 0.35).clamp(180.0, 250.0))
-            .frame(Frame::new())
-            .show(ui, |ui| {
-                let own = self.detail.as_ref().and_then(Detail::traffic);
-                let (down, up): (Vec<_>, Vec<_>) = status.minute.iter().copied().unzip();
-                let (name, down, up, seconds) = match &own {
-                    Some((name, down, up)) => (&**name, *down, *up, chart::FIVE_MINUTES),
-                    None => (t.reach_machine, &*down, &*up, chart::MINUTE),
-                };
-                heading(ui, &t.traffic.replace("{name}", name));
-                inside.show(ui, |ui| self.chart.show(ui, (down, up), seconds, lang));
-            });
+        // The speed is also in the status bar: with little height, the rest goes first.
+        if ui.available_height() >= CHARTED {
+            Panel::bottom("traffic")
+                .resizable(false)
+                .exact_size((ui.available_height() * 0.35).clamp(180.0, 250.0))
+                .frame(Frame::new())
+                .show(ui, |ui| {
+                    let own = self.detail.as_ref().and_then(Detail::traffic);
+                    let (down, up): (Vec<_>, Vec<_>) = status.minute.iter().copied().unzip();
+                    let (name, down, up, seconds) = match &own {
+                        Some((name, down, up)) => (&**name, *down, *up, chart::FIVE_MINUTES),
+                        None => (t.reach_machine, &*down, &*up, chart::MINUTE),
+                    };
+                    heading(ui, &t.traffic.replace("{name}", name));
+                    inside.show(ui, |ui| self.chart.show(ui, (down, up), seconds, lang));
+                });
+        }
         heading(ui, t.info);
         let inside = inside.show(ui, |ui| match &mut self.detail {
             Some(detail) => {
@@ -583,7 +588,8 @@ impl Window {
                 detail.show(ui, ask, self.firewall.status(), lang)
             }
             None => {
-                self.about_machine(ui, ask, t);
+                let area = ScrollArea::vertical().id_salt("machine").auto_shrink(false);
+                area.show(ui, |ui| self.about_machine(ui, ask, t));
                 None
             }
         });
@@ -1849,6 +1855,35 @@ mod tests {
         harness.get_by_label("mal");
         click(&mut harness, "Cerrar");
         assert!(harness.query_by_label("mal").is_none());
+    }
+
+    #[test]
+    fn with_little_height_nothing_is_painted_over_the_traffic() {
+        // The lowest one, and what is left of a screen of 1080 lines at 200 %.
+        for (height, charted) in [(MIN_SIZE[1], true), (492.0, false)] {
+            let mut harness = stage(basic(BasicReason::NotElevated));
+            harness.state_mut().window.message = Told::Failed("mal".into());
+            harness.set_size(vec2(MIN_SIZE[0], height));
+            harness.run_steps(5);
+            let traffic = harness.query_by_label("Tráfico: Este equipo");
+            assert_eq!(traffic.is_some(), charted, "{height}");
+            let below = traffic.unwrap_or_else(|| harness.get_by_label(Lang::Es.t().level_basic));
+            let below = below.rect().top();
+            let last = Lang::Es.t().info_none;
+            for painted in &harness.output().shapes {
+                if let eframe::egui::Shape::Text(text) = &painted.shape
+                    && text.galley.text() == last
+                {
+                    let seen = painted.clip_rect.intersect(text.visual_bounding_rect());
+                    assert!(seen.bottom() <= below, "{seen} {below}");
+                }
+            }
+            // And it can be reached.
+            harness.get_by_label(last).scroll_to_me();
+            harness.run_steps(5);
+            let last = harness.get_by_label(last).rect();
+            assert!(last.bottom() <= below, "{last} {below}");
+        }
     }
 
     #[test]

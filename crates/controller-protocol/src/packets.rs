@@ -121,7 +121,7 @@ impl Issue {
             (Self::Repeated, true) => "Repetido",
             (Self::Repeated, false) => "Repeated",
             (Self::Missing | Self::NotCaptured, true) => "Falta algo antes",
-            (Self::Missing | Self::NotCaptured, false) => "Something missing before",
+            (Self::Missing | Self::NotCaptured, false) => "Gap before",
             (Self::NoAnswer, true) => "Sin respuesta",
             (Self::NoAnswer, false) => "No answer",
             (Self::Refused, true) => "Rechazada",

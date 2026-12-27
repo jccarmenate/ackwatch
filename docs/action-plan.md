@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.35
+2026-11-10 · updated on 2026-12-27, with version 0.2.36
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -14,7 +14,7 @@
 | 2 | Built; testing it with a real proxy and PAC is missing | — |
 | 3 | Packets built, with Npcap; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
 | 5 | Built, except the notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
-| 6 | Country and owner built; reputation, its alerts and the map are missing | [destinations-design.md](destinations-design.md) |
+| 6 | Built, except the map and the alert about a new country | [destinations-design.md](destinations-design.md) |
 | 7 | Built, except comparing DNS servers, and the ports and certificates of other machines | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
 | 4, 9 and 10 | Not started | Written when each one starts |
 
@@ -139,7 +139,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-Still to be built: the native capture, reputation, and the DNS and certificate probes.
+Still to be built: the native capture, and the DNS and certificate probes.
 
 ### Five architecture decisions and why
 
@@ -320,7 +320,7 @@ Here the engine separates from the interface, because history and alerts require
 - Map or breakdown of destinations by country and organization.
 - Attributions and third-party notices.
 
-**Where it is:** 0.2.15 brings the country and the owner of each connection and conversation, with the lists of DB-IP, which are downloaded when asked ([design](destinations-design.md)). Reading them takes 0.34 s and 21 MB, and each address 0.2 µs. Reputation is only a link to VirusTotal; its lists, the alerts and the map are pending.
+**Where it is:** 0.2.15 brings the country and the owner of each connection and conversation, with the lists of DB-IP, which are downloaded when asked ([design](destinations-design.md)). Reading them takes 0.34 s and 21 MB, and each address 0.2 µs. 0.2.36 brings the reputation, with one list (DROP, by Spamhaus) that is updated every day once it is turned on, its mark, its alert and `list:yes`, and the history by country. The map, more lists and telling about the first contact with a country are left out until someone misses them.
 
 **Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing Net Controller's own traffic).
 
@@ -371,8 +371,7 @@ From first to last to be sacrificed, moving the feature to a 1.x:
 
 1. What is left of Phase 8 (block and cut).
 2. Phase 7 except the "where does it fail?" assistant.
-3. What is left of Phase 6 (reputation).
-4. Native capture backend.
+3. Native capture backend.
 
 Never cut: process attribution, dissector fuzzing, the split into a service, code signing.
 

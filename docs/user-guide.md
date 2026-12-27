@@ -41,9 +41,10 @@ Plain words look everywhere, so `80` also finds the PID 8080. With the name of a
 | `program:chrome` | Programs with that in their name |
 | `site:example` | Sites with that in their name |
 | `issue:repeated` | In Packets, those with that [issue](#packets) |
-| `country:germany`, `owner:"Google LLC"` | Where the other end is and whose it is, with the [lists of addresses](#connections) |
+| `country:germany`, `owner:"Google LLC"` | Where the other end is and whose it is, with the [lists of addresses](#connections). In History, the country only |
+| `list:yes` | What is in a network with a [bad reputation](#connections) |
 
-Several go together and all must match: `program:chrome port:443`. A dash in front leaves out: `port:443 -program:chrome`. The fields also work in Spanish: `puerto:`, `programa:`, `sitio:`, `país:` and `dueño:`. Not every table has them all: when it lacks one, it says so.
+Several go together and all must match: `program:chrome port:443`. A dash in front leaves out: `port:443 -program:chrome`. The fields also work in Spanish: `puerto:`, `programa:`, `sitio:`, `país:`, `dueño:` and `lista:`. Not every table has them all: when it lacks one, it says so.
 
 **Closing the main window** leaves the on-screen speed and the icon by the clock running. With the on-screen speed hidden, the program ends, unless the firewall is on or, without the service, there are quotas to count: then it stays in the icon. Opening Net Controller again brings the running one to the front.
 
@@ -78,8 +79,9 @@ It starts with those to the Internet; the buttons above show the local network, 
 
 - **Domains:** as administrator, the name each program asked Windows for. Otherwise, in gray, one that Windows remembers for that address: several sites can share it, so it may be another. Browsers that resolve names on their own, or a program that connected before Net Controller opened, may have none.
 - **Country and owner** of each address, also in the conversations of Packets and in the firewall's notice. They need a list that *Settings* downloads when you ask (12 MB, from [DB-IP](https://db-ip.com)); a new one comes out every month. The addresses are looked up on this computer. The country is approximate, and the owner is that of the network: a site behind Cloudflare says Cloudflare.
+- **Bad reputation** marks an address whose network is on [DROP](https://www.spamhaus.org/drop/), a list by The Spamhaus Project of networks run by criminals. It is also in the conversations of Packets and in the firewall's notice. *Settings*, *Mark them and tell about them*, turns it on; from then on the list (about 100 KB) is downloaded once a day, until you turn it off. It blocks nothing. The list is short on purpose: **not being on it does not mean that an address is safe**.
 
-If another firewall is on, such as simplewall, it has to let Net Controller out to download the list.
+If another firewall is on, such as simplewall, it has to let Net Controller out to download the lists.
 
 ## Ports
 
@@ -136,9 +138,10 @@ What each application has used today and in the last 30 days, also with its proc
 
 ## History
 
-Who each application has connected to, at what hour, how many times and how much it used, going back a year: a day, 7 days, 30 days or all of it, by connection, by application or by destination. Each bar is an hour, a day or a week, and choosing one goes into it.
+Who each application has connected to, at what hour, how many times and how much it used, going back a year: a day, 7 days, 30 days or all of it, by connection, by application, by destination or by country. Each bar is an hour, a day or a week, and choosing one goes into it.
 
-- The site is the one Connections shows, so it may be a guess. The country of each destination is not kept.
+- The site is the one Connections shows, so it may be a guess.
+- **Countries** says how much of the whole went to each one. Search for `country:germany` in the other lists to see which programs and sites it was. It needs the list of countries, and is noted since version 0.2.36: what was there before is *Not noted*. An earlier version cannot read the days with countries, and sets them aside without deleting them.
 - What stays inside the machine and the applications marked *Do not count* are left out.
 - A day with more than 20,000 different places adds up the rest as "other destinations".
 - It is noted only while Net Controller is open as administrator, or always with the [service](#windows-service). *Keep history* turns it off and *Delete…* removes it all.
@@ -214,13 +217,14 @@ What was not as usual, in the last 30 days. Something new also shows a card in t
 | It tells when… | And not again |
 | --- | --- |
 | A program connects to the Internet for the first time | Even if it is updated. Another one with the same name in another folder is told |
+| A program connects to a network with a [bad reputation](#connections), if that list is turned on | For that program and that network |
 | A program opens a TCP port that can be reached from the network. One that Windows Firewall blocks is told if it stops being blocked | For that program and that port |
 | A program uses three times its daily average, and at least 500 MB | Until the next day |
 | The proxy of Windows changes | Until it changes again |
 | Somebody sets other DNS servers by hand on an adapter. Those that each network or a VPN gives do not count | For those servers on that adapter |
 | A name appears in the `hosts` file of Windows, or one starts leading to another address of the Internet | For that name and that address |
 
-- **For the first 24 hours it only learns** what is usual on this computer, and tells nothing.
+- **For the first 24 hours it only learns** what is usual on this computer, and only tells about networks with a bad reputation.
 - It only watches while Net Controller is open as administrator, or always with the [service](#windows-service). The card needs it open as administrator: what happens meanwhile is in the list, with its number on the tab.
 - DNS servers and the `hosts` file decide where each site is, so they are a way of taking you to a fake one. Which program changed them is not known, and neither is a change made inside the router. What there is the first time, and during those 24 hours, is taken as good. In a `hosts` file with more than 5,000 names, only those that lead to the Internet are told.
 - What is new is marked until you leave the tab.
@@ -241,10 +245,11 @@ Off by default. *Settings*, *Keep counting with the window closed*, turns it on 
 
 ## What it keeps and what it sends
 
-Nothing leaves the machine, with these exceptions, all of them when you ask:
+Nothing leaves the machine, with these exceptions, all of them when you ask or once you turn them on:
 
 - **Which proxy an address would use:** if the network gives instructions (PAC), Windows may download them.
 - **The list of countries and owners**, which is downloaded whole from db-ip.com.
+- **The list of networks with a bad reputation**, if you turn it on: it is downloaded whole from spamhaus.org once a day.
 - ***Look up in VirusTotal*** and ***See whose it is***, which open virustotal.com and bgp.he.net with that address.
 - ***Where does it fail?*** connects to 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) without saying anything to them, and asks Microsoft for `www.msftconnecttest.com/connecttest.txt`, the page Windows uses for the same thing.
 - ***Route and losses*** sends pings to the address you write, or connects to it, and asks your DNS servers for the names of those on the way. None of this is kept.
@@ -256,7 +261,7 @@ On the machine, in `Program Files\Net Controller`:
 | What each application has used per day, its quota and whether it is counted, without where it connected | `usage.json` | Every user of the machine |
 | What the firewall allows and blocks, your own rules, the programs waiting for an answer with where each one last tried to go, and the addresses of the sites that your rules name | `decisiones.json` and its copy, `decisiones.copia` | Every user of the machine |
 | The history | `history` | Only administrators, since it covers every user of the machine |
-| The alerts of the last 30 days, the programs, ports, DNS servers and names of the `hosts` file already known, and what is left out | `history\alerts.json` | The same |
+| The alerts of the last 30 days, the programs, networks with a bad reputation, ports, DNS servers and names of the `hosts` file already known, and what is left out | `history\alerts.json` | The same |
 
 If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. What was already saved stays whole.
 

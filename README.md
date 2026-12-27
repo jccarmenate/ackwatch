@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.35, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.36, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -20,7 +20,7 @@ One window for what usually takes three: a live list of connections and ports, a
 | **History** | Who each application has connected to, when and how much, going back a year |
 | **Firewall** | Who may use the network, until when and with which rules |
 | **Network** | Where the connection fails and what to do, who is on the way to an address and how much is lost, the Wi-Fi, and the proxies, also those hidden in policies and environment variables |
-| **Alerts** | What was not as usual: a program that connects for the first time, a port opened to the network, heavy use, or a change of proxy, of DNS or of the `hosts` file |
+| **Alerts** | What was not as usual: a program that connects for the first time or to a network with a bad reputation, a port opened to the network, heavy use, or a change of proxy, of DNS or of the `hosts` file |
 
 The lists can be searched, sorted and exported to CSV, and everything can be done from the keyboard. The [user guide](docs/user-guide.md) explains each tab in detail.
 
@@ -59,10 +59,11 @@ It opens without administrator, and the rest is added only if you want it:
 | All of that counted with the window closed, from the moment Windows starts | *Settings*, *Keep counting with the window closed*: it installs a [Windows service](docs/user-guide.md#windows-service) |
 | Packets | [Npcap](https://npcap.com/#download), which is not included |
 | The country and owner of each address | *Settings*, which downloads the list when you ask |
+| The networks with a bad reputation marked, and an alert about them | *Settings*: once turned on, it downloads the list every day |
 
 ## Privacy
 
-Nothing leaves the machine unless you ask for it: downloading the list of countries, looking an address up on the web, finding out which proxy Windows would use, or checking where the connection fails. The addresses are looked up on this computer. The history keeps who, where, when and how much, never what was said, and only administrators can read it. [What it keeps and what it sends](docs/user-guide.md#what-it-keeps-and-what-it-sends).
+Nothing leaves the machine unless you ask for it: downloading the list of countries, or every day that of networks with a bad reputation, looking an address up on the web, finding out which proxy Windows would use, or checking where the connection fails. The addresses are looked up on this computer. The history keeps who, where, when and how much, never what was said, and only administrators can read it. [What it keeps and what it sends](docs/user-guide.md#what-it-keeps-and-what-it-sends).
 
 ## Known limits
 
@@ -89,5 +90,6 @@ Nothing leaves the machine unless you ask for it: downloading the list of countr
 ## Credits and license
 
 - Countries and owners: [IP Geolocation by DB-IP](https://db-ip.com), DB-IP Lite, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Networks with a bad reputation: [DROP](https://www.spamhaus.org/drop/), by The Spamhaus Project, which is downloaded from its site and not included here.
 - The list of Windows telemetry addresses comes from [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), under the MIT license ([text](crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker)).
 - Net Controller is under the [MIT license](LICENSE).

@@ -92,6 +92,7 @@ As administrator, once the first 24 hours are over:
 - [ ] With Windows Firewall on, a new program that listens on the network without a rule is *Blocked by Windows* in Ports, and another computer cannot connect to it. Allowed, within half a minute it is *Visible from the network*, the other computer connects, and the alert comes.
 - [ ] Other DNS servers set by hand on the Wi-Fi: one alert. Back to automatic and set again: none. Connecting the VPN: none.
 - [ ] A line `203.0.113.9 test.example` in `hosts`: one alert. Removed: none.
+- [ ] With *Networks with a bad reputation* on, in the first 24 hours too: nothing is told in normal use. Never connect to one of them on purpose.
 - [ ] Without administrator, `type "$env:ProgramFiles\Net Controller\history\alerts.json"` is denied.
 
 ## Service
@@ -127,6 +128,8 @@ As administrator. It is turned on in *Settings*.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.
 - [ ] Without the list of addresses, Connections has no Country. *Settings*, *Download the list*: the columns appear by themselves, also without administrator and with the service on. Without network it says why, above the table.
+- [ ] *Settings*, *Mark them and tell about them*: *List from 0 s ago* within a minute. Without network it says why. With the service on and without administrator the box is gray. The next day, the list is a new one by itself.
+- [ ] *Countries*, in History: the shares add up to about 100%, and what was there before 0.2.36 is *Not noted*.
 - [ ] As administrator, *Close the connection…* on one of the browser asks first, and then the row goes away. Without administrator, and on one over UDP or IPv6, it is off and says why.
 - [ ] `pid:` with the number of a process shows only its rows. In Ports, `country:x` says that the table does not have it.
 - [ ] *Look up in VirusTotal* and *See whose it is* open the browser on that address. A connection inside the machine does not have them.

@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.36 — unreleased
+
+- **Networks with a bad reputation.** Turned on in *Settings*, it marks the addresses on the DROP list, by Spamhaus, in Connections, in the conversations of Packets and in the firewall's question, and tells you when a program connects to one, from the first day. `list:yes` finds them. The list is downloaded once a day until you turn it off, and the addresses are compared on this computer. It blocks nothing, and not being on it does not mean being safe.
+- **History by country**: how much was received from and sent to each one, and its share. `country:germany` shows which programs and sites it was. It needs the list of countries, and is noted from this version on: what was there before is *Not noted*.
+- **Going back to an earlier version**: it cannot read the days that have countries, and sets them aside as damaged, without deleting them.
+
 ## 0.2.35 — 2026-12-27
 
 - **Packets says what goes wrong**: what is repeated, what is missing, and the connections that nobody answers, that are refused or that are cut. Pointing at it explains it, *Conversations* adds up what is repeated or lost, and `issue:repeated` finds it. In doubt it says nothing.

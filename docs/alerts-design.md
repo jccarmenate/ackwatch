@@ -1,6 +1,6 @@
 # Alerts · design
 
-Approved by the user on 2026-12-27, for 0.2.26, and the last two kinds, for 0.2.34. For whoever wants to know when something on the machine stops being as
+Approved by the user on 2026-12-27, for 0.2.26; DNS and `hosts`, for 0.2.34, and bad reputation, for 0.2.36. For whoever wants to know when something on the machine stops being as
 always, without watching the window.
 
 ## What it does
@@ -8,6 +8,7 @@ always, without watching the window.
 | It tells when… | Not to be a nuisance |
 | --- | --- |
 | A program **connects to the Internet for the first time**, with who signs it | Once per file name and folder, without the numbers in it: an update does not count as another |
+| A program **connects to a network with a bad reputation**, if the [list](destinations-design.md) is on | Once per program and network. Only what the program starts: whoever calls at a port is marked, and that is all |
 | A program **opens a port that can be reached from the network** | Once per program and port, TCP only. From 49152 on, where Windows hands them out, all of them are one |
 | A program **uses much more than usual** | From three times its daily average and 500 MB on, with at least three other days of use. Once a day |
 | The **proxy of Windows changes** | Once per change |
@@ -17,12 +18,12 @@ always, without watching the window.
 The notice is the card of the firewall and the quotas, with *Got it*, *See* and *Do not tell about this program*. The
 **Alerts** tab keeps the last 30 days, with a mark on those not seen, and turns each kind on or off.
 
-**Not now:** which program changed the DNS or the `hosts` file, that Windows Firewall is turned off, addresses with a bad reputation (its lists
-have their own licenses), notifications of Windows.
+**Not now:** which program changed the DNS or the `hosts` file, that Windows Firewall is turned off, notifications of Windows.
 
 ## Decisions
 
 - **For the first 24 hours it only learns.** Whatever is there by then is usual. The programs already in Usage are too.
+  A bad reputation is the exception: it is told from the first moment, since it does not depend on what is usual.
 - **What is learned is learned whatever is turned off**, so turning a kind on again does not bring everything at once.
 - **It needs what Usage needs:** administrator or the service. The list says where each program connects, so only
   administrators can see it, and it is kept in the same protected folder as the history, in `alerts.json`.

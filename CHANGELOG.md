@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.32 — unreleased
+## 0.2.32 — 2026-12-27
 
 - **The search understands fields.** `pid:1234`, `port:443` or `port:8000-9000`, `ip:10.0.0.0/8`, `program:`, `site:`, `country:` and `owner:` look in one thing only, so that `pid:80` no longer finds port 80 nor PID 8080. A dash in front leaves out: `-program:chrome`. Words together go between quotes. If a table does not have that field, it says so.
 - *See its connections* and *See its packets* use it: they show those of that process, and not those of others with the same number somewhere.

@@ -283,7 +283,7 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{Endpoint, Event, Signature, SignatureStatus};
+    use controller_protocol::{Endpoint, Event, Pointed, Signature, SignatureStatus};
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
@@ -633,8 +633,25 @@ mod tests {
                 usual: 12_345_678_901,
             },
             What::Proxy { now: vec![] },
+            What::Dns {
+                adapter: "very long name".repeat(8),
+                now: vec!["2606:4700:4700::1111".into(); 4],
+            },
+            What::Hosts {
+                names: vec![
+                    Pointed {
+                        name: "very-long-name.".repeat(8),
+                        address: "2606:4700:4700::1111".into(),
+                    };
+                    3
+                ],
+                total: 5_000,
+            },
         ] {
-            let proxy = matches!(what, What::Proxy { .. });
+            let proxy = matches!(
+                what,
+                What::Proxy { .. } | What::Dns { .. } | What::Hosts { .. }
+            );
             let about = alert(|alert| {
                 alert.what = what;
                 alert.name = (!proxy).then(|| "very long name".repeat(8));

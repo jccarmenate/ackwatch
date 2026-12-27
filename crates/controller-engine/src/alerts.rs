@@ -1,15 +1,21 @@
 //! What is usual on this machine, and what was not.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    hash::{DefaultHasher, Hash, Hasher},
+    net::IpAddr,
+};
 
 use controller_protocol::{
-    Alert, AlertCommand, AlertKind, AlertStatus, Column, ProxyKind, ProxyOrigin, ProxySetting,
-    Signature, SignatureStatus, What,
+    Alert, AlertCommand, AlertKind, AlertStatus, Column, Pointed, ProxyKind, ProxyOrigin,
+    ProxySetting, Signature, SignatureStatus, What,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     firewall::shape,
+    places::far,
+    system::Adapter,
     view::{self, Cell, Table},
 };
 
@@ -23,6 +29,11 @@ const RECENT_MS: u64 = 10 * 60_000;
 const MOST: usize = 1_000;
 /// From here on, Windows hands ports out: they are different each time.
 pub const PASSING: u16 = 49_152;
+
+/// From so many names on, the `hosts` file is a list of what is not to be seen.
+const LONG_LIST: usize = 5_000;
+/// How many of its names are told at once.
+const SHOWN: usize = 3;
 
 /// Programs go by file name, like in `Usage`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -39,6 +50,13 @@ pub struct Alerts {
     spikes: BTreeMap<String, u32>,
     /// `None`: not known yet.
     proxies: Option<Vec<ProxySetting>>,
+    /// By adapter, the servers that have been set by hand. `None`: not known yet.
+    dns: Option<BTreeMap<String, BTreeSet<IpAddr>>>,
+    /// The names there have been, and next to them the addresses of the Internet they led to.
+    hosts: Option<BTreeSet<String>>,
+    /// Of the last text read.
+    #[serde(skip)]
+    hosts_read: Option<u64>,
     off: BTreeSet<AlertKind>,
     muted: BTreeSet<String>,
     /// Oldest first.
@@ -110,6 +128,65 @@ impl Alerts {
         let before = self.proxies.replace(now.clone());
         if before.is_some_and(|before| before != now) {
             self.raise(None, What::Proxy { now }, now_ms);
+        }
+    }
+
+    /// The DNS servers of each card, when somebody has set them by hand.
+    pub fn dns(&mut self, adapters: &[Adapter], now_ms: u64) {
+        let first = self.dns.is_none();
+        let mut told = Vec::new();
+        let known = self.dns.get_or_insert_default();
+        // A VPN sets its own each time it connects.
+        let cards = adapters.iter().filter(|one| one.physical && !one.tunnel);
+        for card in cards.filter(|card| !card.own_dns.is_empty()) {
+            let servers = known.entry(card.id.clone()).or_default();
+            let before = servers.len();
+            servers.extend(card.own_dns.iter().copied());
+            if servers.len() > before {
+                told.push(What::Dns {
+                    adapter: card.name.clone(),
+                    now: card.own_dns.iter().map(IpAddr::to_string).collect(),
+                });
+            }
+        }
+        for what in told.into_iter().filter(|_| !first) {
+            self.raise(None, what, now_ms);
+        }
+    }
+
+    /// What the `hosts` file says now.
+    pub fn hosts(&mut self, text: &str, now_ms: u64) {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        let print = Some(hasher.finish());
+        if std::mem::replace(&mut self.hosts_read, print) == print {
+            return;
+        }
+        // With too many from other times, it starts over.
+        let before = self.hosts.take();
+        let before = before.filter(|known| known.len() <= 4 * LONG_LIST);
+        let first = before.is_none();
+        let known = self.hosts.insert(before.unwrap_or_default());
+        let all = pointed(text);
+        let long = all.len() > LONG_LIST;
+        let mut told = Vec::new();
+        for (name, ip) in all {
+            // Where it leads only matters if it is out there: a program that changes the address of
+            // this machine in it does so every time.
+            let there = far(ip).map(|ip| format!("{name} {ip}"));
+            if there.is_none() && long {
+                continue; // a list of what is not to be seen
+            }
+            let unseen = known.insert(name.clone());
+            if there.map_or(unseen, |there| known.insert(there)) {
+                let address = ip.to_string();
+                told.push(Pointed { name, address });
+            }
+        }
+        let total = told.len() as u32;
+        if total > 0 && !first {
+            told.truncate(SHOWN);
+            self.raise(None, What::Hosts { names: told, total }, now_ms);
         }
     }
 
@@ -219,6 +296,21 @@ impl Alerts {
     }
 }
 
+/// The names of a `hosts` file, each with its address.
+fn pointed(text: &str) -> Vec<(String, IpAddr)> {
+    let line = |line: &str| {
+        let mut words = line.split('#').next()?.split_whitespace();
+        let ip = words.next()?.split('%').next()?.parse().ok()?;
+        let names = words.filter(|name| name.len() < 254); // a longer one is not a name
+        Some(
+            names
+                .map(|name| (name.to_lowercase(), ip))
+                .collect::<Vec<_>>(),
+        )
+    };
+    text.lines().filter_map(line).flatten().collect()
+}
+
 pub struct AlertTable {
     /// For the names of the countries.
     pub spanish: bool,
@@ -245,6 +337,11 @@ impl AlertTable {
             What::Listening { port } => vec![port.to_string()],
             What::Spike { used, usual } => vec![used.to_string(), usual.to_string()],
             What::Proxy { now } => now.iter().map(|proxy| proxy.value.clone()).collect(),
+            What::Dns { adapter, now } => std::iter::once(adapter).chain(now).cloned().collect(),
+            What::Hosts { names, .. } => {
+                let text = |one: &Pointed| format!("{} {}", one.name, one.address);
+                names.iter().map(text).collect()
+            }
         }
     }
 }

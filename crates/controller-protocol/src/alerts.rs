@@ -33,6 +33,20 @@ pub enum What {
     Spike { used: u64, usual: u64 },
     /// Those there are now. Empty: none.
     Proxy { now: Vec<ProxySetting> },
+    /// Servers set by hand that this adapter had never had.
+    Dns { adapter: String, now: Vec<String> },
+    /// Names that the `hosts` file did not have, or that it now sends to the Internet.
+    Hosts {
+        /// The first ones.
+        names: Vec<Pointed>,
+        total: u32,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pointed {
+    pub name: String,
+    pub address: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -42,6 +56,8 @@ pub enum AlertKind {
     Listening,
     Spike,
     Proxy,
+    Dns,
+    Hosts,
 }
 
 impl What {
@@ -51,6 +67,8 @@ impl What {
             What::Listening { .. } => AlertKind::Listening,
             What::Spike { .. } => AlertKind::Spike,
             What::Proxy { .. } => AlertKind::Proxy,
+            What::Dns { .. } => AlertKind::Dns,
+            What::Hosts { .. } => AlertKind::Hosts,
         }
     }
 }

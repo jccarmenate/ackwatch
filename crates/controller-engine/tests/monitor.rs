@@ -11,6 +11,7 @@ use controller_engine::{
     Engine,
     alerts::Alerts,
     firewall::{Presence, Rules},
+    inbound::{Inbound, Profile},
     journal::{Archive, Day, Found, Journal, Route, Shelf, Sum},
     monitor::Monitor,
     source::{LinkType, PacketSource, RawPacket, SourceError},
@@ -65,18 +66,21 @@ fn monitor_with(coverage: Coverage) -> Monitor {
         info(10, "chrome.exe", 1),
         info(20, "lightway.exe", 4),
     ];
-    monitor.set_adapters(&[
-        Adapter {
-            addresses: vec![addr(VPN).ip()],
-            tunnel: true,
-            ..Adapter::default()
-        },
-        Adapter {
-            addresses: vec![addr(WIFI).ip()],
-            host_routes: vec![addr(SERVER).ip()],
-            ..Adapter::default()
-        },
-    ]);
+    monitor.set_adapters(
+        &[
+            Adapter {
+                addresses: vec![addr(VPN).ip()],
+                tunnel: true,
+                ..Adapter::default()
+            },
+            Adapter {
+                addresses: vec![addr(WIFI).ip()],
+                host_routes: vec![addr(SERVER).ip()],
+                ..Adapter::default()
+            },
+        ],
+        LATER,
+    );
     monitor.set_processes(processes, 1_000);
     monitor.set_sockets(&[], 1_000);
     monitor.tick(1_000);
@@ -198,7 +202,7 @@ fn restarted_or_new_counters_are_not_a_peak() {
 #[test]
 fn the_top_application_adds_all_its_processes() {
     let mut monitor = monitor_with(FULL);
-    monitor.set_adapters(&[]);
+    monitor.set_adapters(&[], LATER);
     assert_eq!(top(&monitor), None, "no traffic");
     monitor.apply(
         SourceEvent::ProcessStarted(info(11, "chrome.exe", 1)),
@@ -263,7 +267,7 @@ fn what_goes_through_the_vpn_is_counted_once() {
     assert_eq!(carrier.down_bytes, Some(1_050));
 
     // Without the VPN it is one more, and what it carried does not come back.
-    monitor.set_adapters(&[]);
+    monitor.set_adapters(&[], LATER);
     monitor.apply(traffic(20, WIFI, SERVER, 5), 2_500);
     monitor.count_usage(100);
     monitor.note_history(15, 2_500, true);
@@ -618,9 +622,9 @@ fn exposure_depends_on_the_address() {
     let expected = [
         ("127.0.0.1:1", Exposure::Local),
         ("[::1]:2", Exposure::Local),
-        ("0.0.0.0:3", Exposure::Exposed),
-        ("[::]:4", Exposure::Exposed),
-        ("192.168.1.10:5", Exposure::Exposed),
+        ("0.0.0.0:3", Exposure::ExposedUnknown),
+        ("[::]:4", Exposure::ExposedUnknown),
+        ("192.168.1.10:5", Exposure::ExposedUnknown),
     ];
     let sockets = expected.map(|(local, _)| Socket {
         proto: Proto::Tcp,
@@ -2114,10 +2118,10 @@ fn a_port_is_one_row_per_program() {
             Proto::Tcp,
             4,
             texts(&["0.0.0.0", "127.0.0.1", "::"]),
-            Exposure::Exposed,
+            Exposure::ExposedUnknown,
         ),
         (Proto::Tcp, 10, texts(&["127.0.0.1"]), Exposure::Local),
-        (Proto::Udp, 4, texts(&["0.0.0.0"]), Exposure::Exposed),
+        (Proto::Udp, 4, texts(&["0.0.0.0"]), Exposure::ExposedUnknown),
     ];
     assert_eq!(rows(1_500), expected);
     let system = &processes(
@@ -2371,6 +2375,132 @@ fn a_new_port_is_told_if_the_network_reaches_it() {
     assert_eq!(open(&[tcp(10, "0.0.0.0:49700")], LATER), 3);
     assert_eq!(open(&[tcp(10, "0.0.0.0:51234")], LATER), 3);
     assert_eq!(alerts(&monitor)[1].what, What::Listening { port: 9_000 });
+}
+
+#[test]
+fn a_port_the_firewall_blocks_is_told_when_it_opens() {
+    let mut monitor = watching();
+    let socket = [listener(10, "0.0.0.0:9000", Proto::Tcp)];
+    let seen = |monitor: &Monitor| {
+        let rows = ports(monitor, &sorted(View::Ports, Column::Port, false), LATER);
+        (rows[0].exposure, alerts(monitor).len())
+    };
+    let mut inbound = Inbound {
+        profiles: vec![Profile {
+            on: true,
+            ..Profile::default()
+        }],
+        ..Inbound::default()
+    };
+    monitor.set_inbound(Some(inbound.clone()));
+    monitor.set_sockets(&socket, LATER);
+    assert_eq!(seen(&monitor), (Exposure::Filtered, 0));
+    inbound.profiles[0].allows = true;
+    monitor.set_inbound(Some(inbound));
+    monitor.set_sockets(&socket, LATER);
+    assert_eq!(seen(&monitor), (Exposure::Exposed, 1));
+}
+
+#[test]
+fn dns_servers_set_by_hand_are_told_once_per_adapter() {
+    let card = |id: &str, own: &[&str]| Adapter {
+        id: id.into(),
+        name: format!("Card {id}"),
+        own_dns: own.iter().map(|ip| ip.parse().unwrap()).collect(),
+        physical: true,
+        ..Adapter::default()
+    };
+    let mut monitor = watching();
+    // What there is at first is usual.
+    monitor.set_adapters(&[card("a", &["9.9.9.9"])], LATER);
+    let mut change = |adapters: &[Adapter]| {
+        monitor.set_adapters(adapters, LATER);
+        alerts(&monitor)
+    };
+    assert_eq!(change(&[card("a", &["9.9.9.9"])]), []);
+    assert_eq!(change(&[card("a", &[])]), [], "those of the network again");
+    let told = change(&[card("a", &["9.9.9.9", "203.0.113.5"])]);
+    let what = What::Dns {
+        adapter: "Card a".into(),
+        now: vec!["9.9.9.9".into(), "203.0.113.5".into()],
+    };
+    assert_eq!((told.len(), &told[0].what), (1, &what));
+    assert_eq!(change(&[card("a", &["203.0.113.5"])]).len(), 1);
+    // The network's are not told, nor those of a VPN, which sets them each time.
+    let given = Adapter {
+        dns: vec!["203.0.113.7".parse().unwrap()],
+        ..card("a", &[])
+    };
+    let vpn = |physical, tunnel| Adapter {
+        physical,
+        tunnel,
+        ..card("b", &["10.8.0.1"])
+    };
+    assert_eq!(
+        change(&[given, vpn(false, false), vpn(true, true)]).len(),
+        1
+    );
+    // One that was unplugged on the first day.
+    assert_eq!(change(&[card("c", &["203.0.113.5"])]).len(), 2);
+}
+
+#[test]
+fn a_name_in_the_hosts_file_is_told_when_it_is_new_or_goes_to_the_internet() {
+    let mut monitor = watching();
+    monitor.set_hosts(
+        "127.0.0.1 localhost # mine\n192.168.1.5 nas Docker.internal",
+        LATER,
+    );
+    let mut change = |text: &str| {
+        let before = alerts(&monitor).len();
+        monitor.set_hosts(text, LATER);
+        let mut all = alerts(&monitor);
+        let told = all.len() - before;
+        assert!(told < 2);
+        (told == 1).then(|| match all.pop().unwrap().what {
+            What::Hosts { names, total } => {
+                let names = names
+                    .iter()
+                    .map(|one| format!("{} {}", one.name, one.address));
+                (names.collect::<Vec<_>>().join(", "), total)
+            }
+            what => panic!("{what:?}"),
+        })
+    };
+    let one = |text: &str| Some((text.to_string(), 1));
+    assert_eq!(
+        change("#1.2.3.4 bank.example\n192.168.1.9 docker.internal NAS\nnonsense"),
+        None
+    );
+    let bank = "93.184.216.34\tBank.Example\r\n";
+    assert_eq!(change(bank), one("bank.example 93.184.216.34"));
+    assert_eq!(change(bank), None);
+    assert_eq!(change(""), None);
+    assert_eq!(change(bank), None, "it was already told");
+    assert_eq!(change("8.8.8.8 bank.example"), one("bank.example 8.8.8.8"));
+    assert_eq!(change("0.0.0.0 bank.example"), None);
+    assert_eq!(
+        change("0.0.0.0 update.example"),
+        one("update.example 0.0.0.0")
+    );
+    assert_eq!(change("2606:4700::1 nas"), one("nas 2606:4700::1"));
+
+    assert_eq!(change(&format!("8.8.8.8 {}", "a".repeat(300))), None);
+
+    let many: String = (0..50)
+        .map(|n| format!("0.0.0.0 ads{n:02}.example\n"))
+        .collect();
+    let (names, total) = change(&many).unwrap();
+    assert!(names.starts_with("ads00.example 0.0.0.0, ads01.example"));
+    assert_eq!((names.split(", ").count(), total), (3, 50));
+
+    // Of a list of what is not to be seen, only what leads somewhere matters.
+    let list: String = (0..6_000)
+        .map(|n| format!("0.0.0.0 bad{n}.example\n"))
+        .collect();
+    assert_eq!(change(&list), None);
+    let both = list + "8.8.4.4 shop.example";
+    assert_eq!(change(&both), one("shop.example 8.8.4.4"));
 }
 
 #[test]

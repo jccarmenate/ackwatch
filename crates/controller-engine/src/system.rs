@@ -14,6 +14,7 @@ use controller_protocol::{
 
 use crate::{
     firewall::{Attempt, Presence, Rules},
+    inbound::Inbound,
     journal::Archive,
     places::Maps,
     source::PacketSource,
@@ -69,6 +70,14 @@ pub trait SystemSource: Send {
     fn sockets(&mut self) -> io::Result<Vec<Socket>>;
     fn adapters(&mut self) -> io::Result<Vec<Adapter>>;
     fn proxies(&mut self) -> io::Result<Vec<ProxySetting>>;
+    /// What the firewall of Windows lets in.
+    fn inbound(&mut self) -> io::Result<Inbound> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    /// The file with names and addresses that Windows looks at before asking anybody.
+    fn hosts(&mut self) -> io::Result<String> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// Bytes received and sent by each physical adapter since it started.
     fn counters(&mut self) -> io::Result<Counters>;
     /// Running services, by PID.
@@ -204,6 +213,8 @@ pub struct Adapter {
     pub addresses: Vec<IpAddr>,
     pub gateways: Vec<IpAddr>,
     pub dns: Vec<IpAddr>,
+    /// Those of them that somebody set by hand, and the network did not give.
+    pub own_dns: Vec<IpAddr>,
     pub tunnel: bool,
     /// A card of this machine, and not something a program made up.
     pub physical: bool,

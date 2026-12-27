@@ -397,7 +397,7 @@
     { "evt": "alerts", "watching": true, "learning_until_ms": 1766446400000, "unseen": 0, "notice": null, "off": [], "muted": [] },
     {
       "evt": "alert_rows",
-      "total": 4, "offset": 0,
+      "total": 6, "offset": 0,
       "rows": [
         {
           "id": 4, "at_ms": 1766360000000, "seen": false,
@@ -425,6 +425,16 @@
           "id": 1, "at_ms": 1766330000000, "seen": true,
           "name": null, "path": null, "signature": null,
           "what": { "kind": "proxy", "now": [{ "origin": "user", "kind": "server", "value": "127.0.0.1:8080" }] }
+        },
+        {
+          "id": 5, "at_ms": 1766320000000, "seen": true,
+          "name": null, "path": null, "signature": null,
+          "what": { "kind": "dns", "adapter": "Wi-Fi", "now": ["203.0.113.5"] }
+        },
+        {
+          "id": 6, "at_ms": 1766310000000, "seen": true,
+          "name": null, "path": null, "signature": null,
+          "what": { "kind": "hosts", "names": [{ "name": "bank.example", "address": "203.0.113.9" }], "total": 3 }
         }
       ]
     }

@@ -5,7 +5,7 @@ use std::{
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
 };
 
-use crate::{npcap, wifi};
+use crate::{npcap, proxies::text, wifi};
 use controller_engine::system::{Adapter, Counters};
 use windows::{
     Win32::{
@@ -23,6 +23,7 @@ use windows::{
             AF_INET, AF_INET6, AF_UNSPEC, IN_ADDR, IN_ADDR_0, IN6_ADDR, IN6_ADDR_0,
             MIB_IPPROTO_ICMP, SOCKADDR_IN, SOCKADDR_IN6, SOCKADDR_INET, SOCKET_ADDRESS,
         },
+        System::Registry::HKEY_LOCAL_MACHINE,
     },
     core::GUID,
 };
@@ -122,6 +123,7 @@ unsafe fn read(mut next: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Adapter> {
             addresses: ips!(adapter.FirstUnicastAddress),
             gateways: ips!(adapter.FirstGatewayAddress),
             dns,
+            own_dns: own_dns(&guid),
             tunnel: is_tunnel(adapter.IfType, &description),
             physical: cards.as_ref().is_none_or(|cards| cards.contains_key(&luid)),
             wifi: wifi.flatten(),
@@ -224,6 +226,27 @@ fn is_filler(address: IpAddr) -> bool {
     matches!(address, IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfec0)
 }
 
+/// The DNS servers that somebody set for it by hand. Those the network gave are kept elsewhere.
+fn own_dns(guid: &str) -> Vec<IpAddr> {
+    let mut found = Vec::new();
+    for family in ["Tcpip", "Tcpip6"] {
+        let key =
+            format!(r"SYSTEM\CurrentControlSet\Services\{family}\Parameters\Interfaces\{guid}");
+        // The second one is of a single Wi-Fi network.
+        for name in ["NameServer", "ProfileNameServer"] {
+            found.extend(servers(
+                &text(HKEY_LOCAL_MACHINE, &key, name).unwrap_or_default(),
+            ));
+        }
+    }
+    found
+}
+
+fn servers(list: &str) -> Vec<IpAddr> {
+    let all = list.split([',', ' ']);
+    all.filter_map(|server| server.parse().ok()).collect()
+}
+
 /// PPP, proprietary virtual (WireGuard, ExpressVPN...) and tunnel. OpenVPN announces itself as
 /// Ethernet and can only be told apart by its description.
 fn is_tunnel(if_type: u32, description: &str) -> bool {
@@ -232,7 +255,15 @@ fn is_tunnel(if_type: u32, description: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_tunnel;
+    use super::*;
+
+    #[test]
+    fn servers_are_separated_by_commas_or_spaces() {
+        let two: [IpAddr; 2] = ["9.9.9.9", "2620:fe::fe"].map(|ip| ip.parse().unwrap());
+        assert_eq!(servers("9.9.9.9,2620:fe::fe"), two);
+        assert_eq!(servers("9.9.9.9 , 2620:fe::fe"), two);
+        assert!(servers("").is_empty());
+    }
 
     #[test]
     fn tunnels_are_told_apart() {

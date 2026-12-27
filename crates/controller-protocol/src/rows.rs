@@ -289,13 +289,30 @@ pub enum Scope {
     Loopback,
 }
 
+/// Who can reach a port, as far as the firewall of Windows goes. Their names are sorted like this:
+/// first those that can be reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Exposure {
+    /// It lets it through.
+    Exposed,
+    /// It is off.
+    ExposedFirewallOff,
+    /// It lets it through from some addresses only.
+    ExposedToSome,
+    /// It listens on the network, and there is no telling what the firewall does.
+    ExposedUnknown,
+    /// It blocks it.
+    Filtered,
     /// It only accepts connections from this machine.
     Local,
-    /// It listens on the network; the firewall may be blocking it.
-    Exposed,
+}
+
+impl Exposure {
+    /// Or, at least, it may be.
+    pub fn reachable(self) -> bool {
+        !matches!(self, Self::Filtered | Self::Local)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

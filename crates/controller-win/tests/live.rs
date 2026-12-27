@@ -9,12 +9,13 @@ use std::{
 
 use controller_engine::{
     Engine,
+    inbound::Waiting,
     system::{Adapter, Probe, Socket},
 };
 use controller_protocol::{Command, Event, Proto, Signature, SignatureStatus, TcpState};
 use controller_win::{
-    WindowsSource, adapters, desktop, dns, etw, probe::WindowsProbe, process, proxies, services,
-    signature, single, tables,
+    WindowsSource, adapters, desktop, dns, etw, inbound, probe::WindowsProbe, process, proxies,
+    services, signature, single, tables,
 };
 
 fn mine() -> Vec<Socket> {
@@ -138,6 +139,55 @@ fn a_port_can_be_tried() {
 fn every_windows_reserves_web_addresses() {
     let urls = WindowsProbe.reserved_urls();
     assert!(urls.iter().any(|url| url.starts_with("http")), "{urls:?}");
+}
+
+#[test]
+fn the_firewall_and_the_hosts_file_are_read() {
+    let inbound = inbound::read().unwrap();
+    assert!(inbound.rules.len() > 10, "{inbound:?}");
+    dns::hosts().unwrap();
+}
+
+/// Who can reach each port, how long it takes to know, and the DNS servers set by hand.
+#[test]
+#[ignore = "to look at"]
+fn prints_what_the_firewall_lets_in() {
+    let start = Instant::now();
+    let mut inbound = inbound::read().unwrap();
+    println!("{} rules in {:?}", inbound.rules.len(), start.elapsed());
+    println!("{:?}, managed: {}", inbound.profiles, inbound.managed);
+    let services = services::by_pid().unwrap();
+    let mut processes = process::list().unwrap();
+    processes.iter_mut().for_each(process::enrich);
+    let of = |pid| processes.iter().find(|process| Some(process.pid) == pid);
+    let mut sockets = tables::sockets().unwrap();
+    sockets.retain(|socket| socket.remote.is_none() && !socket.local.ip().is_loopback());
+    sockets.sort_by_key(|socket| (socket.proto == Proto::Udp, socket.local.port()));
+    for on in [false, true] {
+        // As it is, and as it would be turned on.
+        for profile in &mut inbound.profiles {
+            profile.on |= on;
+        }
+        println!("--- on: {on}");
+        for socket in &sockets {
+            let Some(process) = of(socket.pid) else {
+                continue;
+            };
+            let exposure = inbound.exposure(&Waiting {
+                proto: socket.proto,
+                port: socket.local.port(),
+                name: &process.name,
+                path: process.path.as_deref(),
+                services: services.get(&process.pid).map_or(&[], |all| all),
+            });
+            let (proto, port) = (socket.proto, socket.local.port());
+            println!("{proto:?} {port:5} {exposure:?} {}", process.name);
+        }
+    }
+    for adapter in adapters::adapters().unwrap() {
+        println!("{} by hand: {:?}", adapter.description, adapter.own_dns);
+    }
+    println!("{} bytes of hosts", dns::hosts().unwrap().len());
 }
 
 #[test]

@@ -5,8 +5,7 @@ use std::{io::Write, path::Path};
 use controller_engine::disk::replace;
 use controller_protocol::{
     AdapterRow, AlertCommand, AlertStatus, BasicReason, CaptureCommand, Command, Decision,
-    ErrorCode, Event, Exposure, FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess,
-    View,
+    ErrorCode, Event, FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess, View,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Id, Key, Label, Layout, Margin,
@@ -732,7 +731,7 @@ impl Window {
             };
             let exposed = match ask(Command::Query(every)).into_iter().next() {
                 Some(Event::PortRows { rows, .. }) => {
-                    let exposed = rows.iter().filter(|row| row.exposure == Exposure::Exposed);
+                    let exposed = rows.iter().filter(|row| row.exposure.reachable());
                     Some(exposed.count())
                 }
                 _ => None,

@@ -4,9 +4,13 @@
 use std::{
     collections::HashMap,
     ffi::c_void,
-    io,
+    fs::File,
+    io::{self, Read},
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    path::PathBuf,
 };
+
+use crate::proxies::text;
 
 use windows::{
     Win32::{
@@ -15,7 +19,10 @@ use windows::{
             DNS_RECORDA, DNS_TYPE, DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_PTR, DnsFree, DnsFreeFlat,
             DnsFreeRecordList, DnsQuery_W,
         },
-        System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
+        System::{
+            LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
+            Registry::HKEY_LOCAL_MACHINE,
+        },
     },
     core::{BOOL, HSTRING, PWSTR, s, w},
 };
@@ -105,6 +112,23 @@ pub fn name_of(address: Ipv4Addr) -> Option<String> {
         DnsFree(Some(list.cast()), DnsFreeRecordList);
         found
     }
+}
+
+/// The `hosts` file, wherever Windows has been told that it is. Without one, nothing.
+pub fn hosts() -> io::Result<String> {
+    const MOST: u64 = 16 << 20;
+    let key = r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters";
+    let folder = text(HKEY_LOCAL_MACHINE, key, "DataBasePath").ok_or(io::ErrorKind::NotFound)?;
+    let file = match File::open(PathBuf::from(folder).join("hosts")) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
+        file => file?,
+    };
+    let mut bytes = Vec::new();
+    // Half a file would look like one that has lost names.
+    if file.take(MOST + 1).read_to_end(&mut bytes)? as u64 > MOST {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn addresses(name: &str, kind: DNS_TYPE, options: DNS_QUERY_OPTIONS) -> Vec<IpAddr> {

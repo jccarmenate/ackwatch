@@ -22,6 +22,7 @@ const NAME_WAIT_MS: u64 = 10_000;
 use crate::{
     alerts::{AlertTable, Alerts, PASSING, Who},
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
+    inbound::{Inbound, Waiting},
     journal::{Found, Journal, Route, Shelf, Sum, Want},
     names::Names,
     packets::{Ends, Program},
@@ -50,6 +51,8 @@ pub struct Monitor {
     /// Download and upload per second in the last minute, oldest first.
     totals: VecDeque<(u64, u64)>,
     has_tunnel: bool,
+    /// `None`: Windows has not said what its firewall does.
+    inbound: Option<Inbound>,
     /// The addresses of this machine.
     addresses: HashSet<IpAddr>,
     capture_adapters: Vec<CaptureAdapter>,
@@ -83,6 +86,7 @@ impl Monitor {
             counters: None,
             totals: VecDeque::new(),
             has_tunnel: false,
+            inbound: None,
             addresses: HashSet::new(),
             capture_adapters: Vec::new(),
             tunnel_seen: false,
@@ -172,9 +176,7 @@ impl Monitor {
             return;
         };
         let told = |port: &Port| {
-            port.closed_ms.is_none()
-                && port.proto == Proto::Tcp
-                && exposure(port) == Exposure::Exposed
+            port.closed_ms.is_none() && port.proto == Proto::Tcp && self.exposure(port).reachable()
         };
         for port in self.ports().into_iter().filter(told) {
             let owner = port.owner.and_then(|owner| self.processes.get(owner));
@@ -186,6 +188,23 @@ impl Monitor {
             }
         }
         self.alerts = Some(alerts);
+    }
+
+    fn exposure(&self, port: &Port) -> Exposure {
+        if port.addresses.iter().all(IpAddr::is_loopback) {
+            return Exposure::Local;
+        }
+        let owner = port.owner.and_then(|owner| self.processes.get(owner));
+        let (Some(inbound), Some(owner)) = (&self.inbound, owner) else {
+            return Exposure::ExposedUnknown;
+        };
+        inbound.exposure(&Waiting {
+            proto: port.proto,
+            port: port.number,
+            name: &owner.info.name,
+            path: owner.info.path.as_deref(),
+            services: &owner.services,
+        })
     }
 
     fn who(&self, process: &Process) -> Who {
@@ -208,7 +227,10 @@ impl Monitor {
             .any(|pid| alive(pid).is_none())
     }
 
-    pub fn set_adapters(&mut self, adapters: &[Adapter]) {
+    pub fn set_adapters(&mut self, adapters: &[Adapter], now_ms: u64) {
+        if let Some(alerts) = &mut self.alerts {
+            alerts.dns(adapters, now_ms);
+        }
         self.has_tunnel = adapters.iter().any(|adapter| adapter.tunnel);
         self.tunnel_seen &= self.has_tunnel;
         self.flows.set_adapters(adapters);
@@ -331,6 +353,16 @@ impl Monitor {
             alerts.proxies(&proxies, now_ms);
         }
         self.network.proxies = Some(proxies);
+    }
+
+    pub fn set_inbound(&mut self, inbound: Option<Inbound>) {
+        self.inbound = inbound;
+    }
+
+    pub fn set_hosts(&mut self, text: &str, now_ms: u64) {
+        if let Some(alerts) = &mut self.alerts {
+            alerts.hosts(text, now_ms);
+        }
     }
 
     /// An answer to something no longer asked is dropped.
@@ -1350,14 +1382,6 @@ struct PortTable<'a> {
     now_ms: u64,
 }
 
-fn exposure(port: &Port) -> Exposure {
-    if port.addresses.iter().all(IpAddr::is_loopback) {
-        Exposure::Local
-    } else {
-        Exposure::Exposed
-    }
-}
-
 impl PortTable<'_> {
     fn rows(&self, items: &[Port]) -> Vec<PortRow> {
         let row = |port: &Port| PortRow {
@@ -1368,7 +1392,7 @@ impl PortTable<'_> {
             proto: port.proto,
             addresses: port.addresses.iter().map(IpAddr::to_string).collect(),
             port: port.number,
-            exposure: exposure(port),
+            exposure: self.monitor.exposure(port),
             state: state(
                 port.first_seen_ms,
                 port.closed_ms,
@@ -1399,7 +1423,7 @@ impl Table for PortTable<'_> {
                 let texts: Vec<_> = port.addresses.iter().map(IpAddr::to_string).collect();
                 Some(Cell::Text(texts.join(", ")))
             }
-            Column::Exposure => Some(Cell::label(exposure(port))),
+            Column::Exposure => Some(Cell::label(self.monitor.exposure(port))),
             Column::Name => self.monitor.name_cell(port.owner),
             Column::Pid => port.owner.map(|owner| Cell::Number(owner.pid.into())),
             _ => None,

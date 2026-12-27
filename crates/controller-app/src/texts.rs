@@ -557,8 +557,29 @@ texts! {
         "Visible desde la red",
         "Visible from the network";
     exposure_exposed_help:
-        "Escucha en la red. El firewall puede estar bloqueándolo: Net Controller todavía no lo comprueba.",
-        "Listens on the network. The firewall may be blocking it: Net Controller does not check that yet.";
+        "Una regla del Firewall de Windows lo deja pasar. Otro cortafuegos podría bloquearlo: eso no se mira.",
+        "A rule of Windows Firewall lets it through. Another firewall could block it: that is not checked.";
+    exposure_off_help:
+        "El Firewall de Windows está apagado y no bloquea nada. Otro cortafuegos podría bloquearlo: eso no se mira.",
+        "Windows Firewall is off and blocks nothing. Another firewall could block it: that is not checked.";
+    exposure_some:
+        "Solo desde algunas direcciones",
+        "From some addresses only";
+    exposure_some_help:
+        "El Firewall de Windows solo deja pasar a algunas direcciones: casi siempre, las de tu red local.",
+        "Windows Firewall lets only some addresses through: almost always, those of your local network.";
+    exposure_unknown:
+        "Visible, quizá bloqueado",
+        "Visible, perhaps blocked";
+    exposure_unknown_help:
+        "Escucha en la red, pero no se sabe si el Firewall de Windows lo bloquea: sus reglas no lo dicen con claridad, o hace falta abrir Net Controller como administrador para saber qué programa es.",
+        "Listens on the network, but there is no telling whether Windows Firewall blocks it: its rules do not say so clearly, or Net Controller has to be opened as administrator to know which program it is.";
+    exposure_blocked:
+        "Bloqueado por Windows",
+        "Blocked by Windows";
+    exposure_blocked_help:
+        "Escucha en la red, pero el Firewall de Windows no deja llegar a nadie: ninguna regla lo permite, o una lo prohíbe.",
+        "Listens on the network, but Windows Firewall lets nobody reach it: no rule allows it, or one forbids it.";
     scope_tunnel:
         "VPN",
         "VPN";
@@ -1118,8 +1139,8 @@ texts! {
         "Puerto abierto",
         "Open port";
     alert_listening_help:
-        "Avisa cuando un programa abre un puerto TCP al que se puede llegar desde la red. Una vez por programa y puerto.",
-        "Tells you when a program opens a TCP port that can be reached from the network. Once per program and port.";
+        "Avisa cuando un programa abre un puerto TCP al que se puede llegar desde la red. Una vez por programa y puerto. Los que bloquea el Firewall de Windows no cuentan, hasta que deja de hacerlo.",
+        "Tells you when a program opens a TCP port that can be reached from the network. Once per program and port. Those that Windows Firewall blocks do not count, until it stops doing so.";
     alert_listening_title:
         "{name} ha abierto un puerto que se ve desde la red",
         "{name} has opened a port that can be reached from the network";
@@ -1150,6 +1171,30 @@ texts! {
     alert_no_proxy:
         "Ya no hay ninguno",
         "There is none any more";
+    alert_dns:
+        "Cambio de DNS",
+        "DNS change";
+    alert_dns_help:
+        "Avisa cuando alguien pone a mano otros servidores DNS en un adaptador: son los que dicen dónde está cada web. Los que da cada red o una VPN no cuentan.",
+        "Tells you when somebody sets other DNS servers by hand on an adapter: they are the ones that say where each site is. Those that each network or a VPN gives do not count.";
+    alert_dns_title:
+        "Alguien ha puesto otros servidores DNS",
+        "Somebody has set other DNS servers";
+    alert_hosts:
+        "Archivo hosts",
+        "Hosts file";
+    alert_hosts_help:
+        "Avisa cuando aparece un nombre en el archivo hosts de Windows, o cuando uno pasa a llevar a otra dirección de Internet: así se puede llevar una web a un sitio falso. No se sabe qué programa lo cambió.",
+        "Tells you when a name appears in the hosts file of Windows, or when one starts leading to another address of the Internet: a site can be taken to a fake one that way. Which program changed it is not known.";
+    alert_hosts_title:
+        "El archivo hosts de Windows ha cambiado",
+        "The hosts file of Windows has changed";
+    alert_host:
+        "{name} lleva a {address}",
+        "{name} leads to {address}";
+    alert_hosts_more:
+        "y {count} más",
+        "and {count} more";
     alert_see:
         "Ver",
         "See";

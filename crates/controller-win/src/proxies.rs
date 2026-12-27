@@ -141,7 +141,7 @@ unsafe fn take(text: PWSTR) -> Option<String> {
     Some(copy)
 }
 
-fn text(root: HKEY, key: &str, name: &str) -> Option<String> {
+pub(crate) fn text(root: HKEY, key: &str, name: &str) -> Option<String> {
     let mut buffer = [0_u16; 4 * 1024];
     let mut size = size_of_val(&buffer) as u32;
     let target = Some(buffer.as_mut_ptr().cast());
@@ -158,7 +158,8 @@ fn text(root: HKEY, key: &str, name: &str) -> Option<String> {
             Some(&mut size),
         )
     };
-    let units = (size as usize / 2).saturating_sub(1);
+    // One with variables in it, such as %SystemRoot%, comes with a zero too many.
+    let units = buffer.iter().take_while(|unit| **unit != 0).count();
     (code == NO_ERROR).then(|| String::from_utf16_lossy(&buffer[..units]))
 }
 

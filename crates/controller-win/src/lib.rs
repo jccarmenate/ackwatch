@@ -8,6 +8,7 @@ use std::{
 };
 
 use controller_engine::{
+    inbound::Inbound,
     journal::Archive,
     places::Maps,
     system::{
@@ -28,6 +29,7 @@ pub mod etw;
 pub mod firewall;
 pub mod folders;
 pub mod icons;
+pub mod inbound;
 pub mod install;
 pub mod npcap;
 pub mod pipe;
@@ -175,6 +177,14 @@ impl SystemSource for WindowsSource {
 
     fn proxies(&mut self) -> io::Result<Vec<ProxySetting>> {
         proxies::settings(self.account.as_deref())
+    }
+
+    fn inbound(&mut self) -> io::Result<Inbound> {
+        inbound::read()
+    }
+
+    fn hosts(&mut self) -> io::Result<String> {
+        dns::hosts()
     }
 
     fn counters(&mut self) -> io::Result<Counters> {

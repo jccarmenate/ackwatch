@@ -8,6 +8,7 @@ pub mod firewall;
 pub mod flows;
 pub mod guard;
 mod history;
+pub mod inbound;
 pub mod journal;
 pub mod monitor;
 mod names;

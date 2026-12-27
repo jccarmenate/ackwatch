@@ -686,14 +686,22 @@ fn traffic(row: TrafficRow, lang: Lang) -> Line {
 
 fn port(row: PortRow, lang: Lang) -> Line {
     let t = lang.t();
+    let told = |text: &'static str, help| Cell {
+        help: Some(help),
+        ..text.into()
+    };
     let exposure = match row.exposure {
         Exposure::Local => Cell {
             tone: Tone::Quiet,
             ..t.exposure_local.into()
         },
-        Exposure::Exposed => Cell {
-            help: Some(t.exposure_exposed_help),
-            ..t.exposure_exposed.into()
+        Exposure::Exposed => told(t.exposure_exposed, t.exposure_exposed_help),
+        Exposure::ExposedFirewallOff => told(t.exposure_exposed, t.exposure_off_help),
+        Exposure::ExposedToSome => told(t.exposure_some, t.exposure_some_help),
+        Exposure::ExposedUnknown => told(t.exposure_unknown, t.exposure_unknown_help),
+        Exposure::Filtered => Cell {
+            tone: Tone::Quiet,
+            ..told(t.exposure_blocked, t.exposure_blocked_help)
         },
     };
     let owner = key_id(row.process);

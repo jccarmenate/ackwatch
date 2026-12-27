@@ -1,7 +1,7 @@
 //! What was not as usual: how it is told, and what goes above the list.
 
 use controller_protocol::{
-    Alert, AlertCommand, AlertKind, AlertStatus, Command, Endpoint, ErrorCode, Event, What,
+    Alert, AlertCommand, AlertKind, AlertStatus, Command, Endpoint, ErrorCode, Event, Pointed, What,
 };
 use eframe::egui::{Checkbox, Label, RichText, Ui};
 
@@ -31,6 +31,8 @@ pub fn kind(kind: AlertKind, t: &'static Texts) -> (&'static str, &'static str) 
         AlertKind::Listening => (t.alert_listening, t.alert_listening_help),
         AlertKind::Spike => (t.alert_spike, t.alert_spike_help),
         AlertKind::Proxy => (t.alert_proxy, t.alert_proxy_help),
+        AlertKind::Dns => (t.alert_dns, t.alert_dns_help),
+        AlertKind::Hosts => (t.alert_hosts, t.alert_hosts_help),
     }
 }
 
@@ -40,6 +42,8 @@ pub fn title(alert: &Alert, t: &'static Texts) -> String {
         What::Listening { .. } => t.alert_listening_title,
         What::Spike { .. } => t.alert_spike_title,
         What::Proxy { .. } => t.alert_proxy_title,
+        What::Dns { .. } => t.alert_dns_title,
+        What::Hosts { .. } => t.alert_hosts_title,
     };
     title.replace("{name}", alert.name.as_deref().unwrap_or_default())
 }
@@ -69,6 +73,19 @@ pub fn details(what: &What, lang: Lang) -> String {
             let now: Vec<_> = now.iter().map(|proxy| &*proxy.value).collect();
             now.join(", ")
         }
+        What::Dns { adapter, now } => format!("{adapter}: {}", now.join(", ")),
+        What::Hosts { names, total } => {
+            let one = |one: &Pointed| {
+                let text = t.alert_host.replace("{name}", &one.name);
+                text.replace("{address}", &one.address)
+            };
+            let mut all: Vec<_> = names.iter().map(one).collect();
+            let more = total.saturating_sub(names.len() as u32);
+            if more > 0 {
+                all.push(t.alert_hosts_more.replace("{count}", &more.to_string()));
+            }
+            all.join(", ")
+        }
     }
 }
 
@@ -83,6 +100,8 @@ pub fn bar(ui: &mut Ui, status: &AlertStatus, now_ms: u64, lang: Lang) -> Option
             AlertKind::Listening,
             AlertKind::Spike,
             AlertKind::Proxy,
+            AlertKind::Dns,
+            AlertKind::Hosts,
         ] {
             let (name, help) = kind(which, t);
             let mut on = !status.off.contains(&which);
@@ -114,4 +133,24 @@ pub fn bar(ui: &mut Ui, status: &AlertStatus, now_ms: u64, lang: Lang) -> Option
         ui.add(Label::new(RichText::new(text).color(palette(ui).quiet)).wrap());
     }
     order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_names_and_how_many_more() {
+        let one = |name: &str| Pointed {
+            name: name.into(),
+            address: "203.0.113.9".into(),
+        };
+        let told = |total| {
+            let names = vec![one("a.example"), one("b.example")];
+            details(&What::Hosts { names, total }, Lang::En)
+        };
+        let both = "a.example leads to 203.0.113.9, b.example leads to 203.0.113.9";
+        assert_eq!(told(2), both);
+        assert_eq!(told(5), format!("{both}, and 3 more"));
+    }
 }

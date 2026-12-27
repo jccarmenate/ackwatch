@@ -33,6 +33,8 @@ const BEAT: Duration = Duration::from_millis(500);
 const COUNTERS_EVERY: u64 = 2;
 const STATS_EVERY: u64 = 4;
 const SLOW_EVERY: u64 = 10;
+/// Half a minute: the firewall of Windows has hundreds of rules.
+const RULES_EVERY: u64 = 60;
 /// A minute: it is the most that is lost if the machine goes out.
 const SAVE_EVERY: u64 = 120;
 /// The history of a whole day is written each time: five minutes.
@@ -480,7 +482,17 @@ fn run(
         if beat % SLOW_EVERY == 0
             && let Ok(adapters) = source.adapters()
         {
-            lock(monitor).set_adapters(&adapters);
+            lock(monitor).set_adapters(&adapters, clock.now_ms());
+        }
+        if beat % RULES_EVERY == 0 {
+            let inbound = source.inbound().ok();
+            lock(monitor).set_inbound(inbound);
+        }
+        if beat % RULES_EVERY == 0
+            && coverage.level == Level::Full
+            && let Ok(text) = source.hosts()
+        {
+            lock(monitor).set_hosts(&text, clock.now_ms());
         }
         if beat % SLOW_EVERY == 0 {
             let places = lock(monitor).places();

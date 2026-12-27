@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.29 — unreleased
+## 0.2.29 — 2026-12-27
 
 - **"Allow for 1 hour" no longer outlives Net Controller.** Closed before the hour was over, and without the service, the program stayed allowed until it was opened again. Now the permission ends on closing.
 - **Captured packets are not lost without asking.** It only asked before opening another capture; now also before quitting, restarting as administrator, and turning the Windows service on or off.

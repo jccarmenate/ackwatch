@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.22 — unreleased
+## 0.2.22 — 2026-12-27
 
 **Nothing about the firewall is lost any more**, as in simplewall:
 

@@ -2647,7 +2647,10 @@ mod tests {
                 month: None,
                 downloading: false,
                 problem: None,
-                listed: ListedStatus::default(),
+                listed: ListedStatus {
+                    problem: Some("WinHTTP 12029".into()),
+                    ..ListedStatus::default()
+                },
             };
             let mut harness = stage(Fake {
                 answers: vec![missing],
@@ -2684,6 +2687,7 @@ mod tests {
             harness.state_mut().window.elevated = false;
             harness.run_steps(4);
             at(&harness, t.history_admin);
+            at(&harness, &t.places_problem.replace("{why}", "WinHTTP 12029"));
             click(&mut harness, t.relaunch);
             assert_eq!(harness.state().actions, [Action::Elevate]);
         }

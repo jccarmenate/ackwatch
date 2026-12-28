@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.46 — unreleased
+## 0.2.46 — 2026-12-28
 
 - **Clearing during a long capture no longer leaves a gap on disk.** With *Save to disk*, what was in memory was deleted without being written, up to 256 MB, and nothing said so. It now goes to the disk before the list is emptied.
 - **The window no longer freezes while it writes to a slow disk**, when a long capture stops or when packets are saved. *Stopping…* and *Saving…* say what it is waiting for, and the rest goes on working. Closing Net Controller still waits, so that nothing is lost.

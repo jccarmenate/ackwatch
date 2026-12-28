@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.3.1 — unreleased
+## 0.3.1 — 2026-12-28
 
 - **What you decided in simplewall can be brought.** If it is on this computer, *Import from simplewall…*, in Firewall, reads its `profile.xml` and says how many programs it would allow and block before doing anything. It can be done with the firewall off, to go through the list first.
 - What you have already decided in Net Controller does not change, and nothing is touched in simplewall.

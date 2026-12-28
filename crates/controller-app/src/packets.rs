@@ -158,7 +158,7 @@ impl Packets {
             CaptureMeans::Npcap => order = self.source(ui, &status, t),
             CaptureMeans::Windows => {
                 order = self.source(ui, &status, t);
-                let limits = ui.link(t.capture_native);
+                let limits = ui.link(RichText::new(t.capture_native).underline());
                 site = limits.on_hover_text(t.capture_native_help).clicked();
             }
             CaptureMeans::Elevate | CaptureMeans::Nothing if status.file.is_some() => {}

@@ -109,6 +109,10 @@ pub enum Action {
     Site(String),
     SavePackets,
     OpenPackets,
+    /// Another part of the same long capture.
+    OpenPart(String),
+    /// Choosing where long captures go.
+    CaptureFolder,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
     Quit,
@@ -247,7 +251,13 @@ impl Window {
     }
 
     pub fn show(&mut self, ui: &mut Ui, ask: Ask, settings: &mut Settings) -> Option<Action> {
-        let action = self.content(ui, &mut *ask, settings);
+        let mut action = self.content(ui, &mut *ask, settings);
+        if let Some(Action::OpenPart(path)) = action {
+            // The same is looked for in all of them.
+            let filter = self.filter.clone();
+            self.open_packets(&mut *ask, path, settings.lang);
+            (self.filter, action) = (filter, None);
+        }
         let action = self.packets.keep(action, ask);
         action.or(self.packets.confirm(ui, settings.lang.t()))
     }
@@ -1515,7 +1525,9 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{CaptureMeans, CaptureStatus, ListedStatus, RowState, Traffic};
+    use controller_protocol::{
+        CaptureDisk, CaptureFile, CaptureMeans, CaptureStatus, ListedStatus, RowState, Traffic,
+    };
     use egui_kittest::{
         Harness,
         kittest::{NodeT, Queryable},
@@ -1664,6 +1676,7 @@ mod tests {
         let start = Command::Capture(CaptureCommand::Start {
             adapter: r"\Device\NPF_{A1}".into(),
             filter: "port 80 or port 443".into(),
+            keep: None,
         });
         assert!(harness.state().fake.asked.contains(&start));
 
@@ -1785,11 +1798,89 @@ mod tests {
         let start = Command::Capture(CaptureCommand::Start {
             adapter: r"\Device\NPF_{A1}".into(),
             filter: String::new(),
+            keep: None,
         });
         assert!(harness.state().fake.asked.contains(&start));
         click(&mut harness, "sin Npcap");
         let site = Action::Site("https://npcap.com/#download".into());
         assert_eq!(harness.state().actions, [site]);
+    }
+
+    #[test]
+    fn a_long_capture_goes_to_the_chosen_folder() {
+        let mut harness = stage(capture(|status| status.running = false));
+        click(&mut harness, "Paquetes");
+        click(&mut harness, "Guardar en disco");
+        assert_eq!(harness.state().actions, [Action::CaptureFolder]);
+        // It is not on until there is a folder.
+        assert!(harness.query_by_label("hasta 5 GB ▾").is_none());
+        harness.state_mut().window.packets.folder = Some(r"D:\largas".into());
+        harness.run_steps(4);
+        click(&mut harness, "hasta 5 GB ▾");
+        click(&mut harness, "hasta 20 GB");
+        click(&mut harness, "Capturar");
+        let kept = harness
+            .state()
+            .fake
+            .asked
+            .iter()
+            .find_map(|asked| match asked {
+                Command::Capture(CaptureCommand::Start { keep, .. }) => keep.clone(),
+                _ => None,
+            });
+        let kept = kept.unwrap();
+        assert!(kept.start.starts_with(r"D:\largas\20"), "{}", kept.start);
+        assert_eq!(kept.most_bytes, 20 << 30);
+
+        let disk = |problem: Option<&str>, full| {
+            let mut harness = stage(capture(|status| {
+                status.discarded = 9;
+                status.disk = Some(Box::new(CaptureDisk {
+                    bytes: 3 << 30,
+                    gone: false,
+                    problem: problem.map(String::from),
+                    full,
+                }));
+            }));
+            click(&mut harness, "Paquetes");
+            harness
+        };
+        let fine = disk(None, false);
+        fine.get_by_label("3 GB en disco");
+        assert!(fine.query_by_label("9 antiguos descartados").is_none());
+        let full = disk(Some("x"), true);
+        full.get_by_label_contains("falta sitio");
+        full.get_by_label("9 antiguos descartados");
+        disk(Some("no such disk"), false).get_by_label_contains("no such disk");
+    }
+
+    #[test]
+    fn goes_from_one_part_of_a_long_capture_to_another() {
+        let mut harness = stage(capture(|status| {
+            status.running = false;
+            status.unsaved = false;
+            status.missed = 4;
+            status.file = Some(Box::new(CaptureFile {
+                path: r"D:\2026-12-28-101500-part0002.pcapng".into(),
+                short: None,
+                before: Some(r"D:\before.pcapng".into()),
+                after: None,
+            }));
+        }));
+        click(&mut harness, "Paquetes");
+        // The whole name: the number of the part is at the end.
+        harness.get_by_label("2026-12-28-101500-part0002.pcapng");
+        harness.get_by_label("4 perdidos");
+        let next = harness.get_by_label("Parte siguiente");
+        assert!(next.accesskit_node().is_disabled());
+        harness.state_mut().window.filter = "dns".into();
+        click(&mut harness, "Parte anterior");
+        let open = Command::Capture(CaptureCommand::Open {
+            path: r"D:\before.pcapng".into(),
+        });
+        assert!(harness.state().fake.asked.contains(&open));
+        assert_eq!(harness.state().window.filter, "dns");
+        assert!(harness.state().actions.is_empty());
     }
 
     #[test]

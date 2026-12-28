@@ -3,6 +3,7 @@
 use std::{
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
+    path::Path,
     time::Duration,
 };
 
@@ -22,6 +23,7 @@ use windows::{
             HttpQueryServiceConfiguration, HttpServiceConfigQueryNext, HttpServiceConfigUrlAclInfo,
             HttpTerminate,
         },
+        Storage::FileSystem::GetDiskFreeSpaceExW,
     },
     core::HSTRING,
 };
@@ -69,6 +71,13 @@ impl Probe for WindowsProbe {
 
     fn sockets(&self) -> io::Result<Vec<Socket>> {
         tables::sockets()
+    }
+
+    fn free_space(&self, folder: &Path) -> io::Result<u64> {
+        let mut free = 0;
+        // SAFETY: the text ends in zero, and it only writes in `free`.
+        unsafe { GetDiskFreeSpaceExW(&HSTRING::from(folder), Some(&mut free), None, None) }?;
+        Ok(free)
     }
 
     fn close(&self, local: SocketAddrV4, remote: SocketAddrV4) -> io::Result<()> {
@@ -241,6 +250,16 @@ mod tests {
             }
         });
         port
+    }
+
+    #[test]
+    fn says_how_much_is_free_in_a_folder() {
+        assert!(WindowsProbe.free_space(&std::env::temp_dir()).unwrap() > 0);
+        assert!(
+            WindowsProbe
+                .free_space(Path::new(r"C:\there is\none"))
+                .is_err()
+        );
     }
 
     #[test]

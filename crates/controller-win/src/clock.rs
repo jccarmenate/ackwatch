@@ -24,6 +24,16 @@ pub fn moment() -> (usize, u16) {
     (day, time.wHour * 60 + time.wMinute)
 }
 
+/// The date and the time, to name a file with.
+pub fn stamp() -> String {
+    // SAFETY: it asks for nothing.
+    let now = unsafe { GetLocalTime() };
+    format!(
+        "{}-{:02}-{:02}-{:02}{:02}{:02}",
+        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond
+    )
+}
+
 /// The year and the month.
 pub fn month() -> Month {
     // SAFETY: it asks for nothing.

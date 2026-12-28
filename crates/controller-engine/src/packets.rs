@@ -2,7 +2,6 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    fs::File,
     io::{self, BufWriter, Write},
     net::{IpAddr, SocketAddr},
     path::Path,
@@ -37,7 +36,7 @@ use crate::{
 
 /// More than this, and the list could not be scrolled precisely.
 const MAX_PACKETS: usize = 300_000;
-/// shortcut: at 100 Mbit/s it is some 20 seconds, move the oldest to disk when more are needed.
+/// At 100 Mbit/s it is some 20 seconds. What makes room can go to disk, if it is asked for.
 const MAX_BYTES: usize = 256 << 20;
 /// What each one takes besides its data, roughly.
 const OVERHEAD: usize = 300;
@@ -75,6 +74,14 @@ pub struct Packets {
     losses: Losses,
     /// The capture itself has lost some.
     behind: bool,
+    /// Those that made room for others, if somebody wants them.
+    old: Option<Vec<Old>>,
+}
+
+/// One that is no longer kept, and what was known of its program.
+pub struct Old {
+    kept: Kept,
+    comment: Option<String>,
 }
 
 struct Kept {
@@ -146,7 +153,16 @@ impl Packets {
             unsaved: false,
             losses: Losses::default(),
             behind: false,
+            old: None,
         }
+    }
+
+    pub fn room(&self) -> (usize, usize) {
+        self.room
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.kept.is_empty()
     }
 
     /// The numbers go on: a packet that was on screen is not taken for another.
@@ -154,6 +170,7 @@ impl Packets {
         *self = Self {
             next_id: self.next_id,
             next_flow: self.next_flow,
+            old: self.old.as_ref().map(|_| Vec::new()),
             ..Self::with_room(self.room.0, self.room.1)
         };
     }
@@ -161,6 +178,20 @@ impl Packets {
     /// Another capture begins, after what there was: what came in between was not lost.
     pub fn resume(&mut self) {
         (self.losses, self.behind) = (Losses::default(), false);
+    }
+
+    /// Whether those that make room for others are for `take_old`, or lost.
+    pub fn keep_old(&mut self, keep: bool) {
+        self.old = keep.then(Vec::new);
+    }
+
+    pub fn take_old(&mut self) -> Vec<Old> {
+        self.old.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// They are all in a file.
+    pub fn saved(&mut self) {
+        self.unsaved = false;
     }
 
     /// From here on, what is missing may be because of the capture.
@@ -316,7 +347,12 @@ impl Packets {
         };
         self.discarded += 1;
         self.bytes -= old.data.len() + OVERHEAD;
-        let Some((id, flow)) = old.flow.and_then(|id| Some((id, self.flows.get_mut(&id)?))) else {
+        let flow = old.flow;
+        let comment = self.old.is_some().then(|| self.comment(&old)).flatten();
+        if let Some(gone) = &mut self.old {
+            gone.push(Old { kept: old, comment });
+        }
+        let Some((id, flow)) = flow.and_then(|id| Some((id, self.flows.get_mut(&id)?))) else {
             return;
         };
         flow.packets -= 1;
@@ -655,50 +691,93 @@ impl Packets {
     /// In pcapng, with the direction of each packet, and its program in the comment. How many there
     /// were.
     pub fn save(&mut self, path: &Path) -> io::Result<u32> {
-        replace(path, |file| self.write(file))?;
-        self.unsaved = false;
+        replace(path, |file| {
+            let mut writer = Writer::new(BufWriter::new(file))?;
+            self.write(&mut writer)?;
+            writer.flush()
+        })?;
+        self.saved();
         Ok(self.kept.len() as u32)
     }
 
-    fn write(&self, file: &mut File) -> io::Result<()> {
-        let failed = |error: PcapError| match error {
-            PcapError::IoError(error) => error,
-            error => io::Error::other(error),
-        };
-        let mut writer = PcapNgWriter::new(BufWriter::new(file)).map_err(failed)?;
-        let mut links: Vec<u32> = Vec::new();
-        for kept in &self.kept {
-            let known = links.iter().position(|link| *link == kept.link);
-            let interface = known.unwrap_or(links.len());
-            if known.is_none() {
-                links.push(kept.link);
-                let block = InterfaceDescriptionBlock::new(DataLink::from(kept.link), 0);
-                writer.write_pcapng_block(block).map_err(failed)?;
-            }
-            let flow = self.whose(kept);
-            let owner = flow.and_then(|flow| Some((flow.pid?, flow.program.as_ref())));
-            let comment = owner.map(|(pid, program)| match program {
-                Some(program) => format!("{} ({pid})", program.name),
-                None => format!("PID {pid}"),
-            });
-            let block =
-                EnhancedPacketBlock {
-                    interface_id: interface as u32,
-                    // pcap-file 2 writes the nanoseconds as if they were the file's microseconds.
-                    timestamp: Duration::from_nanos(kept.ts_us),
-                    original_len: kept.orig_len,
-                    data: (&kept.data).into(),
-                    options: comment
-                        .map(|comment| EnhancedPacketOption::Comment(comment.into()))
-                        .into_iter()
-                        .chain(kept.inbound.map(|inbound| {
-                            EnhancedPacketOption::Flags(if inbound { 1 } else { 2 })
-                        }))
-                        .collect(),
-                };
-            writer.write_pcapng_block(block).map_err(failed)?;
+    pub fn write(&self, writer: &mut Writer<impl Write>) -> io::Result<()> {
+        let mut kept = self.kept.iter();
+        kept.try_for_each(|kept| writer.put(kept, self.comment(kept).as_deref()))
+    }
+
+    /// Whose it is, as `owner` reads it.
+    fn comment(&self, kept: &Kept) -> Option<String> {
+        let flow = self.whose(kept)?;
+        let pid = flow.pid?;
+        Some(match &flow.program {
+            Some(program) => format!("{} ({pid})", program.name),
+            None => format!("PID {pid}"),
+        })
+    }
+}
+
+/// A file in pcapng.
+pub struct Writer<W: Write> {
+    inner: PcapNgWriter<W>,
+    /// The kinds of link that it already has.
+    links: Vec<u32>,
+}
+
+impl<W: Write> Writer<W> {
+    pub fn new(file: W) -> io::Result<Self> {
+        Ok(Self {
+            inner: PcapNgWriter::new(file).map_err(failed)?,
+            links: Vec::new(),
+        })
+    }
+
+    pub fn add(&mut self, old: &Old) -> io::Result<()> {
+        self.put(&old.kept, old.comment.as_deref())
+    }
+
+    fn put(&mut self, kept: &Kept, comment: Option<&str>) -> io::Result<()> {
+        let known = self.links.iter().position(|link| *link == kept.link);
+        let interface = known.unwrap_or(self.links.len());
+        if known.is_none() {
+            self.links.push(kept.link);
+            let block = InterfaceDescriptionBlock::new(DataLink::from(kept.link), 0);
+            self.inner.write_pcapng_block(block).map_err(failed)?;
         }
-        writer.into_inner().flush()
+        let block = EnhancedPacketBlock {
+            interface_id: interface as u32,
+            // pcap-file 2 writes the nanoseconds as if they were the file's microseconds.
+            timestamp: Duration::from_nanos(kept.ts_us),
+            original_len: kept.orig_len,
+            data: (&kept.data).into(),
+            options: comment
+                .map(|comment| EnhancedPacketOption::Comment(comment.into()))
+                .into_iter()
+                .chain(
+                    kept.inbound
+                        .map(|inbound| EnhancedPacketOption::Flags(if inbound { 1 } else { 2 })),
+                )
+                .collect(),
+        };
+        self.inner.write_pcapng_block(block).map_err(failed)?;
+        Ok(())
+    }
+
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.inner.get_mut().flush()
+    }
+}
+
+fn failed(error: PcapError) -> io::Error {
+    match error {
+        PcapError::IoError(error) => error,
+        error => io::Error::other(error),
+    }
+}
+
+impl Old {
+    /// What it takes in memory.
+    pub fn bytes(&self) -> usize {
+        self.kept.data.len() + OVERHEAD
     }
 }
 

@@ -13,14 +13,17 @@ use std::{
 };
 
 use controller_dissect::dissect;
-use controller_protocol::{CaptureCommand, CaptureFile, CaptureMeans, Event, Short};
+use controller_protocol::{
+    CaptureCommand, CaptureDisk, CaptureFile, CaptureMeans, Event, Keep, Short,
+};
 
 use crate::{
     monitor::Monitor,
     packets::Packets,
+    parts::{self, Parts},
     replay::PcapFileSource,
     runner::{Runner, lock},
-    source::SourceError,
+    source::{PacketSource, SourceError},
     system::Probe,
 };
 
@@ -38,14 +41,17 @@ pub struct Capture {
     /// What was lost in the previous ones.
     missed: u64,
     session: Option<(Arc<Session>, JoinHandle<()>)>,
-    /// Where the packets come from, if not from here.
-    file: Option<Arc<Mutex<CaptureFile>>>,
+    /// Where the packets are too: they come from it, or a long capture has left them there.
+    file: Arc<Mutex<Option<CaptureFile>>>,
+    /// What the last one left on disk.
+    disk: Option<CaptureDisk>,
 }
 
 #[derive(Default)]
 struct Session {
     stop: AtomicBool,
     missed: AtomicU64,
+    disk: Mutex<Option<CaptureDisk>>,
     /// It ended, and why if it was not asked to.
     end: Mutex<Option<Option<io::Error>>>,
 }
@@ -67,7 +73,8 @@ impl Capture {
             status.adapters.retain(|adapter| adapter.name.is_some());
         }
         status.missed = self.missed;
-        status.file = self.file.as_ref().map(|file| lock(file).clone().into());
+        status.file = lock(&self.file).clone().map(Box::new);
+        status.disk = self.disk.clone().map(Box::new);
         if let Some((session, _)) = &self.session {
             status.running = !ended;
             if let Some(Some(error)) = &*lock(&session.end) {
@@ -76,25 +83,50 @@ impl Capture {
                 status.busy = error.kind() == io::ErrorKind::ResourceBusy;
             }
             status.missed += session.missed.load(Ordering::Relaxed);
+            status.disk = lock(&session.disk).clone().map(Box::new);
+            // When it ends, the rest is saved too.
+            let disk = status.disk.as_ref();
+            let kept = status.running && disk.is_some_and(|disk| disk.problem.is_none());
+            status.unsaved &= !kept;
         }
         Event::Capture(status)
     }
 
     pub fn command(&mut self, command: CaptureCommand, runner: &Runner) -> Result<(), SourceError> {
         match command {
-            CaptureCommand::Start { adapter, filter } => {
+            CaptureCommand::Start {
+                adapter,
+                filter,
+                keep,
+            } => {
                 self.stop();
                 // Those of a file are of another moment, or of another computer.
-                if self.file.is_some() {
+                if lock(&self.file).is_some() {
                     self.clear();
                 }
+                self.disk = None;
                 self.packets().resume();
                 self.adapter = Some(adapter.clone());
                 let session = Arc::<Session>::default();
                 let (probe, monitor) = (runner.probe.clone(), runner.monitor.clone());
                 let (packets, shared) = (self.packets.clone(), session.clone());
+                let file = self.file.clone();
                 let thread = thread::spawn(move || {
-                    let end = listen((&adapter, &filter), &*probe, &monitor, &packets, &shared);
+                    let mut disk = Disk {
+                        parts: None,
+                        packets: &packets,
+                        status: &shared.disk,
+                    };
+                    let source = probe.capture(&adapter, &filter);
+                    let end = source.and_then(|source| {
+                        if let Some(keep) = keep {
+                            disk.start(keep, &probe);
+                        }
+                        listen(source, &*probe, &monitor, &packets, &shared, &mut disk)
+                    });
+                    if let Some(last) = disk.end() {
+                        *lock(&file) = Some(parts::file(last));
+                    }
                     *lock(&shared.end) = Some(end.err());
                 });
                 self.session = Some((session, thread));
@@ -106,13 +138,15 @@ impl Capture {
                 let source = PcapFileSource::open(Path::new(&path))?;
                 self.stop();
                 self.clear();
-                let file = Arc::new(Mutex::new(CaptureFile { path, short: None }));
-                self.file = Some(file.clone());
+                let file = self.file.clone();
+                *lock(&file) = Some(parts::file(path));
                 let session = Arc::<Session>::default();
                 let (packets, shared) = (self.packets.clone(), session.clone());
                 let thread = thread::spawn(move || {
                     let short = read(source, &packets, &shared);
-                    lock(&file).short = short;
+                    if let Some(file) = &mut *lock(&file) {
+                        file.short = short;
+                    }
                     *lock(&shared.end) = Some(None);
                 });
                 self.session = Some((session, thread));
@@ -123,9 +157,11 @@ impl Capture {
 
     fn clear(&mut self) {
         // The rest of a file is not wanted either.
-        if self.file.take().is_some() {
+        let from_a_file = lock(&self.file).take().is_some();
+        if from_a_file {
             self.stop();
         }
+        self.disk = None;
         self.packets().clear();
         self.missed = 0;
         if let Some((session, _)) = &self.session {
@@ -135,8 +171,7 @@ impl Capture {
 
     /// Writing over the file they came from would lose what is not here.
     pub fn would_lose(&self, path: &Path) -> bool {
-        self.file.as_ref().is_some_and(|file| {
-            let file = lock(file);
+        lock(&self.file).as_ref().is_some_and(|file| {
             let whole = |path: &Path| path.canonicalize().ok();
             let same = whole(path).is_some_and(|path| whole(Path::new(&file.path)) == Some(path));
             same && (file.short.is_some() || self.active())
@@ -154,7 +189,74 @@ impl Capture {
             session.stop.store(true, Ordering::Relaxed);
             let _ = thread.join();
             self.missed += session.missed.load(Ordering::Relaxed);
+            self.disk = lock(&session.disk).take();
         }
+    }
+}
+
+/// Where what no longer fits in memory goes, if it was asked to.
+struct Disk<'a> {
+    parts: Option<Parts>,
+    packets: &'a Mutex<Packets>,
+    status: &'a Mutex<Option<CaptureDisk>>,
+}
+
+impl Disk<'_> {
+    fn start(&mut self, keep: Keep, probe: &Arc<dyn Probe>) {
+        let room = lock(self.packets).room();
+        let probe = probe.clone();
+        let free = Box::new(move |folder: &Path| probe.free_space(folder));
+        match Parts::new(keep.start, keep.most_bytes, room, free) {
+            Ok(parts) => {
+                *lock(self.status) = Some(parts.status());
+                self.parts = Some(parts);
+                lock(self.packets).keep_old(true);
+            }
+            Err(error) => self.fail(&error),
+        }
+    }
+
+    /// Outside the lock of the packets: the disk may take its time.
+    fn write(&mut self) {
+        let Some(parts) = &mut self.parts else {
+            return;
+        };
+        let old = lock(self.packets).take_old();
+        match parts.add(&old) {
+            Ok(()) => *lock(self.status) = Some(parts.status()),
+            Err(error) => self.fail(&error),
+        }
+    }
+
+    /// The last of the files.
+    fn end(mut self) -> Option<String> {
+        self.write();
+        let parts = self.parts.as_mut()?;
+        let mut packets = lock(self.packets);
+        packets.keep_old(false);
+        match parts.end(&packets) {
+            Ok(last) => {
+                packets.saved();
+                *lock(self.status) = Some(parts.status());
+                Some(last?.to_string_lossy().into_owned())
+            }
+            Err(error) => {
+                drop(packets);
+                self.fail(&error);
+                None
+            }
+        }
+    }
+
+    /// It goes on as if it had not been asked to.
+    fn fail(&mut self, error: &io::Error) {
+        let done = self.parts.take().map(|parts| parts.status());
+        lock(self.packets).keep_old(false);
+        *lock(self.status) = Some(CaptureDisk {
+            problem: Some(error.to_string()),
+            full: error.kind() == io::ErrorKind::StorageFull,
+            ..done.unwrap_or_default()
+        });
     }
 }
 
@@ -200,13 +302,13 @@ fn read(
 }
 
 fn listen(
-    (adapter, filter): (&str, &str),
+    mut source: Box<dyn PacketSource>,
     probe: &dyn Probe,
     monitor: &Mutex<Monitor>,
     packets: &Mutex<Packets>,
     session: &Session,
+    disk: &mut Disk,
 ) -> io::Result<()> {
-    let mut source = probe.capture(adapter, filter)?;
     let (mut asked, mut lost) = (None::<Instant>, 0);
     while !session.stop.load(Ordering::Relaxed) {
         // Read outside the lock, so the window does not have to wait.
@@ -245,6 +347,7 @@ fn listen(
             .missed
             .fetch_add(missed.saturating_sub(lost), Ordering::Relaxed);
         lost = missed;
+        disk.write();
         if let Some(why) = failed {
             return Err(why);
         }

@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.40, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.41, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -15,7 +15,7 @@ One window for what usually takes three: a live list of connections and ports, a
 | **Processes** | Who is using the network right now, how much, who signed it and which services it hosts |
 | **Connections** | Where each program connects: domain, country, owner, RTT, retransmissions and how long it has been open |
 | **Ports** | What is listening, whether the network can reach it or Windows Firewall blocks it, and why a port cannot be used |
-| **Packets** | What goes in and out, with the program of each packet. Says what is repeated, lost or cut, follows conversations, and opens and saves captures (pcap and pcapng) |
+| **Packets** | What goes in and out, with the program of each packet. Says what is repeated, lost or cut, follows conversations, opens and saves captures (pcap and pcapng), and keeps the long ones on disk |
 | **Usage** | How much each application has used today and in 30 days, with quotas that warn or block |
 | **History** | Who each application has connected to, when and how much, going back a year |
 | **Firewall** | Who may use the network, until when and with which rules |

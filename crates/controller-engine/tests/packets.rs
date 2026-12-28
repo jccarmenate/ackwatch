@@ -1,8 +1,9 @@
-use std::{collections::HashSet, net::IpAddr, path::Path};
+use std::{collections::HashSet, io::ErrorKind, net::IpAddr, path::Path};
 
 use controller_dissect::{RAW_IP, dissect};
 use controller_engine::{
     packets::{Packets, Program},
+    parts::{self, Parts},
     places::{Atlas, Listed},
     replay::{PcapFileSource, Saved},
     source::RawPacket,
@@ -1087,4 +1088,94 @@ fn an_issue_can_be_searched_and_exported() {
         .csv(&query("issue:repeated"), ';', &Atlas::default())
         .unwrap();
     assert!(csv.contains(";Repeated\r\n"), "{csv}");
+}
+
+/// Two packets in memory, and two in each file: `count` go through, with a program from the third.
+fn long_capture(start: String, most: u64, count: u64) -> (Packets, std::io::Result<Parts>) {
+    let mut packets = Packets::with_room(2, usize::MAX);
+    let mut parts = Parts::new(start, most, (2, 700), Box::new(|_| Ok(u64::MAX))).unwrap();
+    packets.keep_old(true);
+    for n in 0..count {
+        add(&mut packets, n, tcp(50_000 + n as u16, ACK, false));
+        for (flow, ..) in packets.pending() {
+            packets.belongs(flow, 10, Some(program(10, "app.exe")));
+        }
+        if let Err(error) = parts.add(&packets.take_old()) {
+            return (packets, Err(error));
+        }
+    }
+    (packets, Ok(parts))
+}
+
+fn read_part(path: &str) -> Vec<(Option<String>, Option<String>)> {
+    let opened = reopened(&std::fs::read(path).unwrap());
+    let (_, rows) = rows(&opened, &query(""));
+    let of = |row: PacketRow| (row.source, row.process_name);
+    rows.into_iter().map(of).collect()
+}
+
+#[test]
+fn a_long_capture_is_whole_on_disk_in_parts_that_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = dir.path().join("a").to_string_lossy().into_owned();
+    let (packets, parts) = long_capture(start.clone(), u64::MAX, 7);
+    let last = parts.unwrap().end(&packets).unwrap().unwrap();
+    // 5 did not fit in memory, and the 2 that did are the last part.
+    let mut path = Some(last.to_string_lossy().into_owned());
+    let (mut found, mut sizes) = (Vec::new(), Vec::new());
+    while let Some(one) = path {
+        let part = read_part(&one);
+        sizes.insert(0, part.len());
+        found.splice(0..0, part);
+        path = parts::file(one).before;
+    }
+    assert_eq!(sizes, [2, 2, 1, 2]);
+    let app = Some("app.exe".to_string());
+    let all = (0..7).map(|n| (Some(format!("192.168.1.10:{}", 50_000 + n)), app.clone()));
+    assert_eq!(found, all.collect::<Vec<_>>());
+    let first = parts::file(format!("{start}-part0001.pcapng"));
+    assert_eq!(first.before, None);
+    assert_eq!(first.after, Some(format!("{start}-part0002.pcapng")));
+    assert_eq!(parts::file("C:\\other.pcapng".into()).after, None);
+}
+
+#[test]
+fn a_long_capture_only_deletes_the_oldest_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name);
+    std::fs::write(path("a-part0000.pcapng"), "of somebody else").unwrap();
+    std::fs::write(path("other.pcapng"), "of somebody else").unwrap();
+    let start = path("a").to_string_lossy().into_owned();
+    let (packets, parts) = long_capture(start.clone(), 1_400, 12);
+    let mut parts = parts.unwrap();
+    parts.end(&packets).unwrap();
+    let status = parts.status();
+    assert!(status.gone && status.bytes <= 1_400, "{status:?}");
+    let mut left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+    left.sort_by_key(|entry| entry.as_ref().unwrap().file_name());
+    let left = left.into_iter().map(|entry| entry.unwrap().file_name());
+    let left: Vec<_> = left.map(|name| name.into_string().unwrap()).collect();
+    assert!(left.starts_with(&["a-part0000.pcapng".into()]), "{left:?}");
+    assert!(
+        left.ends_with(&["a-part0006.pcapng".into(), "other.pcapng".into()]),
+        "{left:?}"
+    );
+    assert!(!left.contains(&"a-part0001.pcapng".into()), "{left:?}");
+
+    // It writes over nothing.
+    let taken = Parts::new(start, u64::MAX, (2, 700), Box::new(|_| Ok(u64::MAX)));
+    assert!(taken.is_ok(), "the first one was deleted");
+    let start = path("b").to_string_lossy().into_owned();
+    std::fs::write(path("b-part0001.pcapng"), "of somebody else").unwrap();
+    let taken = Parts::new(start, u64::MAX, (2, 700), Box::new(|_| Ok(u64::MAX)));
+    assert_eq!(taken.err().unwrap().kind(), ErrorKind::AlreadyExists);
+}
+
+#[test]
+fn a_long_capture_does_not_fill_the_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = dir.path().join("a").to_string_lossy().into_owned();
+    let nearly_full = Parts::new(start, u64::MAX, (2, 700), Box::new(|_| Ok(1 << 30)));
+    assert_eq!(nearly_full.err().unwrap().kind(), ErrorKind::StorageFull);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }

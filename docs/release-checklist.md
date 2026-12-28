@@ -144,6 +144,7 @@ As administrator. It is turned on in *Settings*.
 - [ ] Capture on Wi-Fi without a VPN, and *This computer to itself* with a local server.
 - [ ] Save it and open that file, on this computer and on one without Npcap: the same packets, with the same programs. With something captured and not saved, it asks first.
 - [ ] Double click on a conversation without encryption, in *Conversations*: what each side said, in order.
+- [ ] With *Save to disk*, a download of more than 300 MB while capturing: nothing is missed. After stopping, *Previous part* reaches the beginning and the packets have their program. Quitting while it captures leaves the last part saved. With a USB stick as the folder, taking it out: it says so and goes on in memory.
 - [ ] A large download while capturing: the window stays smooth and nothing is said to be missed.
 - [ ] The same download far from the Wi-Fi router: there are issues, and *Conversations* adds them up. Next to the router, almost none.
 - [ ] Capture only `port 53`: there is nothing else. With `port what` it does not start, and says why.

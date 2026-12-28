@@ -1,18 +1,19 @@
 //! The packets tab: what is being captured, and what the chosen packet says.
 
-use std::ops::Range;
+use std::{ops::Range, path::Path};
 
 use controller_protocol::{
-    CaptureAdapter, CaptureCommand, CaptureFile, CaptureMeans, CaptureStatus, Command, Event,
+    CaptureAdapter, CaptureCommand, CaptureFile, CaptureMeans, CaptureStatus, Command, Event, Keep,
     PacketLayer, Short, Traffic,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Color32, ComboBox, FontId, Frame, Id, Label, Layout, Margin,
-    Modal, Panel, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo,
+    Align, Button, CentralPanel, Checkbox, Color32, ComboBox, FontId, Frame, Id, Label, Layout,
+    Margin, Modal, Panel, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
 
 use crate::{
+    format,
     look::palette,
     poll::Poll,
     table::{Ask, Table},
@@ -25,7 +26,9 @@ const EVERY: f64 = 0.5;
 /// How wide the name of a conversation can be.
 const TAG: f32 = 240.0;
 /// How many letters of the name of a file are shown.
-const NAME: usize = 30;
+const NAME: usize = 34;
+/// How much a long capture can take on disk, in GB.
+const MOST: [u64; 3] = [1, 5, 20];
 /// How many bytes go in each line.
 pub const LINE: usize = 16;
 pub const FONT: FontId = FontId::monospace(13.0);
@@ -43,6 +46,9 @@ pub struct Packets {
     losing: Option<(Action, u32)>,
     /// What is let through when capturing. Empty: everything.
     pub only: String,
+    /// The folder for what no longer fits in memory, and how many GB. `None`: it is lost.
+    pub folder: Option<String>,
+    most: u64,
 }
 
 struct Shown {
@@ -71,6 +77,8 @@ impl Packets {
             talking: false,
             losing: None,
             only: String::new(),
+            folder: None,
+            most: 5,
         }
     }
 
@@ -152,9 +160,9 @@ impl Packets {
         let mut order = None;
         let mut site = false;
         match status.means {
-            CaptureMeans::Npcap => order = self.source(ui, &status, t),
+            CaptureMeans::Npcap => (order, action) = self.source(ui, &status, t),
             CaptureMeans::Windows => {
-                order = self.source(ui, &status, t);
+                (order, action) = self.source(ui, &status, t);
                 let limits = ui.link(RichText::new(t.capture_native).underline());
                 site = limits.on_hover_text(t.capture_native_help).clicked();
             }
@@ -186,7 +194,7 @@ impl Packets {
         if ui.add_enabled(some, Button::new(t.capture_clear)).clicked() {
             order = Some(CaptureCommand::Clear);
         }
-        about(ui, &status, t);
+        action = action.or(about(ui, &status, lang));
         if let Some(order) = order {
             // Capturing after opening a file starts afresh.
             if order == CaptureCommand::Clear
@@ -256,7 +264,7 @@ impl Packets {
         ui: &mut Ui,
         status: &CaptureStatus,
         t: &'static Texts,
-    ) -> Option<CaptureCommand> {
+    ) -> (Option<CaptureCommand>, Option<Action>) {
         let usual = |id: &String| status.adapters.iter().any(|adapter| adapter.id == *id);
         let way_out = || status.adapters.iter().find(|adapter| adapter.default_route);
         let mut adapter = self
@@ -290,6 +298,8 @@ impl Packets {
         if filters {
             ui.add_enabled_ui(!status.running, |ui| self.filter(ui, t));
         }
+        let pick = ui.add_enabled_ui(!status.running, |ui| self.disk(ui, t));
+        let pick = pick.inner.then_some(Action::CaptureFolder);
 
         let text = match status.running {
             true => t.capture_stop,
@@ -297,18 +307,54 @@ impl Packets {
         };
         let button = ui.add_enabled(adapter.is_some(), Button::new(text));
         if !button.on_hover_text(t.capture_help).clicked() {
-            return None;
+            return (None, pick);
         }
-        Some(match (status.running, adapter) {
+        let order = match (status.running, adapter) {
             (false, Some(adapter)) => CaptureCommand::Start {
                 adapter,
                 filter: match filters {
                     true => self.only.trim().into(),
                     false => String::new(),
                 },
+                keep: self.folder.as_ref().map(|folder| {
+                    let start = Path::new(folder).join(controller_win::clock::stamp());
+                    Keep {
+                        start: start.to_string_lossy().into_owned(),
+                        most_bytes: self.most << 30,
+                    }
+                }),
             },
             _ => CaptureCommand::Stop,
-        })
+        };
+        (Some(order), pick)
+    }
+
+    /// Whether what no longer fits goes to disk, and where. `true`: the folder has to be chosen.
+    fn disk(&mut self, ui: &mut Ui, t: &'static Texts) -> bool {
+        let mut on = self.folder.is_some();
+        let mut pick = false;
+        let keep = ui.add(Checkbox::new(&mut on, t.capture_disk));
+        let keep = keep.on_hover_text(t.capture_disk_help);
+        if keep.on_disabled_hover_text(t.capture_disk_help).changed() {
+            // It is on once there is a folder.
+            pick = on;
+            self.folder = None;
+        }
+        if let Some(folder) = &self.folder {
+            let size = |most: u64| t.capture_disk_most.replace("{most}", &most.to_string());
+            let menu = ui.menu_button(format!("{} ▾", size(self.most)), |ui| {
+                for most in MOST {
+                    ui.selectable_value(&mut self.most, most, size(most));
+                }
+                ui.separator();
+                pick = ui
+                    .button(t.capture_disk_folder)
+                    .on_hover_text(folder)
+                    .clicked();
+            });
+            menu.response.on_hover_text(folder);
+        }
+        pick
     }
 
     /// What to let through, and examples of how it is written.
@@ -419,22 +465,48 @@ impl Packets {
 }
 
 /// What there is, and what is missing.
-fn about(ui: &mut Ui, status: &CaptureStatus, t: &'static Texts) {
+fn about(ui: &mut Ui, status: &CaptureStatus, lang: Lang) -> Option<Action> {
+    let t = lang.t();
     let quiet = palette(ui).quiet;
     let count = |text: &str, count: u64| text.replace("{count}", &count.to_string());
     let packets = count(t.capture_count, status.packets.into());
+    let lost = |ui: &mut Ui| {
+        if status.missed > 0 {
+            let missed = ui.label(count(t.capture_missed, status.missed));
+            missed.on_hover_text(t.capture_missed_help);
+        }
+    };
     if let Some(file) = &status.file {
-        let CaptureFile { path, short } = &**file;
+        let CaptureFile {
+            path,
+            short,
+            before,
+            after,
+        } = &**file;
         let name = path.rsplit(['\\', '/']).next().unwrap_or(path);
         let name = match name.char_indices().nth(NAME) {
             Some((end, _)) => format!("{}…", &name[..end]),
             None => name.into(),
         };
         ui.colored_label(quiet, name).on_hover_text(path);
+        let mut other = None;
+        if before.is_some() || after.is_some() {
+            for (part, text) in [(before, t.capture_before), (after, t.capture_after)] {
+                let there = part.is_some() && !status.running;
+                if ui.add_enabled(there, Button::new(text)).clicked() {
+                    other = part.clone().map(Action::OpenPart);
+                }
+            }
+        }
         ui.colored_label(quiet, packets);
+        lost(ui);
+        if status.disk.as_ref().is_some_and(|disk| disk.gone) {
+            let gone = ui.colored_label(quiet, t.capture_disk_gone);
+            gone.on_hover_text(t.capture_disk_gone_help);
+        }
         let (text, help) = match short {
             _ if status.running => (t.capture_reading, None),
-            None => return,
+            None => return other,
             Some(Short::Beginning) => (t.capture_beginning, Some(t.capture_beginning_help)),
             Some(Short::Damaged) => (t.capture_damaged, Some(t.capture_damaged_help)),
         };
@@ -442,14 +514,29 @@ fn about(ui: &mut Ui, status: &CaptureStatus, t: &'static Texts) {
         if let Some(help) = help {
             text.on_hover_text(help);
         }
-        return;
+        return other;
     }
     ui.colored_label(quiet, packets);
-    if status.missed > 0 {
-        let missed = ui.label(count(t.capture_missed, status.missed));
-        missed.on_hover_text(t.capture_missed_help);
+    lost(ui);
+    let disk = status.disk.as_ref();
+    let writes = status.running && disk.is_some_and(|disk| disk.problem.is_none());
+    if let Some(disk) = disk {
+        if writes {
+            let size = format::bytes(Some(disk.bytes), lang);
+            let size = ui.colored_label(quiet, t.capture_disk_size.replace("{size}", &size));
+            size.on_hover_text(match disk.gone {
+                true => t.capture_disk_gone_help,
+                false => t.capture_disk_size_help,
+            });
+        } else if let Some(why) = &disk.problem {
+            let text = match disk.full {
+                true => t.capture_disk_full.into(),
+                false => t.capture_disk_failed.replace("{why}", why),
+            };
+            ui.add(Label::new(text).truncate());
+        }
     }
-    if status.discarded > 0 {
+    if status.discarded > 0 && !writes {
         let gone = ui.colored_label(quiet, count(t.capture_discarded, status.discarded));
         gone.on_hover_text(t.capture_discarded_help);
     }
@@ -461,6 +548,7 @@ fn about(ui: &mut Ui, status: &CaptureStatus, t: &'static Texts) {
         };
         ui.add(Label::new(text.replace("{why}", why)).truncate());
     }
+    None
 }
 
 fn name(adapter: &CaptureAdapter, t: &'static Texts) -> String {

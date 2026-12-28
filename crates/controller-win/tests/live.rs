@@ -4,6 +4,7 @@ use std::{
     collections::HashSet,
     io::{Read, Write},
     net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
+    path::Path,
     process::{Command as Child, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -11,10 +12,13 @@ use std::{
 use controller_engine::{
     Engine,
     inbound::Waiting,
+    parts,
+    replay::PcapFileSource,
     system::{Adapter, Probe, Socket},
 };
 use controller_protocol::{
-    Command, Event, ProcessKey, Proto, Signature, SignatureStatus, TcpState,
+    CaptureCommand, CaptureStatus, Command, Event, Keep, ProcessKey, Proto, Signature,
+    SignatureStatus, TcpState,
 };
 use controller_win::{
     WindowsSource, adapters, desktop, dns, etw, inbound,
@@ -485,4 +489,79 @@ fn only_addresses_of_others_have_a_route_of_their_own() {
         let routes = &adapter.host_routes;
         assert!(routes.iter().all(|to| !mine.contains(&to)));
     }
+}
+
+/// At 100 Mbit/s, or as many as `MBITS` says, for long enough not to fit in memory. Needs Npcap.
+#[test]
+#[ignore = "takes 40 seconds and half a GB of disk"]
+fn a_long_capture_loses_nothing() {
+    const SIZE: usize = 1_400;
+    let mbits = std::env::var("MBITS").map_or(100, |mbits| mbits.parse().unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::with_monitor(Box::new(WindowsSource::new()));
+    std::thread::sleep(Duration::from_secs(1)); // the adapters
+    let mut status = |command| -> CaptureStatus {
+        match engine.handle(command).pop() {
+            Some(Event::Capture(status)) => status,
+            other => panic!("{other:?}"),
+        }
+    };
+    let listener = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let to = listener.local_addr().unwrap();
+    let mut adapters = status(Command::CaptureStatus).adapters.into_iter();
+    let itself = adapters.find(|adapter| adapter.name.is_none());
+    status(Command::Capture(CaptureCommand::Start {
+        adapter: itself.expect("without Npcap it is not seen").id,
+        filter: format!("udp dst port {}", to.port()),
+        keep: Some(Keep {
+            start: dir.path().join("a").to_string_lossy().into_owned(),
+            most_bytes: 20 << 30,
+        }),
+    }));
+    std::thread::sleep(Duration::from_secs(1));
+
+    let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let (start, mut sent) = (Instant::now(), 0_u32);
+    let mut data = [7; SIZE];
+    while start.elapsed() < Duration::from_secs(40) {
+        let due = start.elapsed().as_secs_f64() * f64::from(mbits) * 1e6 / 8.0 / SIZE as f64;
+        while f64::from(sent) < due {
+            data[..4].copy_from_slice(&sent.to_be_bytes());
+            sender.send_to(&data, to).unwrap();
+            sent += 1;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let during = status(Command::CaptureStatus);
+    let stopping = Instant::now();
+    let after = status(Command::Capture(CaptureCommand::Stop));
+    let stopping = stopping.elapsed();
+    let size = after.disk.unwrap().bytes;
+
+    let mut seen = vec![0_u8; sent as usize];
+    let (mut path, mut files) = (after.file.map(|file| file.path), 0);
+    while let Some(one) = path {
+        let mut part = PcapFileSource::open(Path::new(&one)).unwrap();
+        while let Some(saved) = part.next_saved().unwrap() {
+            let at = saved.raw.data.len() - SIZE;
+            let number = saved.raw.data[at..at + 4].try_into().unwrap();
+            seen[u32::from_be_bytes(number) as usize] += 1;
+        }
+        files += 1;
+        path = parts::file(one).before;
+    }
+    println!(
+        "{sent} packets at {mbits} Mbit/s, {} missed, {} in memory, {files} files with {} MB, stopped in {stopping:?}",
+        during.missed,
+        during.packets,
+        size >> 20,
+    );
+    assert!(files > 1 && during.discarded > 0, "it fitted in memory");
+    let times: HashSet<_> = seen.iter().copied().collect();
+    assert_eq!(
+        times,
+        HashSet::from([1]),
+        "how many times each one is there"
+    );
 }

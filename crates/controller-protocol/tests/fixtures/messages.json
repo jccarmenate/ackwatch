@@ -62,7 +62,8 @@
     { "cmd": "keep_listed", "on": true },
     { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": { "days": 7, "back": 0, "by": "destination" }, "traffic": null, "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "capture_status" },
-    { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}", "filter": "port 443" },
+    { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}", "filter": "port 443",
+      "keep": { "start": "C:\\capturas\\a", "most_bytes": 5368709120 } },
     { "cmd": "capture", "do": "stop" },
     { "cmd": "capture", "do": "clear" },
     { "cmd": "capture", "do": "open", "path": "C:\\capturas\\a.pcapng" },
@@ -334,12 +335,13 @@
         { "id": "\\Device\\NPF_{A1}", "name": "Wi-Fi", "default_route": true },
         { "id": "\\Device\\NPF_Loopback", "name": null, "default_route": false }
       ],
-      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": false, "file": null, "unsaved": true
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": false, "file": null, "disk": null, "unsaved": true
     },
     {
       "evt": "capture", "means": "elevate", "running": false, "adapter": null, "adapters": [],
       "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": true,
-      "file": { "path": "C:\\capturas\\a.pcapng", "short": "beginning" }, "unsaved": false
+      "file": { "path": "C:\\capturas\\a.pcapng", "short": "beginning", "before": null, "after": "C:\\capturas\\b.pcapng" },
+      "disk": { "bytes": 1024, "gone": true, "problem": "disk full", "full": true }, "unsaved": false
     },
     {
       "evt": "packet_rows", "total": 3, "offset": 0,

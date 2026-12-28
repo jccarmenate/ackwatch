@@ -4,6 +4,7 @@ use std::{
     collections::HashMap,
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4},
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -149,6 +150,10 @@ pub trait Probe: Send + Sync {
     }
     /// The channel of each Wi-Fi network around, in MHz. `PermissionDenied`: it needs the location.
     fn nearby(&self) -> io::Result<Vec<u32>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    /// How much is free in the disk of a folder.
+    fn free_space(&self, _folder: &Path) -> io::Result<u64> {
         Err(io::ErrorKind::Unsupported.into())
     }
     /// What there is to capture packets with.

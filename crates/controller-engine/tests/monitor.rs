@@ -2,6 +2,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     io,
     net::{SocketAddr, SocketAddrV4},
+    path::Path,
     sync::Mutex,
     sync::atomic::{AtomicU32, Ordering},
     sync::{Arc, mpsc},
@@ -1620,6 +1621,12 @@ impl Probe for FakeProbe {
             false => Ok(()),
         }
     }
+    fn free_space(&self, folder: &Path) -> io::Result<u64> {
+        match folder.ends_with("full") {
+            true => Ok(0),
+            false => Ok(u64::MAX),
+        }
+    }
     fn can_capture(&self) -> CaptureMeans {
         CaptureMeans::Windows
     }
@@ -1871,6 +1878,7 @@ fn captures_packets_and_says_whose_they_are() {
     let start = |adapter: &str| CaptureCommand::Start {
         adapter: adapter.into(),
         filter: String::new(),
+        keep: None,
     };
     assert!(capture(&mut engine, start("wifi")).running);
     let packets = Command::Query(query(View::Packets));
@@ -1914,6 +1922,7 @@ fn captures_packets_and_says_whose_they_are() {
     let filtered = CaptureCommand::Start {
         adapter: "wifi".into(),
         filter: "nonsense".into(),
+        keep: None,
     };
     capture(&mut engine, filtered);
     wait_for(
@@ -1924,6 +1933,46 @@ fn captures_packets_and_says_whose_they_are() {
 }
 
 #[test]
+fn a_long_capture_ends_on_disk_and_a_full_one_goes_on_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("full")).unwrap();
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
+    let mut long = |name: &str| {
+        let start = CaptureCommand::Start {
+            adapter: "wifi".into(),
+            filter: String::new(),
+            keep: Some(Keep {
+                start: dir.path().join(name).to_string_lossy().into_owned(),
+                most_bytes: 1 << 30,
+            }),
+        };
+        capture(&mut engine, start);
+        let some = |event: &Event| matches!(event, Event::Capture(status) if status.packets > 2);
+        wait_for(&mut engine, &Command::CaptureStatus, some);
+        let Event::Capture(during) = engine.handle(Command::CaptureStatus).remove(0) else {
+            panic!()
+        };
+        (during, capture(&mut engine, CaptureCommand::Stop))
+    };
+    let (during, after) = long("a");
+    // Stopping saves it: there is nothing to warn about.
+    assert!(during.running && !during.unsaved && during.disk.is_some());
+    assert!(!after.running && !after.unsaved && after.packets > 2);
+    let path = dir.path().join("a-part0001.pcapng");
+    let file = after.file.unwrap();
+    assert_eq!(Path::new(&file.path), path);
+    assert_eq!((file.before, file.after, file.short), (None, None, None));
+    assert_eq!(after.disk.unwrap().bytes, path.metadata().unwrap().len());
+
+    let (during, after) = long(r"full\a");
+    for status in [during, after] {
+        assert!(status.unsaved && status.file.is_none() && status.packets > 2);
+        let disk = status.disk.unwrap();
+        assert!(disk.full && disk.problem.is_some());
+    }
+}
+
+#[test]
 fn what_came_between_two_captures_was_not_lost() {
     let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let mut before = 0;
@@ -1931,6 +1980,7 @@ fn what_came_between_two_captures_was_not_lost() {
         let start = CaptureCommand::Start {
             adapter: "download".into(),
             filter: String::new(),
+            keep: None,
         };
         capture(&mut engine, start);
         wait_for(
@@ -2278,6 +2328,7 @@ fn opens_a_file_instead_of_what_there_was() {
     let start = CaptureCommand::Start {
         adapter: "wifi".into(),
         filter: String::new(),
+        keep: None,
     };
     capture(&mut engine, start.clone());
     let some = |event: &Event| matches!(event, Event::Capture(status) if status.packets > 2);

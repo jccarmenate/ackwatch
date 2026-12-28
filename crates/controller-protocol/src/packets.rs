@@ -13,6 +13,8 @@ pub enum CaptureCommand {
         adapter: String,
         /// Only what it lets through, in the language of Npcap, which is needed. Empty: everything.
         filter: String,
+        /// Where what no longer fits in memory goes, instead of being lost.
+        keep: Option<Keep>,
     },
     Stop,
     /// Forgets the packets.
@@ -21,6 +23,14 @@ pub enum CaptureCommand {
     Open {
         path: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keep {
+    /// The folder, and how the names of the files begin.
+    pub start: String,
+    /// Beyond this, the oldest of its files are deleted.
+    pub most_bytes: u64,
 }
 
 /// What there is to capture with.
@@ -57,6 +67,8 @@ pub struct CaptureStatus {
     /// The one the packets come from, if they were not captured here. While `running`, it is being
     /// read.
     pub file: Option<Box<CaptureFile>>,
+    /// What this capture, or the last one, has left on disk. `None`: it was not asked to.
+    pub disk: Option<Box<CaptureDisk>>,
     /// There are packets that are nowhere else.
     pub unsaved: bool,
 }
@@ -66,6 +78,20 @@ pub struct CaptureFile {
     pub path: String,
     /// Why not all of it is here.
     pub short: Option<Short>,
+    /// Those with what was captured just before and just after, if it is part of a long capture.
+    pub before: Option<String>,
+    pub after: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureDisk {
+    pub bytes: u64,
+    /// The oldest had to be deleted.
+    pub gone: bool,
+    /// Why nothing else is written. It goes on in memory.
+    pub problem: Option<String>,
+    /// That is because there is no room.
+    pub full: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

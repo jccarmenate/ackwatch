@@ -1673,8 +1673,44 @@ texts! {
         "{count} antiguos descartados",
         "{count} old ones discarded";
     capture_discarded_help:
-        "Se guardan los últimos 300.000 paquetes o 256 MB. Los más antiguos dejan sitio a los nuevos.",
-        "The last 300,000 packets or 256 MB are kept. The oldest make room for the new ones.";
+        "Se guardan los últimos 300.000 paquetes o 256 MB. Los más antiguos dejan sitio a los nuevos. Para conservarlos, marca «Guardar en disco» antes de capturar.",
+        "The last 300,000 packets or 256 MB are kept. The oldest make room for the new ones. To keep them, turn on “Save to disk” before capturing.";
+    capture_disk:
+        "Guardar en disco",
+        "Save to disk";
+    capture_disk_help:
+        "En memoria caben 300.000 paquetes o 256 MB. Con esto, los que ya no caben pasan a archivos pcapng en la carpeta que elijas, y al parar se guardan también los que quedan.\nIncluyen el contenido de lo que envían y reciben los programas, y no se borran solos.",
+        "300,000 packets or 256 MB fit in memory. With this, those that no longer fit go to pcapng files in the folder you choose, and when it stops the ones that are left are saved too.\nThey include the contents of what programs send and receive, and are not deleted by themselves.";
+    capture_disk_most:
+        "hasta {most} GB",
+        "up to {most} GB";
+    capture_disk_folder:
+        "Otra carpeta…",
+        "Another folder…";
+    capture_disk_size:
+        "{size} en disco",
+        "{size} on disk";
+    capture_disk_size_help:
+        "Lo que ya no cabe en la lista está en archivos. Al parar se puede ir de uno a otro.",
+        "What no longer fits in the list is in files. Once it stops you can go from one to another.";
+    capture_disk_gone:
+        "falta el principio",
+        "the beginning is missing";
+    capture_disk_gone_help:
+        "Se llegó al máximo elegido, así que se han borrado los archivos más antiguos de esta captura.",
+        "The chosen limit was reached, so the oldest files of this capture have been deleted.";
+    capture_disk_full:
+        "Ya no se guarda en disco: falta sitio. Lo último está en memoria.",
+        "Nothing else is saved to disk: there is no room. The latest is in memory.";
+    capture_disk_failed:
+        "Ya no se guarda en disco: {why}. Lo último está en memoria.",
+        "Nothing else is saved to disk: {why}. The latest is in memory.";
+    capture_before:
+        "Parte anterior",
+        "Previous part";
+    capture_after:
+        "Parte siguiente",
+        "Next part";
     capture_failed:
         "No se pudo capturar: {why}",
         "It could not capture: {why}";

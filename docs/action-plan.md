@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.2.40
+2026-11-10 · updated on 2026-12-28, with version 0.2.41
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -286,7 +286,9 @@ From Phase 0:
 
 0.2.37 brings pktmon when Npcap is absent. Measured on 2026-12-28 on Windows 11, against Npcap at the same time: in 20 captures out of 20, over Wi-Fi and a VPN, not one packet of difference, byte by byte (about 46,000). It takes 16 MB more. Ethernet has only invented packets, and Windows 10 is not tried.
 
-**What is left:** the temporary file on disk, the frames of the Wi-Fi network itself, the SNI of QUIC, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
+0.2.41 brings long captures, on disk. Measured on 2026-12-28 over loopback with Npcap, for 40 seconds: 357,112 packets at 100 Mbit/s and 1,428,427 at 400 Mbit/s, in 516 MB and 2 GB, each one in the files exactly once; stopping takes 0.1 and 0.2 s.
+
+**What is left:** the frames of the Wi-Fi network itself, the SNI of QUIC, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
 

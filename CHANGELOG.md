@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.41 — unreleased
+
+- **Long captures.** Memory takes the last 300,000 packets or 256 MB, some 20 seconds at 100 Mbit/s, and the rest was lost. With *Save to disk*, next to *Capture only…*, what no longer fits goes to pcapng files in the folder you choose, each packet with its program. When it stops, what is left in memory is saved too.
+- **In parts that open here**, up to 1, 5 or 20 GB. *Previous part* and *Next part* go through them, with the same search. At the limit, the oldest part of that capture is deleted, and never any other file.
+- **If the disk fails or is nearly full, the capture goes on in memory** and says so. It always leaves 1 GB free.
+- It is off every time Net Controller opens: the files have the contents of the packets, and nobody deletes them but you.
+
 ## 0.2.40 — 2026-12-28
 
 - ***Open in Wireshark* is gone.** What is needed to understand a network goes into Net Controller itself. Its copies, which had the contents of the packets, stayed on the disk while Net Controller was in the tray: the ones left by earlier versions are deleted on opening. *Save…* and *Open…* go on with pcap and pcapng files, as before.

@@ -14,6 +14,7 @@ mod losses;
 pub mod monitor;
 mod names;
 pub mod packets;
+pub mod parts;
 pub mod places;
 pub mod processes;
 pub mod replay;

@@ -132,10 +132,11 @@ If Npcap is installed, it is the one used. Without it, *without Npcap* in the ta
 
   In doubt it says nothing. A few of them are normal, above all on Wi-Fi.
 - **Capture only…** keeps what passes a filter, and so more time of it fits. It is written in the [language of pcap](https://www.tcpdump.org/manpages/pcap-filter.7.html): `port 443`, `host 192.168.1.1`, `udp and not port 53`. The arrow next to it has examples. The name of a site after `host` is looked up once, when starting. What does not pass cannot be got back. It does not know programs: for that, the search.
+- **Save to disk** is for long captures: what no longer fits in memory goes to pcapng files in the folder you choose, up to 1, 5 or 20 GB, and when it stops the rest is saved too. Then *Previous part* and *Next part* go through it from beginning to end; the list, the search and the sums are about the part in view. At the limit, the oldest files of that capture are deleted, and never others. If the disk fails or is nearly full, it says so and goes on in memory. The files include the contents and are not deleted by themselves. It is off each time Net Controller opens.
 - **Save…** writes all of them to a pcapng file, with each program as a comment. It includes the contents, so be careful who you give it to. What has not been saved is only in memory: before quitting, restarting as administrator, turning the service on or off, or opening another capture, it asks.
 - **Open…** reads a saved capture, from Net Controller or from another program (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
 
-**What is captured stays in memory**, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it.
+**What is captured stays in memory**, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. With *Save to disk*, what no longer fits goes to files. While it captures, the status bar says so on every tab, and closing the window stops it.
 
 ## Usage and quotas
 

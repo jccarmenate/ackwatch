@@ -109,6 +109,8 @@ enum Pick {
     Packets,
     /// To open it, not to save it.
     Capture,
+    /// For long captures.
+    Folder,
 }
 
 struct Overlay {
@@ -170,6 +172,11 @@ impl App {
                 let file = pick_file(dialog, FileDialog::pick_file, frame, ui.ctx().clone());
                 self.picking = Some((Pick::Capture, file));
             }
+            Some(Action::CaptureFolder) if self.picking.is_none() => {
+                let dialog = FileDialog::new();
+                let folder = pick_file(dialog, FileDialog::pick_folder, frame, ui.ctx().clone());
+                self.picking = Some((Pick::Folder, folder));
+            }
             Some(Action::Service(on)) => {
                 self.link.change(match on {
                     true => service::turn_on,
@@ -207,6 +214,7 @@ impl App {
                     }
                     Pick::Packets => self.window.save_packets(ask, path, lang),
                     Pick::Capture => self.window.open_packets(ask, path, lang),
+                    Pick::Folder => self.window.packets.folder = Some(path),
                 }
             }
             Ok(None) | Err(TryRecvError::Disconnected) => {}

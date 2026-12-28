@@ -121,7 +121,11 @@ fn capture(seconds: u64, path: &str, name: Option<&str>, filter: &str) -> io::Re
     };
     println!("{adapter:?}");
     let (adapter, filter) = (adapter.id, filter.into());
-    status(Command::Capture(CaptureCommand::Start { adapter, filter }));
+    status(Command::Capture(CaptureCommand::Start {
+        adapter,
+        filter,
+        keep: None,
+    }));
     std::thread::sleep(Duration::from_secs(seconds));
     println!("{:?}", status(Command::CaptureStatus));
     status(Command::Capture(CaptureCommand::Stop));

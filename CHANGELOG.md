@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-12-28
 
 The first version that can be downloaded, as a beta. **Net Controller says which program uses the network, where it connects, what goes in and out, and, if you turn it on, decides who may.**
 

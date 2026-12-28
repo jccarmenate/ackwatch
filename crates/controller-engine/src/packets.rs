@@ -655,14 +655,8 @@ impl Packets {
     /// In pcapng, with the direction of each packet, and its program in the comment. How many there
     /// were.
     pub fn save(&mut self, path: &Path) -> io::Result<u32> {
-        let count = self.copy(path)?;
-        self.unsaved = false;
-        Ok(count)
-    }
-
-    /// The same, for something that will not last: they are still not saved.
-    pub fn copy(&self, path: &Path) -> io::Result<u32> {
         replace(path, |file| self.write(file))?;
+        self.unsaved = false;
         Ok(self.kept.len() as u32)
     }
 

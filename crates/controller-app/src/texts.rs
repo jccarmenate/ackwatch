@@ -586,6 +586,9 @@ texts! {
     listed_local:
         "Las direcciones se comparan en este equipo: ninguna sale de él.",
         "The addresses are compared on this computer: none of them leaves it.";
+    listed_protected:
+        "La activó Net Controller como administrador. Para apagarla, ábrelo como administrador.",
+        "Net Controller turned it on as administrator. To turn it off, open it as administrator.";
     listed_since:
         "Lista de hace {age}",
         "List from {age} ago";
@@ -1598,8 +1601,8 @@ texts! {
         "Capturar solo…",
         "Capture only…";
     capture_only_help:
-        "Lo que no pasa no se guarda, así que cabe más tiempo de lo que buscas. Se escribe como los filtros de captura de Wireshark: port 443, host 192.168.1.1, net 10.0.0.0/8, udp, not port 443. Se unen con and y or.\nPara verlo por programa usa el buscador.",
-        "What does not pass is not kept, so more time of what you want fits. It is written like the capture filters of Wireshark: port 443, host 192.168.1.1, net 10.0.0.0/8, udp, not port 443. They are joined with and and or.\nTo see it by program use the search.";
+        "Lo que no pasa no se guarda, así que cabe más tiempo de lo que buscas. Se escribe así: port 443, host 192.168.1.1, net 10.0.0.0/8, udp, not port 443. Se unen con and y or.\nPara verlo por programa usa el buscador.",
+        "What does not pass is not kept, so more time of what you want fits. It is written like this: port 443, host 192.168.1.1, net 10.0.0.0/8, udp, not port 443. They are joined with and and or.\nTo see it by program use the search.";
     capture_only_examples:
         "Ejemplos de filtro",
         "Examples of filters";
@@ -1621,15 +1624,6 @@ texts! {
     capture_bad_filter:
         "Ese filtro no se entiende: {why}",
         "That filter is not understood: {why}";
-    wireshark_open:
-        "Abrir en Wireshark",
-        "Open in Wireshark";
-    wireshark_help:
-        "Todos los paquetes, con su contenido y el programa de cada uno. Es una copia que se borra al cerrar Net Controller: no cuenta como guardarlos.",
-        "Every packet, with its contents and the program of each one. It is a copy that is deleted when Net Controller is closed: it does not count as saving them.";
-    wireshark_failed:
-        "No se pudo abrir en Wireshark. Guarda los paquetes y abre ese archivo.",
-        "It could not be opened in Wireshark. Save the packets and open that file.";
     issue:
         "Aviso",
         "Issue";
@@ -1661,8 +1655,8 @@ texts! {
         "Guardar…",
         "Save…";
     capture_save_help:
-        "Todos los paquetes, con el programa de cada uno, en un archivo que abre Wireshark. Incluye su contenido.",
-        "Every packet, with the program of each one, in a file that Wireshark opens. It includes their contents.";
+        "Todos los paquetes, con el programa de cada uno, en un archivo pcapng. Incluye su contenido.",
+        "Every packet, with the program of each one, in a pcapng file. It includes their contents.";
     capture_saved:
         "Guardados {rows} paquetes",
         "{rows} packets saved";
@@ -1688,8 +1682,8 @@ texts! {
         "Abrir…",
         "Open…";
     capture_open_help:
-        "Una captura guardada con Net Controller o con Wireshark (pcap o pcapng), en lugar de lo que hay en la lista.",
-        "A capture saved with Net Controller or Wireshark (pcap or pcapng), instead of what is in the list.";
+        "Una captura guardada con Net Controller o con otro programa (pcap o pcapng), en lugar de lo que hay en la lista.",
+        "A capture saved with Net Controller or another program (pcap or pcapng), instead of what is in the list.";
     capture_lose_title:
         "Paquetes sin guardar",
         "Packets not saved";

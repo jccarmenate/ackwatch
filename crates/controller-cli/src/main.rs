@@ -127,10 +127,7 @@ fn capture(seconds: u64, path: &str, name: Option<&str>, filter: &str) -> io::Re
     status(Command::Capture(CaptureCommand::Stop));
     println!(
         "{:?}",
-        engine.handle(Command::SaveCapture {
-            path: path.into(),
-            copy: false,
-        })
+        engine.handle(Command::SaveCapture { path: path.into() })
     );
     Ok(ExitCode::SUCCESS)
 }

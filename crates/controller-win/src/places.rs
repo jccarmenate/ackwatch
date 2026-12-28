@@ -165,13 +165,12 @@ impl Maps for Lists {
     }
 
     fn remove_listed(&self) -> io::Result<()> {
-        for folder in &self.folders {
-            match fs::remove_file(folder.join(LISTED)) {
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                removed => removed?,
-            }
-        }
-        Ok(())
+        let remove = |folder: &PathBuf| match fs::remove_file(folder.join(LISTED)) {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            removed => removed,
+        };
+        // All of them, also if one is not allowed.
+        self.folders.iter().map(remove).fold(Ok(()), Result::and)
     }
 }
 
@@ -315,6 +314,13 @@ mod tests {
         // Wherever it is.
         fs::create_dir(&own).unwrap();
         fs::copy(safe.join(LISTED), own.join(LISTED)).unwrap();
+        // One that Windows does not let go does not save the others. A folder cannot be deleted so.
+        fs::remove_file(safe.join(LISTED)).unwrap();
+        fs::create_dir(safe.join(LISTED)).unwrap();
+        let refused = all.remove_listed().unwrap_err();
+        assert_eq!(refused.kind(), ErrorKind::PermissionDenied);
+        assert!(!own.join(LISTED).exists());
+        fs::remove_dir(safe.join(LISTED)).unwrap();
         all.remove_listed().unwrap();
         assert_eq!(all.listed(), None);
 

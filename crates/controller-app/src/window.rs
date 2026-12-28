@@ -109,8 +109,6 @@ pub enum Action {
     Site(String),
     SavePackets,
     OpenPackets,
-    /// Giving every packet to Wireshark.
-    Wireshark,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
     Quit,
@@ -167,13 +165,6 @@ pub fn view_name(view: View, t: &'static Texts) -> &'static str {
     }
 }
 
-/// Whether every packet is in that file, for another program. They still count as not saved.
-pub fn copied(ask: Ask, path: &Path) -> bool {
-    let path = path.to_string_lossy().into_owned();
-    let done = ask(Command::SaveCapture { path, copy: true });
-    matches!(done[..], [Event::Exported { .. }])
-}
-
 impl Window {
     pub fn new() -> Self {
         Self {
@@ -218,7 +209,7 @@ impl Window {
     }
 
     pub fn save_packets(&mut self, ask: Ask, path: String, lang: Lang) {
-        self.message = match ask(Command::SaveCapture { path, copy: false }).first() {
+        self.message = match ask(Command::SaveCapture { path }).first() {
             Some(Event::Exported { rows }) => {
                 let rows = rows.to_string();
                 Told::Done(lang.t().capture_saved.replace("{rows}", &rows))
@@ -1002,6 +993,9 @@ impl Window {
         };
         let told = match (listed.downloading, listed.problem) {
             (true, _) => Some(t.places_busy.into()),
+            (false, Some(_)) if listed.protected && !self.elevated => {
+                Some(t.listed_protected.into())
+            }
             (false, Some(why)) => Some(failed(why)),
             (false, None) => listed.since_ms.map(since),
         };
@@ -1742,17 +1736,6 @@ mod tests {
         harness.get_by_label_contains("Repetido");
         click(&mut harness, "Conversaciones");
         harness.get_by_label_contains("3 (25,0 %)");
-    }
-
-    #[test]
-    fn wireshark_is_only_offered_where_it_is() {
-        let mut harness = stage(capture(|status| status.running = false));
-        click(&mut harness, "Paquetes");
-        assert!(harness.query_by_label("Abrir en Wireshark").is_none());
-        harness.state_mut().window.packets.wireshark = true;
-        harness.run_steps(4);
-        click(&mut harness, "Abrir en Wireshark");
-        assert_eq!(harness.state().actions, [Action::Wireshark]);
     }
 
     #[test]
@@ -3212,6 +3195,7 @@ mod tests {
                     since_ms,
                     downloading,
                     problem: problem.map(Into::into),
+                    protected: problem == Some("denied"),
                 },
             }]
         };
@@ -3256,6 +3240,12 @@ mod tests {
         harness.get_by_label("Lista de hace 3 h");
         click(&mut harness, keep);
         assert_eq!(told(&harness), [true, false]);
+        later(&mut harness, places(Some(since), false, Some("denied")));
+        assert!(ticked(&harness));
+        harness.get_by_label("No se pudo: denied");
+        harness.state_mut().window.elevated = false;
+        harness.run_steps(4);
+        harness.get_by_label_contains("ábrelo como administrador");
         click(&mut harness, "Spamhaus Project");
         let site = Action::Site("https://www.spamhaus.org/drop/".into());
         assert_eq!(harness.state().actions, [site]);

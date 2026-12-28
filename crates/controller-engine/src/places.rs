@@ -389,10 +389,12 @@ impl Places {
         if state.listed.downloading {
             return; // the window does not offer it meanwhile
         }
-        state.listed.problem = None;
+        (state.listed.problem, state.listed.protected) = (None, false);
         if !on {
-            let removed = maps.remove_listed();
-            state.listed.problem = removed.err().map(|error| error.to_string());
+            if let Err(error) = maps.remove_listed() {
+                state.listed.protected = error.kind() == ErrorKind::PermissionDenied;
+                state.listed.problem = Some(error.to_string());
+            }
             drop(state);
             return self.refresh_listed();
         }
@@ -650,6 +652,9 @@ mod tests {
         }
 
         fn remove_listed(&self) -> io::Result<()> {
+            if self.cut.load(Ordering::Relaxed) {
+                return Err(ErrorKind::PermissionDenied.into());
+            }
             *lock(&self.listed) = None;
             Ok(())
         }
@@ -717,8 +722,14 @@ mod tests {
         assert!(settle().1);
         assert!(places.atlas().of([1, 0, 0, 1].into()).is_some());
 
+        let protected = || lock(&places.state).listed.protected;
+        maps.cut.store(true, Ordering::Relaxed);
+        places.keep_listed(false);
+        assert!(settle().1 && protected(), "an administrator brought it");
+        maps.cut.store(false, Ordering::Relaxed);
         places.keep_listed(false);
         assert_eq!(settle(), (false, false, 4, None));
+        assert!(!protected());
         lock(&places.state).asked = None;
         places.refresh();
         assert_eq!(settle().2, 4, "it is no longer wanted");

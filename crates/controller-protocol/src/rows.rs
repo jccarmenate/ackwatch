@@ -82,6 +82,8 @@ pub struct ListedStatus {
     pub downloading: bool,
     /// What went wrong the last time.
     pub problem: Option<String>,
+    /// It was that an administrator brought it, and only one can take it away.
+    pub protected: bool,
 }
 
 /// Its name in each language.

@@ -2290,16 +2290,11 @@ fn opens_a_file_instead_of_what_there_was() {
     let open = |name: &str| CaptureCommand::Open { path: path(name) };
     let whole = path("whole.pcapng");
     let rows = taken.packets;
-    // A copy for another program does not count as saved.
-    for (copy, unsaved) in [(true, true), (false, false)] {
-        let saved = engine.handle(Command::SaveCapture {
-            path: whole.clone(),
-            copy,
-        });
-        assert_eq!(saved, [Event::Exported { rows }]);
-        let status = capture(&mut engine, CaptureCommand::Stop);
-        assert_eq!(status.unsaved, unsaved);
-    }
+    let saved = engine.handle(Command::SaveCapture {
+        path: whole.clone(),
+    });
+    assert_eq!(saved, [Event::Exported { rows }]);
+    assert!(!capture(&mut engine, CaptureCommand::Stop).unsaved);
     let bytes = std::fs::read(&whole).unwrap();
     std::fs::write(path("cut.pcapng"), &bytes[..bytes.len() - 10]).unwrap();
     std::fs::write(path("other.pcapng"), "hello world").unwrap();
@@ -2328,7 +2323,6 @@ fn opens_a_file_instead_of_what_there_was() {
     // Over itself, what could not be read would be lost.
     let over = Command::SaveCapture {
         path: path("cut.pcapng"),
-        copy: false,
     };
     let refused = engine.handle(over).remove(0);
     let code = match refused {

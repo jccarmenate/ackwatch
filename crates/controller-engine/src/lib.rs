@@ -89,19 +89,14 @@ impl Engine {
             }
             Command::Packet { id } => vec![self.capture.packets().packet(id)],
             Command::Conversation { id } => vec![self.capture.packets().conversation(id)],
-            Command::SaveCapture { path, .. } if self.capture.would_lose(Path::new(&path)) => {
+            Command::SaveCapture { path } if self.capture.would_lose(Path::new(&path)) => {
                 vec![Event::Error {
                     code: ErrorCode::Refused,
                     message: "not all of that file is here".into(),
                 }]
             }
-            Command::SaveCapture { path, copy } => {
-                let mut packets = self.capture.packets();
-                let done = match copy {
-                    true => packets.copy(Path::new(&path)),
-                    false => packets.save(Path::new(&path)),
-                };
-                vec![match done {
+            Command::SaveCapture { path } => {
+                vec![match self.capture.packets().save(Path::new(&path)) {
                     Ok(rows) => Event::Exported { rows },
                     Err(error) => error_event(SourceError::Io(error)),
                 }]

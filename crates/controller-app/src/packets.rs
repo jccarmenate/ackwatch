@@ -43,8 +43,6 @@ pub struct Packets {
     losing: Option<(Action, u32)>,
     /// What is let through when capturing. Empty: everything.
     pub only: String,
-    /// It is installed.
-    pub wireshark: bool,
 }
 
 struct Shown {
@@ -73,7 +71,6 @@ impl Packets {
             talking: false,
             losing: None,
             only: String::new(),
-            wireshark: false,
         }
     }
 
@@ -185,12 +182,6 @@ impl Packets {
         let save = ui.add_enabled(some && !reading, Button::new(t.capture_save));
         if save.on_hover_text(t.capture_save_help).clicked() {
             action = Some(Action::SavePackets);
-        }
-        if self.wireshark {
-            let give = ui.add_enabled(some && !reading, Button::new(t.wireshark_open));
-            if give.on_hover_text(t.wireshark_help).clicked() {
-                action = Some(Action::Wireshark);
-            }
         }
         if ui.add_enabled(some, Button::new(t.capture_clear)).clicked() {
             order = Some(CaptureCommand::Clear);

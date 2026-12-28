@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 25;
+pub const PROTOCOL_VERSION: u32 = 26;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -35,8 +35,6 @@ pub enum Command {
     /// Saves every packet, in pcapng.
     SaveCapture {
         path: String,
-        /// It is only for another program to see them: they still count as not saved.
-        copy: bool,
     },
     MonitorStatus,
     Query(Query),

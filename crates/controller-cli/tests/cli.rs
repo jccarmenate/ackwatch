@@ -22,21 +22,21 @@ fn pipe(input: &[u8]) -> Vec<String> {
 }
 
 const WELCOME: &str = concat!(
-    r#"{"evt":"welcome","protocol":25,"engine_version":""#,
+    r#"{"evt":"welcome","protocol":26,"engine_version":""#,
     env!("CARGO_PKG_VERSION"),
     r#""}"#
 );
 
 #[test]
 fn pipe_answers_hello() {
-    assert_eq!(pipe(b"{\"cmd\":\"hello\",\"protocol\":25}\n"), [WELCOME]);
+    assert_eq!(pipe(b"{\"cmd\":\"hello\",\"protocol\":26}\n"), [WELCOME]);
 }
 
 #[test]
 fn pipe_survives_garbage() {
     // The second line is not even UTF-8.
     let lines = pipe(
-        b"this is not json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":25}\n",
+        b"this is not json\n\xff\xfe\n{\"cmd\":\"nope\"}\n{\"cmd\":\"hello\",\"protocol\":26}\n",
     );
     assert_eq!(lines.len(), 4);
     for line in &lines[..3] {

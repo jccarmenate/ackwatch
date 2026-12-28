@@ -1,4 +1,4 @@
-//! Packets written by hand. The real ones are compared with Wireshark by hand (docs/release-checklist.md).
+//! Packets written by hand.
 
 use controller_dissect::{ETHERNET, LOOPBACK, Packet, RAW_IP, dissect};
 

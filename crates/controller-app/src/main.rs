@@ -47,7 +47,7 @@ use controller_protocol::{
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    install, pktmon, process, service, single, wireshark,
+    folders, install, pktmon, process, service, single,
 };
 use desk::Desk;
 use eframe::{
@@ -169,15 +169,6 @@ impl App {
                 let dialog = FileDialog::new().add_filter("PCAP", &["pcapng", "pcap", "cap"]);
                 let file = pick_file(dialog, FileDialog::pick_file, frame, ui.ctx().clone());
                 self.picking = Some((Pick::Capture, file));
-            }
-            Some(Action::Wireshark) => {
-                let copied = wireshark::next().and_then(|path| {
-                    let done = window::copied(ask, &path).then(|| wireshark::open(&path));
-                    done.unwrap_or(Err(std::io::ErrorKind::Other.into()))
-                });
-                if copied.is_err() {
-                    self.window.message = Told::Failed(lang.t().wireshark_failed.into());
-                }
             }
             Some(Action::Service(on)) => {
                 self.link.change(match on {
@@ -598,8 +589,7 @@ fn open(background: bool) -> eframe::Result {
         Ok(None) => return Ok(()),
         Err(error) => panic!("could not tell whether Net Controller is already open: {error}"),
     };
-    // Those that were still open the last time.
-    wireshark::clean();
+    folders::delete_old_copies();
     pktmon::clean();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/128x128.png"));
     let viewport = ViewportBuilder::default()
@@ -613,7 +603,7 @@ fn open(background: bool) -> eframe::Result {
         viewport,
         ..Default::default()
     };
-    let ended = eframe::run_native(
+    eframe::run_native(
         "Net Controller",
         options,
         Box::new(|creation| {
@@ -638,7 +628,6 @@ fn open(background: bool) -> eframe::Result {
             }
             let mut window = Window::new();
             window.elevated = etw::is_elevated();
-            window.packets.wireshark = wireshark::installed();
             window.go(settings.view);
             Ok(Box::new(App {
                 link: Link::new(link::find, || {
@@ -662,9 +651,7 @@ fn open(background: bool) -> eframe::Result {
                 picking: None,
             }))
         }),
-    );
-    wireshark::clean();
-    ended
+    )
 }
 
 #[cfg(test)]

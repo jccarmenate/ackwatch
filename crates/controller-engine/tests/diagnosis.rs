@@ -129,6 +129,11 @@ impl Probe for Net {
     }
     fn reach(&self, address: SocketAddr) -> io::Result<()> {
         assert_eq!(address.port(), 443);
+        let mut own = self.adapters.iter().flat_map(|adapter| &adapter.addresses);
+        let made_up = [ip("fe80::1"), ip("169.254.7.7")];
+        if !own.any(|own| own.is_ipv4() == address.is_ipv4() && !made_up.contains(own)) {
+            return no(ErrorKind::NetworkUnreachable);
+        }
         self.out.as_ref().map(|_| ()).map_err(|e| e.kind().into())
     }
     fn resolve(&self, name: &str, fresh: bool) -> io::Result<Vec<IpAddr>> {
@@ -344,6 +349,33 @@ fn with_a_vpn_the_router_is_that_of_the_card() {
         "",
     ];
     assert_eq!(details, expected);
+}
+
+#[test]
+fn a_network_with_only_ipv6_is_well() {
+    let own = ip("2001:db8::10");
+    let six = |out| Net {
+        adapters: vec![Adapter {
+            // Windows makes the last one up when nobody gives it any.
+            addresses: vec![ip("fe80::1"), own, ip("169.254.7.7")],
+            gateways: vec![ip("fe80::2")],
+            ..home()
+        }],
+        out,
+        page: None, // it may only be there over IPv4
+        ..Net::default()
+    };
+    let steps = found(&six(Ok(())));
+    let links: Vec<_> = steps.iter().map(|(link, ..)| *link).collect();
+    assert_eq!(links, [CheckLink::Adapter, Address, Internet, Dns]);
+    assert!(steps.iter().all(|step| step.1 == Fine), "{steps:?}");
+    assert_eq!(steps[1].2, own.to_string());
+
+    let before = [CheckLink::Adapter, Address];
+    let cut = six(no(ErrorKind::TimedOut));
+    fails(cut, &before, (Internet, Failed, ""));
+    let forbidden = six(no(ErrorKind::PermissionDenied));
+    fails(forbidden, &before, (Internet, Blocked, ""));
 }
 
 #[test]

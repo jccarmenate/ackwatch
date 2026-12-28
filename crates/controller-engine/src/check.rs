@@ -2,7 +2,7 @@
 
 use std::{
     io::ErrorKind,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
 };
 
 use controller_protocol::{CheckLink, CheckStep, Outcome};
@@ -13,7 +13,12 @@ use crate::system::{Adapter, Probe};
 pub const PAGE: &str = "http://www.msftconnecttest.com/connecttest.txt";
 const HOST: &str = "www.msftconnecttest.com";
 /// Of Cloudflare and Google. Always there, and no name is needed to find them.
-const KNOWN: [[u8; 4]; 2] = [[1, 1, 1, 1], [8, 8, 8, 8]];
+const KNOWN: [Ipv4Addr; 2] = [Ipv4Addr::new(1, 1, 1, 1), Ipv4Addr::new(8, 8, 8, 8)];
+/// The same ones, for whoever has no IPv4.
+const KNOWN_V6: [Ipv6Addr; 2] = [
+    Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111),
+    Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888),
+];
 
 /// Goes through it until something fails. It takes some seconds: each link is told as it is known.
 /// Ping is not used, because many machines and networks block it and all the rest works.
@@ -56,11 +61,14 @@ pub fn check(probe: &dyn Probe, mut tell: impl FnMut(CheckStep)) {
         .find(|all| !all.is_empty())
         .unwrap_or_default();
     let answers = gateways.iter().any(|gateway| probe.is_near(*gateway));
-    let reached = KNOWN.map(|address| SocketAddr::from((address, 443)));
+    let known = match own.is_some_and(|own| own.is_ipv6()) {
+        true => KNOWN_V6.map(IpAddr::V6),
+        false => KNOWN.map(IpAddr::V4),
+    };
     // If one answers, the other is not bothered.
     let (mut reaches, mut blocked) = (false, true);
-    for address in reached {
-        match probe.reach(address) {
+    for address in known {
+        match probe.reach(SocketAddr::new(address, 443)) {
             Ok(()) => {
                 reaches = true;
                 break;
@@ -130,11 +138,13 @@ fn v4(address: &IpAddr) -> Option<Ipv4Addr> {
     }
 }
 
-/// The one it uses to go out, if it has any.
+/// The one it uses to go out. If it has none, the one that Windows made up.
 fn address(adapter: &Adapter) -> Option<IpAddr> {
     let all = || adapter.addresses.iter().copied();
-    let v4 = all().find(|address| address.is_ipv4());
-    v4.or_else(|| all().find(|address| useful(*address)))
+    let mut good = all().filter(|address| useful(*address));
+    // IPv4 first.
+    let best = good.clone().find(IpAddr::is_ipv4).or_else(|| good.next());
+    best.or_else(|| all().find(IpAddr::is_ipv4))
 }
 
 /// Not one of those that Windows makes up when nobody gives it any.

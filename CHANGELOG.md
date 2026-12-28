@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.3.2 — unreleased
+## 0.3.2 — 2026-12-28
 
 - **What is blocked can be seen at a glance.** In Firewall, each program has a light: green gets through, red does not and amber waits for your answer. So does the state in the details of a process, and each of your own rules that is on.
 - Red is also for a program whose quota has run out or that is outside its hours: it is allowed, but does not get through now.

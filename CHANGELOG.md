@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.42 — unreleased
+
+- **Packets says the site over HTTP/3 too.** Many large sites use QUIC, where the list only said *Initial*. It now says *Initial example.com*, and the search finds it. The packet tells the site, the protocols and the versions, and following the conversation says which site was asked for. Also in captures that were already saved.
+- What a browser says first usually comes in two packets, and out of order: it is put together, and the name is in the one that completes it.
+- Only that first message can be read, because its key is in the packet itself. What the page says is still encrypted. If the capture begins with the connection already open, there is no name.
+
 ## 0.2.41 — 2026-12-28
 
 - **Long captures.** Memory takes the last 300,000 packets or 256 MB, some 20 seconds at 100 Mbit/s, and the rest was lost. With *Save to disk*, next to *Capture only…*, what no longer fits goes to pcapng files in the folder you choose, each packet with its program. When it stops, what is left in memory is saved too.

@@ -141,6 +141,7 @@ As administrator. It is turned on in *Settings*.
 - [ ] Without Npcap and as administrator, capture over Wi-Fi, Ethernet and a VPN: the packets have their program. After stopping, `pktmon status` says that it is not running and there is no `PktMon.etl` next to the program. Also on Windows 10.
 - [ ] With `pktmon start --capture` running in a terminal, it says that another program is capturing, and that one goes on.
 - [ ] Capture while opening a page: its DNS query and its *Client hello* appear with the browser's name. With a VPN on, in the VPN's adapter.
+- [ ] Capture only `udp port 443` while a browser opens a site that has HTTP/3: *Initial* with its name. Choose that packet, and follow its conversation: both say it.
 - [ ] Capture on Wi-Fi without a VPN, and *This computer to itself* with a local server.
 - [ ] Save it and open that file, on this computer and on one without Npcap: the same packets, with the same programs. With something captured and not saved, it asks first.
 - [ ] Double click on a conversation without encryption, in *Conversations*: what each side said, in order.

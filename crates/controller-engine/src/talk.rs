@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use controller_dissect::{Packet, Segment, site};
+use controller_dissect::{Greeting, Packet, Segment, site};
 use controller_protocol::{Event, Sealed, TalkPart};
 
 /// shortcut: enough to read, not to take a file out of it; save the whole when that is asked for.
@@ -16,6 +16,8 @@ pub struct Talk<'a> {
     sides: [Side<'a>; 2],
     /// From which part, and with what.
     sealed: Option<(usize, &'static str)>,
+    /// Of QUIC.
+    greeting: Greeting,
     more: bool,
 }
 
@@ -35,6 +37,7 @@ impl<'a> Talk<'a> {
         if self.sealed.is_none() && matches!(packet.protocol, "TLS" | "QUIC") {
             self.sealed = Some((self.parts.len(), packet.protocol));
         }
+        self.greeting.join(&packet.greeting);
         let payload = data.get(packet.payload.clone()).unwrap_or_default();
         match packet.segment {
             Some(segment) => self.segment(sent, segment, payload),
@@ -126,7 +129,9 @@ impl<'a> Talk<'a> {
             Sealed {
                 from: from as u32,
                 protocol: protocol.into(),
-                host: first.find_map(|part| site(&part.data)),
+                host: first
+                    .find_map(|part| site(&part.data))
+                    .or_else(|| self.greeting.site()),
             }
         });
         Event::Conversation {

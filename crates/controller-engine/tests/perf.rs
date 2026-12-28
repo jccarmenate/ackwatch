@@ -256,3 +256,37 @@ fn a_year_of_history() {
     assert!(read < Duration::from_millis(2_500));
     assert!(search < Duration::from_millis(500));
 }
+
+/// At 100 Mbit/s some 10,000 fit in a second.
+#[test]
+#[ignore = "release"]
+fn a_flood_of_quic_connections() {
+    const PACKETS: u32 = 20_000;
+    let mut all = include_str!("../../controller-dissect/tests/fixtures/quic.txt").lines();
+    let hex = all.find_map(|line| line.strip_prefix("one ")).unwrap();
+    let mut data = vec![
+        0x45, 0, 4, 204, 0, 0, 0, 0, 64, 17, 0, 0, 192, 168, 1, 10, 1, 2, 3, 4,
+    ];
+    data.extend([0, 0, 1, 187, 4, 184, 0, 0]);
+    data.extend(
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap()),
+    );
+    let ours = HashSet::from([IpAddr::from([192, 168, 1, 10])]);
+    let mut packets = Packets::default();
+    let start = Instant::now();
+    for n in 0..PACKETS {
+        data[20..22].copy_from_slice(&(n as u16).to_be_bytes());
+        let read = dissect(RAW_IP, &data);
+        let raw = RawPacket {
+            ts_us: n.into(),
+            orig_len: 1_228,
+            data: data.clone(),
+        };
+        packets.add(raw, RAW_IP, read, &ours);
+    }
+    let each = start.elapsed() / PACKETS;
+    println!("{each:?} for each of them");
+    assert!(each < Duration::from_micros(100), "{each:?}");
+}

@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use controller_dissect::{Packet, Ports, dissect};
+use controller_dissect::{Greeting, Packet, Ports, dissect};
 use controller_protocol::{
     CaptureStatus, Column, ErrorCode, Event, Issue, PacketField, PacketLayer, PacketRow,
     ProcessKey, Proto, Query, Traffic, TrafficRow,
@@ -38,6 +38,8 @@ use crate::{
 const MAX_PACKETS: usize = 300_000;
 /// At 100 Mbit/s it is some 20 seconds. What makes room can go to disk, if it is asked for.
 const MAX_BYTES: usize = 256 << 20;
+/// In how many packets it is looked for what a QUIC connection says first.
+const FIRST: usize = 16;
 /// What each one takes besides its data, roughly.
 const OVERHEAD: usize = 300;
 /// After such a silence, the same ports may belong to someone else.
@@ -119,6 +121,8 @@ struct Flow {
     opening: bool,
     /// The first one it was seen to speak, over TCP or UDP.
     protocol: &'static str,
+    /// Until the site is known, if it is QUIC.
+    greeting: Greeting,
 }
 
 /// What is added up together.
@@ -236,10 +240,18 @@ impl Packets {
         &mut self,
         raw: RawPacket,
         link: u32,
-        packet: Packet,
+        mut packet: Packet,
         inbound: Option<bool>,
     ) -> Option<u32> {
         let flow = self.flow(&packet, inbound, raw.ts_us);
+        if !packet.greeting.is_empty()
+            && let Some(flow) = flow.and_then(|id| self.flows.get_mut(&id))
+        {
+            flow.greeting.join(&packet.greeting);
+            if flow.greeting.tell(&mut packet) {
+                flow.greeting = Greeting::default();
+            }
+        }
         let issue = self.issue(&packet, &raw);
         self.first_us.get_or_insert(raw.ts_us);
         let mut kept = Kept {
@@ -320,6 +332,7 @@ impl Packets {
                     turned: twin.is_some_and(|twin| !twin.turned),
                     opening: true,
                     protocol: packet.protocol,
+                    greeting: Greeting::default(),
                 };
                 self.flows.insert(id, flow);
                 self.current.insert(ends, id);
@@ -664,7 +677,17 @@ impl Packets {
                 message: "the packet is no longer kept".into(),
             };
         };
-        let layers = dissect(kept.link, &kept.data).layers.into_iter();
+        let mut packet = dissect(kept.link, &kept.data);
+        if !packet.greeting.is_empty() {
+            // The rest of it is in others of the first ones.
+            let same = |other: &&Kept| other.flow == kept.flow && other.info.starts_with("Initial");
+            for other in self.kept.iter().filter(same).take(FIRST) {
+                let other = dissect(other.link, &other.data);
+                packet.greeting.join(&other.greeting);
+            }
+            packet.greeting.clone().tell(&mut packet);
+        }
+        let layers = packet.layers.into_iter();
         Event::Packet {
             id,
             data: kept.data.clone(),

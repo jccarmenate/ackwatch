@@ -2,9 +2,13 @@
 #![forbid(unsafe_code)]
 
 mod application;
+mod cipher;
 mod network;
+mod quic;
 
 use std::{net::IpAddr, ops::Range};
+
+pub use quic::Greeting;
 
 /// How each packet starts, with the numbers of the capture files.
 pub const LOOPBACK: u32 = 0;
@@ -25,6 +29,8 @@ pub struct Packet {
     /// Which bytes are what one program says to the other.
     pub payload: Range<usize>,
     pub info: String,
+    /// What it has of how a QUIC connection begins.
+    pub greeting: Greeting,
     pub layers: Vec<Layer>,
     /// It ends before its headers do.
     pub cut: bool,

@@ -1,6 +1,6 @@
 //! Packets written by hand.
 
-use controller_dissect::{ETHERNET, LOOPBACK, Packet, RAW_IP, dissect};
+use controller_dissect::{ETHERNET, Greeting, LOOPBACK, Packet, RAW_IP, dissect};
 
 fn ethernet(kind: u16, payload: &[u8]) -> Vec<u8> {
     let mut out = vec![0xaa, 0xbb, 0xcc, 0, 0, 1, 0xaa, 0xbb, 0xcc, 0, 0, 2];
@@ -355,4 +355,54 @@ fn check(data: &[u8]) {
     }
     let short = dissect(ETHERNET, &data[..data.len().min(20)]);
     assert!(short.cut || data.len() >= 14, "{short:?}");
+}
+
+fn initial(name: &str) -> Vec<u8> {
+    let mut all = include_str!("fixtures/quic.txt").lines();
+    let hex = all.find_map(|line| line.strip_prefix(name)).unwrap().trim();
+    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+    (0..hex.len()).step_by(2).map(byte).collect()
+}
+
+#[test]
+fn quic_says_which_site_it_asks_for() {
+    for (name, version) in [("one", "1"), ("two", "2")] {
+        let mut packet = over_udp(50000, 443, &initial(name));
+        assert_eq!(packet.info, "Initial", "it may be in several");
+        assert!(packet.greeting.clone().tell(&mut packet), "{name}");
+        assert_eq!(packet.info, "Initial example.com");
+        assert_eq!(value(&packet, "QUIC", "Version"), version);
+        assert_eq!(value(&packet, "QUIC", "Server name"), "example.com");
+        assert_eq!(value(&packet, "QUIC", "Versions"), "TLS 1.3");
+        // What the server says is sealed with another key.
+        assert!(over_udp(443, 50000, &initial(name)).greeting.is_empty());
+    }
+}
+
+#[test]
+fn what_quic_says_first_is_put_together() {
+    let packets = ["ends", "middle"].map(|name| over_udp(50000, 443, &initial(name)));
+    for order in [[0, 1], [1, 0]] {
+        let mut greeting = Greeting::default();
+        greeting.join(&packets[order[0]].greeting);
+        assert_eq!(greeting.site(), None);
+        // The same one again changes nothing.
+        greeting.join(&packets[order[0]].greeting);
+        greeting.join(&packets[order[1]].greeting);
+        assert_eq!(greeting.site().as_deref(), Some("example.com"));
+    }
+}
+
+#[test]
+fn a_damaged_quic_packet_says_no_site() {
+    let whole = initial("ends");
+    for at in 0..whole.len() {
+        let mut damaged = whole.clone();
+        damaged[at] ^= 0x10;
+        assert!(over_udp(50000, 443, &damaged).greeting.is_empty(), "{at}");
+        assert!(
+            over_udp(50000, 443, &whole[..at]).greeting.is_empty(),
+            "{at}"
+        );
+    }
 }

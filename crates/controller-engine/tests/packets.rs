@@ -1179,3 +1179,55 @@ fn a_long_capture_does_not_fill_the_disk() {
     assert_eq!(nearly_full.err().unwrap().kind(), ErrorKind::StorageFull);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+fn initial(name: &str) -> Vec<u8> {
+    let mut all = include_str!("../../controller-dissect/tests/fixtures/quic.txt").lines();
+    let hex = all.find_map(|line| line.strip_prefix(name)).unwrap().trim();
+    let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+    let said: Vec<_> = (0..hex.len()).step_by(2).map(byte).collect();
+    datagram(PROGRAM, (THEIRS, 443), &said)
+}
+
+#[test]
+fn quic_says_the_site_in_the_packet_that_completes_it() {
+    let mut packets = Packets::default();
+    add(&mut packets, 0, initial("middle"));
+    // Another connection does not take part.
+    add(
+        &mut packets,
+        1,
+        datagram((OURS, 6_000), (THEIRS, 443), &initial("ends")[28..]),
+    );
+    add(
+        &mut packets,
+        2,
+        datagram((THEIRS, 443), PROGRAM, &[0x40; 30]),
+    );
+    add(&mut packets, 3, initial("ends"));
+    let infos = |packets: &Packets, filter: &str| {
+        let (_, rows) = rows(packets, &query(filter));
+        rows.into_iter().map(|row| row.info).collect::<Vec<_>>()
+    };
+    let all = ["Initial", "Initial", "Protected", "Initial example.com"];
+    assert_eq!(infos(&packets, ""), all);
+    assert_eq!(infos(&packets, "example.com"), all[3..]);
+    // Chosen, any of its packets says it, and which bytes it was in.
+    for (id, said) in [(1, true), (2, false), (4, true)] {
+        let Event::Packet { layers, .. } = packets.packet(id) else {
+            panic!()
+        };
+        let fields = &layers.last().unwrap().fields;
+        let name = fields.iter().find(|field| field.name == "Server name");
+        assert_eq!(name.is_some(), said, "{id}");
+        assert!(name.is_none_or(|name| name.value == "example.com" && name.start < name.end));
+    }
+    let (_, first) = rows(&packets, &query("example.com"));
+    let (_, sealed) = talk(&packets, first[0].conversation.unwrap());
+    let sealed = sealed.unwrap();
+    assert_eq!(
+        (&*sealed.protocol, sealed.host.as_deref()),
+        ("QUIC", Some("example.com"))
+    );
+    // Also from a file.
+    assert_eq!(infos(&reopened(&saved(&mut packets)), ""), all);
+}

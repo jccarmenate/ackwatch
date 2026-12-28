@@ -118,6 +118,7 @@ If Npcap is installed, it is the one used. Without it, *without Npcap* in the ta
 2. Below is what it says, field by field; pressing a field marks its bytes.
 3. The search also looks at what each packet says: `dns example`, `chrome 443`.
 
+- **The site**, in the first packet of an encrypted conversation: *Client hello example.com* or, over HTTP/3 (QUIC), *Initial example.com*. It is only there if the capture saw the conversation begin. A site can hide its name (ECH), and then it is that of whoever is in front of it, such as Cloudflare.
 - **Follow the conversation**, with a right click on a packet or a double click on a conversation, leaves only its packets in the list and shows below what each side said, in order, as text or as bytes. If it is encrypted it cannot be read, and the site is shown if it was seen.
 - **Conversations**, **Programs** and **Protocols**, next to *Packets*, add up what was captured: how many packets, how much was received and sent, and for how long. The search, the order and *Export to CSV* work the same.
 - **Issue** says what goes wrong, only over TCP, and pointing at it explains it. In *Conversations*, *Repeated or lost* adds up the first two: order by it to see the worst.

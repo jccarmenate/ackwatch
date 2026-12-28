@@ -38,7 +38,7 @@ impl Reading<'_> {
         } else if on(5355) {
             self.dns("LLMNR", at);
         } else if on(443) {
-            self.quic(at);
+            self.quic(at, to == 443);
         } else if on(67) || on(68) {
             self.dhcp(at);
         } else if on(1900) {
@@ -183,7 +183,7 @@ impl Reading<'_> {
     }
 
     /// The site it asks for, if it says so.
-    fn hello(&mut self, start: usize, end: usize, client: bool) -> Option<String> {
+    pub(crate) fn hello(&mut self, start: usize, end: usize, client: bool) -> Option<String> {
         // Type, length, version and random number.
         let mut at = start + 4 + 2 + 32;
         at += 1 + usize::from(self.u8(at)?);
@@ -258,37 +258,6 @@ impl Reading<'_> {
         if let Some(host) = host.filter(|_| name == "HTTP") {
             self.packet.info = format!("{} {host}", self.packet.info);
         }
-    }
-
-    /// Without its keys, only what goes outside.
-    /// shortcut: the site it asks for is encrypted with a public key, read it when there is AES.
-    fn quic(&mut self, at: usize) -> Option<()> {
-        self.layer("QUIC", at..self.data.len());
-        self.packet.info = "Protected".into();
-        let first = self.u8(at)?;
-        if first & 0x80 == 0 {
-            return Some(());
-        }
-        let version = self.u32(at + 1)?;
-        let kind = match (version, first >> 4 & 3) {
-            (0, _) => "Version negotiation",
-            (_, 0) => "Initial",
-            (_, 1) => "0-RTT",
-            (_, 2) => "Handshake",
-            _ => "Retry",
-        };
-        self.packet.info = kind.into();
-        self.field("Type", kind, at..at + 1);
-        self.field("Version", version, at + 1..at + 5);
-        let mut from = at + 5;
-        for name in ["Destination ID", "Source ID"] {
-            let length = usize::from(self.u8(from)?);
-            let id = self.bytes(from + 1, length)?;
-            let id: String = id.iter().map(|byte| format!("{byte:02x}")).collect();
-            self.field(name, id, from + 1..from + 1 + length);
-            from += 1 + length;
-        }
-        Some(())
     }
 
     fn dhcp(&mut self, start: usize) -> Option<()> {

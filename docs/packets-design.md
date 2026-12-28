@@ -87,8 +87,22 @@ Approved on 2026-12-28, for 0.2.41.
 - If Net Controller is killed, what was in memory is lost; the parts that were over are there.
 - Protocol 27: `CaptureCommand::Start.keep`, `CaptureStatus.disk`, `CaptureFile.before` and `after`.
 
+## The site in QUIC
+
+Approved on 2026-12-28, for 0.2.42.
+
+- **The first message of the client is sealed with a key that comes from the packet itself** (RFC 9001, 5.2). Opening
+  it needs SHA-256 and AES-128-GCM, written in `cipher.rs`: some 170 lines instead of four dependencies. They keep
+  no secret, so it does not matter that they give away how long they take. Do not use them for anything else.
+- **The seal is checked.** What does not match, because it is damaged or its key comes from an earlier packet, says no
+  site. What the server says is not opened: it has no name in it.
+- **It is put together by connection**, up to 16 KB: with the keys of today it does not fit in one packet, and Chrome
+  also shuffles it. The name is in the packet that completes it. Chosen, any of them tells it.
+- With ECH, the name is that of whoever is in front of the site, such as Cloudflare. That is all that goes outside.
+- The protocol does not change: the name was already a field like any other.
+
 ## Left out
 
 Filters with conditions, colors, alerts about losses, keeping only the beginning of each packet, searching in every
-part of a long capture at once,
+part of a long capture at once, the site in the list when the first message of TLS over TCP comes in two packets,
 opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there.

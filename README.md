@@ -4,6 +4,8 @@ Network diagnostics for Windows: which process talks to whom, through where, and
 
 **Status:** version 0.3.0, beta. [Download](https://github.com/jccarmenate/net-controller/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
+[![Downloads](https://img.shields.io/github/downloads/jccarmenate/net-controller/total?label=downloads)](https://github.com/jccarmenate/net-controller/releases)
+
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
 One window for what usually takes three: a live list of connections and ports, a tree of processes and a packet capture, all of it tied to the program behind. In Rust, in a single file, in English and Spanish, light and dark.

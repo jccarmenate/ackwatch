@@ -16,6 +16,7 @@ use controller_engine::{
     inbound::{Inbound, Profile},
     journal::{Archive, Day, Found, Journal, Route, Shelf, Sum},
     monitor::Monitor,
+    replay::PcapFileSource,
     source::{LinkType, PacketSource, RawPacket, SourceError},
     system::*,
     usage::Usage,
@@ -1580,6 +1581,9 @@ impl SystemSource for FakeSystem {
 /// The proxy is the program on 8080, and Windows excludes port 50000.
 struct FakeProbe;
 
+/// How long a slow disk takes to answer.
+const SLOW: Duration = Duration::from_secs(1);
+
 impl Probe for FakeProbe {
     fn proxies_for(&self, url: &str) -> io::Result<Vec<String>> {
         match url {
@@ -1623,6 +1627,9 @@ impl Probe for FakeProbe {
         }
     }
     fn free_space(&self, folder: &Path) -> io::Result<u64> {
+        if folder.ends_with("slow") {
+            std::thread::sleep(SLOW);
+        }
         match folder.ends_with("full") {
             true => Ok(0),
             false => Ok(u64::MAX),
@@ -1854,10 +1861,22 @@ fn says_why_a_port_cannot_be_used() {
 }
 
 fn capture(engine: &mut Engine, command: CaptureCommand) -> CaptureStatus {
-    match engine.handle(Command::Capture(command)).remove(0) {
+    capture_event(engine, Command::Capture(command))
+}
+
+fn capture_event(engine: &mut Engine, command: Command) -> CaptureStatus {
+    match engine.handle(command).remove(0) {
         Event::Capture(status) => status,
         other => panic!("{other:?}"),
     }
+}
+
+/// And waits until everything is written.
+fn stop(engine: &mut Engine) -> CaptureStatus {
+    capture(engine, CaptureCommand::Stop);
+    let ended = |event: &Event| matches!(event, Event::Capture(status) if !status.running);
+    wait_for(engine, &Command::CaptureStatus, ended);
+    capture_event(engine, Command::CaptureStatus)
 }
 
 #[test]
@@ -1889,12 +1908,12 @@ fn captures_packets_and_says_whose_they_are() {
         }))
     });
 
-    let stopped = capture(&mut engine, CaptureCommand::Stop);
+    let stopped = stop(&mut engine);
     assert!(!stopped.running && stopped.packets > 0 && stopped.problem.is_none());
     assert_eq!(stopped.missed, u64::from(stopped.packets));
     assert_eq!(stopped.adapter.as_deref(), Some("wifi"));
     std::thread::sleep(Duration::from_millis(80));
-    let later = capture(&mut engine, CaptureCommand::Stop);
+    let later = stop(&mut engine);
     assert_eq!(later.packets, stopped.packets);
 
     // It goes on after what there was.
@@ -1904,7 +1923,7 @@ fn captures_packets_and_says_whose_they_are() {
         &Command::CaptureStatus,
         |event| matches!(event, Event::Capture(status) if status.packets > stopped.packets),
     );
-    capture(&mut engine, CaptureCommand::Stop);
+    stop(&mut engine);
     let empty = capture(&mut engine, CaptureCommand::Clear);
     assert_eq!((empty.packets, empty.missed), (0, 0));
 
@@ -1953,7 +1972,7 @@ fn a_long_capture_ends_on_disk_and_a_full_one_goes_on_in_memory() {
         let Event::Capture(during) = engine.handle(Command::CaptureStatus).remove(0) else {
             panic!()
         };
-        (during, capture(&mut engine, CaptureCommand::Stop))
+        (during, stop(&mut engine))
     };
     let (during, after) = long("a");
     // Stopping saves it: there is nothing to warn about.
@@ -1974,6 +1993,48 @@ fn a_long_capture_ends_on_disk_and_a_full_one_goes_on_in_memory() {
 }
 
 #[test]
+fn a_slow_disk_keeps_nobody_waiting_and_clearing_loses_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("slow");
+    std::fs::create_dir(&folder).unwrap();
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
+    let start = CaptureCommand::Start {
+        adapter: "wifi".into(),
+        filter: String::new(),
+        keep: Some(Keep {
+            start: folder.join("a").to_string_lossy().into_owned(),
+            most_bytes: 1 << 30,
+        }),
+    };
+    capture(&mut engine, start);
+    let some = |event: &Event| matches!(event, Event::Capture(status) if status.packets > 2);
+    wait_for(&mut engine, &Command::CaptureStatus, some);
+    capture(&mut engine, CaptureCommand::Clear);
+    wait_for(&mut engine, &Command::CaptureStatus, some);
+
+    let asked = Instant::now();
+    let stopping = capture(&mut engine, CaptureCommand::Stop);
+    assert_eq!(engine.handle(Command::Query(query(View::Packets))).len(), 1);
+    assert!(asked.elapsed() < SLOW, "{:?}", asked.elapsed());
+    assert!(stopping.running && stopping.stopping && !stopping.unsaved);
+
+    let after = stop(&mut engine);
+    assert!(!after.stopping && !after.unsaved && after.packets > 2);
+    assert!(after.file.unwrap().path.ends_with("a-part0002.pcapng"));
+    // The wire numbers them: they are all there, once and in order.
+    let mut times = Vec::new();
+    for number in 1..=2 {
+        let path = folder.join(format!("a-part000{number}.pcapng"));
+        let mut part = PcapFileSource::open(&path).unwrap();
+        while let Some(saved) = part.next_saved().unwrap() {
+            times.push(saved.raw.ts_us);
+        }
+    }
+    assert!(times.len() as u32 > after.packets);
+    assert_eq!(times, (1..=times.len() as u64).collect::<Vec<_>>());
+}
+
+#[test]
 fn what_came_between_two_captures_was_not_lost() {
     let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
     let mut before = 0;
@@ -1989,7 +2050,7 @@ fn what_came_between_two_captures_was_not_lost() {
             &Command::CaptureStatus,
             |event| matches!(event, Event::Capture(status) if status.packets > before + 2),
         );
-        before = capture(&mut engine, CaptureCommand::Stop).packets;
+        before = stop(&mut engine).packets;
     }
     let all = Query {
         limit: 500,
@@ -2334,7 +2395,7 @@ fn opens_a_file_instead_of_what_there_was() {
     capture(&mut engine, start.clone());
     let some = |event: &Event| matches!(event, Event::Capture(status) if status.packets > 2);
     wait_for(&mut engine, &Command::CaptureStatus, some);
-    let taken = capture(&mut engine, CaptureCommand::Stop);
+    let taken = stop(&mut engine);
     assert!(taken.unsaved);
 
     let dir = tempfile::tempdir().unwrap();
@@ -2342,11 +2403,17 @@ fn opens_a_file_instead_of_what_there_was() {
     let open = |name: &str| CaptureCommand::Open { path: path(name) };
     let whole = path("whole.pcapng");
     let rows = taken.packets;
-    let saved = engine.handle(Command::SaveCapture {
+    let mut saved = engine.handle(Command::SaveCapture {
         path: whole.clone(),
     });
+    while saved == [Event::Saving] {
+        saved = engine.handle(Command::CaptureSaved);
+    }
     assert_eq!(saved, [Event::Exported { rows }]);
-    assert!(!capture(&mut engine, CaptureCommand::Stop).unsaved);
+    // It is told once.
+    let again = engine.handle(Command::CaptureSaved).remove(0);
+    assert!(matches!(again, Event::Error { code, .. } if code == ErrorCode::NotFound));
+    assert!(!stop(&mut engine).unsaved);
     let bytes = std::fs::read(&whole).unwrap();
     std::fs::write(path("cut.pcapng"), &bytes[..bytes.len() - 10]).unwrap();
     std::fs::write(path("other.pcapng"), "hello world").unwrap();
@@ -2358,7 +2425,7 @@ fn opens_a_file_instead_of_what_there_was() {
     ] {
         let answer = engine.handle(Command::Capture(open(name))).remove(0);
         assert!(matches!(answer, Event::Error { code, .. } if code == expected));
-        let status = capture(&mut engine, CaptureCommand::Stop);
+        let status = stop(&mut engine);
         assert_eq!((status.packets, status.file), (rows, None));
     }
 
@@ -2366,7 +2433,7 @@ fn opens_a_file_instead_of_what_there_was() {
         capture(engine, open(name));
         let done = |event: &Event| matches!(event, Event::Capture(status) if !status.running);
         wait_for(engine, &Command::CaptureStatus, done);
-        let status = capture(engine, CaptureCommand::Stop);
+        let status = stop(engine);
         (status.packets, status.file.unwrap().short, status.unsaved)
     };
     assert_eq!(read(&mut engine, "whole.pcapng"), (rows, None, false));
@@ -2388,7 +2455,7 @@ fn opens_a_file_instead_of_what_there_was() {
     // What is captured now does not mix with it.
     capture(&mut engine, start);
     wait_for(&mut engine, &Command::CaptureStatus, some);
-    let status = capture(&mut engine, CaptureCommand::Stop);
+    let status = stop(&mut engine);
     assert!(status.unsaved && status.file.is_none());
     let packets = Command::Query(query(View::Packets));
     let Event::PacketRows { rows, .. } = engine.handle(packets).remove(0) else {
@@ -2542,11 +2609,11 @@ fn a_port_the_firewall_blocks_is_told_when_it_opens() {
         }],
         ..Inbound::default()
     };
-    monitor.set_inbound(Some(inbound.clone()));
+    monitor.set_inbound(inbound.clone());
     monitor.set_sockets(&socket, LATER);
     assert_eq!(seen(&monitor), (Exposure::Filtered, 0));
     inbound.profiles[0].allows = true;
-    monitor.set_inbound(Some(inbound));
+    monitor.set_inbound(inbound);
     monitor.set_sockets(&socket, LATER);
     assert_eq!(seen(&monitor), (Exposure::Exposed, 1));
 }

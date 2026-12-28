@@ -50,6 +50,8 @@ pub enum CaptureMeans {
 pub struct CaptureStatus {
     pub means: CaptureMeans,
     pub running: bool,
+    /// It captures no more, but it is still writing what is left. Meanwhile it is `running`.
+    pub stopping: bool,
     /// The one it is, or was, listening to.
     pub adapter: Option<String>,
     pub adapters: Vec<CaptureAdapter>,

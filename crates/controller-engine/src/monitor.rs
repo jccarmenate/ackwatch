@@ -355,8 +355,8 @@ impl Monitor {
         self.network.proxies = Some(proxies);
     }
 
-    pub fn set_inbound(&mut self, inbound: Option<Inbound>) {
-        self.inbound = inbound;
+    pub fn set_inbound(&mut self, inbound: Inbound) {
+        self.inbound = Some(inbound);
     }
 
     pub fn set_hosts(&mut self, text: &str, now_ms: u64) {

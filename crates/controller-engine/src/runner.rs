@@ -484,8 +484,9 @@ fn run(
         {
             lock(monitor).set_adapters(&adapters, clock.now_ms());
         }
-        if beat % RULES_EVERY == 0 {
-            let inbound = source.inbound().ok();
+        if beat % RULES_EVERY == 0
+            && let Ok(inbound) = source.inbound()
+        {
             lock(monitor).set_inbound(inbound);
         }
         if beat % RULES_EVERY == 0

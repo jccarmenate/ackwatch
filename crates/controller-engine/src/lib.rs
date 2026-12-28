@@ -27,7 +27,12 @@ mod talk;
 pub mod usage;
 mod view;
 
-use std::{io::ErrorKind, path::Path, sync::Arc};
+use std::{
+    io::{self, ErrorKind},
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
 
 use controller_protocol::{
     AlertCommand, AlertKind, Command, ErrorCode, Event, PROTOCOL_VERSION, Query, View,
@@ -100,12 +105,8 @@ impl Engine {
                     message: "not all of that file is here".into(),
                 }]
             }
-            Command::SaveCapture { path } => {
-                vec![match self.capture.packets().save(Path::new(&path)) {
-                    Ok(rows) => Event::Exported { rows },
-                    Err(error) => error_event(SourceError::Io(error)),
-                }]
-            }
+            Command::SaveCapture { path } => vec![saved(self.capture.save(path))],
+            Command::CaptureSaved => vec![saved(self.capture.saved(Duration::ZERO))],
             Command::Query(query) if query.view == View::Packets => {
                 vec![self.capture.packets().query(&query, &self.atlas())]
             }
@@ -276,6 +277,15 @@ fn unavailable() -> Event {
     Event::Error {
         code: ErrorCode::Unavailable,
         message: "not running".into(),
+    }
+}
+
+/// How saving the packets goes.
+fn saved(done: Option<io::Result<u32>>) -> Event {
+    match done {
+        None => Event::Saving,
+        Some(Ok(rows)) => Event::Exported { rows },
+        Some(Err(error)) => error_event(SourceError::Io(error)),
     }
 }
 

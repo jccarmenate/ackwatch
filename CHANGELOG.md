@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.46 — unreleased
+
+- **Clearing during a long capture no longer leaves a gap on disk.** With *Save to disk*, what was in memory was deleted without being written, up to 256 MB, and nothing said so. It now goes to the disk before the list is emptied.
+- **The window no longer freezes while it writes to a slow disk**, when a long capture stops or when packets are saved. *Stopping…* and *Saving…* say what it is waiting for, and the rest goes on working. Closing Net Controller still waits, so that nothing is lost.
+- If the rules of Windows Firewall cannot be read once, the ports keep what was known instead of saying for half a minute that it is not known.
+- `PORT:80`, in capitals, also says whether the port is free.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.2.45 — 2026-12-28
 
 - **From a byte to what it means.** Pressing a byte of a packet, as a number or as text, marks what it is in the list next to it and brings it into view, with all its bytes. Until now it only worked the other way round.

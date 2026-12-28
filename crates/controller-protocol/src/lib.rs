@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 29;
+pub const PROTOCOL_VERSION: u32 = 30;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -42,10 +42,12 @@ pub enum Command {
     Conversation {
         id: u32,
     },
-    /// Saves every packet, in pcapng.
+    /// Saves every packet, in pcapng. It answers `Exported` or, if it takes long, `Saving`.
     SaveCapture {
         path: String,
     },
+    /// What came of the last `SaveCapture` that answered `Saving`. It answers like it.
+    CaptureSaved,
     MonitorStatus,
     Query(Query),
     ProcessDetail {
@@ -433,6 +435,8 @@ pub enum Event {
         listed: ListedStatus,
     },
     ConnectionClosed,
+    /// It goes on.
+    Saving,
     Exported {
         rows: u32,
     },

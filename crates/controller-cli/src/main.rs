@@ -130,10 +130,15 @@ fn capture(seconds: u64, path: &str, name: Option<&str>, filter: &str) -> io::Re
     std::thread::sleep(Duration::from_secs(seconds));
     println!("{:?}", status(Command::CaptureStatus));
     status(Command::Capture(CaptureCommand::Stop));
-    println!(
-        "{:?}",
-        engine.handle(Command::SaveCapture { path: path.into() })
-    );
+    while status(Command::CaptureStatus).running {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut saved = engine.handle(Command::SaveCapture { path: path.into() });
+    while saved == [Event::Saving] {
+        std::thread::sleep(Duration::from_millis(50));
+        saved = engine.handle(Command::CaptureSaved);
+    }
+    println!("{saved:?}");
     Ok(ExitCode::SUCCESS)
 }
 

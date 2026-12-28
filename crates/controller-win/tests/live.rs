@@ -535,8 +535,12 @@ fn a_long_capture_loses_nothing() {
     std::thread::sleep(Duration::from_secs(1));
     let during = status(Command::CaptureStatus);
     let stopping = Instant::now();
-    let after = status(Command::Capture(CaptureCommand::Stop));
+    let mut after = status(Command::Capture(CaptureCommand::Stop));
     let stopping = stopping.elapsed();
+    while after.running {
+        std::thread::sleep(Duration::from_millis(20));
+        after = status(Command::CaptureStatus);
+    }
     let size = after.disk.unwrap().bytes;
 
     let mut seen = vec![0_u8; sent as usize];

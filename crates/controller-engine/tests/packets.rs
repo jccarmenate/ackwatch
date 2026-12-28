@@ -2,7 +2,7 @@ use std::{collections::HashSet, io::ErrorKind, net::IpAddr, path::Path};
 
 use controller_dissect::{RAW_IP, dissect};
 use controller_engine::{
-    packets::{Packets, Program},
+    packets::{self, Packets, Program},
     parts::{self, Parts},
     places::{Atlas, Listed},
     replay::{PcapFileSource, Saved},
@@ -302,7 +302,7 @@ fn saved_with_the_program_in_the_comment() {
     let mut packets = sample();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("José.pcapng");
-    assert_eq!(packets.save(&path).unwrap(), 3);
+    assert_eq!(save(&mut packets, &path).unwrap(), 3);
     let bytes = std::fs::read(&path).unwrap();
     let says = |text: &[u8]| bytes.windows(text.len()).any(|part| part == text);
     assert!(says(b"Chrome.exe (10)"));
@@ -313,7 +313,7 @@ fn saved_with_the_program_in_the_comment() {
     let first = first.raw;
     assert_eq!((first.ts_us, first.orig_len), (1_000_000, 40));
     assert_eq!(first.data, tcp(50_000, SYN, false));
-    assert!(packets.save(Path::new("nowhere/a.pcapng")).is_err());
+    assert!(save(&mut packets, Path::new("nowhere/a.pcapng")).is_err());
 }
 
 /// If it cannot be finished, the one there was is still whole.
@@ -323,7 +323,7 @@ fn saving_over_a_file_does_not_touch_it_until_the_new_one_is_whole() {
     let path = dir.path().join("a.pcapng");
     std::fs::write(&path, "the one there was").unwrap();
     let mut before = std::fs::File::open(&path).unwrap();
-    assert_eq!(sample().save(&path).unwrap(), 3);
+    assert_eq!(save(&mut sample(), &path).unwrap(), 3);
     let mut text = String::new();
     std::io::Read::read_to_string(&mut before, &mut text).unwrap();
     assert_eq!(text, "the one there was");
@@ -686,10 +686,20 @@ fn it_is_known_whether_they_are_saved() {
     let mut packets = sample();
     assert!(packets.status().unsaved);
     let dir = tempfile::tempdir().unwrap();
-    packets.save(&dir.path().join("a.pcapng")).unwrap();
+    save(&mut packets, &dir.path().join("a.pcapng")).unwrap();
     assert!(!packets.status().unsaved);
+    // One that comes while they are being written is not in the file.
+    let before = packets.all();
     add(&mut packets, 9_000_000, tcp(50_000, ACK, false));
+    packets.saved(&before);
     assert!(packets.status().unsaved);
+}
+
+fn save(packets: &mut Packets, path: &Path) -> std::io::Result<usize> {
+    let all = packets.all();
+    packets::save(path, &all)?;
+    packets.saved(&all);
+    Ok(all.len())
 }
 
 /// Everything in the file, as opening it does.
@@ -707,7 +717,7 @@ fn reopened(bytes: &[u8]) -> Packets {
 fn saved(packets: &mut Packets) -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.pcapng");
-    packets.save(&path).unwrap();
+    save(packets, &path).unwrap();
     std::fs::read(path).unwrap()
 }
 
@@ -1121,7 +1131,7 @@ fn a_long_capture_is_whole_on_disk_in_parts_that_open() {
     let dir = tempfile::tempdir().unwrap();
     let start = dir.path().join("a").to_string_lossy().into_owned();
     let (packets, parts) = long_capture(start.clone(), u64::MAX, 7);
-    let last = parts.unwrap().end(&packets).unwrap().unwrap();
+    let last = parts.unwrap().end(&packets.all()).unwrap().unwrap();
     // 5 did not fit in memory, and the 2 that did are the last part.
     let mut path = Some(last.to_string_lossy().into_owned());
     let (mut found, mut sizes) = (Vec::new(), Vec::new());
@@ -1150,7 +1160,7 @@ fn a_long_capture_only_deletes_the_oldest_of_its_own() {
     let start = path("a").to_string_lossy().into_owned();
     let (packets, parts) = long_capture(start.clone(), 1_400, 12);
     let mut parts = parts.unwrap();
-    parts.end(&packets).unwrap();
+    parts.end(&packets.all()).unwrap();
     let status = parts.status();
     assert!(status.gone && status.bytes <= 1_400, "{status:?}");
     let mut left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();

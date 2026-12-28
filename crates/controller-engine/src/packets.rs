@@ -6,6 +6,7 @@ use std::{
     iter,
     net::{IpAddr, SocketAddr},
     path::Path,
+    sync::Arc,
     time::Duration,
 };
 
@@ -85,12 +86,17 @@ pub struct Packets {
     /// The capture itself has lost some.
     behind: bool,
     /// Those that made room for others, if somebody wants them.
-    old: Option<Vec<Old>>,
+    old: Option<Vec<Record>>,
 }
 
-/// One that is no longer kept, and what was known of its program.
-pub struct Old {
-    kept: Kept,
+/// What a file says of a packet, with what is known of its program by now.
+pub struct Record {
+    id: u64,
+    ts_us: u64,
+    link: u32,
+    orig_len: u32,
+    data: Arc<[u8]>,
+    inbound: Option<bool>,
     comment: Option<String>,
 }
 
@@ -99,7 +105,7 @@ struct Kept {
     ts_us: u64,
     link: u32,
     orig_len: u32,
-    data: Vec<u8>,
+    data: Arc<[u8]>,
     flow: Option<u32>,
     inbound: Option<bool>,
     protocol: &'static str,
@@ -177,12 +183,16 @@ impl Packets {
         self.kept.is_empty()
     }
 
-    /// The numbers go on: a packet that was on screen is not taken for another.
+    /// The numbers go on: a packet that was on screen is not taken for another. If somebody wants
+    /// those that make room for others, these are for them too.
     pub fn clear(&mut self) {
+        while self.old.is_some() && !self.is_empty() {
+            self.discard();
+        }
         *self = Self {
             next_id: self.next_id,
             next_flow: self.next_flow,
-            old: self.old.as_ref().map(|_| Vec::new()),
+            old: self.old.take(),
             ..Self::with_room(self.room.0, self.room.1)
         };
     }
@@ -197,13 +207,19 @@ impl Packets {
         self.old = keep.then(Vec::new);
     }
 
-    pub fn take_old(&mut self) -> Vec<Old> {
+    pub fn take_old(&mut self) -> Vec<Record> {
         self.old.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
-    /// They are all in a file.
-    pub fn saved(&mut self) {
-        self.unsaved = false;
+    /// All of them as they are now, to write them without anybody having to wait.
+    pub fn all(&self) -> Vec<Record> {
+        self.kept.iter().map(|kept| self.record(kept)).collect()
+    }
+
+    /// These are in a file. More may have come since.
+    pub fn saved(&mut self, all: &[Record]) {
+        let last = all.last().map(|packet| packet.id);
+        self.unsaved &= self.kept.back().map(|kept| kept.id) > last;
     }
 
     /// From here on, what is missing may be because of the capture.
@@ -267,7 +283,7 @@ impl Packets {
             ts_us: raw.ts_us,
             link,
             orig_len: raw.orig_len,
-            data: raw.data,
+            data: raw.data.into(),
             flow,
             inbound,
             protocol: packet.protocol,
@@ -369,9 +385,9 @@ impl Packets {
         self.discarded += 1;
         self.bytes -= old.data.len() + OVERHEAD;
         let flow = old.flow;
-        let comment = self.old.is_some().then(|| self.comment(&old)).flatten();
+        let record = self.old.is_some().then(|| self.record(&old));
         if let Some(gone) = &mut self.old {
-            gone.push(Old { kept: old, comment });
+            gone.extend(record);
         }
         let Some((id, flow)) = flow.and_then(|id| Some((id, self.flows.get_mut(&id)?))) else {
             return;
@@ -775,7 +791,7 @@ impl Packets {
         let layers = packet.layers.into_iter();
         Event::Packet {
             id,
-            data: kept.data.clone(),
+            data: kept.data.to_vec(),
             layers: layers
                 .map(|layer| PacketLayer {
                     name: layer.name.into(),
@@ -796,21 +812,16 @@ impl Packets {
         }
     }
 
-    /// In pcapng, with the direction of each packet, and its program in the comment. How many there
-    /// were.
-    pub fn save(&mut self, path: &Path) -> io::Result<u32> {
-        replace(path, |file| {
-            let mut writer = Writer::new(BufWriter::new(file))?;
-            self.write(&mut writer)?;
-            writer.flush()
-        })?;
-        self.saved();
-        Ok(self.kept.len() as u32)
-    }
-
-    pub fn write(&self, writer: &mut Writer<impl Write>) -> io::Result<()> {
-        let mut kept = self.kept.iter();
-        kept.try_for_each(|kept| writer.put(kept, self.comment(kept).as_deref()))
+    fn record(&self, kept: &Kept) -> Record {
+        Record {
+            id: kept.id,
+            ts_us: kept.ts_us,
+            link: kept.link,
+            orig_len: kept.orig_len,
+            data: kept.data.clone(),
+            inbound: kept.inbound,
+            comment: self.comment(kept),
+        }
     }
 
     /// Whose it is, as `owner` reads it.
@@ -822,6 +833,15 @@ impl Packets {
             None => format!("PID {pid}"),
         })
     }
+}
+
+/// In pcapng, with the direction of each packet, and its program in the comment.
+pub fn save(path: &Path, all: &[Record]) -> io::Result<()> {
+    replace(path, |file| {
+        let mut writer = Writer::new(BufWriter::new(file))?;
+        all.iter().try_for_each(|packet| writer.add(packet))?;
+        writer.flush()
+    })
 }
 
 /// A file in pcapng.
@@ -839,29 +859,28 @@ impl<W: Write> Writer<W> {
         })
     }
 
-    pub fn add(&mut self, old: &Old) -> io::Result<()> {
-        self.put(&old.kept, old.comment.as_deref())
-    }
-
-    fn put(&mut self, kept: &Kept, comment: Option<&str>) -> io::Result<()> {
-        let known = self.links.iter().position(|link| *link == kept.link);
+    pub fn add(&mut self, packet: &Record) -> io::Result<()> {
+        let known = self.links.iter().position(|link| *link == packet.link);
         let interface = known.unwrap_or(self.links.len());
         if known.is_none() {
-            self.links.push(kept.link);
-            let block = InterfaceDescriptionBlock::new(DataLink::from(kept.link), 0);
+            self.links.push(packet.link);
+            let block = InterfaceDescriptionBlock::new(DataLink::from(packet.link), 0);
             self.inner.write_pcapng_block(block).map_err(failed)?;
         }
         let block = EnhancedPacketBlock {
             interface_id: interface as u32,
             // pcap-file 2 writes the nanoseconds as if they were the file's microseconds.
-            timestamp: Duration::from_nanos(kept.ts_us),
-            original_len: kept.orig_len,
-            data: (&kept.data).into(),
-            options: comment
+            timestamp: Duration::from_nanos(packet.ts_us),
+            original_len: packet.orig_len,
+            data: (&*packet.data).into(),
+            options: packet
+                .comment
+                .as_deref()
                 .map(|comment| EnhancedPacketOption::Comment(comment.into()))
                 .into_iter()
                 .chain(
-                    kept.inbound
+                    packet
+                        .inbound
                         .map(|inbound| EnhancedPacketOption::Flags(if inbound { 1 } else { 2 })),
                 )
                 .collect(),
@@ -882,10 +901,10 @@ fn failed(error: PcapError) -> io::Error {
     }
 }
 
-impl Old {
+impl Record {
     /// What it takes in memory.
     pub fn bytes(&self) -> usize {
-        self.kept.data.len() + OVERHEAD
+        self.data.len() + OVERHEAD
     }
 }
 

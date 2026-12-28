@@ -48,6 +48,8 @@ pub struct Packets {
     /// The searches that color what they find. Each one keeps its place, and so its color, when
     /// another is removed. Empty: free. They are not remembered: they may say where one goes.
     pub marks: [String; MARKS],
+    /// They are being saved, and it takes long.
+    pub saving: bool,
     /// What waits for the answer to whether to lose so many that are not saved.
     losing: Option<(Action, u32)>,
     /// What is let through when capturing. Empty: everything.
@@ -85,6 +87,7 @@ impl Packets {
             talking: false,
             timeline: None,
             marks: Default::default(),
+            saving: false,
             losing: None,
             only: String::new(),
             folder: None,
@@ -258,11 +261,17 @@ impl Packets {
             action = Some(Action::OpenPackets);
         }
         let reading = status.running && status.file.is_some();
-        let save = ui.add_enabled(some && !reading, Button::new(t.capture_save));
+        let text = match self.saving {
+            true => t.capture_saving,
+            false => t.capture_save,
+        };
+        let ready = some && !reading && !status.stopping && !self.saving;
+        let save = ui.add_enabled(ready, Button::new(text));
         if save.on_hover_text(t.capture_save_help).clicked() {
             action = Some(Action::SavePackets);
         }
-        if ui.add_enabled(some, Button::new(t.capture_clear)).clicked() {
+        let clear = ui.add_enabled(some && !status.stopping, Button::new(t.capture_clear));
+        if clear.clicked() {
             order = Some(CaptureCommand::Clear);
         }
         action = action.or(about(ui, &status, lang));
@@ -373,10 +382,12 @@ impl Packets {
         let pick = pick.inner.then_some(Action::CaptureFolder);
 
         let text = match status.running {
+            true if status.stopping => t.capture_stopping,
             true => t.capture_stop,
             false => t.capture_start,
         };
-        let button = ui.add_enabled(adapter.is_some(), Button::new(text));
+        let ready = adapter.is_some() && !status.stopping;
+        let button = ui.add_enabled(ready, Button::new(text));
         if !button.on_hover_text(t.capture_help).clicked() {
             return (None, pick);
         }

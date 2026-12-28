@@ -214,7 +214,16 @@ impl Window {
     }
 
     pub fn save_packets(&mut self, ask: Ask, path: String, lang: Lang) {
-        self.message = match ask(Command::SaveCapture { path }).first() {
+        self.message = Told::Nothing;
+        self.told_saving(ask(Command::SaveCapture { path }).first(), lang);
+    }
+
+    fn told_saving(&mut self, answer: Option<&Event>, lang: Lang) {
+        self.packets.saving = matches!(answer, Some(Event::Saving));
+        if self.packets.saving {
+            return;
+        }
+        self.message = match answer {
             Some(Event::Exported { rows }) => {
                 let rows = rows.to_string();
                 Told::Done(lang.t().capture_saved.replace("{rows}", &rows))
@@ -289,6 +298,9 @@ impl Window {
             self.alerts = Poll::new(STATUS_EVERY);
         }
         self.alerts.refresh((), now, |()| alerts::status(&mut *ask));
+        if self.packets.saving {
+            self.told_saving(ask(Command::CaptureSaved).first(), settings.lang);
+        }
         if self.view == View::Packets || self.packets.running() {
             self.packets.refresh(now, &mut *ask);
         }
@@ -1417,9 +1429,11 @@ fn month_name((year, month): Month, t: &'static Texts) -> String {
 
 /// `80` or `port:80`.
 fn one_port(filter: &str) -> Option<u16> {
-    let filter = filter.trim();
+    let filter = filter.trim().to_lowercase();
     let named = ["port:", "puerto:"].iter();
-    let number = named.fold(filter, |text, name| text.strip_prefix(name).unwrap_or(text));
+    let number = named.fold(&*filter, |text, name| {
+        text.strip_prefix(name).unwrap_or(text)
+    });
     number.parse().ok().filter(|port| *port > 0)
 }
 
@@ -1761,6 +1775,30 @@ mod tests {
         click(&mut harness, "Detener");
         let stop = Command::Capture(CaptureCommand::Stop);
         assert!(harness.state().fake.asked.contains(&stop));
+    }
+
+    /// A slow disk does not hold up the window, which says what it is waiting for.
+    #[test]
+    fn while_it_writes_it_says_so() {
+        let mut harness = stage(capture(|status| status.stopping = true));
+        click(&mut harness, "Paquetes");
+        for name in ["Deteniendo…", "Guardar…", "Vaciar"] {
+            let button = harness.get_by_label(name);
+            assert!(button.accesskit_node().is_disabled(), "{name}");
+        }
+
+        let mut harness = stage(capture(|status| status.running = false));
+        click(&mut harness, "Paquetes");
+        harness.state_mut().fake.saving = true;
+        let Stage { window, fake, .. } = harness.state_mut();
+        window.save_packets(&mut |command| fake.ask(command), "a".into(), Lang::Es);
+        harness.run_steps(4);
+        let button = harness.get_by_label("Guardando…");
+        assert!(button.accesskit_node().is_disabled());
+        harness.state_mut().fake.saving = false;
+        harness.run_steps(4);
+        harness.get_by_label("Guardados 600 paquetes");
+        harness.get_by_label("Guardar…");
     }
 
     #[test]
@@ -3811,6 +3849,7 @@ mod tests {
             ("70000", &[]),
             ("8080", &[8080]),
             ("puerto:3000", &[8080, 3000]),
+            ("PORT:80", &[8080, 3000, 80]),
         ] {
             harness.state_mut().window.filter = text.into();
             harness.run_steps(4);

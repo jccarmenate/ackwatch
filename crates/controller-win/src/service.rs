@@ -68,6 +68,7 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::Next { .. }
         | Command::Conversation { .. }
         | Command::SaveCapture { .. }
+        | Command::CaptureSaved
         | Command::Network
         | Command::ProxyFor { .. }
         | Command::FindProxies
@@ -410,6 +411,7 @@ mod tests {
     fn nobody_opens_files_or_packets_as_the_system() {
         let nobody = [
             "capture",
+            "capture_saved",
             "capture_status",
             "check_network",
             "conversation",

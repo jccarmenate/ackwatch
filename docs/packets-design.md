@@ -81,9 +81,13 @@ Approved on 2026-12-28, for 0.2.41.
 - **They are found by their name**, which ends in `-part0001`: nothing else has to be kept to go from one to the next.
 - **Only its own are deleted**: those that this capture has written, the oldest first. A name that is taken is not
   written over: it goes on in memory. If less than 1 GB would be left free, it stops writing.
+- **Clearing empties the list, not the capture**: what was in memory goes to the disk first (0.2.46).
 - **It is written by the thread that captures**, without holding the packets. While it waits for the disk, Npcap keeps
   16 MB. At 400 Mbit/s nothing is lost (`a_long_capture_loses_nothing`, in `live.rs`).
 - **It is not remembered**: writing the contents of the packets to a disk is asked for each time.
+- **Nobody waits for the disk** (0.2.46): stopping and saving answer at once if it takes less than 0.3 seconds and, if
+  not, they go on in their own thread, with a copy of the list that shares the bytes. Only closing, or starting
+  another capture, waits. Protocol 30: `CaptureStatus.stopping`, `Command::CaptureSaved`, `Event::Saving`.
 - If Net Controller is killed, what was in memory is lost; the parts that were over are there.
 - Protocol 27: `CaptureCommand::Start.keep`, `CaptureStatus.disk`, `CaptureFile.before` and `after`.
 

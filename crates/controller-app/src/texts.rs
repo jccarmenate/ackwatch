@@ -1594,6 +1594,9 @@ texts! {
     capture_stop:
         "Detener",
         "Stop";
+    capture_stopping:
+        "Deteniendo…",
+        "Stopping…";
     capture_help:
         "Guarda en memoria lo que envían y reciben los programas, también su contenido, hasta que lo vacíes o cierres Net Controller.",
         "Keeps in memory what programs send and receive, their contents too, until you clear it or close Net Controller.";
@@ -1690,6 +1693,9 @@ texts! {
     capture_save:
         "Guardar…",
         "Save…";
+    capture_saving:
+        "Guardando…",
+        "Saving…";
     capture_save_help:
         "Todos los paquetes, con el programa de cada uno, en un archivo pcapng. Incluye su contenido.",
         "Every packet, with the program of each one, in a pcapng file. It includes their contents.";

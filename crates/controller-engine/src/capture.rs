@@ -7,6 +7,7 @@ use std::{
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, channel},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -19,7 +20,7 @@ use controller_protocol::{
 
 use crate::{
     monitor::Monitor,
-    packets::Packets,
+    packets::{self, Packets},
     parts::{self, Parts},
     replay::PcapFileSource,
     runner::{Runner, lock},
@@ -33,6 +34,8 @@ const BATCH: Duration = Duration::from_millis(50);
 const PIECE: usize = 4096;
 /// How often it is asked whose the new traffic is: some connections last very little.
 const OWNERS_EVERY: Duration = Duration::from_millis(100);
+/// How long the window waits for a disk. If it takes longer, it is told later.
+const SOON: Duration = Duration::from_millis(300);
 
 #[derive(Default)]
 pub struct Capture {
@@ -45,10 +48,13 @@ pub struct Capture {
     file: Arc<Mutex<Option<CaptureFile>>>,
     /// What the last one left on disk.
     disk: Option<CaptureDisk>,
+    /// What comes of saving them, when it ends.
+    saving: Option<Receiver<io::Result<u32>>>,
 }
 
 #[derive(Default)]
 struct Session {
+    /// Nothing else is captured. What is left may still be on its way to the disk.
     stop: AtomicBool,
     missed: AtomicU64,
     disk: Mutex<Option<CaptureDisk>>,
@@ -77,6 +83,7 @@ impl Capture {
         status.disk = self.disk.clone().map(Box::new);
         if let Some((session, _)) = &self.session {
             status.running = !ended;
+            status.stopping = self.stopping();
             if let Some(Some(error)) = &*lock(&session.end) {
                 status.problem = Some(error.to_string());
                 status.bad_filter = error.kind() == io::ErrorKind::InvalidInput;
@@ -124,6 +131,7 @@ impl Capture {
                         }
                         listen(source, &*probe, &monitor, &packets, &shared, &mut disk)
                     });
+                    shared.stop.store(true, Ordering::Relaxed);
                     if let Some(last) = disk.end() {
                         *lock(&file) = Some(parts::file(last));
                     }
@@ -131,7 +139,7 @@ impl Capture {
                 });
                 self.session = Some((session, thread));
             }
-            CaptureCommand::Stop => self.stop(),
+            CaptureCommand::Stop => self.stop_soon(),
             CaptureCommand::Clear => self.clear(),
             CaptureCommand::Open { path } => {
                 // Before losing anything, what can be known at once.
@@ -155,7 +163,47 @@ impl Capture {
         Ok(())
     }
 
+    /// How many there were. `None`: it goes on, and `saved` says when it ends.
+    pub fn save(&mut self, path: String) -> Option<io::Result<u32>> {
+        self.finish_saving();
+        let (tell, saving) = channel();
+        let (packets, all) = (self.packets.clone(), self.packets().all());
+        thread::spawn(move || {
+            let done = packets::save(Path::new(&path), &all);
+            if done.is_ok() {
+                lock(&packets).saved(&all);
+            }
+            let _ = tell.send(done.map(|()| all.len() as u32));
+        });
+        self.saving = Some(saving);
+        self.saved(SOON)
+    }
+
+    /// What came of the last `save`, only once. `None`: it goes on.
+    pub fn saved(&mut self, patience: Duration) -> Option<io::Result<u32>> {
+        let Some(saving) = &self.saving else {
+            return Some(Err(io::ErrorKind::NotFound.into()));
+        };
+        let done = match saving.recv_timeout(patience) {
+            Err(RecvTimeoutError::Timeout) => return None,
+            Err(RecvTimeoutError::Disconnected) => Err(io::ErrorKind::Other.into()),
+            Ok(done) => done,
+        };
+        self.saving = None;
+        Some(done)
+    }
+
+    fn finish_saving(&mut self) {
+        if let Some(saving) = self.saving.take() {
+            let _ = saving.recv();
+        }
+    }
+
     fn clear(&mut self) {
+        // They are on their way to the disk, and it says so when it ends.
+        if self.stopping() {
+            self.stop();
+        }
         // The rest of a file is not wanted either.
         let from_a_file = lock(&self.file).take().is_some();
         if from_a_file {
@@ -182,6 +230,27 @@ impl Capture {
     fn active(&self) -> bool {
         let session = self.session.as_ref();
         session.is_some_and(|(session, _)| lock(&session.end).is_none())
+    }
+
+    fn stopping(&self) -> bool {
+        let session = self.session.as_ref();
+        self.active() && session.is_some_and(|(session, _)| session.stop.load(Ordering::Relaxed))
+    }
+
+    /// Without waiting for the disk more than a moment.
+    fn stop_soon(&mut self) {
+        let Some((session, thread)) = &self.session else {
+            return;
+        };
+        session.stop.store(true, Ordering::Relaxed);
+        let until = Instant::now() + SOON;
+        while !thread.is_finished() {
+            if Instant::now() >= until {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.stop();
     }
 
     fn stop(&mut self) {
@@ -228,20 +297,22 @@ impl Disk<'_> {
         }
     }
 
-    /// The last of the files.
+    /// The last of the files. Outside the lock too.
     fn end(mut self) -> Option<String> {
-        self.write();
         let parts = self.parts.as_mut()?;
-        let mut packets = lock(self.packets);
-        packets.keep_old(false);
-        match parts.end(&packets) {
+        let (old, rest) = {
+            let mut packets = lock(self.packets);
+            let both = (packets.take_old(), packets.all());
+            packets.keep_old(false);
+            both
+        };
+        match parts.add(&old).and_then(|()| parts.end(&rest)) {
             Ok(last) => {
-                packets.saved();
+                lock(self.packets).saved(&rest);
                 *lock(self.status) = Some(parts.status());
                 Some(last?.to_string_lossy().into_owned())
             }
             Err(error) => {
-                drop(packets);
                 self.fail(&error);
                 None
             }
@@ -262,6 +333,7 @@ impl Disk<'_> {
 
 impl Drop for Capture {
     fn drop(&mut self) {
+        self.finish_saving();
         self.stop();
     }
 }

@@ -9,7 +9,7 @@ use std::{
 
 use controller_protocol::{CaptureDisk, CaptureFile};
 
-use crate::packets::{Old, Packets, Writer};
+use crate::packets::{Record, Writer};
 
 /// What is always left free.
 const RESERVE: u64 = 1 << 30;
@@ -56,7 +56,7 @@ impl Parts {
         })
     }
 
-    pub fn add(&mut self, old: &[Old]) -> io::Result<()> {
+    pub fn add(&mut self, old: &[Record]) -> io::Result<()> {
         for packet in old {
             let bytes = self.now.bytes + packet.bytes();
             if self.now.packets >= self.room.0 || bytes > self.room.1 {
@@ -86,15 +86,15 @@ impl Parts {
     }
 
     /// What is still in memory is the last part. `None`: there was nothing.
-    pub fn end(&mut self, packets: &Packets) -> io::Result<Option<PathBuf>> {
+    pub fn end(&mut self, rest: &[Record]) -> io::Result<Option<PathBuf>> {
         if self.now.packets > 0 {
             self.next()?;
         }
-        if packets.is_empty() {
+        if rest.is_empty() {
             fs::remove_file(&self.now.path)?;
             return Ok(None);
         }
-        packets.write(&mut self.now.writer)?;
+        self.add(rest)?;
         self.now.writer.flush()?;
         self.now.bytes = self.now.path.metadata()?.len() as usize;
         Ok(Some(self.now.path.clone()))

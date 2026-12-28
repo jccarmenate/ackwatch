@@ -13,7 +13,7 @@ use controller_engine::{
     alerts::Alerts,
     journal::{Archive, Day, Journal, KEPT, Route, Shelf, Sum},
     monitor::Monitor,
-    packets::Packets,
+    packets::{Packets, Program},
     places::Atlas,
     source::RawPacket,
     system::*,
@@ -174,9 +174,24 @@ fn a_full_memory_of_packets() {
     let nowhere = packets.next(&query, "ip:9.9.9.0/24", None);
     let next = start.elapsed();
     assert_eq!(nowhere, Event::Next { row: None });
+    // So as to write them: meanwhile nobody can look at them. Each one with its program.
+    let program = Program {
+        key: None,
+        name: "chrome.exe".into(),
+        path: None,
+        services: vec![],
+    };
+    for (flow, ..) in packets.pending() {
+        packets.belongs(flow, 10, Some(program.clone()));
+    }
+    let start = Instant::now();
+    let all = packets.all();
+    let copied = start.elapsed();
+    assert_eq!(all.len() as u32, total);
     println!(
-        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {list:?}, over time {timeline:?}, marked {marked:?}, next {next:?}"
+        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {list:?}, over time {timeline:?}, marked {marked:?}, next {next:?}, copied {copied:?}"
     );
+    assert!(copied < Duration::from_millis(300), "{copied:?}");
     assert!(marked < Duration::from_millis(10), "{marked:?}");
     assert!(next < Duration::from_millis(200), "{next:?}");
     assert!(timeline < Duration::from_millis(100), "{timeline:?}");

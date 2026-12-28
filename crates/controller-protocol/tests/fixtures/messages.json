@@ -74,6 +74,7 @@
     { "cmd": "query", "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": { "conversation": 3 }, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "packet", "id": 7 },
     { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng" },
+    { "cmd": "capture_saved" },
     { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "query", "view": "alerts", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": true, "offset": 0, "limit": 50 },
     { "cmd": "alert_status" },
@@ -167,6 +168,7 @@
     { "evt": "places", "month": [2026, 12], "downloading": false, "problem": null, "listed": { "since_ms": 1766360000000, "downloading": false, "problem": null, "protected": false } },
     { "evt": "places", "month": null, "downloading": true, "problem": "no network", "listed": { "since_ms": null, "downloading": true, "problem": "no network", "protected": true } },
     { "evt": "connection_closed" },
+    { "evt": "saving" },
     { "evt": "exported", "rows": 600 },
     { "evt": "csv", "text": "name;pid\r\nJosé.exe;10\r\n", "rows": 1 },
     {
@@ -332,7 +334,7 @@
     { "evt": "port_check", "port": 8080, "tcp": { "taken": ["fiddler.exe"] }, "udp": "free", "reserved": ["http://+:8080/app/"] },
     { "evt": "port_check", "port": 50000, "tcp": "excluded", "udp": "free", "reserved": [] },
     {
-      "evt": "capture", "means": "npcap", "running": true, "adapter": "\\Device\\NPF_{A1}",
+      "evt": "capture", "means": "npcap", "running": true, "stopping": false, "adapter": "\\Device\\NPF_{A1}",
       "adapters": [
         { "id": "\\Device\\NPF_{A1}", "name": "Wi-Fi", "default_route": true },
         { "id": "\\Device\\NPF_Loopback", "name": null, "default_route": false }
@@ -340,7 +342,7 @@
       "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": false, "file": null, "disk": null, "unsaved": true
     },
     {
-      "evt": "capture", "means": "elevate", "running": false, "adapter": null, "adapters": [],
+      "evt": "capture", "means": "elevate", "running": false, "stopping": false, "adapter": null, "adapters": [],
       "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": true,
       "file": { "path": "C:\\capturas\\a.pcapng", "short": "beginning", "before": null, "after": "C:\\capturas\\b.pcapng" },
       "disk": { "bytes": 1024, "gone": true, "problem": "disk full", "full": true }, "unsaved": false

@@ -14,6 +14,8 @@ pub struct Fake {
     pub unknown_process: bool,
     /// Nothing has been used and nobody has connected.
     pub no_history: bool,
+    /// Saving the packets takes long.
+    pub saving: bool,
     /// What it answers when asked for a packet.
     pub no_packet: Option<Event>,
     /// What it answers to any firewall or alert command, to any quota, and to opening or saving packets.
@@ -63,7 +65,8 @@ impl Fake {
             | Command::Alerts(_)
             | Command::CloseConnection { .. }
             | Command::Capture(CaptureCommand::Open { .. })
-            | Command::SaveCapture { .. },
+            | Command::SaveCapture { .. }
+            | Command::CaptureSaved,
             Some(refusal),
         ) = (&command, &self.refusal)
         {
@@ -99,7 +102,10 @@ impl Fake {
             Command::Timeline(_) => matches!(event, Event::Timeline { .. }),
             Command::Next { .. } => matches!(event, Event::Next { .. }),
             Command::Conversation { .. } => matches!(event, Event::Conversation { .. }),
-            Command::SaveCapture { .. } => matches!(event, Event::Exported { .. }),
+            Command::SaveCapture { .. } | Command::CaptureSaved => match self.saving {
+                true => matches!(event, Event::Saving),
+                false => matches!(event, Event::Exported { .. }),
+            },
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),
             Command::ProcessDetail { .. } => matches!(event, Event::ProcessDetail { .. }),
             Command::ExportCsv { .. } => matches!(event, Event::Csv { .. }),

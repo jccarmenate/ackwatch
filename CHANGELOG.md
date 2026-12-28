@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.38 — unreleased
+## 0.2.38 — 2026-12-28
 
 - **End a process**, from the menu of a process, a connection or a port, or from its panel. It always asks first, says what will be lost and which Windows services stop with it, and checks that it is still the same process, since Windows uses the numbers again.
 - **It does not end what Windows cannot do without**, nor Net Controller itself. If Windows does not allow it, it says whether to try as administrator.

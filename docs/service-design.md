@@ -74,7 +74,7 @@ crate that is already there: no new dependencies.
   and connects. If a step fails, it undoes the previous ones and counts by itself again.
 - **Turning it off:** stop, delete, and the window goes back to its own engine. The data stays.
 - **Updating:** stop, set the old file aside, copy, start.
-- **`--desactivar-cortafuegos`** stops the service first; otherwise it would put the filters back.
+- **`--turn-off-firewall`** stops the service first; otherwise it would put the filters back.
 - The sign-in task of the firewall stays: a service cannot show notices, so a window has to.
 
 ## Transport

@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.46, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.3.0, beta. [Download](https://github.com/jccarmenate/net-controller/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -43,13 +43,15 @@ Off by default. Once on, **no program connects without permission**: the first t
 
 ## Getting started
 
-Windows 10 22H2 or Windows 11, x64. There is no installer yet: it is built from here, once [Rust and the C++ tools](docs/development.md#setup) are in place.
+Windows 10 22H2 or Windows 11, x64.
 
-```powershell
-cargo build --release -p net-controller
-```
+1. Download the `.zip` from [Releases](https://github.com/jccarmenate/net-controller/releases) and extract it. There is no installer: `net-controller.exe` is a single file that needs nothing else.
+2. Open it. **It is not signed yet**, so Windows says it does not know it: *More info*, *Run anyway*. The guide says [how to check the download](docs/user-guide.md#downloading-and-opening-it) first.
 
-The result is `target\release\net-controller.exe`, a single file that needs nothing else installed. It is not signed, so Windows may warn when opening it.
+> [!WARNING]
+> It is a beta: it has been tested on a single computer with Windows 11, not yet on Windows 10. If something goes wrong, [tell us](https://github.com/jccarmenate/net-controller/issues).
+
+It can also be [built from here](docs/development.md#setup), with `cargo build --release -p net-controller`. How to [update it and remove it](docs/user-guide.md#updating-and-removing-it).
 
 It opens without administrator, and the rest is added only if you want it:
 

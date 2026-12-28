@@ -53,7 +53,7 @@ The firewall tests that need administrator are only run by hand: `cargo test -p 
 
 ## Publishing a version
 
-The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.md): phase 3 will be 0.3.0, and fixes in between, 0.2.1, 0.2.2…
+The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.md): phase 3 is 0.3.0, and fixes in between, 0.3.1, 0.3.2…
 
 1. Change it there and in the [README](../README.md), and build so that `Cargo.lock` follows.
 2. Write what is new in the [changelog](../CHANGELOG.md).
@@ -63,5 +63,15 @@ The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.
    git tag -a v0.2.0 -m "Net Controller 0.2.0"
    git push origin v0.2.0
    ```
+
+4. For it to be downloaded, on that tag:
+
+   ```powershell
+   gh workflow run release.yml --ref v0.3.0
+   ```
+
+   GitHub builds it, packs it with the [licenses](../about.toml) of what goes inside, and leaves a draft in Releases with what the changelog says. Nobody else sees it until it is published: download it and try it first, with the [checklist](release-checklist.md#download).
+
+Never hand out what is built on your own computer: it carries the paths of its folders, with the name of the user.
 
 The images of the README use made-up programs and addresses: never a real screen, which would show who the computer talks to.

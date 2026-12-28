@@ -92,7 +92,7 @@ checked when seen blocked; the next one goes through.
   `decisiones.copia` in case the first one is damaged: the decisions, the rules and, since 0.2.22, the programs waiting for an
   answer and the addresses and paths the rules have found. What was seen is written once a minute if there is something new,
   and on closing.
-- **Emergency exit †.** `net-controller.exe --desactivar-cortafuegos` removes everything without opening the window.
+- **Emergency exit †.** `net-controller.exe --turn-off-firewall` removes everything without opening the window.
 
 ## Known limits
 

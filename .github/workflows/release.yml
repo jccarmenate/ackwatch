@@ -1,0 +1,59 @@
+name: release
+# By hand: gh workflow run release.yml --ref v0.3.0
+# On a tag it leaves a draft in Releases, which nobody else sees until it is published. On a branch
+# it only builds.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install --locked --features cli cargo-about@0.9.3
+      - name: Build and pack
+        run: |
+          # Otherwise PowerShell goes on after a program that fails.
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "the tag is $env:GITHUB_REF_NAME and Cargo.toml says $version"
+          }
+          $news = [regex]::Match((Get-Content -Raw CHANGELOG.md), "(?ms)^## $([regex]::Escape($version)) .*?\n(.+?)(?=^## )")
+          if (-not $news.Success) { throw "the changelog does not say what is new in $version" }
+
+          cargo build --release --locked -p net-controller
+          New-Item -ItemType Directory pack/licenses, out | Out-Null
+          Copy-Item target/release/net-controller.exe pack
+          Copy-Item LICENSE pack/LICENSE.txt
+          Copy-Item crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker pack/licenses/WindowsSpyBlocker.txt
+          Copy-Item "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" pack/licenses/rust.html
+          cargo about generate --locked --fail -c about.toml -m crates/controller-app/Cargo.toml -o pack/licenses/components.html about.hbs
+
+          Compress-Archive pack/* "out/net-controller-$version-windows-x64.zip"
+          Set-Content out/news.md $news.Groups[1].Value.Trim()
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: out
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - run: |
+          gh release create "$TAG" ./*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "Net Controller ${TAG#v} (beta)" --notes-file news.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

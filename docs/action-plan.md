@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.2.46
+2026-11-10 · updated on 2026-12-28, with version 0.3.0
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -193,7 +193,7 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | **Npcap** | Free for the end user on up to 5 machines; not redistributable; no silent installer | It is not bundled. It is detected; if missing, it is explained and the official download is linked. Monitor mode does not need it |
 | **GeoIP/ASN** | DB-IP Lite: Creative Commons with attribution, monthly update. GeoLite2 has a more restrictive EULA | DB-IP Lite in CSV, not bundled: it is downloaded when the user asks, with attribution in Settings and in the README |
 | **Reputation lists** | Each list has its license; some restrict commercial use | Review them one by one before including them. The lookup is always local: none of the user's IPs leaves the machine |
-| **Code signing** | Azure Artifact Signing (~$10/month) accepts individuals only in the US and Canada, and organizations in the US, Canada, the EU and the United Kingdom | Decide the route at the start of Phase 9: Artifact Signing with an entity, an OV certificate from a CA, or a signing program for open source if the project is (to be verified) |
+| **Code signing** | Azure Artifact Signing (~$10/month) accepts individuals only in the US and Canada, and organizations in the US, Canada, the EU and the United Kingdom | Decide the route at the start of Phase 9: Artifact Signing with an entity, an OV certificate from a CA, or [SignPath Foundation](https://signpath.org/terms.html), for open source: it asks for a version already published in the form to be signed, a reputation that can be checked and a page with the signing policy, and it appears as the publisher (read on 2026-12-28) |
 
 ## Roadmap
 
@@ -298,6 +298,8 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)).
+
 **What is left:** the frames of the Wi-Fi network itself and fuzzing with cargo-fuzz (today a test mutates packets).
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
@@ -367,7 +369,7 @@ Here the engine separates from the interface, because history and alerts require
 - Security review of the service and the named pipe; long fuzzing campaign; performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.
 - Privacy statement and third-party notices. The [user guide](user-guide.md) and the [license](../LICENSE) are done.
-- Download website and publication on GitHub Releases and winget.
+- Download website and winget. GitHub Releases is done since 0.3.0.
 
 **Exit criterion:** clean install, update and uninstall on freshly installed Windows 10 and 11; signed binaries; zero open critical findings in the security review.
 

@@ -2,6 +2,7 @@
 
 Everything Net Controller does, tab by tab, and what to know before relying on it. For a short tour, see the [README](../README.md).
 
+- [Downloading and opening it](#downloading-and-opening-it) · [Updating and removing it](#updating-and-removing-it)
 - [Finding your way](#finding-your-way)
 - [With and without administrator](#with-and-without-administrator)
 - [On-screen speed](#on-screen-speed)
@@ -9,6 +10,37 @@ Everything Net Controller does, tab by tab, and what to know before relying on i
 - [Windows service](#windows-service)
 - [What it keeps and what it sends](#what-it-keeps-and-what-it-sends)
 - [Known limits](#known-limits)
+
+## Downloading and opening it
+
+Download the `.zip` only from [Releases](https://github.com/jccarmenate/net-controller/releases), extract it and open `net-controller.exe`. It can be in any folder.
+
+- **The program is not signed yet**, so Windows cannot say who made it. *Windows protected your PC* appears the first time: *More info*, *Run anyway*. As administrator, the prompt says *Unknown publisher*.
+- **To check the download**, compare what this says with the `sha256` that GitHub shows next to the file. If they are not the same, do not open it:
+
+  ```powershell
+  Get-FileHash .\net-controller-*.zip
+  ```
+
+- **With Smart App Control on**, which some computers with Windows 11 have, Windows does not let it open and offers no way around. Do not turn that protection off for this: wait for a signed version.
+- GitHub builds it from the code of its version: [how](https://github.com/jccarmenate/net-controller/actions/workflows/release.yml). The `licenses` folder says what goes inside.
+
+## Updating and removing it
+
+It does not look for new versions. **To update**, exit from the icon next to the clock, put the new `net-controller.exe` in place of the old one and open it as administrator: that also updates the copy of the firewall. With the service on, it offers to update it. Nothing of what was saved is lost.
+
+**To remove it**, as administrator and in this order:
+
+1. In *Firewall*, *Turn off*. Without this its filters stay in Windows, and they go on blocking.
+2. In *Settings*, turn off *Keep counting with the window closed*, which removes the service.
+3. *Exit*, from the icon next to the clock.
+4. Delete `net-controller.exe` and these folders, if they are there. The first one has the usage, the history and the rules:
+
+   ```
+   C:\Program Files\Net Controller
+   %APPDATA%\Net Controller
+   %LOCALAPPDATA%\Net Controller
+   ```
 
 ## Finding your way
 
@@ -176,8 +208,10 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 - **Turn it off before deleting Net Controller**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (close Net Controller first; the service stops by itself while it is done):
 
   ```powershell
-  & "$env:ProgramFiles\Net Controller\net-controller.exe" --desactivar-cortafuegos
+  & "$env:ProgramFiles\Net Controller\net-controller.exe" --turn-off-firewall
   ```
+
+  Versions before 0.3.0 only know it as `--desactivar-cortafuegos`, which still works.
 
 ### Deciding
 
@@ -289,4 +323,4 @@ If Net Controller cannot open or breaks, a message says why, and the last error 
 - **Ports** leaves out some rules of Windows Firewall: those for wireless screens, sharing with who is near and Teredo, and those that block only one account. If an organization manages the firewall, it does not say whether a port is blocked.
 - **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood.
 - **As administrator, it does not save in a redirected folder** (a junction made without administrator) nor open captures from one, since any program could use it to have protected files changed. Choose the real folder. The rules that name a program that way do work.
-- **The program is not signed and has no installer yet.** Windows may warn when opening it.
+- **The program is [not signed](#downloading-and-opening-it) and has no installer yet.**

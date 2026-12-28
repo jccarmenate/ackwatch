@@ -2,6 +2,16 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.0 — unreleased
+
+The first version that can be downloaded, as a beta. **Net Controller says which program uses the network, where it connects, what goes in and out, and, if you turn it on, decides who may.**
+
+- Windows 10 22H2 or Windows 11, x64. Extract the `.zip` and open `net-controller.exe`: there is nothing to install.
+- **It is not signed yet**, so Windows says it does not know it: *More info*, *Run anyway*. [How to check the download, update it and remove it](https://github.com/jccarmenate/net-controller/blob/main/docs/user-guide.md#downloading-and-opening-it).
+- It has been tested on a single computer with Windows 11, and not yet on Windows 10. Before turning the firewall on, read [what to know](https://github.com/jccarmenate/net-controller/blob/main/docs/user-guide.md#before-turning-it-on), above all with a VPN.
+- `--turn-off-firewall` removes the firewall without opening the window, in case it leaves the computer without network. `--desactivar-cortafuegos` still works.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.2.46 — 2026-12-28
 
 - **Clearing during a long capture no longer leaves a gap on disk.** With *Save to disk*, what was in memory was deleted without being written, up to 256 MB, and nothing said so. It now goes to the disk before the list is emptied.

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>What goes inside Net Controller</title>
+<style>
+  body { font: 15px/1.5 "Segoe UI", sans-serif; max-width: 80ch; margin: 2rem auto; padding: 0 1rem }
+  pre { white-space: pre-wrap }
+  :root { color-scheme: light dark }
+</style>
+<h1>What goes inside Net Controller</h1>
+<p>Net Controller itself is under the MIT license. These are the components it is built with, and the license of each one.</p>
+{{#each licenses}}
+<h2>{{name}}</h2>
+<ul>
+{{#each used_by}}
+  <li>{{crate.name}} {{crate.version}}{{#if crate.repository}}, <a href="{{crate.repository}}">{{crate.repository}}</a>{{/if}}{{#if crate.authors}}, by {{#each crate.authors}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}{{/if}}</li>
+{{/each}}
+</ul>
+<pre>{{text}}</pre>
+{{/each}}
+</html>

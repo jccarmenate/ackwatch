@@ -2,6 +2,15 @@
 
 What the automated tests do not cover. Done with `target\release\net-controller.exe`, not with the development build.
 
+## Download
+
+With the `.zip` of the draft in Releases.
+
+- [ ] Its hash is the one GitHub shows, and it has the program, `LICENSE.txt` and `licenses` with three files that open.
+- [ ] Inside `net-controller.exe` there is no name of a user of yours.
+- [ ] Downloaded with a browser and extracted with Windows Explorer, it opens after *More info*, *Run anyway*.
+- [ ] Following *Updating and removing it* in the guide, step by step, nothing is left.
+
 ## Opening and closing
 
 - [ ] On a Windows without Visual C++ installed, such as Windows Sandbox: it opens.
@@ -41,7 +50,7 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Net Controller, plug it in and open the program: after its first attempt it connects.
 - [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
 - [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.
-- [ ] `net-controller.exe --desactivar-cortafuegos`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.
+- [ ] `net-controller.exe --turn-off-firewall`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.
 - [ ] Turn it off from the tab: the same.
 
 ## Quotas

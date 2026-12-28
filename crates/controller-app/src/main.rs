@@ -69,8 +69,9 @@ use window::{Action, Status, Told, Window, view_name};
 
 const OVERLAY: &str = "Net Controller: velocidad";
 const NOTICE: &str = "Net Controller: aviso";
-/// Removes the firewall without opening anything, in case it cuts off the network.
-const TURN_OFF: &str = "--desactivar-cortafuegos";
+/// Removes the firewall without opening anything, in case it cuts off the network. The second one
+/// is from before 0.3.0, and may be written down somewhere.
+const TURN_OFF: [&str; 2] = ["--turn-off-firewall", "--desactivar-cortafuegos"];
 
 /// Screen scale of a window, which may not be the main window's. Nothing until its first
 /// frame.
@@ -548,11 +549,11 @@ fn main() {
     if argument == service::ARGUMENT {
         std::process::exit(service::run().is_err().into());
     }
-    if argument == TURN_OFF {
+    if TURN_OFF.contains(&argument.as_str()) {
         let done = match etw::is_elevated() {
             // It would put the filters back.
             true => service::paused(turn_off),
-            false => elevation::relaunch(TURN_OFF),
+            false => elevation::relaunch(TURN_OFF[0]),
         };
         std::process::exit(done.is_err().into());
     }

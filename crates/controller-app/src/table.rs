@@ -598,6 +598,12 @@ impl Table {
         }
     }
 
+    /// To a row that may not have been loaded, which becomes the chosen one.
+    pub fn jump(&mut self, index: usize) {
+        self.select(index, false);
+        self.scroll_to = Some(index as f32 * ROW);
+    }
+
     fn keyboard(&mut self, ui: &Ui) -> Option<ProcessKey> {
         let total = self.total();
         if total == 0 {

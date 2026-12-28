@@ -2,12 +2,12 @@
 
 use controller_protocol::{By, Command, Event, Past, date};
 use eframe::egui::{
-    Align, Align2, Button, Checkbox, EventFilter, Frame, Id, Key, Label, Layout, Modal, Modifiers,
-    Rect, RichText, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
+    Align, Align2, Button, Checkbox, Frame, Id, Label, Layout, Modal, RichText, Role, Sense, Ui,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::{
-    chart::{ceiling, height},
+    chart::{SCALE, bar, ceiling, key, point, ring, scale},
     format::bytes,
     look::palette,
     table::{Ask, Table, font},
@@ -17,8 +17,6 @@ use crate::{
 
 /// What the engine keeps: 52 weeks.
 const YEAR: u32 = 364;
-/// For the figures of the scale.
-const SCALE: f32 = 64.0;
 
 /// The part that is not rows.
 #[derive(Clone)]
@@ -202,10 +200,7 @@ impl History {
         };
         ui.horizontal(|ui| {
             for (name, value, color) in [(t.received, down, colors.down), (t.sent, up, colors.up)] {
-                let (key, _) = ui.allocate_exact_size(vec2(12.0, 8.0), Sense::hover());
-                ui.painter().rect_filled(key, 0.0, color);
-                ui.label(format!("{name} {}", bytes(Some(value), lang)));
-                ui.add_space(8.0);
+                key(ui, color, name, &bytes(Some(value), lang));
             }
             ui.colored_label(colors.quiet, what);
             if story.is_some_and(|story| story.loading) {
@@ -224,69 +219,26 @@ impl History {
             let peak = bytes(Some(peak), lang);
             WidgetInfo::labeled(Role::Image, true, t.history_chart.replace("{max}", &peak))
         });
-        let step = rect.width() / count as f32;
-        if let Some(pos) = plot.hover_pos() {
-            let inside = rect.x_range().contains(pos.x);
-            let bar = ((pos.x - rect.left()) / step) as usize;
-            self.at = inside.then_some(bar.min(count - 1));
-        } else if !plot.has_focus() {
-            self.at = None;
-        }
-        let mut enter = plot.clicked();
-        if plot.has_focus() {
-            let filter = EventFilter {
-                horizontal_arrows: true,
-                ..EventFilter::default()
-            };
-            ui.memory_mut(|memory| memory.set_focus_lock_filter(plot.id, filter));
-            let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
-            if pressed(Key::ArrowLeft) {
-                self.at = Some(self.at.map_or(count - 1, |at| at.saturating_sub(1)));
-            }
-            if pressed(Key::ArrowRight) {
-                self.at = Some(self.at.map_or(0, |at| (at + 1).min(count - 1)));
-            }
-            enter |= pressed(Key::Enter);
-        }
+        let enter = point(ui, &plot, rect, count, &mut self.at);
 
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, colors.base);
         let top = ceiling(peak);
-        for (part, align) in [
-            (0, Align2::RIGHT_BOTTOM),
-            (1, Align2::RIGHT_CENTER),
-            (2, Align2::RIGHT_TOP),
-        ] {
-            let y = height(rect, part as f32 / 2.0);
-            painter.hline(rect.x_range(), y, Stroke::new(1.0, colors.line));
-            let text = bytes(Some(top / 2 * part), lang);
-            let at = pos2(rect.left() - 6.0, y);
-            painter.text(at, align, text, font(11.0), colors.quiet);
-        }
+        scale(ui, rect, top, |value| bytes(Some(value), lang));
+        let step = rect.width() / count as f32;
         for (n, &(down, up)) in bars.iter().enumerate() {
             let left = rect.left() + n as f32 * step;
             let column = rect.with_min_x(left).with_max_x(left + step);
             if self.at == Some(n) {
                 painter.rect_filled(column, 0.0, colors.pick);
             }
-            let share = |value: u64| height(rect, value as f32 / top as f32);
-            let x = left + 1.0..=(left + step - 1.0);
-            for (from, to, color) in [(0, down, colors.down), (down, down + up, colors.up)] {
-                if to > from {
-                    // However little, it has to be seen.
-                    let y = share(to).min(share(from) - 1.0)..=share(from);
-                    painter.rect_filled(Rect::from_x_y_ranges(x.clone(), y), 0.0, color);
-                }
-            }
+            bar(painter, column, top, [(down, colors.down), (up, colors.up)]);
             if n % count.div_ceil(8) == 0 && (days == 1 || first > 0) {
                 let at = pos2(left + 1.0, rect.bottom() + 3.0);
                 painter.text(at, Align2::LEFT_TOP, name(n), font(11.0), colors.quiet);
             }
         }
-        if plot.has_focus() {
-            let ring = Stroke::new(2.0, colors.down);
-            painter.rect_stroke(rect, 0.0, ring, StrokeKind::Outside);
-        }
+        ring(ui, &plot, rect);
         if enter
             && days > 1
             && let Some(at) = self.at

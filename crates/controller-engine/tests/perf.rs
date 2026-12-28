@@ -150,10 +150,20 @@ fn a_full_memory_of_packets() {
     let Event::PacketRows { total, .. } = packets.query(&query, &Atlas::default()) else {
         panic!()
     };
-    println!(
-        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {:?}",
-        start.elapsed()
+    let list = start.elapsed();
+    let start = Instant::now();
+    let Event::Timeline { moments, .. } = packets.timeline(&query) else {
+        panic!()
+    };
+    let timeline = start.elapsed();
+    assert_eq!(
+        moments.iter().map(|moment| moment.packets).sum::<u32>(),
+        total
     );
+    println!(
+        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {list:?}, over time {timeline:?}"
+    );
+    assert!(timeline < Duration::from_millis(100), "{timeline:?}");
     assert!(read < Duration::from_secs(4), "{read:?}");
     assert!(searches < Duration::from_millis(100), "{searches:?}");
 }

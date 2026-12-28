@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.43 — unreleased
+
+- **A chart of the capture over time.** With thousands of packets in the list, a cut, a peak or a while with losses could not be seen. *Chart*, in Packets, puts above the list how fast it went at each moment, down and up, and below it what was repeated or lost, on its own scale. It is off until you press it.
+- **Pointing at a bar gives its figures and pressing it takes the list to that moment**, also with the arrows and Enter.
+- It is about what the list has: with a search or a conversation, only that is drawn, from its first packet to its last. It works while capturing, with files and in each part of a long capture.
+- In a small window, what the chosen packet says leaves some room for the list.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.2.42 — 2026-12-28
 
 - **Packets says the site over HTTP/3 too.** Many large sites use QUIC, where the list only said *Initial*. It now says *Initial example.com*, and the search finds it. The packet tells the site, the protocols and the versions, and following the conversation says which site was asked for. Also in captures that were already saved.

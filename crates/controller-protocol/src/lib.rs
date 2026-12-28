@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 27;
+pub const PROTOCOL_VERSION: u32 = 28;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -28,6 +28,8 @@ pub enum Command {
     Packet {
         id: u64,
     },
+    /// The packets of a query over time. It ignores `sort`, `offset` and `limit`.
+    Timeline(Query),
     /// What each side said, put back together.
     Conversation {
         id: u32,
@@ -307,6 +309,14 @@ pub enum Event {
         total: u32,
         offset: u32,
         rows: Vec<TrafficRow>,
+    },
+    Timeline {
+        /// Since the first packet of the capture.
+        start_us: u64,
+        /// How long each moment lasts. Never zero.
+        step_us: u64,
+        /// One after another, those with nothing too. Empty if no packet matches.
+        moments: Vec<Moment>,
     },
     Conversation {
         parts: Vec<TalkPart>,

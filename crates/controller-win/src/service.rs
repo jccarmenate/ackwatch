@@ -64,6 +64,7 @@ fn may(administrator: bool, command: &Command) -> bool {
         Command::CaptureStatus
         | Command::Capture(_)
         | Command::Packet { .. }
+        | Command::Timeline(_)
         | Command::Conversation { .. }
         | Command::SaveCapture { .. }
         | Command::Network
@@ -419,6 +420,7 @@ mod tests {
             "query packets",
             "save_capture",
             "stop_trace",
+            "timeline packets",
             "trace",
         ];
         assert_eq!(refused(true), nobody);

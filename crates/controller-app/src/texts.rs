@@ -1648,6 +1648,24 @@ texts! {
     losses:
         "Repetidos o perdidos",
         "Repeated or lost";
+    timeline:
+        "Gráfica",
+        "Chart";
+    timeline_help:
+        "Muestra u oculta cómo se reparten en el tiempo los paquetes de la lista",
+        "Shows or hides how the packets in the list are spread over time";
+    timeline_chart:
+        "Tráfico en el tiempo. Lo más alto: {max}. Con las flechas se recorre y con Entrar la lista va a ese momento",
+        "Traffic over time. Highest: {max}. The arrows go through it and Enter takes the list to that moment";
+    timeline_at:
+        "Del segundo {from} al {to}",
+        "From second {from} to {to}";
+    timeline_all:
+        "Media del segundo {from} al {to}",
+        "Average from second {from} to {to}";
+    timeline_unknown:
+        "Sin sentido",
+        "No direction";
     capture_clear:
         "Vaciar",
         "Clear";

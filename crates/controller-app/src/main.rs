@@ -26,6 +26,7 @@ mod settings;
 mod table;
 mod talk;
 mod texts;
+mod timeline;
 mod tray;
 mod views;
 mod window;

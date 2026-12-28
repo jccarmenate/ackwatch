@@ -1231,3 +1231,140 @@ fn quic_says_the_site_in_the_packet_that_completes_it() {
     // Also from a file.
     assert_eq!(infos(&reopened(&saved(&mut packets)), ""), all);
 }
+
+fn timeline(packets: &Packets, query: &Query) -> (u64, u64, Vec<Moment>) {
+    match packets.timeline(query) {
+        Event::Timeline {
+            start_us,
+            step_us,
+            moments,
+        } => (start_us, step_us, moments),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Some 40 s: every 100 ms one that comes, and every second one that goes, sent twice.
+fn forty_seconds() -> Packets {
+    let mut packets = Packets::default();
+    add(&mut packets, 0, tcp(50_000, SYN, false));
+    for n in 1..400_u32 {
+        let said = [7; 100];
+        add(
+            &mut packets,
+            u64::from(n) * 100_000,
+            piece(WEB, PROGRAM, ACK, (100 * n, 1), &said),
+        );
+        if n % 10 == 0 {
+            for again in 0..2 {
+                let at = u64::from(n) * 100_000 + 10 + again;
+                add(
+                    &mut packets,
+                    at,
+                    piece(PROGRAM, WEB, ACK, (n, 1), &said[..10]),
+                );
+            }
+        }
+    }
+    packets
+}
+
+#[test]
+fn over_time_it_adds_up_to_the_same_as_the_list() {
+    let packets = forty_seconds();
+    let talk = rows(&packets, &query("")).1[1].conversation.unwrap();
+    let followed = Query {
+        traffic: Some(Traffic::Conversation(talk)),
+        ..query("")
+    };
+    for query in [
+        query(""),
+        query("pid:abc"),
+        query("port:50000"),
+        query("issue:repeated"),
+        followed,
+    ] {
+        if query.filter == "pid:abc" {
+            // What cannot be searched for is said as in the list.
+            let refused = packets.query(&query, &Atlas::default());
+            assert!(matches!(refused, Event::Error { .. }));
+            assert_eq!(packets.timeline(&query), refused);
+            continue;
+        }
+        let all = Query {
+            limit: 1_000,
+            ..query.clone()
+        };
+        let (total, rows) = rows(&packets, &all);
+        assert!(total > 10, "{total} {query:?}");
+        let (start, step, moments) = timeline(&packets, &query);
+        assert_eq!(step, 500_000, "{query:?}");
+        assert!(moments.len() <= 120);
+        let mut expected = vec![Moment::default(); moments.len()];
+        for (place, row) in rows.iter().enumerate() {
+            let moment = &mut expected[((row.at_us - start) / step) as usize];
+            if moment.packets == 0 {
+                moment.row = place as u32;
+            }
+            moment.packets += 1;
+            moment.losses += u32::from(row.issue == Some(Issue::Repeated));
+            moment.bytes += u64::from(row.bytes);
+            match row.inbound.unwrap() {
+                true => moment.down_bytes += u64::from(row.bytes),
+                false => moment.up_bytes += u64::from(row.bytes),
+            }
+        }
+        assert_eq!(moments, expected, "{query:?}");
+    }
+    let losses: u32 = timeline(&packets, &query(""))
+        .2
+        .iter()
+        .map(|moment| moment.losses)
+        .sum();
+    let listed = sums(&packets, Traffic::Conversations, "");
+    assert_eq!(losses, listed.iter().map(|row| row.losses).sum::<u32>());
+    assert!(losses >= 39, "{losses}");
+}
+
+#[test]
+fn over_time_however_short_or_long_it_is() {
+    assert_eq!(timeline(&Packets::default(), &query("")).2, []);
+    for (last, step, count) in [
+        (0, 1_000, 1),
+        (119_999, 1_000, 120),
+        (120_000, 2_000, 61),
+        (3_600_000_000, 60_000_000, 61),
+        (86_400_000_000, 900_000_000, 97),
+        // From files with clocks that make no sense.
+        (1_800_000_000_000_000, 29_491_200_000_000, 62),
+        (u64::MAX, 241_591_910_400_000_000, 77),
+    ] {
+        let mut packets = Packets::default();
+        for at in [0, last] {
+            // As they come from a file, not knowing which way.
+            restore(&mut packets, at, tcp(50_000, SYN, false), None);
+        }
+        let (start, found, moments) = timeline(&packets, &query(""));
+        assert_eq!((start, found, moments.len()), (0, step, count), "{last}");
+        assert_eq!(
+            moments.last().unwrap().packets,
+            if last == 0 { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn over_time_each_moment_leads_to_its_first_packet() {
+    let mut packets = Packets::default();
+    // The third one comes late: it is of the same moment as the first one.
+    for at in [1_000_000, 1_020_000, 1_000_500, 1_040_000] {
+        add(&mut packets, at, tcp(50_000, ACK, false));
+    }
+    let (start, step, moments) = timeline(&packets, &query(""));
+    assert_eq!((start, step), (0, 1_000));
+    let some: Vec<_> = moments.iter().filter(|moment| moment.packets > 0).collect();
+    let rows: Vec<_> = some
+        .iter()
+        .map(|moment| (moment.row, moment.packets))
+        .collect();
+    assert_eq!(rows, [(0, 2), (1, 1), (3, 1)]);
+}

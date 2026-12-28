@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     io::{self, BufWriter, Write},
+    iter,
     net::{IpAddr, SocketAddr},
     path::Path,
     time::Duration,
@@ -10,7 +11,7 @@ use std::{
 
 use controller_dissect::{Greeting, Packet, Ports, dissect};
 use controller_protocol::{
-    CaptureStatus, Column, ErrorCode, Event, Issue, PacketField, PacketLayer, PacketRow,
+    CaptureStatus, Column, ErrorCode, Event, Issue, Moment, PacketField, PacketLayer, PacketRow,
     ProcessKey, Proto, Query, Traffic, TrafficRow,
 };
 use pcap_file::{
@@ -40,6 +41,13 @@ const MAX_PACKETS: usize = 300_000;
 const MAX_BYTES: usize = 256 << 20;
 /// In how many packets it is looked for what a QUIC connection says first.
 const FIRST: usize = 16;
+/// How many moments a capture is split into, at most.
+const MOMENTS: u64 = 120;
+/// How long each one can last, in milliseconds. Beyond that, twice as much each time.
+const STEPS: [u64; 22] = [
+    1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000,
+    120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000,
+];
 /// What each one takes besides its data, roughly.
 const OVERHEAD: usize = 300;
 /// After such a silence, the same ports may belong to someone else.
@@ -558,16 +566,10 @@ impl Packets {
             row.packets += 1;
             let bytes = u64::from(kept.orig_len);
             row.bytes += bytes;
-            let lost = matches!(kept.issue, Some(Issue::Repeated | Issue::Missing));
-            row.losses += u32::from(lost);
+            row.losses += u32::from(kept.lost());
             let sent = match (by, flow) {
                 (Traffic::Conversations, Some(flow)) => Some(Self::sent(kept, flow)),
-                // shortcut: within this machine all of it is sent, by whoever sends it; count it
-                // for the one that receives it too if that is missed.
-                (_, flow) => kept
-                    .inbound
-                    .map(|inbound| !inbound)
-                    .or(flow.map(|flow| Self::sent(kept, flow))),
+                _ => self.outgoing(kept),
             };
             match sent {
                 Some(true) => row.up_bytes += bytes,
@@ -580,6 +582,56 @@ impl Packets {
             row.duration_us = last - *first;
         }
         Ok(rows.into_iter().map(|(row, _)| row).collect())
+    }
+
+    /// shortcut: within this machine all of it is sent, by whoever sends it; count it for the one
+    /// that receives it too if that is missed.
+    fn outgoing(&self, kept: &Kept) -> Option<bool> {
+        let said = kept.inbound.map(|inbound| !inbound);
+        said.or_else(|| Some(Self::sent(kept, self.whose(kept)?)))
+    }
+
+    /// Of the packets that the same query would list, how they were spread over time.
+    pub fn timeline(&self, query: &Query) -> Event {
+        let search = match Search::new(&query.filter, PacketTable::COLUMNS) {
+            Ok(search) => search,
+            Err(refused) => return refused,
+        };
+        let kept: Vec<_> = self.matching(&search, query, HashMap::new()).collect();
+        let times = || kept.iter().map(|kept| self.at_us(kept));
+        let (first, last) = (times().min().unwrap_or(0), times().max().unwrap_or(0));
+        let longer = iter::successors(Some(7_200_000), |step: &u64| step.checked_mul(2));
+        let step_us = STEPS
+            .into_iter()
+            .chain(longer)
+            .filter_map(|step| step.checked_mul(1_000))
+            .find(|step| last / step - first / step < MOMENTS)
+            .unwrap_or(u64::MAX);
+        let start = first / step_us;
+        let mut moments = vec![Moment::default(); (last / step_us - start + 1) as usize];
+        for (row, kept) in kept.iter().enumerate() {
+            let moment = &mut moments[(self.at_us(kept) / step_us - start) as usize];
+            if moment.packets == 0 {
+                moment.row = row as u32;
+            }
+            moment.packets += 1;
+            moment.losses += u32::from(kept.lost());
+            let bytes = u64::from(kept.orig_len);
+            moment.bytes += bytes;
+            match self.outgoing(kept) {
+                Some(true) => moment.up_bytes += bytes,
+                Some(false) => moment.down_bytes += bytes,
+                None => {}
+            }
+        }
+        if kept.is_empty() {
+            moments.clear();
+        }
+        Event::Timeline {
+            start_us: start * step_us,
+            step_us,
+            moments,
+        }
     }
 
     /// Still with nothing in it.
@@ -815,6 +867,11 @@ impl Flow {
 }
 
 impl Kept {
+    /// It was sent again, or something before it is missing.
+    fn lost(&self) -> bool {
+        matches!(self.issue, Some(Issue::Repeated | Issue::Missing))
+    }
+
     fn source(&self) -> Option<String> {
         end(self.source, self.ports.map(|ports| ports.source))
     }

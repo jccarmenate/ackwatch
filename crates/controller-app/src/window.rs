@@ -35,6 +35,7 @@ use crate::{
     settings::{List, Settings, Style},
     table::{self, Ask, Chosen, Table},
     texts::{Lang, Texts},
+    timeline::{self, Timeline},
     views::{Tie, period},
 };
 
@@ -410,11 +411,21 @@ impl Window {
             action = action.or(strip.inner);
         }
         if self.view == View::Packets && table.arriving() {
+            if let Some(timeline) = &mut self.packets.timeline {
+                let row = Frame::new().fill(colors.paper);
+                let row = row.inner_margin(Margin::symmetric(12, 4));
+                let chart = Panel::top("timeline").exact_size(timeline::HEIGHT);
+                chart.frame(row).show(ui, |ui| {
+                    timeline.show(ui, &mut *ask, table, &self.filter, settings.lang);
+                });
+            }
+            // Some rows always have to be in view.
+            let most = (ui.available_height() - 150.0).clamp(120.0, 480.0);
             let id = table.selected().last().and_then(|id| id.parse().ok());
             Panel::bottom("packet")
                 .resizable(true)
                 .default_size(240.0)
-                .size_range(120.0..=480.0)
+                .size_range(120.0..=most)
                 .frame(Frame::new().fill(colors.paper))
                 .show(ui, |ui| {
                     self.packets.content(ui, &mut *ask, id, settings.lang);
@@ -879,6 +890,13 @@ impl Window {
                     }
                 }
                 let table = &self.tables[self.view as usize];
+                if self.view == View::Packets && table.arriving() {
+                    let timeline = &mut self.packets.timeline;
+                    let shown = ui.selectable_label(timeline.is_some(), t.timeline);
+                    if shown.on_hover_text(t.timeline_help).clicked() {
+                        *timeline = timeline.is_none().then(Timeline::new);
+                    }
+                }
                 if ui.button(t.export).clicked() {
                     action = Some(Action::Export(table.query(
                         &self.filter,
@@ -2127,6 +2145,117 @@ mod tests {
     }
 
     #[test]
+    fn the_chart_of_the_packets_leads_to_a_moment() {
+        let mut fake = capture(|status| status.running = false);
+        fake.many = Some(300);
+        let mut harness = stage(fake);
+        click(&mut harness, "Paquetes");
+        let asked = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter().rev();
+            let mut asked = asked.filter_map(|command| match command {
+                Command::Timeline(query) => Some(query.clone()),
+                _ => None,
+            });
+            asked.next()
+        };
+        assert_eq!(asked(&harness), None, "not until it is wanted");
+        click(&mut harness, "Gráfica");
+        harness.get_by_label("Bajada 1,3 MB/s");
+        harness.get_by_label("Subida 171 KB/s");
+        harness.get_by_label("Sin sentido 683 KB/s");
+        harness.get_by_label("Repetidos o perdidos 1");
+        harness.get_by_label("Media del segundo 1 al 2,5");
+
+        harness
+            .get_by_label_contains("Tráfico en el tiempo")
+            .focus();
+        harness.run_steps(2);
+        harness.key_press(Key::ArrowLeft);
+        harness.run_steps(3);
+        harness.get_by_label("Bajada 0");
+        harness.get_by_label("Sin sentido 2 MB/s");
+        harness.get_by_label("Del segundo 2 al 2,5");
+        harness.key_press(Key::Enter);
+        harness.run_steps(6);
+        assert!(
+            harness
+                .state()
+                .fake
+                .asked
+                .contains(&Command::Packet { id: 3 })
+        );
+
+        // Far from what was loaded.
+        let far = canonical().into_iter().find_map(|event| match event {
+            Event::Timeline {
+                start_us,
+                step_us,
+                mut moments,
+            } => {
+                moments[2].row = 250;
+                Some(Event::Timeline {
+                    start_us,
+                    step_us,
+                    moments,
+                })
+            }
+            _ => None,
+        });
+        harness.state_mut().fake.answers.push(far.unwrap());
+        harness.key_press(Key::ArrowRight);
+        harness.key_press(Key::Enter);
+        harness.run_steps(2);
+        let plot = harness.get_by_label_contains("Tráfico en el tiempo").rect();
+        harness.hover_at(pos2(plot.left() + 80.0, plot.center().y));
+        harness.run_steps(3);
+        harness.get_by_label("Del segundo 1 al 1,5");
+        harness
+            .get_by_label_contains("Tráfico en el tiempo")
+            .click();
+        harness.run_steps(6);
+        assert!(
+            harness
+                .state()
+                .fake
+                .asked
+                .contains(&Command::Packet { id: 251 })
+        );
+        harness.get_by_label_contains("packet 251.");
+
+        // It is about what the list has: what is searched for, or a conversation.
+        let search = |harness: &Harness<'static, Stage>, text: &str| {
+            harness
+                .get_by_role_and_label(Role::TextInput, "Buscar")
+                .focus();
+            harness
+                .get_by_role_and_label(Role::TextInput, "Buscar")
+                .type_text(text);
+        };
+        search(&harness, "dns");
+        harness.run_steps(4);
+        assert_eq!(asked(&harness).unwrap().filter, "dns");
+        // There is no list to go to in what they add up to.
+        click(&mut harness, "Protocolos");
+        assert!(harness.query_by_label("Gráfica").is_none());
+        assert!(
+            harness
+                .query_by_label_contains("Tráfico en el tiempo")
+                .is_none()
+        );
+        // The tab is called the same.
+        let mut both = harness.get_all_by_label("Paquetes");
+        both.find(|one| one.rect().top() > 48.0).unwrap().click();
+        drop(both);
+        harness.run_steps(4);
+        click(&mut harness, "Gráfica");
+        assert!(
+            harness
+                .query_by_label_contains("Tráfico en el tiempo")
+                .is_none()
+        );
+    }
+
+    #[test]
     fn packets_fit_in_the_smallest_window() {
         for lang in [Lang::Es, Lang::En] {
             let mut harness = stage(capture(|status| status.running = false));
@@ -2134,8 +2263,27 @@ mod tests {
             harness.state_mut().window.view = View::Packets;
             narrow(&mut harness);
             let t = lang.t();
+            click(&mut harness, t.timeline);
+            // With the chart there are still some rows.
+            let about = |t: &Texts| t.timeline_all.split(' ').next().unwrap().to_owned();
+            let above = harness.get_by_label_contains(&about(t)).rect();
+            assert!(above.right() <= MIN_SIZE[0], "{above}");
+            let losses = harness
+                .get_by_label_contains(&format!("{} 1", t.losses))
+                .rect();
+            assert!(losses.bottom() < above.top(), "{losses} {above}");
+            assert!(losses.right() <= MIN_SIZE[0], "{losses}");
+            let row = harness.get_by_label_contains("DNS 71 B").rect();
+            let said = harness.get_by_label_contains(t.packet_none).rect();
+            assert!(row.bottom() + 24.0 < said.top(), "{row} {said}");
             menu(&mut harness, "DNS 71 B", t.talk_follow);
-            let names = [t.traffic_protocols, t.export, t.capture_open, t.talk_copy];
+            let names = [
+                t.traffic_protocols,
+                t.timeline,
+                t.export,
+                t.capture_open,
+                t.talk_copy,
+            ];
             for name in names {
                 let rect = harness.get_by_label(name).rect();
                 assert!(rect.right() <= MIN_SIZE[0], "{name} {rect}");

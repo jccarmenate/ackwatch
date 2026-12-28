@@ -96,6 +96,7 @@ impl Fake {
             Command::PortCheck { .. } => matches!(event, Event::PortCheck { .. }),
             Command::CaptureStatus | Command::Capture(_) => matches!(event, Event::Capture(_)),
             Command::Packet { .. } => matches!(event, Event::Packet { .. }),
+            Command::Timeline(_) => matches!(event, Event::Timeline { .. }),
             Command::Conversation { .. } => matches!(event, Event::Conversation { .. }),
             Command::SaveCapture { .. } => matches!(event, Event::Exported { .. }),
             Command::MonitorStatus => matches!(event, Event::MonitorStatus { .. }),

@@ -172,6 +172,19 @@ impl Issue {
     }
 }
 
+/// The packets of a while, added up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moment {
+    /// The place in the list of the first of them.
+    pub row: u32,
+    pub packets: u32,
+    /// Like those of `TrafficRow`, the bytes too.
+    pub losses: u32,
+    pub down_bytes: u64,
+    pub up_bytes: u64,
+    pub bytes: u64,
+}
+
 /// Packets added up. What does not apply to the kind of sum is empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrafficRow {

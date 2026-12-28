@@ -101,8 +101,26 @@ Approved on 2026-12-28, for 0.2.42.
 - With ECH, the name is that of whoever is in front of the site, such as Cloudflare. That is all that goes outside.
 - The protocol does not change: the name was already a field like any other.
 
+## The chart over time
+
+Approved on 2026-12-28, for 0.2.43.
+
+- **It is of the list**: the same search and the same conversation, from the first packet that matches to the last, so
+  searching is also a way of looking closer. It is off each time Net Controller opens, to leave the room to the list.
+- **At most 120 moments, each of a round length**: from 1 ms up, the shortest that is enough. They start at multiples
+  of it, so they do not move while it captures. The engine adds up and the window only draws.
+- **Speed, not bytes**, so the height means the same whatever each moment lasts. What was lost goes below, on its own
+  scale, and is counted as in *Conversations*: what the capture itself missed is not in it. Packets of files that do
+  not say which way they went are gray.
+- **Each moment knows the place of its first packet in the list.** While it captures, places change as the oldest ones
+  leave: choosing a moment asks again and looks for it by its time. One with nothing leads to the next packet.
+- The bars, the scale and the keyboard are the ones of the chart of History, now in `chart.rs`.
+- Protocol 28: `Command::Timeline`, `Event::Timeline` and `Moment`.
+
 ## Left out
 
 Filters with conditions, colors, alerts about losses, keeping only the beginning of each packet, searching in every
 part of a long capture at once, the site in the list when the first message of TLS over TCP comes in two packets,
-opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there.
+opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there. In the
+chart, looking closer at a stretch, leaving only its packets in the list, and drawing every part of a long capture at
+once.

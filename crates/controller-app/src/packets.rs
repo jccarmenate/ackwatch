@@ -19,6 +19,7 @@ use crate::{
     table::{Ask, Table},
     talk::Talk,
     texts::{Lang, Texts},
+    timeline::Timeline,
     window::Action,
 };
 
@@ -42,6 +43,8 @@ pub struct Packets {
     talk: Option<(Talk, String)>,
     /// What is said in it is in view, and not the chosen packet.
     talking: bool,
+    /// The chart above the list, if it was asked for.
+    pub timeline: Option<Timeline>,
     /// What waits for the answer to whether to lose so many that are not saved.
     losing: Option<(Action, u32)>,
     /// What is let through when capturing. Empty: everything.
@@ -75,6 +78,7 @@ impl Packets {
             shown: None,
             talk: None,
             talking: false,
+            timeline: None,
             losing: None,
             only: String::new(),
             folder: None,

@@ -93,6 +93,9 @@ pub fn signs(text: impl Into<String>, size: f32) -> RichText {
     RichText::new(text).font(signs_font(size))
 }
 
+/// How many searches can be marked at once.
+pub const MARKS: usize = 3;
+
 pub const WARNING: &str = "⚠";
 
 /// Something to beware of, told on pointing at it.
@@ -113,7 +116,8 @@ fn mark(ui: &mut Ui, text: RichText, help: &str) {
     shown.on_hover_cursor(CursorIcon::Help).on_hover_text(help);
 }
 
-/// Color means direction: green comes in, purple goes out. Besides, only a warning has one.
+/// Color means direction: green comes in, purple goes out. Besides, only a warning has one, and what
+/// was asked to be marked, which also has its number: not everybody can tell them apart.
 pub struct Palette {
     pub base: Color32,
     pub paper: Color32,
@@ -127,6 +131,10 @@ pub struct Palette {
     pub born: Color32,
     pub gone: Color32,
     pub warn: Color32,
+    /// Behind a packet that says something went wrong.
+    pub flaw: Color32,
+    /// Behind what each mark finds.
+    pub marks: [Color32; MARKS],
 }
 
 pub static LIGHT: Palette = Palette {
@@ -142,6 +150,8 @@ pub static LIGHT: Palette = Palette {
     born: rgb(0xd9f0dc),
     gone: rgb(0xf8dbdb),
     warn: rgb(0x8f6400),
+    flaw: rgb(0xffecb3),
+    marks: [rgb(0xc5e2ff), rgb(0xb5ede6), rgb(0xffd6ea)],
 };
 
 pub static DARK: Palette = Palette {
@@ -157,6 +167,8 @@ pub static DARK: Palette = Palette {
     born: rgb(0x1f4030),
     gone: rgb(0x4d2b2e),
     warn: rgb(0xe0b040),
+    flaw: rgb(0x3a2e08),
+    marks: [rgb(0x10305a), rgb(0x053631), rgb(0x4a1a3c)],
 };
 
 const fn rgb(hex: u32) -> Color32 {
@@ -168,5 +180,35 @@ pub fn palette(ui: &Ui) -> &'static Palette {
         &DARK
     } else {
         &LIGHT
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As WCAG measures it: from 1 to 21, and 4.5 is enough to read.
+    fn contrast(a: Color32, b: Color32) -> f64 {
+        let light = |color: Color32| {
+            let [r, g, b, _] = color.to_array().map(|part| match f64::from(part) / 255.0 {
+                low @ ..=0.04045 => low / 12.92,
+                high => ((high + 0.055) / 1.055).powf(2.4),
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+        };
+        let (a, b) = (light(a), light(b));
+        a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn everything_can_be_read_on_a_colored_row() {
+        for colors in [&LIGHT, &DARK] {
+            for behind in colors.marks.into_iter().chain([colors.flaw]) {
+                for text in [colors.ink, colors.quiet, colors.down, colors.up] {
+                    let contrast = contrast(text, behind);
+                    assert!(contrast >= 4.5, "{text:?} on {behind:?}: {contrast:.2}");
+                }
+            }
+        }
     }
 }

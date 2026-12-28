@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.44 — unreleased
+
+- **Packets with an issue stand out in the list**, on an amber background: repeated, with a gap before, not answered, refused or cut off. If it was this capture that missed packets, they are not colored: it is not a fault of the network.
+- **Highlight a search without hiding the rest.** Write it and press *Highlight*: the list shows everything again, with what it finds in color. Up to three at once, in blue, turquoise and pink, each with its number in the row, so that nobody depends on telling the colors apart.
+- **From one to the next**: pressing a highlighted search takes the list to the next packet it finds after the chosen one and, past the last, to the first.
+- They are not kept when Net Controller closes: a search may say where you go.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.2.43 — 2026-12-28
 
 - **A chart of the capture over time.** With thousands of packets in the list, a cut, a peak or a while with losses could not be seen. *Chart*, in Packets, puts above the list how fast it went at each moment, down and up, and below it what was repeated or lost, on its own scale. It is off until you press it.

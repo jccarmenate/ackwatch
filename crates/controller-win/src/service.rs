@@ -65,6 +65,7 @@ fn may(administrator: bool, command: &Command) -> bool {
         | Command::Capture(_)
         | Command::Packet { .. }
         | Command::Timeline(_)
+        | Command::Next { .. }
         | Command::Conversation { .. }
         | Command::SaveCapture { .. }
         | Command::Network
@@ -415,6 +416,7 @@ mod tests {
             "find_proxies",
             "find_wifi",
             "network",
+            "next",
             "packet",
             "proxy_for",
             "query packets",

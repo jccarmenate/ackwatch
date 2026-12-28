@@ -135,6 +135,8 @@ pub struct PacketRow {
     pub info: String,
     pub conversation: Option<u32>,
     pub issue: Option<Issue>,
+    /// Which of the `marks` of the query.
+    pub mark: Option<u8>,
 }
 
 /// What a packet says that went wrong. Only over TCP: the rest does not number what it sends.

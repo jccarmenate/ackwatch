@@ -66,6 +66,7 @@ fn a_million_events_and_a_hundred_queries() {
         reach: None,
         past: None,
         traffic: None,
+        marks: vec![],
         spanish: false,
         offset: 0,
         limit: 50,
@@ -128,6 +129,7 @@ fn a_full_memory_of_packets() {
         reach: None,
         past: None,
         traffic: None,
+        marks: vec![],
         spanish: false,
         offset: 0,
         limit: 50,
@@ -160,9 +162,23 @@ fn a_full_memory_of_packets() {
         moments.iter().map(|moment| moment.packets).sum::<u32>(),
         total
     );
+    // What a whole page is painted with, and going through all of it for nothing.
+    query.marks = ["ip:9.9.9.0/24", "port:1", "nothing"]
+        .map(String::from)
+        .to_vec();
+    let start = Instant::now();
+    let found = packets.query(&query, &Atlas::default());
+    let marked = start.elapsed();
+    assert!(matches!(found, Event::PacketRows { total: 1.., .. }));
+    let start = Instant::now();
+    let nowhere = packets.next(&query, "ip:9.9.9.0/24", None);
+    let next = start.elapsed();
+    assert_eq!(nowhere, Event::Next { row: None });
     println!(
-        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {list:?}, over time {timeline:?}"
+        "{total} packets: read in {read:?}, search {searches:?}, by fields {fields:?}, list {list:?}, over time {timeline:?}, marked {marked:?}, next {next:?}"
     );
+    assert!(marked < Duration::from_millis(10), "{marked:?}");
+    assert!(next < Duration::from_millis(200), "{next:?}");
     assert!(timeline < Duration::from_millis(100), "{timeline:?}");
     assert!(read < Duration::from_secs(4), "{read:?}");
     assert!(searches < Duration::from_millis(100), "{searches:?}");
@@ -243,6 +259,7 @@ fn a_year_of_history() {
         reach: None,
         past: Some(past),
         traffic: None,
+        marks: vec![],
         spanish: false,
         offset: 0,
         limit: 50,

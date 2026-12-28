@@ -14,7 +14,7 @@ use eframe::egui::{
 
 use crate::{
     format,
-    look::palette,
+    look::{MARKS, palette},
     poll::Poll,
     table::{Ask, Table},
     talk::Talk,
@@ -45,6 +45,9 @@ pub struct Packets {
     talking: bool,
     /// The chart above the list, if it was asked for.
     pub timeline: Option<Timeline>,
+    /// The searches that color what they find. Each one keeps its place, and so its color, when
+    /// another is removed. Empty: free. They are not remembered: they may say where one goes.
+    pub marks: [String; MARKS],
     /// What waits for the answer to whether to lose so many that are not saved.
     losing: Option<(Action, u32)>,
     /// What is let through when capturing. Empty: everything.
@@ -79,6 +82,7 @@ impl Packets {
             talk: None,
             talking: false,
             timeline: None,
+            marks: Default::default(),
             losing: None,
             only: String::new(),
             folder: None,
@@ -153,6 +157,67 @@ impl Packets {
         if left.inner {
             self.choose(None, table);
         }
+    }
+
+    /// There is room for another mark.
+    pub fn free(&self) -> bool {
+        self.marks.iter().any(String::is_empty)
+    }
+
+    pub fn mark(&mut self, search: &str) {
+        let search = search.trim();
+        if self.marks.iter().any(|mark| mark == search) {
+            return;
+        }
+        if let Some(free) = self.marks.iter_mut().find(|mark| mark.is_empty()) {
+            *free = search.into();
+        }
+    }
+
+    /// What is marked. Says whether what was asked for is nowhere in the list.
+    pub fn marks(
+        &mut self,
+        ui: &mut Ui,
+        ask: Ask,
+        table: &mut Table,
+        filter: &str,
+        lang: Lang,
+    ) -> bool {
+        let (t, colors) = (lang.t(), palette(ui));
+        let mut nowhere = false;
+        // They take a single line, however long they are: below there are rows to leave room for.
+        let widest = (ui.available_width() / MARKS as f32 - 44.0).min(TAG);
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (n, mark) in self.marks.iter_mut().enumerate() {
+            if mark.is_empty() {
+                continue;
+            }
+            let go = t.mark_next.replace("{search}", mark);
+            let tag = ui.scope(|ui| {
+                ui.set_max_width(widest);
+                let text = format!("{}   {mark}", n + 1);
+                ui.add(Button::new(text).fill(colors.marks[n]).truncate())
+            });
+            let tag = tag.inner.on_hover_text(&go);
+            tag.widget_info(|| WidgetInfo::labeled(Role::Button, true, &go));
+            if tag.clicked() {
+                let query = table.query(filter, 0, 0, lang);
+                let after = table.selected().last().and_then(|id| id.parse().ok());
+                let mark = mark.clone();
+                match ask(Command::Next { query, mark, after }).pop() {
+                    Some(Event::Next { row: Some(row) }) => table.jump(row as usize),
+                    _ => nowhere = true,
+                }
+            }
+            let leave = t.mark_leave.replace("{search}", mark);
+            let left = ui.button("×").on_hover_text(&leave);
+            left.widget_info(|| WidgetInfo::labeled(Role::Button, true, &leave));
+            if left.clicked() {
+                mark.clear();
+            }
+            ui.add_space(8.0);
+        }
+        nowhere
     }
 
     /// The strip above the list.

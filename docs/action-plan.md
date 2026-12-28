@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.2.43
+2026-11-10 · updated on 2026-12-28, with version 0.2.44
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -292,7 +292,9 @@ From Phase 0:
 
 0.2.43 brings the chart of a capture over time. With the memory full (237,553 packets), adding it up takes 12 ms, once a second while it is in view.
 
-**What is left:** the frames of the Wi-Fi network itself, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
+0.2.44 colors the packets with an issue and up to three searches. With the memory full, coloring a page takes less than 0.1 ms and looking through all of it for the next one, 19 ms.
+
+**What is left:** the frames of the Wi-Fi network itself, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
 
@@ -301,7 +303,7 @@ From Phase 0:
 - A single language for packets, connections and history, with a syntax close to that of packet analyzers so there is no other to learn: `proc.name == "node.exe" and tcp.port in {3000, 5173}`, `ip.dst in 10.0.0.0/8`, `dns.name matches "\.ru$"`.
 - Fields of our own: `proc.*`, `flow.*`, `geo.*`, `rep.*`.
 - Compilation to a typed evaluator; errors with position and suggestion; field autocompletion.
-- Saved filters and color rules based on filters.
+- Saved filters, also to color.
 
 **Exit criterion:** filter a million packets in less than 500 ms; every syntax error points at the exact column; the same filter works in the packet and connection views.
 

@@ -134,6 +134,7 @@ fn query(filter: &str) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        marks: vec![],
         spanish: false,
         offset: 0,
         limit: 50,
@@ -811,6 +812,7 @@ fn conversations_say_where_they_go() {
     let ask = |filter: &str, by, spanish| {
         let query = Query {
             traffic: Some(by),
+            marks: vec![],
             spanish,
             ..query(filter)
         };
@@ -1367,4 +1369,71 @@ fn over_time_each_moment_leads_to_its_first_packet() {
         .map(|moment| (moment.row, moment.packets))
         .collect();
     assert_eq!(rows, [(0, 2), (1, 1), (3, 1)]);
+}
+
+#[test]
+fn a_mark_leaves_nothing_out() {
+    let packets = sample();
+    let marked = |filter: &str, marks: &[&str]| {
+        let query = Query {
+            marks: marks.iter().map(|mark| mark.to_string()).collect(),
+            ..query(filter)
+        };
+        let (_, rows) = rows(&packets, &query);
+        rows.iter().map(|row| row.mark).collect::<Vec<_>>()
+    };
+    assert_eq!(marked("", &[]), [None; 3]);
+    // The first one that finds it wins, and an empty one finds nothing.
+    let all = ["", "port:50001", "chrome"];
+    assert_eq!(marked("", &all), [Some(2), Some(2), Some(1)]);
+    assert_eq!(marked("", &["", "tcp", "chrome"]), [Some(1); 3]);
+    // Together with a search, which does leave out.
+    assert_eq!(marked("50001", &all), [Some(1)]);
+
+    let query = Query {
+        marks: vec!["site:x".into()],
+        ..query("")
+    };
+    let refused = packets.query(&query, &Atlas::default());
+    let no_field = matches!(
+        refused,
+        Event::Error {
+            code: ErrorCode::NoField,
+            ..
+        }
+    );
+    assert!(no_field, "{refused:?}");
+}
+
+#[test]
+fn from_one_marked_packet_to_the_next() {
+    let packets = sample();
+    let next = |filter: &str, mark: &str, after: Option<u64>| match packets.next(
+        &query(filter),
+        mark,
+        after,
+    ) {
+        Event::Next { row } => row,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(next("", "chrome", None), Some(0));
+    assert_eq!(next("", "chrome", Some(1)), Some(1));
+    // After the last one, the first again; also from one that does not match.
+    assert_eq!(next("", "chrome", Some(2)), Some(0));
+    assert_eq!(next("", "50001", Some(1)), Some(2));
+    assert_eq!(next("", "50001", Some(3)), Some(2), "the only one");
+    // The place is the one it has among those that are listed.
+    assert_eq!(next("port:50001", "tcp", None), Some(0));
+    assert_eq!(next("port:50001", "chrome", None), None);
+    assert_eq!(next("", "nothing like this", Some(1)), None);
+    assert_eq!(next("", "", None), None);
+    let refused = packets.next(&query(""), "port:x", None);
+    let bad = matches!(
+        refused,
+        Event::Error {
+            code: ErrorCode::BadValue,
+            ..
+        }
+    );
+    assert!(bad, "{refused:?}");
 }

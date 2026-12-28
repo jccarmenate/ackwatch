@@ -1666,6 +1666,24 @@ texts! {
     timeline_unknown:
         "Sin sentido",
         "No direction";
+    mark:
+        "Resaltar",
+        "Highlight";
+    mark_help:
+        "Colorea lo que encuentra esta búsqueda sin ocultar lo demás. Hasta tres a la vez",
+        "Colors what this search finds without hiding the rest. Up to three at once";
+    mark_next:
+        "Ir al siguiente: {search}",
+        "Go to the next one: {search}";
+    mark_leave:
+        "Dejar de resaltar {search}",
+        "Stop highlighting {search}";
+    mark_nowhere:
+        "En la lista no hay ninguno",
+        "There are none in the list";
+    marked:
+        "Resaltado {n}",
+        "Highlighted {n}";
     capture_clear:
         "Vaciar",
         "Clear";

@@ -411,6 +411,17 @@ impl Window {
             action = action.or(strip.inner);
         }
         if self.view == View::Packets && table.arriving() {
+            if self.packets.marks.iter().any(|mark| !mark.is_empty()) {
+                let row = Frame::new().fill(colors.paper);
+                let row = row.inner_margin(Margin::symmetric(12, 4));
+                let (packets, filter, lang) = (&mut self.packets, &self.filter, settings.lang);
+                let marks = |ui: &mut Ui| packets.marks(ui, &mut *ask, table, filter, lang);
+                let strip = Panel::top("marks").frame(row);
+                if strip.show(ui, |ui| ui.horizontal(marks).inner).inner {
+                    self.message = Told::Done(t.mark_nowhere.into());
+                }
+            }
+            table.marks = self.packets.marks.to_vec();
             if let Some(timeline) = &mut self.packets.timeline {
                 let row = Frame::new().fill(colors.paper);
                 let row = row.inner_margin(Margin::symmetric(12, 4));
@@ -420,12 +431,12 @@ impl Window {
                 });
             }
             // Some rows always have to be in view.
-            let most = (ui.available_height() - 150.0).clamp(120.0, 480.0);
+            let most = (ui.available_height() - 150.0).clamp(100.0, 480.0);
             let id = table.selected().last().and_then(|id| id.parse().ok());
             Panel::bottom("packet")
                 .resizable(true)
                 .default_size(240.0)
-                .size_range(120.0..=most)
+                .size_range(100.0..=most)
                 .frame(Frame::new().fill(colors.paper))
                 .show(ui, |ui| {
                     self.packets.content(ui, &mut *ask, id, settings.lang);
@@ -906,6 +917,14 @@ impl Window {
                     )));
                 }
                 let rows = (table.total(), status.counts);
+                if self.view == View::Packets && table.arriving() {
+                    let some = !self.filter.trim().is_empty() && !table.refused();
+                    let mark = ui.add_enabled(some && self.packets.free(), Button::new(t.mark));
+                    let mark = mark.on_hover_text(t.mark_help);
+                    if mark.on_disabled_hover_text(t.mark_help).clicked() {
+                        self.packets.mark(&std::mem::take(&mut self.filter));
+                    }
+                }
                 self.search(ui, rows, t);
             });
         });
@@ -2256,13 +2275,161 @@ mod tests {
     }
 
     #[test]
+    fn a_row_has_the_color_of_what_matters_most() {
+        // How many whole rows have that color behind them, and how many single cells.
+        let behind = |harness: &Harness<Stage>, color| {
+            let shapes = harness.output().shapes.iter();
+            let rects = shapes.filter_map(|shape| match &shape.shape {
+                eframe::egui::Shape::Rect(rect) if rect.fill == color => Some(rect.rect.width()),
+                _ => None,
+            });
+            let (rows, cells): (Vec<_>, Vec<_>) = rects.partition(|width| *width > 500.0);
+            (rows.len(), cells.len())
+        };
+        let seen = |change: &dyn Fn(&mut Vec<controller_protocol::PacketRow>)| {
+            let mut fake = capture(|status| status.running = false);
+            let mut listed = canonical().into_iter().find_map(|event| match event {
+                Event::PacketRows { rows, .. } => Some(rows),
+                _ => None,
+            });
+            let rows = listed.as_mut().unwrap();
+            change(rows);
+            fake.answers.push(Event::PacketRows {
+                total: rows.len() as u32,
+                offset: 0,
+                rows: rows.clone(),
+            });
+            let mut harness = stage(fake);
+            harness.state_mut().settings.theme = ThemePreference::Dark;
+            click(&mut harness, "Paquetes");
+            harness
+        };
+        let colors = &crate::look::DARK;
+        let mut harness = seen(&|_| {});
+        assert_eq!(behind(&harness, colors.marks[0]), (1, 0));
+        assert_eq!(behind(&harness, colors.flaw), (1, 0));
+        // Its number goes after the name, without covering anything.
+        let written = |text: &str| {
+            let mut shapes = harness.output().shapes.iter();
+            shapes.find_map(|shape| match &shape.shape {
+                eframe::egui::Shape::Text(at) if at.galley.text() == text => {
+                    Some(at.visual_bounding_rect())
+                }
+                _ => None,
+            })
+        };
+        let (name, number) = (written("chrome.exe").unwrap(), written("1").unwrap());
+        let apart = name.right()..name.right() + 40.0;
+        assert!(apart.contains(&number.left()), "{name} {number}");
+        // The chosen one shows that it is, and still says what is wrong with it.
+        click(
+            &mut harness,
+            "1,250300 PID 77 Entra 1.2.3.4:443 192.168.1.10:50001 TCP 60 B Repetido ACK seq=5 ack=9 win=4096 len=0",
+        );
+        assert_eq!(behind(&harness, colors.pick).0, 1);
+        assert_eq!(behind(&harness, colors.flaw), (0, 1));
+        // The mark goes before what is wrong.
+        let harness = seen(&|rows| rows[1].mark = Some(2));
+        assert_eq!(behind(&harness, colors.marks[2]), (1, 0));
+        assert_eq!(behind(&harness, colors.flaw), (0, 1));
+        // This one is not a fault of the network.
+        let harness = seen(&|rows| rows[1].issue = Some(controller_protocol::Issue::NotCaptured));
+        assert_eq!(behind(&harness, colors.flaw), (0, 0));
+    }
+
+    #[test]
+    fn a_search_is_marked_without_hiding_the_rest() {
+        let mut fake = capture(|status| status.running = false);
+        fake.many = Some(300);
+        let mut harness = stage(fake);
+        click(&mut harness, "Paquetes");
+        let button = |harness: &Harness<Stage>| {
+            let button = harness.get_by_role_and_label(Role::Button, "Resaltar");
+            button.accesskit_node().is_disabled()
+        };
+        assert!(button(&harness), "there is nothing to mark");
+        let mark = |harness: &mut Harness<'static, Stage>, text: &str| {
+            harness.state_mut().window.filter = text.into();
+            harness.run_steps(2);
+            click(harness, "Resaltar");
+        };
+        mark(&mut harness, " dns ");
+        let query = harness.state().fake.last_query();
+        assert_eq!((&*query.filter, &*query.marks[0]), ("", "dns"));
+        // Whoever cannot see the color hears it.
+        harness.get_by_label_contains("packet 1. Resaltado 1");
+        mark(&mut harness, "dns");
+        mark(&mut harness, "port:443");
+        mark(&mut harness, "chrome");
+        let marks = |harness: &Harness<Stage>| harness.state().fake.last_query().marks.clone();
+        assert_eq!(marks(&harness), ["dns", "port:443", "chrome"]);
+        harness.state_mut().window.filter = "tls".into();
+        harness.run_steps(2);
+        assert!(button(&harness), "there is no room for more");
+
+        // The others keep their color, and the new one takes the free one.
+        click(&mut harness, "Dejar de resaltar port:443");
+        assert_eq!(marks(&harness), ["dns", "", "chrome"]);
+        click(&mut harness, "Resaltar");
+        assert_eq!(marks(&harness), ["dns", "tls", "chrome"]);
+
+        // To the next one after the chosen one, among what is listed.
+        let next = |harness: &Harness<Stage>| {
+            let mut asked = harness.state().fake.asked.iter().rev();
+            asked.find_map(|command| match command {
+                Command::Next { query, mark, after } => {
+                    Some((query.filter.clone(), mark.clone(), *after))
+                }
+                _ => None,
+            })
+        };
+        click(&mut harness, "Ir al siguiente: tls");
+        assert_eq!(next(&harness), Some(("".into(), "tls".into(), None)));
+        assert!(
+            harness
+                .state()
+                .fake
+                .asked
+                .contains(&Command::Packet { id: 3 })
+        );
+        harness.state_mut().window.filter = "udp".into();
+        click(&mut harness, "Ir al siguiente: dns");
+        assert_eq!(next(&harness), Some(("udp".into(), "dns".into(), Some(3))));
+        harness.state_mut().fake.answers = vec![Event::Next { row: None }];
+        click(&mut harness, "Ir al siguiente: dns");
+        harness.get_by_label("En la lista no hay ninguno");
+
+        // What adds them up has no packets to color, and coming back they are still there.
+        click(&mut harness, "Protocolos");
+        assert!(harness.query_by_label("Resaltar").is_none());
+        assert!(harness.query_by_label("Ir al siguiente: dns").is_none());
+        let mut both = harness.get_all_by_label("Paquetes");
+        both.find(|one| one.rect().top() > 48.0).unwrap().click();
+        drop(both);
+        harness.run_steps(4);
+        assert_eq!(marks(&harness), ["dns", "tls", "chrome"]);
+    }
+
+    #[test]
     fn packets_fit_in_the_smallest_window() {
         for lang in [Lang::Es, Lang::En] {
             let mut harness = stage(capture(|status| status.running = false));
             harness.state_mut().settings.lang = lang;
             harness.state_mut().window.view = View::Packets;
+            let long = "program:chrome port:443 a rather long search";
+            harness.state_mut().window.packets.marks = [long, "dns", "port:443"].map(String::from);
             narrow(&mut harness);
             let t = lang.t();
+            let mut lines = Vec::new();
+            for mark in [long, "port:443"] {
+                let leave = t.mark_leave.replace("{search}", mark);
+                let leave = harness.get_by_label(&leave).rect();
+                assert!(leave.right() <= MIN_SIZE[0], "{leave}");
+                lines.push(leave.top());
+            }
+            assert_eq!(lines[0], lines[1], "in a single line");
+            let search = harness.get_by_label(t.search).rect();
+            assert!(search.width() > 120.0, "{search}");
             click(&mut harness, t.timeline);
             // With the chart there are still some rows.
             let about = |t: &Texts| t.timeline_all.split(' ').next().unwrap().to_owned();
@@ -2281,6 +2448,7 @@ mod tests {
                 t.traffic_protocols,
                 t.timeline,
                 t.export,
+                t.mark,
                 t.capture_open,
                 t.talk_copy,
             ];

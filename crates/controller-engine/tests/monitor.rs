@@ -110,6 +110,7 @@ fn query(view: View) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        marks: vec![],
         spanish: false,
         offset: 0,
         limit: 50,

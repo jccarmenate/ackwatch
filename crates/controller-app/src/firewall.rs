@@ -66,6 +66,7 @@ pub fn rule(ask: Ask, path: &str) -> Option<AppStatus> {
         reach: None,
         past: None,
         traffic: None,
+        marks: vec![],
         spanish: false,
         offset: 0,
         limit: 100,

@@ -439,16 +439,27 @@ impl Packets {
             });
         }
         let search = Search::new(&query.filter, PacketTable::COLUMNS)?;
+        let marks = query.marks.iter();
+        let marks = marks.map(|mark| Search::new(mark, PacketTable::COLUMNS));
+        let marks = marks.collect::<Result<Vec<_>, _>>()?;
+        let table = PacketTable(self, HashMap::new(), query.spanish);
+        let row = |kept: &Kept| {
+            let found = |mark: &Search| !mark.is_empty() && mark.fits(&table, &kept);
+            PacketRow {
+                mark: marks.iter().position(found).map(|mark| mark as u8),
+                ..self.row(kept)
+            }
+        };
         let (from, limit) = (query.offset as usize, query.limit as usize);
         let limit = limit.min(view::MAX_PAGE);
         let (total, rows) = if search.is_empty() && query.traffic.is_none() {
             let shown = self.kept.iter().skip(from).take(limit);
-            (self.kept.len(), shown.map(|kept| self.row(kept)).collect())
+            (self.kept.len(), shown.map(row).collect())
         } else {
             let (mut total, mut rows) = (0, Vec::new());
             for kept in self.matching(&search, query, HashMap::new()) {
                 if total >= from && rows.len() < limit {
-                    rows.push(self.row(kept));
+                    rows.push(row(kept));
                 }
                 total += 1;
             }
@@ -634,6 +645,27 @@ impl Packets {
         }
     }
 
+    /// Of the packets that the query would list, the next one that `mark` finds.
+    pub fn next(&self, query: &Query, mark: &str, after: Option<u64>) -> Event {
+        let search = |filter| Search::new(filter, PacketTable::COLUMNS);
+        let (search, mark) = match (search(&query.filter), search(mark)) {
+            (Ok(search), Ok(mark)) => (search, mark),
+            (Err(refused), _) | (_, Err(refused)) => return refused,
+        };
+        let table = PacketTable(self, HashMap::new(), query.spanish);
+        let mut first = None;
+        for (row, kept) in (0..).zip(self.matching(&search, query, HashMap::new())) {
+            if mark.is_empty() || !mark.fits(&table, &kept) {
+                continue;
+            }
+            first = first.or(Some(row));
+            if after.is_none_or(|after| kept.id > after) {
+                return Event::Next { row: Some(row) };
+            }
+        }
+        Event::Next { row: first }
+    }
+
     /// Still with nothing in it.
     fn sum(&self, protocol: &str, flow: Option<&Flow>, by: Traffic, atlas: &Atlas) -> TrafficRow {
         let talk = flow.filter(|_| by == Traffic::Conversations);
@@ -712,6 +744,7 @@ impl Packets {
             info: kept.info.clone(),
             conversation: flow.map(|flow| flow.talk),
             issue: kept.issue,
+            mark: None,
         }
     }
 

@@ -149,6 +149,7 @@ As administrator. It is turned on in *Settings*.
 - [ ] A large download while capturing: the window stays smooth and nothing is said to be missed.
 - [ ] The same download far from the Wi-Fi router: there are issues, and *Conversations* adds them up. Next to the router, almost none.
 - [ ] With *Chart* on during a download, the bars grow on the right and the list stays smooth. Unplugging the network for some seconds leaves a gap; pressing the bar after it takes the list there.
+- [ ] While capturing, *Highlight* `dns` and press it several times: each time it goes to a later packet, and the list does not jump back as more come.
 - [ ] Capture only `port 53`: there is nothing else. With `port what` it does not start, and says why.
 - [ ] Turn off the adapter while capturing: it stops and says why. Close the window while capturing: on opening it again it is not capturing, and what was captured is still there.
 

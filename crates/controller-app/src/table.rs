@@ -21,7 +21,7 @@ use crate::{
     format::UNKNOWN,
     history::Story,
     icons,
-    look::{Palette, palette},
+    look::{MARKS, Palette, palette},
     poll::Poll,
     settings::List,
     texts::Lang,
@@ -39,6 +39,8 @@ const WIDEST: f32 = 1200.0;
 /// Extra rows on each side.
 const EXTRA: usize = 20;
 const STEP: usize = 10;
+/// Of the marks, in the order of their colors.
+const NUMBERS: [&str; MARKS] = ["1", "2", "3"];
 
 /// Who the window talks to.
 pub type Ask<'a> = &'a mut dyn FnMut(Command) -> Vec<Event>;
@@ -119,6 +121,8 @@ pub struct Table {
     pub past: Option<Past>,
     /// Of the packets, which ones, or by what they are added up.
     pub traffic: Option<Traffic>,
+    /// Searches that color the packets they find.
+    pub marks: Vec<String>,
     /// Traffic is measured.
     pub measured: bool,
     /// There are lists with the place of each address.
@@ -180,6 +184,7 @@ impl Table {
             reach: (view == View::Connections && process.is_none()).then_some(Reach::Internet),
             past: None,
             traffic: None,
+            marks: Vec::new(),
             measured: true,
             placed: false,
             can_block: false,
@@ -244,6 +249,11 @@ impl Table {
         self.poll.value().map_or(0, |page| page.total)
     }
 
+    /// It cannot be searched like that.
+    pub fn refused(&self) -> bool {
+        self.poll.value().is_some_and(|page| page.refused.is_some())
+    }
+
     /// There is nothing, and it is for want of permissions.
     pub fn blank(&self, filter: &str) -> bool {
         let nothing = |page: &Page| page.total == 0 && filter.trim().is_empty();
@@ -285,6 +295,7 @@ impl Table {
             reach: self.reach,
             past: self.past,
             traffic: self.traffic,
+            marks: self.marks.clone(),
             spanish: lang == Lang::Es,
             offset,
             limit,
@@ -733,8 +744,11 @@ impl Table {
                     ui.ctx()
                         .accesskit_node_builder(id, |node| node.set_active_descendant(child));
                 }
+                let mark = line.mark.and_then(|mark| colors.marks.get(mark as usize));
                 let fill = match line.state {
                     _ if selected => Some(colors.pick),
+                    _ if let Some(color) = mark => Some(*color),
+                    _ if line.flaw => Some(colors.flaw),
                     RowState::New => Some(colors.born),
                     RowState::Closed => Some(colors.gone),
                     RowState::Normal => (index % 2 == 1).then_some(colors.stripe),
@@ -754,11 +768,17 @@ impl Table {
                 let mut hint = None;
                 for (n, (cell, &(start, end))) in line.cells.iter().zip(&edges).enumerate() {
                     let rect = Rect::from_x_y_ranges(start + PAD..=end - PAD, rect.y_range());
-                    let state = if n == 0 {
-                        state_mark(line.state, lang)
-                    } else {
-                        None
+                    let state = match line.mark {
+                        Some(mark) if defs[n].id == Column::Name => {
+                            NUMBERS.get(mark as usize).copied()
+                        }
+                        _ if n == 0 => state_mark(line.state, lang),
+                        _ => None,
                     };
+                    if line.flaw && defs[n].id == Column::Issue && fill != Some(colors.flaw) {
+                        let behind = rect.expand2(vec2(PAD / 2.0, -2.0));
+                        ui.painter().rect_filled(behind, 3.0, colors.flaw);
+                    }
                     let hidden = Cell::default();
                     let hushed = hushed && n == 0;
                     let seen = if hushed { &hidden } else { cell };
@@ -972,10 +992,16 @@ fn state_mark(state: RowState, lang: Lang) -> Option<&'static str> {
     }
 }
 
+/// The one of a mark, as heard.
+fn marked(mark: usize, lang: Lang) -> String {
+    lang.t().marked.replace("{n}", &(mark + 1).to_string())
+}
+
 /// The whole row, as heard by someone who cannot see it.
 fn spoken(line: &Line, lang: Lang) -> String {
     let mut parts: Vec<_> = line.cells.iter().map(Cell::plain).collect();
     parts.insert(1, state_mark(line.state, lang).unwrap_or_default().into());
+    parts.extend(line.mark.map(|mark| marked(mark as usize, lang)));
     parts.retain(|part| !part.is_empty());
     parts.join(" ")
 }

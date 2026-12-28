@@ -117,9 +117,27 @@ Approved on 2026-12-28, for 0.2.43.
 - The bars, the scale and the keyboard are the ones of the chart of History, now in `chart.rs`.
 - Protocol 28: `Command::Timeline`, `Event::Timeline` and `Moment`.
 
+## Colors in the list
+
+Approved on 2026-12-28, for 0.2.44.
+
+- **Amber is for issues**, always and only one: the column already says which. `Issue::NotCaptured` has no color, since
+  it is about the capture and not about the network.
+- **A highlighted search hides nothing.** There are up to three, blue, turquoise and pink: green and purple already say
+  which way a packet goes. Each keeps its color until it is removed, whatever happens to the others.
+- **Never the color alone.** With some kinds of color blindness turquoise and pink are nearly the same, so the row has
+  the number of its search, which is also read aloud. Every text can be read on every background, at 4.5 to 1 or more
+  (`everything_can_be_read_on_a_colored_row`).
+- **In a row that is several things**, the chosen one goes first, then the search with the lowest number, then the
+  issue, whose cell stays amber in any case.
+- **Only the rows in view are searched for their color.** Going to the next one does go through the packets, once, when
+  asked. It is looked for by its number and not by its place, which changes as the oldest ones leave.
+- **They are not remembered**: a search may say where somebody goes.
+- Protocol 29: `Query.marks`, `PacketRow.mark`, `Command::Next` and `Event::Next`.
+
 ## Left out
 
-Filters with conditions, colors, alerts about losses, keeping only the beginning of each packet, searching in every
+Filters with conditions, choosing the colors, coloring what adds up the packets, alerts about losses, keeping only the beginning of each packet, searching in every
 part of a long capture at once, the site in the list when the first message of TLS over TCP comes in two packets,
 opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there. In the
 chart, looking closer at a stretch, leaving only its packets in the list, and drawing every part of a long capture at

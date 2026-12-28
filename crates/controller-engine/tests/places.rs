@@ -130,6 +130,7 @@ fn query(filter: &str, column: Column, spanish: bool) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        marks: vec![],
         spanish,
         offset: 0,
         limit: 50,

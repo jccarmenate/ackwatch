@@ -90,6 +90,9 @@ impl Engine {
             }
             Command::Packet { id } => vec![self.capture.packets().packet(id)],
             Command::Timeline(query) => vec![self.capture.packets().timeline(&query)],
+            Command::Next { query, mark, after } => {
+                vec![self.capture.packets().next(&query, &mark, after)]
+            }
             Command::Conversation { id } => vec![self.capture.packets().conversation(id)],
             Command::SaveCapture { path } if self.capture.would_lose(Path::new(&path)) => {
                 vec![Event::Error {

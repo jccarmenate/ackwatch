@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 28;
+pub const PROTOCOL_VERSION: u32 = 29;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -30,6 +30,14 @@ pub enum Command {
     },
     /// The packets of a query over time. It ignores `sort`, `offset` and `limit`.
     Timeline(Query),
+    /// The next of the packets of a query that this other search finds, after the one with this
+    /// `id`. Past the last one, or without `after`, the first. It ignores `sort`, `offset` and
+    /// `limit`.
+    Next {
+        query: Query,
+        mark: String,
+        after: Option<u64>,
+    },
     /// What each side said, put back together.
     Conversation {
         id: u32,
@@ -167,6 +175,9 @@ pub struct Query {
     pub past: Option<Past>,
     /// Of the packets, which ones, or how they add up. Without it, all of them, one by one.
     pub traffic: Option<Traffic>,
+    /// Searches that leave nothing out: each packet says the first of them it matches. Empty ones
+    /// match nothing.
+    pub marks: Vec<String>,
     /// Countries are looked for and sorted by their name in Spanish, and not in English.
     pub spanish: bool,
     pub offset: u32,
@@ -317,6 +328,10 @@ pub enum Event {
         step_us: u64,
         /// One after another, those with nothing too. Empty if no packet matches.
         moments: Vec<Moment>,
+    },
+    Next {
+        /// Its place in the list. `None`: there is not one.
+        row: Option<u32>,
     },
     Conversation {
         parts: Vec<TalkPart>,

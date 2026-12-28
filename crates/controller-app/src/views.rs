@@ -92,6 +92,10 @@ pub struct Line {
     /// The address on the Internet that it is about.
     pub site: Option<String>,
     pub state: RowState,
+    /// It says that something went wrong.
+    pub flaw: bool,
+    /// Which of the marks finds it.
+    pub mark: Option<u8>,
     pub cells: Vec<Cell>,
 }
 
@@ -670,6 +674,9 @@ fn packet(row: PacketRow, lang: Lang) -> Line {
         name: row.process_name,
         path: row.path,
         talk,
+        // What the capture itself missed is not a fault of the network.
+        flaw: row.issue.is_some_and(|issue| issue != Issue::NotCaptured),
+        mark: row.mark,
         cells,
         ..Line::default()
     }
@@ -1095,6 +1102,7 @@ mod tests {
                     reach: None,
                     past: None,
                     traffic: sums,
+                    marks: vec![],
                     spanish: false,
                     offset: 0,
                     limit: 10,

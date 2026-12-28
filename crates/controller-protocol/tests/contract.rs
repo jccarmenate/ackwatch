@@ -77,7 +77,7 @@ fn hours_may_end_the_next_day() {
 
 #[test]
 fn query_is_flat_json() {
-    let json = r#"{"cmd":"query","view":"ports","filter":"","sort":{"column":"port","desc":false},"process":null,"active":false,"reach":null,"past":null,"traffic":null,"spanish":false,"offset":0,"limit":50}"#;
+    let json = r#"{"cmd":"query","view":"ports","filter":"","sort":{"column":"port","desc":false},"process":null,"active":false,"reach":null,"past":null,"traffic":null,"marks":[],"spanish":false,"offset":0,"limit":50}"#;
     let cmd: Command = serde_json::from_str(json).unwrap();
     assert_eq!(serde_json::to_string(&cmd).unwrap(), json);
 }

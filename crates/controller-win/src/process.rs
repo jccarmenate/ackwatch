@@ -8,27 +8,35 @@ use std::{
 };
 
 use controller_engine::system::ProcessInfo;
+use controller_protocol::ProcessKey;
 use windows::{
     Wdk::System::{
         SystemInformation::{NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS},
         Threading::{NtQueryInformationProcess, PROCESSINFOCLASS},
     },
     Win32::{
-        Foundation::{FILETIME, HANDLE, STATUS_INFO_LENGTH_MISMATCH, UNICODE_STRING},
+        Foundation::{
+            ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, HANDLE,
+            STATUS_INFO_LENGTH_MISMATCH, STILL_ACTIVE, UNICODE_STRING,
+        },
         Security::{
             GetLengthSid, GetTokenInformation, LookupAccountSidW, PSID, SID_NAME_USE, TOKEN_QUERY,
             TOKEN_USER, TokenUser,
         },
         System::{
             Threading::{
-                GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-                PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+                GetExitCodeProcess, GetProcessTimes, IsProcessCritical, OpenProcess,
+                OpenProcessToken, PROCESS_ACCESS_RIGHTS, PROCESS_NAME_WIN32,
+                PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
+                TerminateProcess,
             },
             WindowsProgramming::SYSTEM_PROCESS_INFORMATION,
         },
     },
-    core::{Owned, PWSTR},
+    core::{BOOL, Owned, PWSTR},
 };
+
+use crate::{folders, service};
 
 const SYSTEM_PROCESSES: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(5);
 const COMMAND_LINE: PROCESSINFOCLASS = PROCESSINFOCLASS(60);
@@ -65,6 +73,80 @@ pub fn enrich(process: &mut ProcessInfo) {
     process.path = path(*handle);
     process.command_line = command_line(*handle);
     process.user = user(*handle);
+}
+
+/// Why a process has not been ended.
+#[derive(Debug)]
+pub enum NotEnded {
+    /// It is not running any more, even if another one has its PID.
+    Gone,
+    /// Without it Windows would stop, or close the session.
+    Needed,
+    /// It is this program, or its service.
+    Own,
+    Denied,
+    Other(io::Error),
+}
+
+impl From<windows::core::Error> for NotEnded {
+    fn from(error: windows::core::Error) -> Self {
+        match error {
+            error if error.code() == ERROR_ACCESS_DENIED.to_hresult() => Self::Denied,
+            // There is nobody with that PID.
+            error if error.code() == ERROR_INVALID_PARAMETER.to_hresult() => Self::Gone,
+            error => Self::Other(error.into()),
+        }
+    }
+}
+
+/// Ends it, and only it: not those it started. What it had not saved is lost.
+pub fn end(process: ProcessKey) -> Result<(), NotEnded> {
+    let process = endable(process)?;
+    // SAFETY: the handle is open, and with that permission.
+    Ok(unsafe { TerminateProcess(*process, 1) }?)
+}
+
+/// With permission to end it, once it is known that it can be.
+fn endable(process: ProcessKey) -> Result<Owned<HANDLE>, NotEnded> {
+    let ProcessKey {
+        pid,
+        started_ms: at,
+    } = process;
+    // The idle one and System.
+    if pid <= 4 {
+        return Err(NotEnded::Needed);
+    }
+    if pid == std::process::id() || service::process().is_ok_and(|own| own == Some(pid)) {
+        return Err(NotEnded::Own);
+    }
+    // SAFETY: the handle is ours and is closed when dropped.
+    let open = |access: PROCESS_ACCESS_RIGHTS| unsafe {
+        OpenProcess(access, false, pid).map(|handle| Owned::new(handle))
+    };
+    // While it is open, its PID cannot go to another process.
+    let seen = open(PROCESS_QUERY_LIMITED_INFORMATION)?;
+    let (mut code, mut critical) = (0, BOOL::default());
+    // SAFETY: the handle is open and both destinations exist.
+    unsafe {
+        GetExitCodeProcess(*seen, &mut code)?;
+        IsProcessCritical(*seen, &mut critical)?;
+    }
+    if started_ms(*seen) != Some(at) || code != STILL_ACTIVE.0 as u32 {
+        return Err(NotEnded::Gone);
+    }
+    if critical.as_bool() || path(*seen).is_some_and(|path| needed(&path)) {
+        return Err(NotEnded::Needed);
+    }
+    Ok(open(PROCESS_TERMINATE)?)
+}
+
+/// Those Windows does not say are critical, even though it restarts or closes the session without them.
+fn needed(path: &str) -> bool {
+    // By their whole path: something harmful may use their name.
+    folders::system().is_ok_and(|system| {
+        let is = |name| system.join(name).as_os_str().eq_ignore_ascii_case(path);
+        is("lsass.exe") || is("winlogon.exe")
+    })
 }
 
 /// Name, parent and start of all of them: Windows gives this without permissions.
@@ -220,4 +302,41 @@ unsafe fn account(sid: PSID) -> Option<String> {
         .then(|| format!(r"{}\{}", text(&domain, domain_len), text(&name, name_len)));
     known.insert(key.to_vec(), account.clone());
     account
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn those_windows_cannot_do_without_are_known_by_their_path() {
+        assert!(needed(r"C:\Windows\System32\lsass.exe"));
+        assert!(needed(r"C:\WINDOWS\system32\winlogon.exe"));
+        assert!(!needed(r"C:\Users\Public\lsass.exe"));
+        assert!(!needed(r"C:\Windows\System32\notlsass.exe"));
+        assert!(!needed(r"C:\Windows\System32\cmd.exe"));
+    }
+
+    #[test]
+    #[ignore = "to look at: with administrator it says more"]
+    fn says_what_could_be_ended_without_ending_it() {
+        let mut found = HashMap::<_, Vec<_>>::new();
+        for process in list().unwrap() {
+            let key = ProcessKey {
+                pid: process.pid,
+                started_ms: process.started_ms,
+            };
+            let why = match endable(key) {
+                Ok(_) => "yes".into(),
+                Err(why) => format!("{why:?}"),
+            };
+            found.entry(why).or_default().push(process.name);
+        }
+        for (why, mut names) in found {
+            let count = names.len();
+            names.sort();
+            names.dedup();
+            println!("{why}: {count}: {}", names.join(", "));
+        }
+    }
 }

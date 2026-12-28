@@ -295,6 +295,42 @@ texts! {
     menu_cut:
         "Cerrar la conexión…",
         "Close the connection…";
+    menu_end:
+        "Terminar el proceso…",
+        "End the process…";
+    end_title:
+        "¿Terminar este proceso?",
+        "End this process?";
+    end_help:
+        "Se cerrará {name} (PID {pid}) de golpe y se perderá lo que no haya guardado. No se puede deshacer. Algunos programas vuelven a abrirse solos.",
+        "{name} (PID {pid}) will be closed at once and whatever it has not saved will be lost. It cannot be undone. Some programs open again by themselves.";
+    end_services:
+        "También se pararán estos servicios de Windows: {services}.",
+        "These Windows services will stop too: {services}.";
+    end_yes:
+        "Terminar el proceso",
+        "End the process";
+    end_done:
+        "Terminado {name} (PID {pid})",
+        "{name} (PID {pid}) has been ended";
+    end_gone:
+        "Ese proceso ya había terminado",
+        "That process was already over";
+    end_needed:
+        "No se ha terminado {name}: sin él, Windows se pararía o cerraría tu sesión",
+        "{name} has not been ended: without it, Windows would stop or close your session";
+    end_own:
+        "Net Controller no se termina a sí mismo. Usa «Salir» o, si es su servicio, desactívalo en Ajustes",
+        "Net Controller does not end itself. Use “Exit” or, if it is its service, turn it off in Settings";
+    end_admin:
+        "Windows no deja terminar {name}. Prueba después de reiniciar Net Controller como administrador, en Ajustes",
+        "Windows does not let {name} be ended. Try after restarting Net Controller as administrator, in Settings";
+    end_denied:
+        "Windows no deja terminar {name} ni siquiera como administrador: está protegido o es de un servicio",
+        "Windows does not let {name} be ended, not even as administrator: it is protected or belongs to a service";
+    end_failed:
+        "No se ha podido terminar {name}: {why}",
+        "{name} could not be ended: {why}";
     cut_admin:
         "Para cerrar conexiones hay que abrir Net Controller como administrador",
         "To close connections, open Net Controller as administrator";

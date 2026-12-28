@@ -95,6 +95,12 @@ pub enum Chosen {
         name: String,
         tie: Tie,
     },
+    /// Ending this process, which has these services.
+    End {
+        process: ProcessKey,
+        name: String,
+        services: Vec<String>,
+    },
     /// The panel with its details is no longer wanted.
     Close,
     /// Starting again with administrator.
@@ -489,6 +495,21 @@ impl Table {
                     });
                 }
             }
+            // A connection may be over and its process not.
+            let views = [View::Processes, View::Connections, View::Ports];
+            let over = self.view == View::Processes && line.state == RowState::Closed;
+            if let (Some(process), Some(name)) = (line.process, &line.name)
+                && own
+                && views.contains(&self.view)
+                && !over
+                && item(ui, t.menu_end, true).clicked()
+            {
+                chosen = Some(Chosen::End {
+                    process,
+                    name: name.clone(),
+                    services: line.services.clone(),
+                });
+            }
             if let Some(rule) = line.rule.as_ref().filter(|_| own) {
                 let write = item(ui, t.menu_rule, self.can_block);
                 if write.on_disabled_hover_text(t.menu_block_off).clicked() {
@@ -503,7 +524,7 @@ impl Table {
         let dialog = |chosen: &Chosen| {
             matches!(
                 chosen,
-                Chosen::Quota { .. } | Chosen::Rule(_) | Chosen::Cut { .. }
+                Chosen::Quota { .. } | Chosen::Rule(_) | Chosen::Cut { .. } | Chosen::End { .. }
             )
         };
         if shown.is_none() || chosen.as_ref().is_some_and(dialog) {

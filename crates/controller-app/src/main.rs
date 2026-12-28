@@ -47,7 +47,7 @@ use controller_protocol::{
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    install, pktmon, service, single, wireshark,
+    install, pktmon, process, service, single, wireshark,
 };
 use desk::Desk;
 use eframe::{
@@ -190,6 +190,11 @@ impl App {
             Some(Action::Site(address)) => {
                 // If it does not open, the address is on the button.
                 let _ = desktop::open_site(&address);
+            }
+            // With the permissions of whoever is looking, and never with those of the service.
+            Some(Action::End(process, name)) => {
+                let how = process::end(process);
+                self.window.ended(process.pid, &name, how, lang.t());
             }
             Some(Action::Folder(path)) if desktop::show_in_folder(&path).is_err() => {
                 self.window.message = Told::Failed(lang.t().menu_folder_failed.into());

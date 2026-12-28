@@ -4,6 +4,7 @@ use std::{
     collections::HashSet,
     io::{Read, Write},
     net::{SocketAddr, TcpListener, TcpStream, UdpSocket},
+    process::{Command as Child, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -12,10 +13,14 @@ use controller_engine::{
     inbound::Waiting,
     system::{Adapter, Probe, Socket},
 };
-use controller_protocol::{Command, Event, Proto, Signature, SignatureStatus, TcpState};
+use controller_protocol::{
+    Command, Event, ProcessKey, Proto, Signature, SignatureStatus, TcpState,
+};
 use controller_win::{
-    WindowsSource, adapters, desktop, dns, etw, inbound, probe::WindowsProbe, process, proxies,
-    services, signature, single, tables,
+    WindowsSource, adapters, desktop, dns, etw, inbound,
+    probe::WindowsProbe,
+    process::{self, NotEnded},
+    proxies, services, signature, single, tables,
 };
 
 fn mine() -> Vec<Socket> {
@@ -303,6 +308,33 @@ fn describes_itself() {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let age = now.as_millis() as u64 - me.started_ms;
     assert!(age < 10 * 60 * 1_000, "{age} ms");
+}
+
+#[test]
+fn only_the_process_that_was_meant_is_ended() {
+    let mut child = Child::new("cmd.exe")
+        .stdin(Stdio::piped()) // it waits for orders
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let key = |pid| ProcessKey {
+        pid,
+        started_ms: process::describe(pid).unwrap().started_ms,
+    };
+    let its = key(child.id());
+    let before = ProcessKey {
+        started_ms: its.started_ms - 1,
+        ..its
+    };
+    assert!(matches!(process::end(before), Err(NotEnded::Gone)));
+    assert!(child.try_wait().unwrap().is_none(), "it had the same PID");
+    process::end(its).unwrap();
+    assert_eq!(child.wait().unwrap().code(), Some(1));
+    // It is over, but its PID is still taken while `child` lives.
+    assert!(matches!(process::end(its), Err(NotEnded::Gone)));
+    let me = key(std::process::id());
+    assert!(matches!(process::end(me), Err(NotEnded::Own)));
+    assert!(matches!(process::end(key(4)), Err(NotEnded::Needed)));
 }
 
 #[test]

@@ -247,7 +247,7 @@ impl Detail {
                 });
             }
             section(ui, t.tools, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button(t.menu_connections).clicked() {
                         chosen = Some(Chosen::Connections {
                             name: row.name.clone(),
@@ -258,6 +258,14 @@ impl Detail {
                         && ui.button(t.menu_folder).clicked()
                     {
                         chosen = Some(Chosen::Folder(path.clone()));
+                    }
+                    let over = self.ended || row.state == RowState::Closed;
+                    if !over && ui.button(t.menu_end).clicked() {
+                        chosen = Some(Chosen::End {
+                            process: row.key,
+                            name: row.name.clone(),
+                            services: row.services.clone(),
+                        });
                     }
                 });
             });

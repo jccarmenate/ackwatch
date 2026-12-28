@@ -5,8 +5,10 @@ use std::{io::Write, path::Path};
 use controller_engine::disk::replace;
 use controller_protocol::{
     AdapterRow, AlertCommand, AlertStatus, BasicReason, CaptureCommand, Command, Decision,
-    ErrorCode, Event, FirewallCommand, Level, Month, PortUse, Query, Reach, TopProcess, View,
+    ErrorCode, Event, FirewallCommand, Level, Month, PortUse, ProcessKey, Query, Reach, TopProcess,
+    View,
 };
+use controller_win::process::NotEnded;
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Id, Key, Label, Layout, Margin,
     Modal, Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, ScrollArea,
@@ -101,6 +103,8 @@ pub enum Action {
     Elevate,
     /// Opening the folder of this program.
     Folder(String),
+    /// Ending this process, called like this.
+    End(ProcessKey, String),
     /// Opening this address in the browser.
     Site(String),
     SavePackets,
@@ -133,6 +137,8 @@ pub struct Window {
     quota: Option<Dialog>,
     /// The connection that would be closed, and whose it is.
     cutting: Option<(String, Tie)>,
+    /// The process that would be ended, what it is called and its services.
+    ending: Option<(ProcessKey, String, Vec<String>)>,
     /// The overlay is being edited.
     pub editing: bool,
     chart: Chart,
@@ -187,6 +193,7 @@ impl Window {
             detail: None,
             quota: None,
             cutting: None,
+            ending: None,
             editing: false,
             chart: Chart::default(),
             machine: Poll::new(MACHINE_EVERY),
@@ -480,7 +487,7 @@ impl Window {
         }
         self.limit(ui, &mut *ask, settings.lang);
         self.cut(ui, ask, t);
-        action
+        self.end(ui, t).or(action)
     }
 
     /// What was chosen about a row, or in what is beside it.
@@ -543,6 +550,11 @@ impl Window {
                 self.firewall.write(rule);
             }
             Chosen::Cut { name, tie } => self.cutting = Some((name, tie)),
+            Chosen::End {
+                process,
+                name,
+                services,
+            } => self.ending = Some((process, name, services)),
             Chosen::Pass { path, name } => {
                 let minutes = firewall::HOUR;
                 let order = FirewallCommand::AllowFor { path, minutes };
@@ -647,24 +659,10 @@ impl Window {
             return;
         };
         let told = |text: &str| text.replace("{name}", name).replace("{with}", &tie.with);
-        let frame = Frame::popup(ui.style()).inner_margin(16);
-        let modal = Modal::new(Id::unique("cut")).frame(frame);
-        let modal = modal.show(ui.ctx(), |ui| {
-            ui.set_width(360.0);
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.label(RichText::new(t.cut_title).size(16.0));
-            ui.add(Label::new(told(t.cut_help)).wrap());
-            ui.horizontal(|ui| {
-                let go_on = ui.button(t.cut_yes).clicked();
-                let cancel = ui.button(t.cancel);
-                if ui.memory(|memory| memory.focused().is_none()) {
-                    cancel.request_focus();
-                }
-                (go_on, cancel.clicked())
-            })
-            .inner
-        });
-        let (go_on, cancel) = modal.inner;
+        let texts = [t.cut_title, &told(t.cut_help), t.cut_yes];
+        let Some(go_on) = confirm(ui, texts, t) else {
+            return;
+        };
         if go_on {
             let order = Command::CloseConnection { id: tie.id };
             self.message = match ask(order).into_iter().next() {
@@ -679,10 +677,42 @@ impl Window {
                 _ => Told::Failed(t.cut_failed.replace("{why}", UNKNOWN)),
             };
         }
-        if modal.should_close() || go_on || cancel {
-            self.cutting = None;
-            self.tables[self.view as usize].take_focus();
+        self.cutting = None;
+        self.tables[self.view as usize].take_focus();
+    }
+
+    /// Asks before ending a process.
+    fn end(&mut self, ui: &Ui, t: &'static Texts) -> Option<Action> {
+        let (process, name, services) = self.ending.as_ref()?;
+        let help = t.end_help.replace("{name}", name);
+        let mut help = help.replace("{pid}", &process.pid.to_string());
+        if !services.is_empty() {
+            let services = t.end_services.replace("{services}", &services.join(", "));
+            help = format!("{help}\n\n{services}");
         }
+        let go_on = confirm(ui, [t.end_title, &help, t.end_yes], t)?;
+        self.tables[self.view as usize].take_focus();
+        let (process, name, _) = self.ending.take()?;
+        go_on.then_some(Action::End(process, name))
+    }
+
+    /// What came of ending a process.
+    pub fn ended(&mut self, pid: u32, name: &str, how: Result<(), NotEnded>, t: &'static Texts) {
+        let told = |text: &str| {
+            text.replace("{name}", name)
+                .replace("{pid}", &pid.to_string())
+        };
+        self.message = match how {
+            Ok(()) => Told::Done(told(t.end_done)),
+            Err(NotEnded::Gone) => Told::Failed(t.end_gone.into()),
+            Err(NotEnded::Needed) => Told::Failed(told(t.end_needed)),
+            Err(NotEnded::Own) => Told::Failed(t.end_own.into()),
+            Err(NotEnded::Denied) if self.elevated => Told::Failed(told(t.end_denied)),
+            Err(NotEnded::Denied) => Told::Failed(told(t.end_admin)),
+            Err(NotEnded::Other(error)) => {
+                Told::Failed(told(t.end_failed).replace("{why}", &error.to_string()))
+            }
+        };
     }
 
     /// About the chosen program, and the traffic below: its own or the whole machine's.
@@ -1223,6 +1253,30 @@ pub fn status(events: Vec<Event>) -> Option<Event> {
 }
 
 /// Gives the order to the firewall. What there is to say about it.
+/// Asks before something that cannot be undone, with a title, what will happen and what says yes.
+/// Nothing until it is answered.
+fn confirm(ui: &Ui, [title, help, yes]: [&str; 3], t: &'static Texts) -> Option<bool> {
+    let frame = Frame::popup(ui.style()).inner_margin(16);
+    let modal = Modal::new(Id::unique("confirm")).frame(frame);
+    let modal = modal.show(ui.ctx(), |ui| {
+        ui.set_width(360.0);
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.label(RichText::new(title).size(16.0));
+        ui.add(Label::new(help).wrap());
+        ui.horizontal(|ui| {
+            let go_on = ui.button(yes).clicked();
+            let cancel = ui.button(t.cancel);
+            if ui.memory(|memory| memory.focused().is_none()) {
+                cancel.request_focus();
+            }
+            (go_on, cancel.clicked())
+        })
+        .inner
+    });
+    let (go_on, cancel) = modal.inner;
+    (modal.should_close() || go_on || cancel).then_some(go_on)
+}
+
 fn decided(ask: Ask, order: FirewallCommand, done: &str, name: &str, t: &Texts) -> Told {
     match firewall::command(ask, order) {
         Ok(_) => Told::Done(done.replace("{name}", name)),
@@ -2965,6 +3019,81 @@ mod tests {
         harness.get_by_label_contains("[::1]:53").click_secondary();
         harness.run_steps(4);
         assert!(harness.query_by_label("Cerrar la conexión…").is_none());
+    }
+
+    #[test]
+    fn a_process_is_ended_only_after_asking() {
+        let mut harness = stage(Fake::default());
+        let key = ProcessKey {
+            pid: 4242,
+            started_ms: 1_766_360_000_000,
+        };
+        for answer in ["Cancelar", "Terminar el proceso"] {
+            assert_eq!(harness.state().actions, []);
+            menu(&mut harness, "chrome.exe 1,5", "Terminar el proceso…");
+            harness.get_by_label("¿Terminar este proceso?");
+            harness.get_by_label_contains("chrome.exe (PID 4242) de golpe");
+            assert!(harness.get_by_label("Cancelar").is_focused());
+            click(&mut harness, answer);
+            assert!(harness.query_by_label("¿Terminar este proceso?").is_none());
+        }
+        let end = Action::End(key, "chrome.exe".into());
+        assert_eq!(harness.state().actions, [end]);
+        // Also from what it has open, but not from its packets.
+        for (tab, row, offered) in [
+            ("Conexiones 88", "chrome.exe example.com", true),
+            ("Puertos 58", "445", true),
+            ("Paquetes", "chrome.exe", false),
+        ] {
+            click(&mut harness, tab);
+            let row = harness.get_all_by_label_contains(row).last().unwrap();
+            row.click_secondary();
+            harness.run_steps(4);
+            harness.get_by_label("Copiar");
+            let item = harness.query_all_by_label("Terminar el proceso…").count();
+            assert_eq!(item > 0, offered, "{tab}");
+            harness.key_press(Key::Escape);
+            harness.run_steps(4);
+        }
+    }
+
+    #[test]
+    fn ending_from_the_details_tells_the_services_that_stop() {
+        // The made-up one is over.
+        let harness = open_chrome(Fake::default());
+        assert!(harness.query_by_label("Terminar el proceso…").is_none());
+        let mut harness = open_chrome(detail(|event| {
+            if let Event::ProcessDetail { process, .. } = event {
+                process.state = RowState::Normal;
+            }
+        }));
+        click(&mut harness, "Terminar el proceso…");
+        harness.get_by_label_contains("estos servicios de Windows: Cliente DNS.");
+    }
+
+    #[test]
+    fn says_why_a_process_was_not_ended() {
+        let mut harness = stage(Fake::default());
+        let other = std::io::Error::other("no");
+        for (elevated, how, said) in [
+            (false, Ok(()), "Terminado a.exe (PID 7)"),
+            (false, Err(NotEnded::Gone), "ya había terminado"),
+            (false, Err(NotEnded::Own), "no se termina a sí mismo"),
+            (true, Err(NotEnded::Needed), "sin él, Windows se pararía"),
+            (false, Err(NotEnded::Denied), "reiniciar Net Controller"),
+            (
+                true,
+                Err(NotEnded::Denied),
+                "ni siquiera como administrador",
+            ),
+            (true, Err(NotEnded::Other(other)), "terminar a.exe: no"),
+        ] {
+            let window = &mut harness.state_mut().window;
+            window.elevated = elevated;
+            window.ended(7, "a.exe", how, Lang::Es.t());
+            harness.run_steps(4);
+            harness.get_by_label_contains(said);
+        }
     }
 
     #[test]

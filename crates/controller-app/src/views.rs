@@ -78,6 +78,8 @@ pub struct Line {
     /// The program's file name, and where it is.
     pub name: Option<String>,
     pub path: Option<String>,
+    /// The Windows services inside its process.
+    pub services: Vec<String>,
     pub quota: Option<Quota>,
     /// Its usage is not counted.
     pub ignored: bool,
@@ -475,6 +477,7 @@ fn process(row: ProcessRow, lang: Lang) -> Line {
             signature(&row.signature, lang).into(),
             row.user.unwrap_or(UNKNOWN.into()).into(),
         ],
+        services: row.services,
         ..Line::default()
     }
 }
@@ -603,6 +606,7 @@ fn connection(row: ConnectionRow, lang: Lang, now_ms: u64) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
+        services: row.services,
         rule,
         tie: (row.state != RowState::Closed).then_some(tie),
         site,
@@ -775,6 +779,7 @@ fn port(row: PortRow, lang: Lang) -> Line {
         process: row.process,
         name: row.process_name,
         path: row.path,
+        services: row.services,
         state: row.state,
         cells,
         ..Line::default()

@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.45 — unreleased
+## 0.2.45 — 2026-12-28
 
 - **From a byte to what it means.** Pressing a byte of a packet, as a number or as text, marks what it is in the list next to it and brings it into view, with all its bytes. Until now it only worked the other way round.
 - **Pointing at a byte says what it is**, without pressing: *Source: 192.168.1.10*.

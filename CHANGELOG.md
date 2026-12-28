@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.43 — unreleased
+## 0.2.43 — 2026-12-28
 
 - **A chart of the capture over time.** With thousands of packets in the list, a cut, a peak or a while with losses could not be seen. *Chart*, in Packets, puts above the list how fast it went at each moment, down and up, and below it what was repeated or lost, on its own scale. It is off until you press it.
 - **Pointing at a bar gives its figures and pressing it takes the list to that moment**, also with the arrows and Enter.

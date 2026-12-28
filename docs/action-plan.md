@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.2.37
+2026-11-10 · updated on 2026-12-28, with version 0.2.38
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -343,7 +343,7 @@ Here the engine separates from the interface, because history and alerts require
 **Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel; the rest of this list is still pending, and the installer will have to remove the filters when uninstalling.
 
 - The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
-- Close a specific connection (IPv4): **done in 0.2.32**. End a process, with confirmation: pending.
+- Close a specific connection (IPv4): **done in 0.2.32**. End a process, with confirmation: **done in 0.2.38**. The window does it, with the permissions of whoever is looking, and never the service.
 - When uninstalling, the rules are offered for deletion.
 
 **Exit criterion:** every action is visible and reversible from the panel; after uninstalling no orphan rule remains; no destructive action runs without confirmation.

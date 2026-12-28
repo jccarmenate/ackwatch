@@ -132,6 +132,7 @@ As administrator. It is turned on in *Settings*.
 - [ ] *Countries*, in History: the shares add up to about 100%, and what was there before 0.2.36 is *Not noted*.
 - [ ] As administrator, *Close the connection…* on one of the browser asks first, and then the row goes away. Without administrator, and on one over UDP or IPv6, it is off and says why.
 - [ ] `pid:` with the number of a process shows only its rows. In Ports, `country:x` says that the table does not have it.
+- [ ] *End the process…* on an open Notepad, from the menu of its row and from the panel: it asks first, with *Cancel* chosen, and only then it closes and the row goes away. Without administrator, on a service, it says to try as administrator. As administrator, on `lsass.exe`, `winlogon.exe` and `services.exe`, it refuses: **on a virtual machine**, because if it failed Windows would restart.
 - [ ] *Look up in VirusTotal* and *See whose it is* open the browser on that address. A connection inside the machine does not have them.
 
 ## Packets

@@ -262,7 +262,7 @@ Nothing leaves the machine, with these exceptions, all of them when you ask or o
 - **The list of countries and owners**, which is downloaded whole from db-ip.com.
 - **The list of networks with a bad reputation**, if you turn it on: it is downloaded whole from spamhaus.org once a day.
 - ***Look up in VirusTotal*** and ***See whose it is***, which open virustotal.com and bgp.he.net with that address.
-- ***Where does it fail?*** connects to 1.1.1.1 (Cloudflare) and 8.8.8.8 (Google) without saying anything to them, and asks Microsoft for `www.msftconnecttest.com/connecttest.txt`, the page Windows uses for the same thing.
+- ***Where does it fail?*** connects to 1.1.1.1 (Cloudflare) and, if it does not answer, to 8.8.8.8 (Google), or to their IPv6 addresses if there is no IPv4, without saying anything to them, and asks Microsoft for `www.msftconnecttest.com/connecttest.txt`, the page Windows uses for the same thing.
 - ***Route and losses*** sends pings to the address you write, or connects to it, and asks your DNS servers for the names of those on the way. None of this is kept.
 
 On the machine, in `Program Files\Net Controller`:

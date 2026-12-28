@@ -2,6 +2,11 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.39 — unreleased
+
+- **Stopping a capture and starting it again no longer makes up losses.** What went by in between was told as a gap of the network. And if the first capture had missed packets, the real gaps of the second one were not added up.
+- ***Where does it fail?* works on networks with only IPv6.** It looked at the address that Windows makes up when nobody gives it one, said that the network had not given any and stopped there. It now looks at the good one, and tries the way out over IPv6.
+
 ## 0.2.38 — 2026-12-28
 
 - **End a process**, from the menu of a process, a connection or a port, or from its panel. It always asks first, says what will be lost and which Windows services stop with it, and checks that it is still the same process, since Windows uses the numbers again.

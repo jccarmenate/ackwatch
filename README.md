@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.2.36, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.2.37, being tested. [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -57,7 +57,7 @@ It opens without administrator, and the rest is added only if you want it:
 | --- | --- |
 | The usage, speed and RTT of each program, quotas, history, alerts and the firewall | *Restart as administrator* |
 | All of that counted with the window closed, from the moment Windows starts | *Settings*, *Keep counting with the window closed*: it installs a [Windows service](docs/user-guide.md#windows-service) |
-| Packets | [Npcap](https://npcap.com/#download), which is not included |
+| Packets | *Restart as administrator* or, without administrator and with more in it, [Npcap](https://npcap.com/#download), which is not included |
 | The country and owner of each address | *Settings*, which downloads the list when you ask |
 | The networks with a bad reputation marked, and an alert about them | *Settings*: once turned on, it downloads the list every day |
 

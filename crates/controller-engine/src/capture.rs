@@ -13,7 +13,7 @@ use std::{
 };
 
 use controller_dissect::dissect;
-use controller_protocol::{CaptureCommand, CaptureFile, Event, Short};
+use controller_protocol::{CaptureCommand, CaptureFile, CaptureMeans, Event, Short};
 
 use crate::{
     monitor::Monitor,
@@ -59,9 +59,13 @@ impl Capture {
         // First: once it has ended, the rest does not change.
         let ended = self.session.is_some() && !self.active();
         let mut status = self.packets().status();
-        status.available = runner.probe.can_capture();
+        status.means = runner.probe.can_capture();
         status.adapter.clone_from(&self.adapter);
         status.adapters = runner.ask(|monitor, _| monitor.capture_adapters().to_vec());
+        if status.means == CaptureMeans::Windows {
+            // It does not see what goes from this machine to itself.
+            status.adapters.retain(|adapter| adapter.name.is_some());
+        }
         status.missed = self.missed;
         status.file = self.file.as_ref().map(|file| lock(file).clone().into());
         if let Some((session, _)) = &self.session {
@@ -69,6 +73,7 @@ impl Capture {
             if let Some(Some(error)) = &*lock(&session.end) {
                 status.problem = Some(error.to_string());
                 status.bad_filter = error.kind() == io::ErrorKind::InvalidInput;
+                status.busy = error.kind() == io::ErrorKind::ResourceBusy;
             }
             status.missed += session.missed.load(Ordering::Relaxed);
         }
@@ -201,7 +206,6 @@ fn listen(
     session: &Session,
 ) -> io::Result<()> {
     let mut source = probe.capture(adapter, filter)?;
-    let link = source.link_type().into();
     let (mut asked, mut lost) = (None::<Instant>, 0);
     while !session.stop.load(Ordering::Relaxed) {
         // Read outside the lock, so the window does not have to wait.
@@ -211,8 +215,9 @@ fn listen(
         while Instant::now() < until {
             match source.next_packet() {
                 Ok(Some(raw)) => {
+                    let link = source.link_type().into();
                     let read = dissect(link, &raw.data);
-                    batch.push((raw, read));
+                    batch.push((raw, link, read));
                 }
                 Ok(None) => break,
                 Err(SourceError::Io(error)) => failed = Some(error),
@@ -230,7 +235,7 @@ fn listen(
             if missed > 0 {
                 packets.fell_behind();
             }
-            for (raw, read) in batch {
+            for (raw, link, read) in batch {
                 packets.add(raw, link, read, &ours);
             }
             packets.pending()

@@ -18,6 +18,7 @@ use controller_engine::{
     system::{Adapter, Echo, Probe, Socket},
 };
 use controller_protocol::{
+    CaptureMeans,
     CheckLink::{self, Address, Dns, Internet, Portal, Proxy, Router},
     Outcome::{self, *},
     Proto, ProxyProtocol, Trace,
@@ -112,7 +113,7 @@ impl Probe for Net {
     fn close(&self, _: SocketAddrV4, _: SocketAddrV4) -> io::Result<()> {
         unreachable!()
     }
-    fn can_capture(&self) -> bool {
+    fn can_capture(&self) -> CaptureMeans {
         unreachable!()
     }
     fn capture(&self, _: &str, _: &str) -> io::Result<Box<dyn PacketSource>> {

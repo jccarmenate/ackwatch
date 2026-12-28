@@ -1522,6 +1522,18 @@ texts! {
     capture_missing:
         "Para capturar paquetes hace falta Npcap, un programa gratuito que Net Controller no puede incluir. Instálalo y vuelve aquí.",
         "Capturing packets requires Npcap, a free program that Net Controller cannot include. Install it and come back here.";
+    capture_elevate:
+        "Para capturar paquetes hace falta reiniciar como administrador, o instalar Npcap, un programa gratuito que Net Controller no puede incluir.",
+        "Capturing packets requires restarting as administrator, or installing Npcap, a free program that Net Controller cannot include.";
+    capture_native:
+        "sin Npcap",
+        "without Npcap";
+    capture_native_help:
+        "Se captura con lo que trae Windows. No se puede elegir qué capturar, ni ver lo que este equipo se envía a sí mismo, y los paquetes tardan hasta un segundo en salir.\nCon Npcap sí, y sin administrador. Pulsa para abrir npcap.com.",
+        "It captures with what comes with Windows. You cannot choose what to capture, nor see what this computer sends to itself, and packets take up to a second to show.\nWith Npcap you can, and without administrator. Press to open npcap.com.";
+    capture_busy:
+        "Otro programa está capturando con lo que trae Windows, y solo cabe uno. Ciérralo o instala Npcap.",
+        "Another program is capturing with what comes with Windows, and only one fits. Close it or install Npcap.";
     capture_site:
         "Abrir npcap.com",
         "Open npcap.com";

@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use controller_protocol::{
-    CaptureAdapter, CaptureCommand, CaptureFile, CaptureStatus, Command, Event, PacketLayer, Short,
-    Traffic,
+    CaptureAdapter, CaptureCommand, CaptureFile, CaptureMeans, CaptureStatus, Command, Event,
+    PacketLayer, Short, Traffic,
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Color32, ComboBox, FontId, Frame, Id, Label, Layout, Margin,
@@ -42,7 +42,7 @@ pub struct Packets {
     /// What waits for the answer to whether to lose so many that are not saved.
     losing: Option<(Action, u32)>,
     /// What is let through when capturing. Empty: everything.
-    only: String,
+    pub only: String,
     /// It is installed.
     pub wireshark: bool,
 }
@@ -153,13 +153,29 @@ impl Packets {
         let status = self.status.value()?.clone();
         let some = status.packets > 0;
         let mut order = None;
-        if status.available {
-            order = self.source(ui, &status, t);
-        } else if status.file.is_none() {
-            ui.add(Label::new(t.capture_missing).wrap());
-            if ui.button(t.capture_site).clicked() {
-                action = Some(Action::Site(t.capture_url.into()));
+        let mut site = false;
+        match status.means {
+            CaptureMeans::Npcap => order = self.source(ui, &status, t),
+            CaptureMeans::Windows => {
+                order = self.source(ui, &status, t);
+                let limits = ui.link(t.capture_native);
+                site = limits.on_hover_text(t.capture_native_help).clicked();
             }
+            CaptureMeans::Elevate | CaptureMeans::Nothing if status.file.is_some() => {}
+            CaptureMeans::Elevate => {
+                ui.add(Label::new(t.capture_elevate).wrap());
+                if ui.button(t.relaunch).clicked() {
+                    action = Some(Action::Elevate);
+                }
+                site = ui.button(t.capture_site).clicked();
+            }
+            CaptureMeans::Nothing => {
+                ui.add(Label::new(t.capture_missing).wrap());
+                site = ui.button(t.capture_site).clicked();
+            }
+        }
+        if site {
+            action = Some(Action::Site(t.capture_url.into()));
         }
         let open = ui.add_enabled(!status.running, Button::new(t.capture_open));
         if open.on_hover_text(t.capture_open_help).clicked() {
@@ -278,7 +294,11 @@ impl Packets {
             self.adapter.clone_from(&adapter);
         }
 
-        ui.add_enabled_ui(!status.running, |ui| self.filter(ui, t));
+        // It is Npcap that understands it.
+        let filters = status.means == CaptureMeans::Npcap;
+        if filters {
+            ui.add_enabled_ui(!status.running, |ui| self.filter(ui, t));
+        }
 
         let text = match status.running {
             true => t.capture_stop,
@@ -291,7 +311,10 @@ impl Packets {
         Some(match (status.running, adapter) {
             (false, Some(adapter)) => CaptureCommand::Start {
                 adapter,
-                filter: self.only.trim().into(),
+                filter: match filters {
+                    true => self.only.trim().into(),
+                    false => String::new(),
+                },
             },
             _ => CaptureCommand::Stop,
         })
@@ -440,9 +463,10 @@ fn about(ui: &mut Ui, status: &CaptureStatus, t: &'static Texts) {
         gone.on_hover_text(t.capture_discarded_help);
     }
     if let Some(why) = &status.problem {
-        let text = match status.bad_filter {
-            true => t.capture_bad_filter,
-            false => t.capture_failed,
+        let text = match () {
+            () if status.bad_filter => t.capture_bad_filter,
+            () if status.busy => t.capture_busy,
+            () => t.capture_failed,
         };
         ui.add(Label::new(text.replace("{why}", why)).truncate());
     }

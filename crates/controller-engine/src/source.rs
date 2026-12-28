@@ -33,6 +33,7 @@ pub enum SourceError {
 }
 
 pub trait PacketSource {
+    /// Of the last packet: it may change from one to the next.
     fn link_type(&self) -> LinkType;
     /// `Ok(None)` is the end or, live, that none has come for a moment. After an error, reading must not continue.
     fn next_packet(&mut self) -> Result<Option<RawPacket>, SourceError>;

@@ -33,6 +33,7 @@ pub mod inbound;
 pub mod install;
 pub mod npcap;
 pub mod pipe;
+pub mod pktmon;
 mod places;
 pub mod probe;
 pub mod process;

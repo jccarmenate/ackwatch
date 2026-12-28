@@ -329,16 +329,16 @@
     { "evt": "port_check", "port": 8080, "tcp": { "taken": ["fiddler.exe"] }, "udp": "free", "reserved": ["http://+:8080/app/"] },
     { "evt": "port_check", "port": 50000, "tcp": "excluded", "udp": "free", "reserved": [] },
     {
-      "evt": "capture", "available": true, "running": true, "adapter": "\\Device\\NPF_{A1}",
+      "evt": "capture", "means": "npcap", "running": true, "adapter": "\\Device\\NPF_{A1}",
       "adapters": [
         { "id": "\\Device\\NPF_{A1}", "name": "Wi-Fi", "default_route": true },
         { "id": "\\Device\\NPF_Loopback", "name": null, "default_route": false }
       ],
-      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "file": null, "unsaved": true
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": false, "file": null, "unsaved": true
     },
     {
-      "evt": "capture", "available": false, "running": false, "adapter": null, "adapters": [],
-      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false,
+      "evt": "capture", "means": "elevate", "running": false, "adapter": null, "adapters": [],
+      "packets": 3, "missed": 0, "discarded": 0, "problem": null, "bad_filter": false, "busy": true,
       "file": { "path": "C:\\capturas\\a.pcapng", "short": "beginning" }, "unsaved": false
     },
     {

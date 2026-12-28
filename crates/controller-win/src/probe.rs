@@ -10,7 +10,7 @@ use controller_engine::{
     source::PacketSource,
     system::{Adapter, Echo, Probe, Socket},
 };
-use controller_protocol::{Proto, ProxyProtocol};
+use controller_protocol::{CaptureMeans, Proto, ProxyProtocol};
 use windows::{
     Foundation::Uri,
     Networking::Connectivity::NetworkInformation,
@@ -26,7 +26,7 @@ use windows::{
     core::HSTRING,
 };
 
-use crate::{adapters, dns, npcap, tables, tcp_stats, way, wifi};
+use crate::{adapters, dns, etw, npcap, pktmon, tables, tcp_stats, way, wifi};
 
 /// How long a program of this same machine is given to answer.
 const PATIENCE: Duration = Duration::from_millis(500);
@@ -110,12 +110,21 @@ impl Probe for WindowsProbe {
         wifi::nearby()
     }
 
-    fn can_capture(&self) -> bool {
-        npcap::installed()
+    /// Npcap first: it does not need administrator, filters and sees this machine's own traffic.
+    fn can_capture(&self) -> CaptureMeans {
+        match (npcap::installed(), pktmon::installed()) {
+            (true, _) => CaptureMeans::Npcap,
+            (false, true) if etw::is_elevated() => CaptureMeans::Windows,
+            (false, true) => CaptureMeans::Elevate,
+            (false, false) => CaptureMeans::Nothing,
+        }
     }
 
     fn capture(&self, adapter: &str, filter: &str) -> io::Result<Box<dyn PacketSource>> {
-        Ok(Box::new(npcap::Capture::open(adapter, filter)?))
+        Ok(match npcap::installed() {
+            true => Box::new(npcap::Capture::open(adapter, filter)?),
+            false => Box::new(pktmon::Capture::open(adapter, filter)?),
+        })
     }
 }
 

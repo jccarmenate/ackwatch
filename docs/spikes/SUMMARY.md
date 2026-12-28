@@ -17,7 +17,7 @@ All five pass. The code is in the git tag `spikes-fase-0`, folder `spikes/`.
 | Pending | Spike | When |
 | --- | --- | --- |
 | Smoothness with `--disable-gpu` on a modest machine and with charts | S4 | Phase 1, once the first chart exists |
-| pktmon's real memory (it announces 704 MB) and its CPU use | S3 | Start of Phase 3 |
+| pktmon's CPU use. Its memory, measured in 0.2.37: 704 MB to a file and 2 MB to memory, which is what is used | S3 | Phase 3 |
 | Windows 10 22H2 | S3 and all | Phase 1 for the Monitor, Phase 3 for pktmon |
 | Starting on a machine without Npcap | S2 | Phase 3 |
 | More than 50 Mbit/s, fast inbound, QUIC in depth and Ethernet | S2, S3 | Phase 3 |

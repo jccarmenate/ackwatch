@@ -28,7 +28,7 @@ use windows::{
             Threading::{CreateMutexW, GetCurrentProcess, OpenProcessToken},
         },
     },
-    core::{HSTRING, Owned, w},
+    core::{HSTRING, Owned, PCWSTR, w},
 };
 
 use crate::process;
@@ -52,7 +52,8 @@ impl EtwSession {
         if !is_elevated() {
             return Err(BasicReason::NotElevated);
         }
-        let only_one = lock_session()?;
+        let only_one =
+            only_one(w!(r"Global\net-controller-monitor")).ok_or(BasicReason::AlreadyRunning)?;
         // With the mutex in hand, a session with this name belongs to a copy that died.
         let _ = stop_trace_by_name(SESSION);
 
@@ -104,34 +105,39 @@ impl EtwSession {
     /// Events that Windows could not deliver since the session was opened. `None`: something else
     /// stopped it.
     pub fn lost_events(&self) -> Option<u64> {
-        // ferrisetw does not expose the counters: they are requested directly from Windows.
-        #[repr(C)]
-        #[derive(Default)]
-        struct Query {
-            properties: EVENT_TRACE_PROPERTIES,
-            names: [[u16; 32]; 16], // room for the two names Windows writes
-        }
-        let mut query = Query::default();
-        query.properties.Wnode.BufferSize = size_of::<Query>() as u32;
-        query.properties.LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
-        query.properties.LogFileNameOffset = query.properties.LoggerNameOffset + 512;
-        // SAFETY: `query` is as large as its header says.
-        let code = unsafe {
-            ControlTraceW(
-                CONTROLTRACE_HANDLE::default(),
-                &HSTRING::from(SESSION),
-                (&raw mut query).cast(),
-                EVENT_TRACE_CONTROL_QUERY,
-            )
-        };
-        match code {
-            ERROR_WMI_INSTANCE_NOT_FOUND => None,
-            NO_ERROR => Some(
-                u64::from(query.properties.EventsLost)
-                    + u64::from(query.properties.RealTimeBuffersLost),
-            ),
-            _ => Some(0),
-        }
+        lost(SESSION)
+    }
+}
+
+/// What a session has lost. `None`: there is none with that name.
+pub(crate) fn lost(session: &str) -> Option<u64> {
+    // ferrisetw does not expose the counters: they are requested directly from Windows.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Query {
+        properties: EVENT_TRACE_PROPERTIES,
+        names: [[u16; 32]; 16], // room for the two names Windows writes
+    }
+    let mut query = Query::default();
+    query.properties.Wnode.BufferSize = size_of::<Query>() as u32;
+    query.properties.LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+    query.properties.LogFileNameOffset = query.properties.LoggerNameOffset + 512;
+    // SAFETY: `query` is as large as its header says.
+    let code = unsafe {
+        ControlTraceW(
+            CONTROLTRACE_HANDLE::default(),
+            &HSTRING::from(session),
+            (&raw mut query).cast(),
+            EVENT_TRACE_CONTROL_QUERY,
+        )
+    };
+    match code {
+        ERROR_WMI_INSTANCE_NOT_FOUND => None,
+        NO_ERROR => Some(
+            u64::from(query.properties.EventsLost)
+                + u64::from(query.properties.RealTimeBuffersLost),
+        ),
+        _ => Some(0),
     }
 }
 
@@ -151,18 +157,15 @@ pub fn is_elevated() -> bool {
     read.is_ok() && elevation.TokenIsElevated != 0
 }
 
-/// Only one copy at a time can hold the session, on the whole machine.
-fn lock_session() -> Result<OwnedHandle, BasicReason> {
+/// Only one copy at a time can hold each session, on the whole machine. `None`: another has it.
+pub(crate) fn only_one(name: PCWSTR) -> Option<OwnedHandle> {
     // SAFETY: the error is read before any other call, and the handle becomes ours.
     unsafe {
-        let mutex = CreateMutexW(None, false, w!(r"Global\net-controller-monitor"));
+        let mutex = CreateMutexW(None, false, name);
         let exists = GetLastError() == ERROR_ALREADY_EXISTS;
         // If it cannot be opened, another user created it.
-        let mutex = OwnedHandle::from_raw_handle(mutex.map_err(|_| BasicReason::AlreadyRunning)?.0);
-        if exists {
-            return Err(BasicReason::AlreadyRunning);
-        }
-        Ok(mutex)
+        let mutex = OwnedHandle::from_raw_handle(mutex.ok()?.0);
+        (!exists).then_some(mutex)
     }
 }
 

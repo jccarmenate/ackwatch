@@ -47,7 +47,7 @@ use controller_protocol::{
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    install, service, single, wireshark,
+    install, pktmon, service, single, wireshark,
 };
 use desk::Desk;
 use eframe::{
@@ -595,6 +595,7 @@ fn open(background: bool) -> eframe::Result {
     };
     // Those that were still open the last time.
     wireshark::clean();
+    pktmon::clean();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/128x128.png"));
     let viewport = ViewportBuilder::default()
         .with_title("Net Controller")

@@ -1467,7 +1467,7 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{CaptureStatus, ListedStatus, RowState, Traffic};
+    use controller_protocol::{CaptureMeans, CaptureStatus, ListedStatus, RowState, Traffic};
     use egui_kittest::{
         Harness,
         kittest::{NodeT, Queryable},
@@ -1704,7 +1704,7 @@ mod tests {
     #[test]
     fn without_npcap_it_says_where_to_get_it() {
         let mut harness = stage(capture(|status| {
-            status.available = false;
+            status.means = CaptureMeans::Nothing;
             status.unsaved = false;
             status.running = false;
         }));
@@ -1717,6 +1717,42 @@ mod tests {
         // What was captured before, or elsewhere, can still be looked at.
         click(&mut harness, "Abrir…");
         assert_eq!(harness.state().actions.last(), Some(&Action::OpenPackets));
+    }
+
+    #[test]
+    fn without_npcap_it_captures_with_what_windows_brings() {
+        let mut harness = stage(capture(|status| {
+            status.means = CaptureMeans::Elevate;
+            status.unsaved = false;
+            status.running = false;
+        }));
+        click(&mut harness, "Paquetes");
+        harness.get_by_label_contains("reiniciar como administrador, o instalar Npcap");
+        assert!(harness.query_by_label("Capturar").is_none());
+        harness.get_by_label("Abrir npcap.com");
+        click(&mut harness, "Reiniciar como administrador");
+        assert_eq!(harness.state().actions, [Action::Elevate]);
+
+        let mut harness = stage(capture(|status| {
+            status.means = CaptureMeans::Windows;
+            status.running = false;
+            status.busy = true;
+            status.problem = Some("resource busy".into());
+        }));
+        // What was written while there was Npcap does not count.
+        harness.state_mut().window.packets.only = "port 80".into();
+        click(&mut harness, "Paquetes");
+        harness.get_by_label_contains("Otro programa está capturando");
+        assert!(harness.query_by_label("Capturar solo…").is_none());
+        click(&mut harness, "Capturar");
+        let start = Command::Capture(CaptureCommand::Start {
+            adapter: r"\Device\NPF_{A1}".into(),
+            filter: String::new(),
+        });
+        assert!(harness.state().fake.asked.contains(&start));
+        click(&mut harness, "sin Npcap");
+        let site = Action::Site("https://npcap.com/#download".into());
+        assert_eq!(harness.state().actions, [site]);
     }
 
     #[test]

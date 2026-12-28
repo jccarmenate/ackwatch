@@ -1619,8 +1619,8 @@ impl Probe for FakeProbe {
             false => Ok(()),
         }
     }
-    fn can_capture(&self) -> bool {
-        true
+    fn can_capture(&self) -> CaptureMeans {
+        CaptureMeans::Windows
     }
     fn capture(&self, adapter: &str, filter: &str) -> io::Result<Box<dyn PacketSource>> {
         match adapter {
@@ -1628,6 +1628,7 @@ impl Probe for FakeProbe {
                 Err(io::Error::new(io::ErrorKind::InvalidInput, "syntax error"))
             }
             "wifi" => Ok(Box::new(FakeWire(0))),
+            "busy" => Err(io::ErrorKind::ResourceBusy.into()),
             _ => Err(io::Error::other("no such adapter")),
         }
     }
@@ -1830,7 +1831,7 @@ fn captures_packets_and_says_whose_they_are() {
     }];
     wait_for(&mut engine, &Command::CaptureStatus, |event| {
         let ready = CaptureStatus {
-            available: true,
+            means: CaptureMeans::Windows,
             adapters: adapters.clone(),
             ..CaptureStatus::default()
         };
@@ -1872,6 +1873,12 @@ fn captures_packets_and_says_whose_they_are() {
         &mut engine,
         &Command::CaptureStatus,
         |event| matches!(event, Event::Capture(status) if !status.running && !status.bad_filter && status.problem.as_deref() == Some("no such adapter")),
+    );
+    capture(&mut engine, start("busy"));
+    wait_for(
+        &mut engine,
+        &Command::CaptureStatus,
+        |event| matches!(event, Event::Capture(status) if !status.running && status.busy),
     );
     let filtered = CaptureCommand::Start {
         adapter: "wifi".into(),

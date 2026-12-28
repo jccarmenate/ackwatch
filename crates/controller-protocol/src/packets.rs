@@ -11,7 +11,7 @@ pub enum CaptureCommand {
     /// What there was is kept, and the new goes after it.
     Start {
         adapter: String,
-        /// Only what it lets through, in the language of Npcap. Empty: everything.
+        /// Only what it lets through, in the language of Npcap, which is needed. Empty: everything.
         filter: String,
     },
     Stop,
@@ -23,10 +23,22 @@ pub enum CaptureCommand {
     },
 }
 
+/// What there is to capture with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureMeans {
+    #[default]
+    Nothing,
+    Npcap,
+    /// What Windows brings: neither filters nor sees what goes from this machine to itself.
+    Windows,
+    /// The same, but this copy needs administrator.
+    Elevate,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CaptureStatus {
-    /// Npcap is installed.
-    pub available: bool,
+    pub means: CaptureMeans,
     pub running: bool,
     /// The one it is, or was, listening to.
     pub adapter: Option<String>,
@@ -40,6 +52,8 @@ pub struct CaptureStatus {
     pub problem: Option<String>,
     /// That is because the filter is not understood.
     pub bad_filter: bool,
+    /// That is because another program is capturing with what Windows brings.
+    pub busy: bool,
     /// The one the packets come from, if they were not captured here. While `running`, it is being
     /// read.
     pub file: Option<Box<CaptureFile>>,

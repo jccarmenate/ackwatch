@@ -252,9 +252,20 @@ fn manager(access: u32) -> io::Result<Service> {
 }
 
 fn open(access: u32) -> io::Result<Option<Service>> {
+    find(NAME, access)
+}
+
+/// Whether a service, or a driver, is running.
+pub(crate) fn runs(name: PCWSTR) -> bool {
+    let service = find(name, SERVICE_QUERY_STATUS).ok().flatten();
+    let status = service.and_then(|service| status(&service).ok());
+    status.is_some_and(|status| status.dwCurrentState != SERVICE_STOPPED)
+}
+
+fn find(name: PCWSTR, access: u32) -> io::Result<Option<Service>> {
     let manager = manager(SC_MANAGER_CONNECT)?;
     // SAFETY: the same.
-    match unsafe { OpenServiceW(*manager, NAME, access) } {
+    match unsafe { OpenServiceW(*manager, name, access) } {
         Ok(service) => Ok(Some(unsafe { Owned::new(service) })),
         Err(error) if error.code() == ERROR_SERVICE_DOES_NOT_EXIST.to_hresult() => Ok(None),
         Err(error) => Err(error.into()),

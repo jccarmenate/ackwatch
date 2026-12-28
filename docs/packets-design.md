@@ -54,7 +54,23 @@ Approved on 2026-12-27, for 0.2.35.
 - Protocol 23: `PacketRow.issue`, `TrafficRow.losses`, `CaptureCommand::Start.filter`, `CaptureStatus.bad_filter`
   and `SaveCapture.copy`.
 
+- **Without Npcap, `pktmon`**, and never the other way round: it needs administrator, does not filter by what a
+  capture filter can say, does not see this machine's own traffic and only takes one capture in the whole system.
+  Its own filters belong to the system too, so they are not touched.
+- **Its packets come through a session of ours.** `pktmon` is only told to start and stop. Told to keep them in a
+  file it takes 704 MB; in memory, 2 MB, and even that session of its own is closed at once: when stopping, it
+  would leave a file with packets in the current folder. Ours takes 16 MB.
+- **Whose capture it is** is known by the sessions and not by what `pktmon` says, which is translated: with
+  `PktMon` open it belongs to somebody else, since ours is always closed; with only ours open and nobody holding
+  its mutex, it is from a copy that died.
+- **Wi-Fi comes as 802.11** and is turned into Ethernet in the source, so files and dissectors do not change. The
+  frames of the network itself are left out, as with Npcap. A VPN comes as bare IP: that is why each packet, and
+  not the capture, says what link it is of.
+- **Compared with Npcap** byte by byte, in `pktmon_live.rs`. The only difference is a tag of 4 bytes with the
+  priority, which Npcap adds.
+- Protocol 25: `CaptureStatus.means`, instead of `available`, and `CaptureStatus.busy`.
+
 ## Left out
 
 Filters with conditions, colors, alerts about losses, giving Wireshark only a part, long captures on disk,
-capturing without Npcap and opening files with a double click in Windows.
+opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there.

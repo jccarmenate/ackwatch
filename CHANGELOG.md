@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.37 — unreleased
+
+- **Packets without installing Npcap**, as administrator: it captures with what comes with Windows, and the rest of the tab works the same. It has limits, which the tab tells: *Capture only…* and what this computer sends to itself still need Npcap, and packets take up to a second to show.
+- **With Npcap nothing changes**: it is still used first, since it does not need administrator.
+- **Only one such capture fits in the whole of Windows.** If another program has it, it is left alone and you are told. When stopping, no file with packets is left, and if Net Controller ended badly, what was left capturing is turned off the next time it opens as administrator.
+- Not tried on Windows 10. If it does not work there, it says why.
+
 ## 0.2.36 — 2026-12-27
 
 - **Networks with a bad reputation.** Turned on in *Settings*, it marks the addresses on the DROP list, by Spamhaus, in Connections, in the conversations of Packets and in the firewall's question, and tells you when a program connects to one, from the first day. `list:yes` finds them. The list is downloaded once a day until you turn it off, and the addresses are compared on this computer. It blocks nothing, and not being on it does not mean being safe.

@@ -101,7 +101,17 @@ It is what Windows Firewall says, read every 30 seconds and never changed. simpl
 
 ## Packets
 
-It captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. It needs [Npcap](https://npcap.com/#download), not administrator.
+It captures what goes in and out through the chosen adapter, or from this computer to itself, and says whose each packet is. There are two ways:
+
+| | With [Npcap](https://npcap.com/#download) | Without it |
+| --- | --- | --- |
+| Administrator | Not needed | Needed |
+| *Capture only…* | Yes | No |
+| What this computer sends to itself | Yes | No |
+| Packets show | At once | Up to a second later |
+| At the same time as other programs | Yes | No: only one capture fits in the whole of Windows. If another program has it, Net Controller leaves it alone and says so |
+
+If Npcap is installed, it is the one used. Without it, *without Npcap* in the tab reminds you of these limits. It has been tried on Windows 11, not on Windows 10.
 
 1. Choose where to listen and press *Capture*. In *Capture only…* you can say what to keep: see below. The list follows the new packets until you choose one.
 2. Below is what it says, field by field; pressing a field marks its bytes.

@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-27, with version 0.2.36
+2026-11-10 · updated on 2026-12-28, with version 0.2.37
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -12,7 +12,7 @@
 | 1 | Built; a week of real use is missing | [phase-1-plan.md](plans/phase-1-plan.md), [rust-ui-plan.md](plans/rust-ui-plan.md) |
 | 8, firewall only | Built, with rules of your own, hours and quotas; using it every day and testing it by hand are missing | [firewall-plan.md](plans/firewall-plan.md) |
 | 2 | Built; testing it with a real proxy and PAC is missing | — |
-| 3 | Packets built, with Npcap; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
+| 3 | Packets built; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
 | 5 | Built, except the notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
 | 6 | Built, except the map and the alert about a new country | [destinations-design.md](destinations-design.md) |
 | 7 | Built, except comparing DNS servers, and the ports and certificates of other machines | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
@@ -34,7 +34,7 @@ Three things govern everything that follows.
 
 **The union is the product; parity with Wireshark is not.** Wireshark has more than 3,000 dissectors and a twenty-five year head start. Net Controller dissects well the ~15 protocols that explain the great majority of desktop diagnoses and, for the rest, exports a pcapng annotated with each packet's process and opens it in Wireshark. Whenever the temptation of "one more dissector" appears, the default answer is no.
 
-**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap, which the user installs on their own. Without it, pktmon, which comes with Windows and passed test S3, is still to be built.
+**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap, which the user installs on their own. Without it, and as administrator, it uses pktmon, which comes with Windows.
 
 **Cheap risks come before expensive work.** There are five technical questions that can invalidate parts of the plan. All are answered with throwaway prototypes in the first two weeks (Phase 0), before writing a line of product.
 
@@ -77,9 +77,9 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | | Monitor mode | Capture mode |
 | --- | --- | --- |
 | What it sees | Metadata: who talks to whom, how much, through which port | The content of each packet |
-| Source | ETW + IP Helper (Windows components) | Npcap, or a saved file; pktmon is pending |
+| Source | ETW + IP Helper (Windows components) | Npcap, pktmon (Windows) or a saved file |
 | Cost | Light, meant to be always on | Heavy, turned on on purpose |
-| Requires Npcap | No | Yes, except to open a file |
+| Requires Npcap | No | No, as administrator or to open a file |
 | Privacy | Stores no content | Stores content; indicator always visible |
 
 ### Views
@@ -139,7 +139,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-Still to be built: the native capture, and the DNS and certificate probes.
+Still to be built: the DNS and certificate probes.
 
 ### Five architecture decisions and why
 
@@ -176,7 +176,7 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | Process start and end (so as not to miss short-lived ones) | ETW `Microsoft-Windows-Kernel-Process` |
 | Process identity | `QueryFullProcessImageName`, process token, `WinVerifyTrust`, `EnumServicesStatusEx` |
 | DNS queries per process | ETW `Microsoft-Windows-DNS-Client`; without administrator, the names Windows remembers |
-| Packets (S) | Npcap (`wpcap.dll` loaded on demand from `System32\Npcap`, which is outside the search path) or, if missing, pktmon's ETW events (pending) |
+| Packets (S) | Npcap (`wpcap.dll` loaded on demand from `System32\Npcap`, which is outside the search path) or, if missing, pktmon's ETW events |
 | System and effective proxy | Internet Settings registry, `WinHttpGetIEProxyConfigForCurrentUser`, `WinHttpGetDefaultProxyConfiguration`, `NetworkInformation.GetProxyConfigurationAsync` for an address |
 | Adapters, routes, VPN/tunnels | `GetAdaptersAddresses`, `GetIpForwardTable2` |
 | Our firewall | Windows Filtering Platform (`Fwpm*`) |
@@ -270,7 +270,7 @@ From Phase 0:
 ### Phase 3 — Packet capture and dissection (6 weeks) → 0.3
 
 - Capture backends: Npcap (including loopback) and pktmon when Npcap is absent. Interface selection, BPF capture filter, detection of missing Npcap with an installation guide.
-- pktmon requires administrator and only accepts one capture in the whole system: its state is checked beforehand and someone else's is not stopped. Before integrating it, measure its memory (it announces 704 MB) and test it on Windows 10 22H2.
+- pktmon requires administrator and only accepts one capture in the whole system: its state is checked beforehand and someone else's is not stopped. To be tested on Windows 10 22H2.
 - Link type per adapter: Ethernet, IP without a header (VPN), loopback and 802.11 (Wi-Fi with pktmon).
 - Packet store: in memory with a configurable cap, spilling to a temporary file; index by time, flow and process; loss counter always visible.
 - Dissectors: Ethernet, 802.11 + LLC, VLAN, ARP, IPv4, IPv6, ICMP/ICMPv6, TCP, UDP, DNS/mDNS/LLMNR, DHCP, TLS handshake (SNI, ALPN, version), HTTP/1.x, initial QUIC (SNI), NTP, SSDP. Each with tests over real captures and its fuzzing target.
@@ -284,7 +284,9 @@ From Phase 0:
 
 0.2.35 brings the warnings about retransmissions and losses, the capture filter and "Open in Wireshark".
 
-**What is left:** pktmon when Npcap is absent, the temporary file on disk, 802.11, the SNI of QUIC, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
+0.2.37 brings pktmon when Npcap is absent. Measured on 2026-12-28 on Windows 11, against Npcap at the same time: in 20 captures out of 20, over Wi-Fi and a VPN, not one packet of difference, byte by byte (about 46,000). It takes 16 MB more. Ethernet has only invented packets, and Windows 10 is not tried.
+
+**What is left:** the temporary file on disk, the frames of the Wi-Fi network itself, the SNI of QUIC, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng shows the process in Wireshark.
 
@@ -392,7 +394,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 | Risk | Likelihood | Impact | Response |
 | --- | --- | --- | --- |
 | Packet↔process attribution does not reach the target accuracy | Low | High | S2 attributed 100%, measured once with a VPN and once without it. The Windows table was wrong in 3 of 64 UDP flows, so for UDP what ETW saw goes first |
-| pktmon uses too much memory or fails on Windows 10 | Medium | Medium | S3 passed on Windows 11; to be checked before building it. The product works without capture |
+| pktmon fails on Windows 10 | Medium | Medium | Built and compared on Windows 11. If it does not start, it says why, and Npcap still works |
 | The interface is slow on modest machines | Low | Medium | On the development one it uses 0.10% of the processor ([measurements](phase-1-measurements.md)); it still has to be tried on a modest one |
 | Drift towards "another Wireshark" | High | High | Closed list of dissectors; "Open in Wireshark" as the way out |
 | A faulty dissector compromises a privileged process | Low | Very high | No `unsafe`, fuzzing, controlled degradation, service with a minimal surface |

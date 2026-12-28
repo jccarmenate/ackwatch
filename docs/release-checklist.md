@@ -136,7 +136,9 @@ As administrator. It is turned on in *Settings*.
 
 ## Packets
 
-- [ ] Without Npcap, the tab says what is missing and opens npcap.com. After installing it, going back is enough.
+- [ ] Without Npcap and without administrator, the tab offers both ways. After installing it, going back is enough.
+- [ ] Without Npcap and as administrator, capture over Wi-Fi, Ethernet and a VPN: the packets have their program. After stopping, `pktmon status` says that it is not running and there is no `PktMon.etl` next to the program. Also on Windows 10.
+- [ ] With `pktmon start --capture` running in a terminal, it says that another program is capturing, and that one goes on.
 - [ ] Capture while opening a page: its DNS query and its *Client hello* appear with the browser's name. With a VPN on, in the VPN's adapter.
 - [ ] Capture on Wi-Fi without a VPN, and *This computer to itself* with a local server.
 - [ ] Save and open it in Wireshark: the same packets, with the program in the comments. The fields of a DNS and a TLS one say the same in both.

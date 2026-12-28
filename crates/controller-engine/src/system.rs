@@ -9,7 +9,7 @@ use std::{
 };
 
 use controller_protocol::{
-    BasicReason, Level, Proto, ProxyProtocol, ProxySetting, Signature, TcpState, Wifi,
+    BasicReason, CaptureMeans, Level, Proto, ProxyProtocol, ProxySetting, Signature, TcpState, Wifi,
 };
 
 use crate::{
@@ -151,8 +151,8 @@ pub trait Probe: Send + Sync {
     fn nearby(&self) -> io::Result<Vec<u32>> {
         Err(io::ErrorKind::Unsupported.into())
     }
-    /// Whether there is something to capture packets with.
-    fn can_capture(&self) -> bool;
+    /// What there is to capture packets with.
+    fn can_capture(&self) -> CaptureMeans;
     /// Listens to everything that goes through an adapter, by its `id`.
     /// Only what `filter` lets through. If it is not understood, it fails with `InvalidInput`.
     fn capture(&self, adapter: &str, filter: &str) -> io::Result<Box<dyn PacketSource>>;

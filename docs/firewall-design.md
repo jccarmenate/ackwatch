@@ -38,7 +38,8 @@ Discord Inc. (valid signature)
   the rules, which can be changed: they are kept for when it is turned on.
 - On: table of programs with status (pending, allowed, blocked), last destination, attempts, last time,
   signature and path. Pending ones first. Buttons to allow, block and forget the selection. The same filter,
-  sorting, keyboard and copy as in the other tables.
+  sorting, keyboard and copy as in the other tables. Since 0.3.2, a light in front of the status: green, red or amber.
+  The word stays in the color of the text, because not everybody can tell them apart.
 - Windows rules: a list with checkboxes, with the same defaults as simplewall.
 - "Turn off" removes all the filters and the automatic start. It does not touch other programs' filters.
 - If simplewall has filters in place, a warning sign that tells it on pointing at it: with both, a program needs permission in each.

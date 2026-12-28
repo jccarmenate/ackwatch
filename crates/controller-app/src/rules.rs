@@ -1,7 +1,7 @@
 //! The user's own rules: the panel with all of them and the dialog where one is written.
 
 use controller_engine::rule::{Wrong, check};
-use controller_protocol::{CustomRule, Decision, FirewallStatus, Proto, Reach};
+use controller_protocol::{AppStatus, CustomRule, Decision, FirewallStatus, Proto, Reach};
 use eframe::egui::{
     Button, Checkbox, Frame, Grid, Id, Key, Label, Modal, Response, RichText, ScrollArea, TextEdit,
     Ui,
@@ -9,7 +9,7 @@ use eframe::egui::{
 
 use crate::{
     hours::Edit,
-    look::palette,
+    look::{light, palette},
     quota::Answer,
     texts::{Lang, Texts},
     views::hours,
@@ -308,12 +308,18 @@ pub fn panel(ui: &mut Ui, status: &FirewallStatus, t: &'static Texts) -> Option<
             if ui.add_enabled(status.available, check).changed() {
                 asked = change(&|rules| rules[n].on = on);
             }
-            let does = match rule.decision {
-                Decision::Allow => t.fw_allow,
-                Decision::Block => t.fw_block,
+            let (does, shown) = match rule.decision {
+                Decision::Allow => (t.fw_allow, AppStatus::Allowed),
+                Decision::Block => (t.fw_block, AppStatus::Blocked),
             };
             let what = format!("{does}: {}", describe(rule, t));
-            ui.add(Label::new(RichText::new(what).color(quiet)).wrap());
+            ui.horizontal_top(|ui| {
+                // Off, it neither lets through nor blocks.
+                if rule.on {
+                    light(ui, shown);
+                }
+                ui.add(Label::new(RichText::new(what).color(quiet)).wrap());
+            });
             if status.idle.contains(&(n as u32)) {
                 ui.add(Label::new(t.own_idle).wrap());
             }

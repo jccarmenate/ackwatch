@@ -504,7 +504,7 @@ fn rule_name<'a>(id: &'a str, t: &'static Texts) -> &'a str {
 mod tests {
     use controller_engine::system::Wall;
     use controller_protocol::{ErrorCode, Hours, Proto, Reach, View};
-    use eframe::egui::{Key, Modifiers, accesskit::Role};
+    use eframe::egui::{Key, Modifiers, Shape, accesskit::Role};
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
@@ -931,6 +931,31 @@ mod tests {
         click(&mut harness, "Desactivar");
         click(&mut harness, "Sí, desactivar");
         assert_eq!(orders(&harness), [FirewallCommand::Disable]);
+    }
+
+    #[test]
+    fn what_gets_through_and_what_does_not_is_told_with_a_light() {
+        let mut harness = stage(answering(|_| {}));
+        let colors = &crate::look::DARK;
+        let lights = |harness: &Harness<Stage>| {
+            let shapes = &harness.output().shapes;
+            [colors.warn, colors.down, colors.stop].map(|color| {
+                let lit =
+                    |shape: &Shape| matches!(shape, Shape::Circle(circle) if circle.fill == color);
+                shapes.iter().filter(|clipped| lit(&clipped.shape)).count()
+            })
+        };
+        // One pending, one allowed and one blocked.
+        assert_eq!(lights(&harness), [1, 1, 1]);
+        click(&mut harness, "Mis reglas");
+        assert_eq!(lights(&harness), [1, 1, 2], "and a rule that blocks");
+        for (status, color) in [
+            (AppStatus::Temporary, colors.down),
+            (AppStatus::OverQuota, colors.stop),
+            (AppStatus::OffHours, colors.stop),
+        ] {
+            assert_eq!(colors.light(status), color);
+        }
     }
 
     #[test]

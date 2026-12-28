@@ -2,10 +2,11 @@
 
 use std::sync::Arc;
 
+use controller_protocol::AppStatus;
 use controller_win::folders;
 use eframe::egui::{
     Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Label,
-    RichText, Stroke, TextStyle, Theme, Ui, Visuals, WidgetInfo, accesskit::Role, vec2,
+    RichText, Sense, Stroke, TextStyle, Theme, Ui, Visuals, WidgetInfo, accesskit::Role, vec2,
 };
 
 /// The DIN of road signs; it comes with Windows. Only in tabs and totals.
@@ -110,14 +111,28 @@ pub fn info(ui: &mut Ui, help: &str) {
     mark(ui, text.color(palette(ui).quiet), help);
 }
 
+/// How wide the light of the firewall is, and what it takes with the gap after it.
+pub const LIGHT_SIZE: f32 = 8.0;
+pub const LIGHT_ROOM: f32 = 14.0;
+
+/// In front of the word that says the same.
+pub fn light(ui: &mut Ui, status: AppStatus) {
+    let size = vec2(LIGHT_SIZE, ui.text_style_height(&TextStyle::Body));
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let color = palette(ui).light(status);
+    ui.painter()
+        .circle_filled(rect.center(), LIGHT_SIZE / 2.0, color);
+}
+
 fn mark(ui: &mut Ui, text: RichText, help: &str) {
     let shown = ui.add(Label::new(text).selectable(false));
     shown.widget_info(|| WidgetInfo::labeled(Role::Label, true, help));
     shown.on_hover_cursor(CursorIcon::Help).on_hover_text(help);
 }
 
-/// Color means direction: green comes in, purple goes out. Besides, only a warning has one, and what
-/// was asked to be marked, which also has its number: not everybody can tell them apart.
+/// Color means direction: green comes in, purple goes out. Besides, only a warning has one, the
+/// lights of the firewall, and what was asked to be marked, which also has its number: not everybody
+/// can tell them apart.
 pub struct Palette {
     pub base: Color32,
     pub paper: Color32,
@@ -131,6 +146,8 @@ pub struct Palette {
     pub born: Color32,
     pub gone: Color32,
     pub warn: Color32,
+    /// What does not get through.
+    pub stop: Color32,
     /// Behind a packet that says something went wrong.
     pub flaw: Color32,
     /// Behind what each mark finds.
@@ -150,6 +167,7 @@ pub static LIGHT: Palette = Palette {
     born: rgb(0xd9f0dc),
     gone: rgb(0xf8dbdb),
     warn: rgb(0x8f6400),
+    stop: rgb(0xb3261e),
     flaw: rgb(0xffecb3),
     marks: [rgb(0xc5e2ff), rgb(0xb5ede6), rgb(0xffd6ea)],
 };
@@ -167,9 +185,21 @@ pub static DARK: Palette = Palette {
     born: rgb(0x1f4030),
     gone: rgb(0x4d2b2e),
     warn: rgb(0xe0b040),
+    stop: rgb(0xf2827a),
     flaw: rgb(0x3a2e08),
     marks: [rgb(0x10305a), rgb(0x053631), rgb(0x4a1a3c)],
 };
+
+impl Palette {
+    /// Whether a program gets through the firewall now.
+    pub fn light(&self, status: AppStatus) -> Color32 {
+        match status {
+            AppStatus::Allowed | AppStatus::Temporary => self.down,
+            AppStatus::Blocked | AppStatus::OverQuota | AppStatus::OffHours => self.stop,
+            AppStatus::Pending => self.warn,
+        }
+    }
+}
 
 const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -198,6 +228,19 @@ mod tests {
         };
         let (a, b) = (light(a), light(b));
         a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn the_lights_can_be_told_from_any_row() {
+        for colors in [&LIGHT, &DARK] {
+            for behind in [colors.paper, colors.stripe, colors.pick, colors.base] {
+                for light in [colors.down, colors.stop, colors.warn] {
+                    let contrast = contrast(light, behind);
+                    // Enough for what is not text.
+                    assert!(contrast >= 3.0, "{light:?} on {behind:?}: {contrast:.2}");
+                }
+            }
+        }
     }
 
     #[test]

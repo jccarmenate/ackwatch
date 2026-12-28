@@ -21,7 +21,7 @@ use crate::{
     format::UNKNOWN,
     history::Story,
     icons,
-    look::{MARKS, Palette, palette},
+    look::{LIGHT_ROOM, LIGHT_SIZE, MARKS, Palette, palette},
     poll::Poll,
     settings::List,
     texts::Lang,
@@ -1040,6 +1040,11 @@ fn paint_cell(
             None => painter.rect_filled(square.shrink(3.0), 2.0, colors.line),
         };
         indent += ICON + 6.0;
+    }
+    if let Some(status) = cell.light {
+        let middle = pos2(rect.left() + indent + LIGHT_SIZE / 2.0, rect.center().y);
+        painter.circle_filled(middle, LIGHT_SIZE / 2.0, colors.light(status));
+        indent += LIGHT_ROOM;
     }
     let ink = match cell.tone {
         Tone::Normal => colors.ink,

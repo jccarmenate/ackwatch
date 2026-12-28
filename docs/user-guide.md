@@ -227,6 +227,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 
 - The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
 - The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
+- **The light** says it at a glance: green gets through, red does not, and amber waits for your answer. A program that is allowed goes red while its quota is used up or its hours block it. With the firewall off, it says what would happen once on.
 - **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries. It also ends if Net Controller is closed, or its service stops: nobody would be there to end it. If the power goes out it lasts until Net Controller opens again.
 - **Hours…** blocks a program from one time to another on the chosen days, even if it is allowed, and also cuts what it is downloading. They may end the next day: the day is the one when they start. They go by file name, so they hold for every version, and *Forget* does not remove them.
 

@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.2 — unreleased
+
+- **What is blocked can be seen at a glance.** In Firewall, each program has a light: green gets through, red does not and amber waits for your answer. So does the state in the details of a process, and each of your own rules that is on.
+- Red is also for a program whose quota has run out or that is outside its hours: it is allowed, but does not get through now.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.3.1 — 2026-12-28
 
 - **What you decided in simplewall can be brought.** If it is on this computer, *Import from simplewall…*, in Firewall, reads its `profile.xml` and says how many programs it would allow and block before doing anything. It can be done with the firewall off, to go through the list first.

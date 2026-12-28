@@ -33,6 +33,8 @@ pub struct Cell {
     pub icon: Option<String>,
     pub text: String,
     pub tone: Tone,
+    /// A light in front, of the color of what the firewall does.
+    pub light: Option<AppStatus>,
     /// Tree indent.
     pub indent: f32,
     /// In small type, after it.
@@ -954,6 +956,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         cells: vec![
             program(Some(&row.name), &[], &path),
             Cell {
+                light: Some(row.status),
                 note: left.unwrap_or_default(),
                 ..status.into()
             },

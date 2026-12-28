@@ -13,7 +13,7 @@ use eframe::egui::{
 use crate::{
     firewall::rule,
     format::{UNKNOWN, bytes},
-    look::{palette, signs_font},
+    look::{light, palette, signs_font},
     poll::Poll,
     table::{Ask, Chosen, Table, font},
     texts::Lang,
@@ -206,6 +206,9 @@ impl Detail {
                         .refresh(path.clone(), now, |path| Some(rule(&mut *ask, path)));
                     let rule = self.rule.value().copied().flatten();
                     ui.horizontal_wrapped(|ui| {
+                        if let Some(rule) = rule {
+                            light(ui, rule);
+                        }
                         ui.label(match rule {
                             Some(AppStatus::Allowed) => t.allowed,
                             Some(AppStatus::Blocked) => t.blocked,

@@ -42,7 +42,7 @@ Plain words look everywhere, so `80` also finds the PID 8080. With the name of a
 | `program:chrome` | Programs with that in their name |
 | `site:example` | Sites with that in their name |
 | `issue:repeated` | In Packets, those with that [issue](#packets) |
-| `country:germany`, `owner:"Google LLC"` | Where the other end is and whose it is, with the [lists of addresses](#connections). In History, the country only |
+| `country:germany`, `owner:"Google LLC"` | Where the other end is and whose it is, with the [lists of addresses](#connections). In History, the country only, and `country:local` for the local network |
 | `list:yes` | What is in a network with a [bad reputation](#connections) |
 
 Several go together and all must match: `program:chrome port:443`. A dash in front leaves out: `port:443 -program:chrome`. The fields also work in Spanish: `puerto:`, `programa:`, `sitio:`, `país:`, `dueño:` and `lista:`. Not every table has them all: when it lacks one, it says so.
@@ -131,10 +131,9 @@ If Npcap is installed, it is the one used. Without it, *without Npcap* in the ta
   | **Cut off** | It ends the connection at once. Some programs always do it when they end |
 
   In doubt it says nothing. A few of them are normal, above all on Wi-Fi.
-- **Capture only…** keeps what passes a filter, and so more time of it fits. It is written like the [capture filters of Wireshark](https://wiki.wireshark.org/CaptureFilters): `port 443`, `host 192.168.1.1`, `udp and not port 53`. The arrow next to it has examples. The name of a site after `host` is looked up once, when starting. What does not pass cannot be got back. It does not know programs: for that, the search.
-- **Open in Wireshark**, if it is installed, gives it all the packets in a temporary copy, contents included. It is deleted when Net Controller is closed or, if Wireshark still has it open, the next time Net Controller starts. It does not count as saving them.
-- **Save…** writes all of them to a file that Wireshark opens, with each program as a comment. It includes the contents, so be careful who you give it to. What has not been saved is only in memory: before quitting, restarting as administrator, turning the service on or off, or opening another capture, it asks.
-- **Open…** reads a saved capture, from Net Controller or from Wireshark (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
+- **Capture only…** keeps what passes a filter, and so more time of it fits. It is written in the [language of pcap](https://www.tcpdump.org/manpages/pcap-filter.7.html): `port 443`, `host 192.168.1.1`, `udp and not port 53`. The arrow next to it has examples. The name of a site after `host` is looked up once, when starting. What does not pass cannot be got back. It does not know programs: for that, the search.
+- **Save…** writes all of them to a pcapng file, with each program as a comment. It includes the contents, so be careful who you give it to. What has not been saved is only in memory: before quitting, restarting as administrator, turning the service on or off, or opening another capture, it asks.
+- **Open…** reads a saved capture, from Net Controller or from another program (pcap or pcapng), also without Npcap. Those saved here keep the program of each packet. If it does not fit, the beginning is opened and it says so.
 
 **What is captured stays in memory**, contents included, until it is cleared or Net Controller ends: the last 300,000 packets or 256 MB, about 20 seconds at 100 Mbit/s. While it captures, the status bar says so on every tab, and closing the window stops it.
 
@@ -284,6 +283,6 @@ If Net Controller cannot open or breaks, a message says why, and the last error 
 
 - **With a VPN on**, what goes through it is counted in each program and not again in the VPN's, whose connection is marked *Carries the VPN*. The connection is recognized because the VPN gives its server a route of its own in Windows; one that does not, such as WireGuard's own program, may still show it twice: use *Do not count*. When the VPN has just connected it may take 5 seconds to notice. The total comes from the physical adapters, with headers and encryption, so it is somewhat more than the sum of the programs. In Packets, the VPN's adapter shows the packets of each program; the physical one, only those of the VPN, encrypted.
 - **Ports** leaves out some rules of Windows Firewall: those for wireless screens, sharing with who is near and Teredo, and those that block only one account. If an organization manages the firewall, it does not say whether a port is blocked.
-- **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood: that is what Wireshark is for.
+- **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood.
 - **As administrator, it does not save in a redirected folder** (a junction made without administrator) nor open captures from one, since any program could use it to have protected files changed. Choose the real folder. The rules that name a program that way do work.
 - **The program is not signed and has no installer yet.** Windows may warn when opening it.

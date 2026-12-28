@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.2.39
+2026-11-10 · updated on 2026-12-28, with version 0.2.40
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -26,13 +26,13 @@ We are building **Net Controller**: a single Windows application that answers th
 
 - **TCPView** says which connections each process has, but not how much traffic they move over time or what they contain.
 - **Process Explorer** says what each process is (path, signature, tree, services), but barely looks at the network.
-- **Wireshark** says what is inside each packet, but does not know which process it belongs to.
+- **Packet analyzers** say what is inside each packet, but do not know which process it belongs to.
 
 The product is the **union** of those three views over a single data model: each packet belongs to a flow, each flow to a process, and each process has an identity. On top of that union go the four chosen extensions: history and alerts, GeoIP/ASN/reputation, active diagnostics and per-application blocking.
 
 Three things govern everything that follows.
 
-**The union is the product; parity with Wireshark is not.** Wireshark has more than 3,000 dissectors and a twenty-five year head start. Net Controller dissects well the ~15 protocols that explain the great majority of desktop diagnoses and, for the rest, exports a pcapng annotated with each packet's process and opens it in Wireshark. Whenever the temptation of "one more dissector" appears, the default answer is no.
+**What a diagnosis needs is done here** (decided on 2026-12-28). Net Controller does not send anybody to another packet analyzer: what is missing gets implemented. That is not the same as knowing every protocol there is: the ~15 of today explain the great majority of desktop diagnoses, and one more goes in when a diagnosis needs it.
 
 **Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap, which the user installs on their own. Without it, and as administrator, it uses pktmon, which comes with Windows.
 
@@ -90,7 +90,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | **Connections** | All TCP/UDP connections live with process, state, ends, domain name, bytes, RTT and retransmissions; arrivals and departures highlighted | TCPView |
 | **Ports** | What is listening, on which address (local only or exposed to the network), whether the firewall allows it, and "why can't I use port X?" | TCPView + new |
 | **Proxies** | System proxy (WinINet), WinHTTP's, environment variables, PAC/WPAD, policies; effective proxy for a given URL; local proxies on loopback; VPN and tunnel adapters. It is the *Network* tab | New |
-| **Packets** | List, dissection tree and hexadecimal view, with a process column; follow flow; statistics per conversation and protocol | Wireshark |
+| **Packets** | List, dissection tree and hexadecimal view, with a process column; follow flow; statistics per conversation and protocol | Packet analyzers |
 | **Usage** | How much each application has used today and in 30 days, with quotas | New |
 | **History** | Network usage per application and destination over time | New |
 | **Firewall** | Who may use the network, until when and with which rules | simplewall |
@@ -100,7 +100,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 ### What Net Controller does and the three tools do not
 
 1. **Filter packets by process**: `proc.name == "chrome.exe" and tls.sni contains "google"`.
-2. **Export pcapng with the process annotated on each packet**, readable in Wireshark.
+2. **Export pcapng with the process annotated on each packet**.
 3. **Explain a taken port**: owner, HTTP.sys reservations (the "PID 4 listens on 80" case) and ranges excluded by Hyper-V/WSL.
 4. **Show the real exposure**: listening port + bind address + firewall rule = "reachable from the network" or not.
 5. **Resolve the effective proxy** for a specific URL, evaluating PAC/WPAD as Windows would.
@@ -108,7 +108,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 ### Out of scope for 1.0
 
-- Dissector parity with Wireshark. Way out: "Open in Wireshark".
+- Every protocol there is. One goes in when a diagnosis needs it.
 - TLS decryption.
 - Our own kernel driver.
 - What Process Explorer does outside the network: handles, DLLs, GPU, dumps.
@@ -277,23 +277,23 @@ From Phase 0:
 - TCP tracking: setup time, retransmissions, resets, basic reassembly.
 - **Packets** view: virtualized list with a process column, dissection tree, synchronized hexadecimal, color rules.
 - Follow flow; statistics per conversation, end and protocol.
-- Open and save pcap/pcapng. On saving, each packet's process goes as a comment. "Open in Wireshark".
+- Open and save pcap/pcapng. On saving, each packet's process goes as a comment.
 - From connection to packets and from packet to process with one click.
 
 **Where it is:** 0.2.9 brings capturing with Npcap, the dissectors of the list except 802.11 and the SNI of QUIC, the store in memory, the view, saving with the process, and going from a process or a connection to its packets and back. 0.2.14 opens files, joins TCP to follow a conversation, and adds up conversations, programs and protocols ([design](packets-design.md)). Measured on 2026-12-24 without administrator: 90,000 packets at 101 Mbit/s over loopback, none lost and all with their process; 3,047 real packets, from a VPN, Wi-Fi and loopback, read the same as tshark (length, addresses, ports and SNI); reading 300,000 packets takes 1 s and searching them, 6 ms. On 2026-12-25, 77 real TCP conversations add up the same as in tshark, and the 62 that were read say the same; opening 256 MB takes 1 s and adding it up, 13 ms.
 
-0.2.35 brings the warnings about retransmissions and losses, the capture filter and "Open in Wireshark".
+0.2.35 brings the warnings about retransmissions and losses, and the capture filter. It also opened the packets in Wireshark, which 0.2.40 takes away.
 
 0.2.37 brings pktmon when Npcap is absent. Measured on 2026-12-28 on Windows 11, against Npcap at the same time: in 20 captures out of 20, over Wi-Fi and a VPN, not one packet of difference, byte by byte (about 46,000). It takes 16 MB more. Ethernet has only invented packets, and Windows 10 is not tried.
 
 **What is left:** the temporary file on disk, the frames of the Wi-Fi network itself, the SNI of QUIC, color rules, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
 
-**Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng shows the process in Wireshark.
+**Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
 
 ### Phase 4 — Unified filter language (3 weeks) → 0.4
 
-- A single language for packets, connections and history, with a syntax close to Wireshark's so there is no other to learn: `proc.name == "node.exe" and tcp.port in {3000, 5173}`, `ip.dst in 10.0.0.0/8`, `dns.name matches "\.ru$"`.
-- Fields of our own that Wireshark does not have: `proc.*`, `flow.*`, `geo.*`, `rep.*`.
+- A single language for packets, connections and history, with a syntax close to that of packet analyzers so there is no other to learn: `proc.name == "node.exe" and tcp.port in {3000, 5173}`, `ip.dst in 10.0.0.0/8`, `dns.name matches "\.ru$"`.
+- Fields of our own: `proc.*`, `flow.*`, `geo.*`, `rep.*`.
 - Compilation to a typed evaluator; errors with position and suggestion; field autocompletion.
 - Saved filters and color rules based on filters.
 
@@ -396,7 +396,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 | Packet↔process attribution does not reach the target accuracy | Low | High | S2 attributed 100%, measured once with a VPN and once without it. The Windows table was wrong in 3 of 64 UDP flows, so for UDP what ETW saw goes first |
 | pktmon fails on Windows 10 | Medium | Medium | Built and compared on Windows 11. If it does not start, it says why, and Npcap still works |
 | The interface is slow on modest machines | Low | Medium | On the development one it uses 0.10% of the processor ([measurements](phase-1-measurements.md)); it still has to be tried on a modest one |
-| Drift towards "another Wireshark" | High | High | Closed list of dissectors; "Open in Wireshark" as the way out |
+| Packets grows without end | High | High | A dissector or a view only goes in when a diagnosis needs it |
 | A faulty dissector compromises a privileged process | Low | Very high | No `unsafe`, fuzzing, controlled degradation, service with a minimal surface |
 | Antivirus or SmartScreen block the app (capture tools raise suspicion) | High | High | Signing from the first beta; submission for analysis; gradual reputation |
 | No signing route available for your situation | Medium | High | Decision with a date (start of Phase 9) and alternatives already identified |

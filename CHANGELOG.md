@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.40 — unreleased
+
+- ***Open in Wireshark* is gone.** What is needed to understand a network goes into Net Controller itself. Its copies, which had the contents of the packets, stayed on the disk while Net Controller was in the tray: the ones left by earlier versions are deleted on opening. *Save…* and *Open…* go on with pcap and pcapng files, as before.
+- **Route and losses**: a device that says once that there is no way no longer erases what was measured of those behind it. That moment counts as lost.
+- **The list of networks with a bad reputation**: turning it off removes every copy it can, and if an administrator turned it on, it says that only as administrator can it be turned off.
+- **History**: `country:local` finds what stayed in the local network.
+
 ## 0.2.39 — 2026-12-28
 
 - **Stopping a capture and starting it again no longer makes up losses.** What went by in between was told as a gap of the network. And if the first capture had missed packets, the real gaps of the second one were not added up.

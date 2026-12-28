@@ -1,7 +1,7 @@
 # Packets: open, follow and add up
 
 Approved on 2026-12-25, for 0.2.14. For whoever has a capture and wants to know who spoke to whom, and what
-was said, without going to Wireshark.
+was said, without going to another program.
 
 ## What changes
 
@@ -18,7 +18,7 @@ was said, without going to Wireshark.
 
 ## Decisions
 
-- **Where the conversation goes.** In the panel below. A window of its own, as in Wireshark, hides the list; one
+- **Where the conversation goes.** In the panel below. A window of its own hides the list; one
   more tab would be the ninth.
 - **A program read from a file is only a name.** Its PID may belong to something else by now, so it leads to no
   process, and nothing looks for its owner.
@@ -37,7 +37,7 @@ was said, without going to Wireshark.
 - Protocol 14: `CaptureCommand::Open`, `CaptureStatus.file` and `.unsaved`, `Command::Conversation`,
   `Query.traffic` and `PacketRow.conversation`.
 
-## Losses, filter and Wireshark
+## Losses and filter
 
 Approved on 2026-12-27, for 0.2.35.
 
@@ -49,10 +49,10 @@ Approved on 2026-12-27, for 0.2.35.
   repeated or out of order what fills a gap, which here is only told once, at the gap.
 - **The filter is that of Npcap**, and not the one of the search: it is more complete and the driver applies it, so
   what does not pass costs nothing. It cannot go by program, which is not known until later.
-- **Wireshark reads files**, so it needs a copy. It is opened by the shell of Windows, without the permissions that
-  Net Controller may have, with the program Windows has for captures.
+- **Opening the packets in Wireshark** came with 0.2.35 and was taken away in 0.2.40, protocol 26: what is needed
+  is done here, and its copies stayed on the disk.
 - Protocol 23: `PacketRow.issue`, `TrafficRow.losses`, `CaptureCommand::Start.filter`, `CaptureStatus.bad_filter`
-  and `SaveCapture.copy`.
+  and `SaveCapture.copy`, which is no longer there.
 
 - **Without Npcap, `pktmon`**, and never the other way round: it needs administrator, does not filter by what a
   capture filter can say, does not see this machine's own traffic and only takes one capture in the whole system.
@@ -72,5 +72,5 @@ Approved on 2026-12-27, for 0.2.35.
 
 ## Left out
 
-Filters with conditions, colors, alerts about losses, giving Wireshark only a part, long captures on disk,
+Filters with conditions, colors, alerts about losses, long captures on disk,
 opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there.

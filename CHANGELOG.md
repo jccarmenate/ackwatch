@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.41 — unreleased
+## 0.2.41 — 2026-12-28
 
 - **Long captures.** Memory takes the last 300,000 packets or 256 MB, some 20 seconds at 100 Mbit/s, and the rest was lost. With *Save to disk*, next to *Capture only…*, what no longer fits goes to pcapng files in the folder you choose, each packet with its program. When it stops, what is left in memory is saved too.
 - **In parts that open here**, up to 1, 5 or 20 GB. *Previous part* and *Next part* go through them, with the same search. At the limit, the oldest part of that capture is deleted, and never any other file.

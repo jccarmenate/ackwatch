@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.40 — unreleased
+## 0.2.40 — 2026-12-28
 
 - ***Open in Wireshark* is gone.** What is needed to understand a network goes into Net Controller itself. Its copies, which had the contents of the packets, stayed on the disk while Net Controller was in the tray: the ones left by earlier versions are deleted on opening. *Save…* and *Open…* go on with pcap and pcapng files, as before.
 - **Route and losses**: a device that says once that there is no way no longer erases what was measured of those behind it. That moment counts as lost.

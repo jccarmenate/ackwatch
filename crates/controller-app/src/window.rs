@@ -2275,6 +2275,82 @@ mod tests {
     }
 
     #[test]
+    fn a_byte_leads_to_what_it_is() {
+        let mut fake = capture(|status| status.running = false);
+        // So many that the last one is out of view.
+        let field = |n: u32| controller_protocol::PacketField {
+            name: "Header".into(),
+            value: format!("number {n}"),
+            start: n,
+            end: n + 1,
+        };
+        fake.answers.push(Event::Packet {
+            id: 7,
+            data: (0..60).map(|byte| byte + 0x40).collect(),
+            layers: vec![controller_protocol::PacketLayer {
+                name: "HTTP".into(),
+                start: 0,
+                end: 52,
+                fields: (0..50).map(field).collect(),
+            }],
+        });
+        let mut harness = stage(fake);
+        click(&mut harness, "Paquetes");
+        harness.get_by_label_contains("DNS 71 B").click();
+        harness.run_steps(4);
+        // The middle of a column of the line that begins like this.
+        let spot = |harness: &Harness<Stage>, begins: &str, column: f32| {
+            let lines = harness.query_all_by(|node| {
+                node.value()
+                    .is_some_and(|value| value.starts_with(begins) && value.len() > 40)
+            });
+            let line = lines.last().unwrap();
+            let letters = line.value().unwrap().chars().count();
+            let line = line.rect();
+            let wide = line.width() / letters as f32;
+            pos2(line.left() + (column + 0.5) * wide, line.center().y)
+        };
+        let press = |harness: &mut Harness<'static, Stage>, begins: &str, column: f32| {
+            let at = spot(harness, begins, column);
+            harness.drag_at(at);
+            harness.run_steps(1);
+            harness.drop_at(at);
+            harness.run_steps(12);
+        };
+        let picked = |harness: &Harness<Stage>| harness.state().window.packets.picked();
+        let last = harness.get_by_label("Cabecera: number 47").rect();
+        assert!(last.top() > MIN_SIZE[1], "out of view: {last}");
+
+        // The last of the third line, as a number, and its field comes into view.
+        press(&mut harness, "0020  ", 6.0 + 15.0 * 3.0 + 2.0);
+        assert_eq!(picked(&harness), Some(47..48));
+        let list = harness.get_by_label_contains("DNS 71 B").rect();
+        let shown = harness.get_by_label("Cabecera: number 47").rect();
+        let bottom = harness.ctx.content_rect().bottom();
+        assert!(list.bottom() < shown.top(), "{shown}");
+        assert!(shown.bottom() < bottom, "{shown}");
+        // As text.
+        press(&mut harness, "0010  ", 56.0 + 15.0);
+        assert_eq!(picked(&harness), Some(31..32));
+        // Neither where it says which line it is, nor after the last byte, is there anything.
+        press(&mut harness, "0010  ", 2.0);
+        press(&mut harness, "0030  ", 6.0 + 15.0 * 3.0 + 1.0);
+        assert_eq!(picked(&harness), Some(31..32));
+        // One with no field leads to its layer, and one with nothing, to nothing.
+        press(&mut harness, "0030  ", 6.0 + 3.0 * 3.0);
+        assert_eq!(picked(&harness), Some(0..52));
+        press(&mut harness, "0030  ", 6.0 + 4.0 * 3.0);
+        assert_eq!(picked(&harness), Some(0..0));
+
+        // It is said without pressing.
+        let at = spot(&harness, "0010  ", 6.0);
+        harness.hover_at(at);
+        harness.run_steps(40);
+        let said = harness.query_all_by_label("Cabecera: number 16").count();
+        assert_eq!(said, 2, "in the list, and next to the pointer");
+    }
+
+    #[test]
     fn a_row_has_the_color_of_what_matters_most() {
         // How many whole rows have that color behind them, and how many single cells.
         let behind = |harness: &Harness<Stage>, color| {

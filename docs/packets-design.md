@@ -135,10 +135,25 @@ Approved on 2026-12-28, for 0.2.44.
 - **They are not remembered**: a search may say where somebody goes.
 - Protocol 29: `Query.marks`, `PacketRow.mark`, `Command::Next` and `Event::Next`.
 
+## From a byte to its field
+
+Approved on 2026-12-28, for 0.2.45.
+
+- **The smallest thing that has the byte**: fields go inside others, such as the name of the site in the message that
+  says it. Between a field and a layer that take the same, the field, which says more.
+- **With no field of its own, its layer.** The checksum of IPv4 is not shown, and still it can be told that it is IPv4.
+  Outside of every layer nothing is marked.
+- **Which byte is under the pointer comes from the column**: every line has the same shape and every letter the same
+  width (`each_column_has_its_byte`). The gap after a number is also its own, so that there are no dead spots.
+- Dragging over the bytes still selects them to copy. With the keyboard, the fields can be reached and mark their
+  bytes.
+- Only the window changes: the engine already said which bytes each thing takes.
+
 ## Left out
 
 Filters with conditions, choosing the colors, coloring what adds up the packets, alerts about losses, keeping only the beginning of each packet, searching in every
 part of a long capture at once, the site in the list when the first message of TLS over TCP comes in two packets,
 opening files with a double click in Windows and choosing between Npcap and `pktmon` when both are there. In the
 chart, looking closer at a stretch, leaving only its packets in the list, and drawing every part of a long capture at
-once.
+once. In the bytes, showing the checksums and each option of TCP, and pressing those of a conversation that is
+followed.

@@ -115,7 +115,7 @@ It captures what goes in and out through the chosen adapter, or from this comput
 If Npcap is installed, it is the one used. Without it, *without Npcap* in the tab reminds you of these limits. It has been tried on Windows 11, not on Windows 10.
 
 1. Choose where to listen and press *Capture*. In *Capture only…* you can say what to keep: see below. The list follows the new packets until you choose one.
-2. Below is what it says, field by field; pressing a field marks its bytes.
+2. Below is what it says, field by field; pressing a field marks its bytes, and pressing a byte, its field. Pointing at a byte says what it is.
 3. The search also looks at what each packet says: `dns example`, `chrome 443`.
 
 - **The site**, in the first packet of an encrypted conversation: *Client hello example.com* or, over HTTP/3 (QUIC), *Initial example.com*. It is only there if the capture saw the conversation begin. A site can hide its name (ECH), and then it is that of whoever is in front of it, such as Cloudflare.

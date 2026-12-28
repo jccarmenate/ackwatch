@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.2.44
+2026-11-10 · updated on 2026-12-28, with version 0.2.45
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -294,7 +294,9 @@ From Phase 0:
 
 0.2.44 colors the packets with an issue and up to three searches. With the memory full, coloring a page takes less than 0.1 ms and looking through all of it for the next one, 19 ms.
 
-**What is left:** the frames of the Wi-Fi network itself, from byte to field in the hexadecimal and fuzzing with cargo-fuzz (today a test mutates packets).
+0.2.45 goes from a byte to its field, by pressing it or pointing at it.
+
+**What is left:** the frames of the Wi-Fi network itself and fuzzing with cargo-fuzz (today a test mutates packets).
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
 

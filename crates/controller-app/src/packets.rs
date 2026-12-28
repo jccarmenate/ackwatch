@@ -8,7 +8,7 @@ use controller_protocol::{
 };
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, ComboBox, FontId, Frame, Id, Label, Layout,
-    Margin, Modal, Panel, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo,
+    Margin, Modal, Panel, Pos2, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo,
     text::{LayoutJob, TextFormat},
 };
 
@@ -61,9 +61,11 @@ struct Shown {
     id: u64,
     /// `None`: it is no longer kept.
     content: Option<(Vec<u8>, Vec<PacketLayer>)>,
-    /// The bytes of what was pointed at, and whether they are still to be brought into view.
+    /// The bytes of what was pointed at, and whether they, or what they say, are still to be
+    /// brought into view.
     picked: Range<usize>,
     bring: bool,
+    seek: bool,
 }
 
 fn status(event: Option<Event>) -> Option<CaptureStatus> {
@@ -496,6 +498,7 @@ impl Packets {
                 content,
                 picked: 0..0,
                 bring: true,
+                seek: false,
             });
         }
         let inside = Frame::new().inner_margin(Margin::symmetric(12, 6));
@@ -511,11 +514,18 @@ impl Packets {
         let Some((data, layers)) = &shown.content else {
             return none(ui, t.packet_gone);
         };
-        Panel::right("bytes")
+        let picked = Panel::right("bytes")
             .resizable(false)
             .exact_size((ui.available_width() * 0.6).min(556.0))
             .frame(inside)
-            .show(ui, |ui| bytes(ui, data, &shown.picked, &mut shown.bring));
+            .show(ui, |ui| {
+                let (picked, bring) = (&shown.picked, &mut shown.bring);
+                bytes(ui, data, layers, picked, bring, lang)
+            });
+        if let Some(picked) = picked.inner {
+            shown.picked = picked;
+            shown.seek = true;
+        }
         CentralPanel::default().frame(inside).show(ui, |ui| {
             ScrollArea::vertical()
                 .id_salt(("layers", shown.id))
@@ -524,7 +534,7 @@ impl Packets {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.spacing_mut().interact_size.y = 0.0;
                     ui.spacing_mut().button_padding.y = 1.0;
-                    if let Some(picked) = tree(ui, layers, &shown.picked, lang) {
+                    if let Some(picked) = tree(ui, layers, &shown.picked, &mut shown.seek, lang) {
                         shown.picked = picked;
                         shown.bring = true;
                     }
@@ -633,13 +643,18 @@ fn tree(
     ui: &mut Ui,
     layers: &[PacketLayer],
     picked: &Range<usize>,
+    seek: &mut bool,
     lang: Lang,
 ) -> Option<Range<usize>> {
     let mut pressed = None;
     let mut line = |ui: &mut Ui, text: RichText, start: u32, end: u32| {
         let at = start as usize..end as usize;
         let chosen = *picked == at && !at.is_empty();
-        if ui.add(Button::selectable(chosen, text).wrap()).clicked() {
+        let shown = ui.add(Button::selectable(chosen, text).wrap());
+        if chosen && std::mem::take(seek) {
+            shown.scroll_to_me(None);
+        }
+        if shown.clicked() {
             pressed = Some(at);
         }
     };
@@ -656,8 +671,46 @@ fn tree(
     pressed
 }
 
-fn bytes(ui: &mut Ui, data: &[u8], picked: &Range<usize>, bring: &mut bool) {
-    let height = ui.fonts_mut(|fonts| fonts.row_height(&FONT));
+/// What a byte is part of: the smallest thing that has it, and which bytes it takes. A layer only if
+/// none of its fields does.
+fn part(layers: &[PacketLayer], byte: usize, lang: Lang) -> Option<(String, Range<usize>)> {
+    let fields = layers.iter().flat_map(|layer| &layer.fields);
+    let fields = fields.map(|field| (&field.name, Some(&field.value), field.start, field.end));
+    let layers = layers.iter();
+    let layers = layers.map(|layer| (&layer.name, None, layer.start, layer.end));
+    let having = fields.chain(layers);
+    let having =
+        having.map(|(name, value, start, end)| (name, value, start as usize..end as usize));
+    let having = having.filter(|(.., at)| at.contains(&byte));
+    let (name, value, at) = having.min_by_key(|(.., at)| at.len())?;
+    let name = word(name, lang);
+    let text = value.map_or(name.into(), |value| format!("{name}: {value}"));
+    Some((text, at))
+}
+
+/// Which byte of a line of `dump` is in that column, as a number or as text.
+fn byte_in(column: usize) -> Option<usize> {
+    let half = 3 * LINE / 2;
+    match column.checked_sub(6)? {
+        // The gap after each one is also its own.
+        at if at <= half => Some((at / 3).min(LINE / 2 - 1)),
+        at if at <= 2 * half => Some((at - 1) / 3),
+        at => at.checked_sub(2 * half + 2).filter(|at| *at < LINE),
+    }
+}
+
+/// Returns which bytes were chosen by pressing one. None of them, if it is not part of anything.
+fn bytes(
+    ui: &mut Ui,
+    data: &[u8],
+    layers: &[PacketLayer],
+    picked: &Range<usize>,
+    bring: &mut bool,
+    lang: Lang,
+) -> Option<Range<usize>> {
+    let (height, wide) =
+        ui.fonts_mut(|fonts| (fonts.row_height(&FONT), fonts.glyph_width(&FONT, '0')));
+    let mut pressed = None;
     ui.spacing_mut().item_spacing.y = 0.0;
     let mut area = ScrollArea::both().id_salt("bytes").auto_shrink(false);
     if std::mem::take(bring) {
@@ -667,9 +720,22 @@ fn bytes(ui: &mut Ui, data: &[u8], picked: &Range<usize>, bring: &mut bool) {
     area.show_rows(ui, height, data.len().div_ceil(LINE), |ui, rows| {
         for row in rows {
             let job = dump(ui, data, row * LINE, picked, palette(ui).ink);
-            ui.add(Label::new(job).extend());
+            let line = ui.add(Label::new(job).extend());
+            let column = |at: Pos2| ((at.x - line.rect.left()) / wide) as usize;
+            let byte = |at: Pos2| Some(row * LINE + byte_in(column(at))?);
+            let byte = |at| byte(at).filter(|byte| *byte < data.len());
+            if line.clicked()
+                && let Some(byte) = line.interact_pointer_pos().and_then(byte)
+            {
+                pressed = Some(part(layers, byte, lang).map_or(0..0, |(_, at)| at));
+            }
+            let over = line.hover_pos().and_then(byte);
+            if let Some((what, _)) = over.and_then(|byte| part(layers, byte, lang)) {
+                line.on_hover_text_at_pointer(what);
+            }
         }
     });
+    pressed
 }
 
 /// Where it is, the bytes and the same as text.
@@ -761,6 +827,93 @@ fn word(name: &str, lang: Lang) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_byte_is_part_of_the_smallest_thing_that_has_it() {
+        let field = |name: &str, value: &str, start, end| controller_protocol::PacketField {
+            name: name.into(),
+            value: value.into(),
+            start,
+            end,
+        };
+        let layer = |name: &str, start, end, fields| PacketLayer {
+            name: name.into(),
+            start,
+            end,
+            fields,
+        };
+        let layers = [
+            layer(
+                "IPv4",
+                0,
+                20,
+                vec![
+                    field("Flags", "DF", 6, 7),
+                    field("Fragment offset", "0", 6, 8),
+                ],
+            ),
+            layer(
+                "TLS",
+                20,
+                60,
+                vec![
+                    field("Record", "Client hello", 20, 60),
+                    field("Server name", "example.org", 30, 50),
+                    // Read from what is encrypted, which has no place of its own.
+                    field("Cipher", "x", 0, 0),
+                ],
+            ),
+        ];
+        let said = |byte| part(&layers, byte, Lang::En);
+        for (byte, text, at) in [
+            (6, "Flags: DF", 6..7),
+            (7, "Fragment offset: 0", 6..8),
+            (30, "Server name: example.org", 30..50),
+            (49, "Server name: example.org", 30..50),
+            // As large as its layer, and it says more.
+            (50, "Record: Client hello", 20..60),
+            (0, "IPv4", 0..20),
+        ] {
+            assert_eq!(said(byte), Some((text.into(), at)), "{byte}");
+        }
+        assert_eq!(said(60), None);
+        assert_eq!(part(&layers, 6, Lang::Es).unwrap().1, 6..7);
+    }
+
+    #[test]
+    fn each_column_has_its_byte() {
+        let line = "0000  41 42 43 44 45 46 47 48  49 4a 4b 4c 4d 4e 4f 50  ABCDEFGHIJKLMNOP";
+        for at in 0..LINE {
+            let number = line.find(&format!("{:02x}", at + 0x41)).unwrap();
+            let letter = line.find(char::from(at as u8 + 0x41)).unwrap();
+            for column in [number, number + 1, number + 2, letter] {
+                assert_eq!(byte_in(column), Some(at), "{column}");
+            }
+        }
+        for column in [0, 3, 5, 55, line.len(), 500] {
+            assert_eq!(byte_in(column), None, "{column}");
+        }
+    }
+
+    /// If it were rounded, the last columns would be those of the byte next to them.
+    #[test]
+    fn every_column_is_as_wide_at_any_scale() {
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25] {
+            let builder = egui_kittest::Harness::builder().with_pixels_per_point(scale);
+            let harness = builder.build_ui(|ui| {
+                crate::look::install(ui.ctx());
+                let job = dump(ui, &[0, 0x41, 0xff].repeat(6), 0, &(0..0), Color32::BLACK);
+                let letters = job.text.chars().count() as f32;
+                let line = ui.add(Label::new(job).extend()).rect.width();
+                let wide = ui.fonts_mut(|fonts| fonts.glyph_width(&FONT, '0'));
+                ui.data_mut(|data| data.insert_temp(Id::unique("off"), line - letters * wide));
+            });
+            let off = harness
+                .ctx
+                .data(|data| data.get_temp::<f32>(Id::unique("off")));
+            assert!(off.unwrap().abs() < 2.0, "{off:?} at {scale}");
+        }
+    }
 
     /// If the engine reads something new, its name also has to be said in Spanish.
     #[test]

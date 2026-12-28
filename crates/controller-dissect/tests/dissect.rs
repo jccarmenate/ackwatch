@@ -406,3 +406,18 @@ fn a_damaged_quic_packet_says_no_site() {
         );
     }
 }
+
+#[test]
+fn the_options_of_tcp_are_part_of_it() {
+    let mut segment = tcp(
+        50000,
+        443,
+        0x18,
+        &[[1, 1, 8, 10].as_slice(), &[7; 8], b"hi"].concat(),
+    );
+    segment[12] = 0x80; // eight words: twelve bytes of options
+    let packet = dissect(ETHERNET, &ethernet(0x0800, &ipv4(6, &segment)));
+    let tcp = &packet.layers[2];
+    assert_eq!((tcp.name, &tcp.at), ("TCP", &(34..66)));
+    assert_eq!(packet.payload, 66..68);
+}

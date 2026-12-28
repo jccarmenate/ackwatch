@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.2.45 — unreleased
+
+- **From a byte to what it means.** Pressing a byte of a packet, as a number or as text, marks what it is in the list next to it and brings it into view, with all its bytes. Until now it only worked the other way round.
+- **Pointing at a byte says what it is**, without pressing: *Source: 192.168.1.10*.
+- If several things have that byte, it is the smallest one: the name of the site and not the whole message. If it has no field of its own, it is the part of the packet it belongs to, such as IPv4.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.2.44 — 2026-12-28
 
 - **Packets with an issue stand out in the list**, on an amber background: repeated, with a gap before, not answered, refused or cut off. If it was this capture that missed packets, they are not colored: it is not a fault of the network.

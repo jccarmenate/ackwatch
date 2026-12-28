@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.42 — unreleased
+## 0.2.42 — 2026-12-28
 
 - **Packets says the site over HTTP/3 too.** Many large sites use QUIC, where the list only said *Initial*. It now says *Initial example.com*, and the search finds it. The packet tells the site, the protocols and the versions, and following the conversation says which site was asked for. Also in captures that were already saved.
 - What a browser says first usually comes in two packets, and out of order: it is put together, and the name is in the one that completes it.

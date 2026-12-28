@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.44 — unreleased
+## 0.2.44 — 2026-12-28
 
 - **Packets with an issue stand out in the list**, on an amber background: repeated, with a gap before, not answered, refused or cut off. If it was this capture that missed packets, they are not colored: it is not a fault of the network.
 - **Highlight a search without hiding the rest.** Write it and press *Highlight*: the list shows everything again, with what it finds in color. Up to three at once, in blue, turquoise and pink, each with its number in the row, so that nobody depends on telling the colors apart.

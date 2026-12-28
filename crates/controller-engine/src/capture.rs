@@ -88,6 +88,7 @@ impl Capture {
                 if self.file.is_some() {
                     self.clear();
                 }
+                self.packets().resume();
                 self.adapter = Some(adapter.clone());
                 let session = Arc::<Session>::default();
                 let (probe, monitor) = (runner.probe.clone(), runner.monitor.clone());

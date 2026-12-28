@@ -158,6 +158,11 @@ impl Packets {
         };
     }
 
+    /// Another capture begins, after what there was: what came in between was not lost.
+    pub fn resume(&mut self) {
+        (self.losses, self.behind) = (Losses::default(), false);
+    }
+
     /// From here on, what is missing may be because of the capture.
     pub fn fell_behind(&mut self) {
         self.behind = true;

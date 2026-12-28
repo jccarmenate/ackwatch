@@ -3,6 +3,7 @@ use std::{
     io,
     net::{SocketAddr, SocketAddrV4},
     sync::Mutex,
+    sync::atomic::{AtomicU32, Ordering},
     sync::{Arc, mpsc},
     time::{Duration, Instant},
 };
@@ -1628,6 +1629,11 @@ impl Probe for FakeProbe {
                 Err(io::Error::new(io::ErrorKind::InvalidInput, "syntax error"))
             }
             "wifi" => Ok(Box::new(FakeWire(0))),
+            "download" => {
+                // What came while nobody was capturing.
+                DOWNLOADED.fetch_add(1_000, Ordering::Relaxed);
+                Ok(Box::new(FakeDownload))
+            }
             "busy" => Err(io::ErrorKind::ResourceBusy.into()),
             _ => Err(io::Error::other("no such adapter")),
         }
@@ -1655,6 +1661,31 @@ impl PacketSource for FakeWire {
     }
     fn missed(&self) -> u64 {
         self.0
+    }
+}
+
+static DOWNLOADED: AtomicU32 = AtomicU32::new(0);
+
+/// A connection that goes well, and goes on although it is not captured.
+struct FakeDownload;
+
+impl PacketSource for FakeDownload {
+    fn link_type(&self) -> LinkType {
+        LinkType::RawIp
+    }
+    fn next_packet(&mut self) -> Result<Option<RawPacket>, SourceError> {
+        std::thread::sleep(Duration::from_millis(2));
+        let sequence = DOWNLOADED.fetch_add(2, Ordering::Relaxed);
+        let mut data = vec![0x45, 0, 0, 42, 0, 0, 0, 0, 64, 6, 0, 0];
+        data.extend([1, 2, 3, 4, 192, 168, 1, 10]); // WIFI
+        data.extend([0x01, 0xbb, 0x13, 0x88]);
+        data.extend(sequence.to_be_bytes());
+        data.extend([0, 0, 0, 1, 0x50, 0x10, 1, 0, 0, 0, 0, 0, b'h', b'i']);
+        Ok(Some(RawPacket {
+            ts_us: sequence.into(),
+            orig_len: 42,
+            data,
+        }))
     }
 }
 
@@ -1890,6 +1921,35 @@ fn captures_packets_and_says_whose_they_are() {
         &Command::CaptureStatus,
         |event| matches!(event, Event::Capture(status) if !status.running && status.bad_filter && status.problem.as_deref() == Some("syntax error")),
     );
+}
+
+#[test]
+fn what_came_between_two_captures_was_not_lost() {
+    let mut engine = Engine::with_monitor(Box::new(FakeSystem(mpsc::channel().0, Session::Fine)));
+    let mut before = 0;
+    for _ in 0..2 {
+        let start = CaptureCommand::Start {
+            adapter: "download".into(),
+            filter: String::new(),
+        };
+        capture(&mut engine, start);
+        wait_for(
+            &mut engine,
+            &Command::CaptureStatus,
+            |event| matches!(event, Event::Capture(status) if status.packets > before + 2),
+        );
+        before = capture(&mut engine, CaptureCommand::Stop).packets;
+    }
+    let all = Query {
+        limit: 500,
+        ..query(View::Packets)
+    };
+    let packets = engine.handle(Command::Query(all));
+    let [Event::PacketRows { total, rows, .. }] = &packets[..] else {
+        panic!("{packets:?}")
+    };
+    assert_eq!(*total, before);
+    assert!(rows.iter().all(|row| row.issue.is_none()), "{rows:?}");
 }
 
 #[test]

@@ -1031,10 +1031,17 @@ fn what_the_capture_lost_is_not_blamed_on_the_network() {
     add(&mut packets, 2, up(ACK, (30, 1), b"two"));
     assert_eq!(issues(&packets), [None, Some(Issue::NotCaptured)]);
     assert_eq!(sums(&packets, Traffic::Conversations, "")[0].losses, 0);
+    // Another capture, after what there was.
+    packets.resume();
+    add(&mut packets, 3, up(ACK, (90, 1), b"one"));
+    add(&mut packets, 4, up(ACK, (120, 1), b"two"));
+    let missing = Some(Issue::Missing);
+    let expected = [None, Some(Issue::NotCaptured), None, missing];
+    assert_eq!(issues(&packets), expected);
     packets.clear();
-    add(&mut packets, 3, up(ACK, (10, 1), b"one"));
-    add(&mut packets, 4, up(ACK, (30, 1), b"two"));
-    assert_eq!(issues(&packets), [None, Some(Issue::Missing)]);
+    add(&mut packets, 5, up(ACK, (10, 1), b"one"));
+    add(&mut packets, 6, up(ACK, (30, 1), b"two"));
+    assert_eq!(issues(&packets), [None, missing]);
 }
 
 /// Some captures keep only the beginning of each packet.

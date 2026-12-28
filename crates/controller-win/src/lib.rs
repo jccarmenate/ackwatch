@@ -42,6 +42,7 @@ mod security;
 pub mod service;
 pub mod services;
 pub mod signature;
+pub mod simplewall;
 pub mod single;
 pub mod tables;
 pub mod tcp_stats;

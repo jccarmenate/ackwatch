@@ -2,6 +2,14 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.1 — unreleased
+
+- **What you decided in simplewall can be brought.** If it is on this computer, *Import from simplewall…*, in Firewall, reads its `profile.xml` and says how many programs it would allow and block before doing anything. It can be done with the firewall off, to go through the list first.
+- What you have already decided in Net Controller does not change, and nothing is touched in simplewall.
+- Programs that no longer exist are left out: whatever took their place would have had permission. So are services, Store apps, permissions for a while and the rules written in simplewall, and it says how many.
+- Who signs each one is looked at, so that their next version inherits the decision instead of asking.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.3.0 — 2026-12-28
 
 The first version that can be downloaded, as a beta. **Net Controller says which program uses the network, where it connects, what goes in and out, and, if you turn it on, decides who may.**

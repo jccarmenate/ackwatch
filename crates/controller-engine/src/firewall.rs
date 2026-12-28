@@ -202,6 +202,18 @@ impl Rules {
         shut.map(|(name, _)| name.clone()).collect()
     }
 
+    /// Who signs those that had it unknown.
+    pub fn signed(&mut self, signatures: &[(String, Signature)]) {
+        for (path, signature) in signatures {
+            let path = key(path);
+            let mut apps = self.apps.iter_mut();
+            let app = apps.find(|app| key(&app.path) == path && app.signer.is_none());
+            if let Some(app) = app {
+                app.signer = valid_signer(signature).map(String::from);
+            }
+        }
+    }
+
     /// The decision about another version of the same program, if there is no doubt.
     pub fn inherited(&self, path: &str, signature: &Signature) -> Option<Decision> {
         let signer = valid_signer(signature)?;
@@ -435,6 +447,20 @@ impl Firewall {
         let seen = self.seen.get(&key(path));
         let signature = seen.and_then(|seen| seen.signature.as_ref());
         self.rules.decide(path, decision, signature);
+    }
+
+    /// What another firewall had decided. What was decided here goes first.
+    pub fn import(&mut self, allow: &[String], block: &[String]) {
+        let apps = self.rules.apps.iter().map(|app| &app.path);
+        let passes = self.rules.passes.iter().map(|pass| &pass.path);
+        let mut decided: HashSet<_> = apps.chain(passes).map(|path| key(path)).collect();
+        for (paths, decision) in [(allow, Decision::Allow), (block, Decision::Block)] {
+            for path in paths {
+                if decided.insert(key(path)) {
+                    self.decide(path, decision);
+                }
+            }
+        }
     }
 
     /// The decision goes first; without one, the program.

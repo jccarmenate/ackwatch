@@ -213,6 +213,16 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 
   Versions before 0.3.0 only know it as `--desactivar-cortafuegos`, which still works.
 
+### Coming from simplewall
+
+*Import from simplewall…* appears if it is on this computer, and needs administrator. Choose its `profile.xml`, which is usually in `%APPDATA%\Henry++\simplewall`: it says how many programs it would allow and block, and does nothing until you confirm.
+
+- What you have already decided here does not change, and nothing is touched in simplewall.
+- What had no permission and was silenced there is blocked. What had no answer is left out, and asks when it tries.
+- Programs that no longer exist, services, Store apps, permissions with an end and the rules you wrote there are left out. The boxes of its Windows rules are not brought either: look at *Windows rules*.
+- Any program of your account can write in that file, so go through the list before turning the firewall on.
+- With both firewalls on, each program needs permission in both. Once you have checked that Net Controller blocks and allows what it should, turn simplewall's filters off from simplewall itself.
+
 ### Deciding
 
 - The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.

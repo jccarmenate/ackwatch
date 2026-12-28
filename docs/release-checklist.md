@@ -48,6 +48,7 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Turn it off: the list and the rules are still there. Change one and turn it on: it holds.
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
 - [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Net Controller, plug it in and open the program: after its first attempt it connects.
+- [ ] *Import from simplewall…*, with the firewall off: the counts match its lists, *Cancel* changes nothing, and once imported the list has them with who signs them. A program already decided keeps its decision.
 - [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
 - [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.
 - [ ] `net-controller.exe --turn-off-firewall`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.

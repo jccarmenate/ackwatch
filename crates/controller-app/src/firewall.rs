@@ -1,12 +1,21 @@
 //! The firewall tab.
 
+use std::{
+    path::PathBuf,
+    sync::mpsc::{Receiver, TryRecvError, channel},
+};
+
+use controller_engine::simplewall::Profile;
 use controller_protocol::{
     AppStatus, Command, CustomRule, Decision, Event, FirewallCommand, FirewallProblem, FirewallRow,
     FirewallStatus, Query, View, WindowsRule,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Checkbox, Frame, Layout, Margin, Panel, RichText, ScrollArea, Ui,
+    Align, Button, CentralPanel, Checkbox, Frame, Id, Label, Layout, Margin, Modal, Panel,
+    RichText, ScrollArea, Ui,
 };
+
+use controller_win::simplewall;
 
 use crate::{
     hours::Dialog,
@@ -22,6 +31,8 @@ use crate::{
 const EVERY: f64 = 0.5;
 /// What a permission for a while lasts, in minutes.
 pub const HOUR: u32 = 60;
+/// What the button that brings the decisions of simplewall takes.
+const IMPORT: f32 = 170.0;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
@@ -37,6 +48,17 @@ pub struct Firewall {
     side: Option<Side>,
     hours: Option<Dialog>,
     rule: Option<rules::Dialog>,
+    /// Whether there is something of simplewall to bring.
+    pub importable: bool,
+    import: Option<Import>,
+}
+
+/// What simplewall had decided.
+enum Import {
+    /// `None`: it is not understood.
+    Reading(Receiver<Option<Profile>>),
+    /// To be confirmed.
+    Sure(Profile),
 }
 
 /// The command and, if it could not be done, why.
@@ -87,7 +109,21 @@ impl Firewall {
             side: None,
             hours: None,
             rule: None,
+            importable: false,
+            import: None,
         }
+    }
+
+    /// Reads that profile of simplewall, to ask what to do with it. On its own thread: it looks at
+    /// whether hundreds of programs still exist, and some may be on a network drive.
+    pub fn import(&mut self, path: PathBuf, ui: &Ui) {
+        let (tell, answer) = channel();
+        let ctx = ui.ctx().clone();
+        std::thread::spawn(move || {
+            let _ = tell.send(simplewall::read(&path));
+            ctx.request_repaint();
+        });
+        self.import = Some(Import::Reading(answer));
     }
 
     pub fn refresh(&mut self, now: f64, ask: Ask) {
@@ -152,13 +188,21 @@ impl Firewall {
             });
         }
         Panel::top("commands").frame(strip).show(ui, |ui| {
-            if ui.available_width() < ONE_ROW {
-                ui.horizontal_wrapped(|ui| self.orders(ui, &status, table, t, &mut orders));
+            let room = match self.importable || status.simplewall {
+                true => ONE_ROW + IMPORT,
+                false => ONE_ROW,
+            };
+            if ui.available_width() < room {
+                ui.horizontal_wrapped(|ui| {
+                    let asked = self.orders(ui, &status, table, t, &mut orders);
+                    action = asked.or(action.take());
+                });
                 ui.horizontal(|ui| self.state(ui, &status, t, &mut orders));
                 return;
             }
             ui.horizontal(|ui| {
-                self.orders(ui, &status, table, t, &mut orders);
+                let asked = self.orders(ui, &status, table, t, &mut orders);
+                action = asked.or(action.take());
                 self.state(ui, &status, t, &mut orders);
             });
         });
@@ -215,11 +259,38 @@ impl Firewall {
             }
         }
 
+        if let Some(Import::Reading(answer)) = &self.import {
+            match answer.try_recv() {
+                Err(TryRecvError::Empty) => {}
+                Ok(Some(profile)) => self.import = Some(Import::Sure(profile)),
+                Ok(None) | Err(TryRecvError::Disconnected) => {
+                    self.import = None;
+                    *message = Told::Failed(t.import_unreadable.into());
+                }
+            }
+        }
+        if let Some(Import::Sure(profile)) = &self.import
+            && let Some(yes) = confirm(ui, profile, t)
+        {
+            if yes {
+                orders.push(FirewallCommand::Import {
+                    allow: profile.allow.clone(),
+                    block: profile.block.clone(),
+                });
+            }
+            self.import = None;
+            table.take_focus();
+        }
+
         for order in orders {
             *message = Told::Nothing;
+            let imported = matches!(order, FirewallCommand::Import { .. });
             if let Err(why) = command(&mut *ask, order) {
                 *message = Told::Failed(t.fw_failed.replace("{why}", &why));
                 break;
+            }
+            if imported {
+                *message = Told::Done(t.import_done.into());
             }
             self.status = Poll::new(EVERY); // so it shows in the next frame
         }
@@ -236,7 +307,7 @@ impl Firewall {
         table: &Table,
         t: &'static Texts,
         orders: &mut Vec<FirewallCommand>,
-    ) {
+    ) -> Option<Action> {
         let chosen: Vec<_> = table.selected().map(String::from).collect();
         let ready = status.available && !chosen.is_empty();
         let button = |ui: &mut Ui, text| ui.add_enabled(ready, Button::new(text));
@@ -270,6 +341,12 @@ impl Firewall {
         if forget.clicked() {
             each(&|path| FirewallCommand::Forget { path });
         }
+        if !status.simplewall && !self.importable {
+            return None;
+        }
+        let import = ui.add_enabled(status.available, Button::new(t.import));
+        let clicked = import.on_hover_text(t.import_help).clicked();
+        clicked.then_some(Action::ImportRules)
     }
 
     /// Turning it on and off, and its rules, on the right.
@@ -322,6 +399,49 @@ impl Firewall {
             }
         });
     }
+}
+
+/// Whether to bring it, once answered.
+fn confirm(ui: &Ui, profile: &Profile, t: &'static Texts) -> Option<bool> {
+    let mut answer = None;
+    let frame = Frame::popup(ui.style()).inner_margin(16);
+    let modal = Modal::new(Id::unique("import")).frame(frame);
+    let modal = modal.show(ui.ctx(), |ui| {
+        let quiet = palette(ui).quiet;
+        ui.set_width(400.0);
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.label(RichText::new(t.import_title).size(16.0));
+        let (allow, block) = (profile.allow.len(), profile.block.len());
+        for (text, count) in [(t.import_allow, allow), (t.import_block, block)] {
+            ui.label(text.replace("{count}", &count.to_string()));
+        }
+        for (text, count) in [
+            (t.import_gone, profile.gone),
+            (t.import_undecided, profile.undecided),
+            (t.import_others, profile.others),
+            (t.import_rules, profile.rules),
+        ] {
+            if count > 0 {
+                let text = text.replace("{count}", &count.to_string());
+                ui.add(Label::new(RichText::new(text).color(quiet)).wrap());
+            }
+        }
+        ui.add(Label::new(t.import_check).wrap());
+        ui.horizontal(|ui| {
+            let yes = ui.add_enabled(allow + block > 0, Button::new(t.import_yes));
+            if yes.clicked() {
+                answer = Some(true);
+            }
+            let cancel = ui.button(t.cancel);
+            if ui.memory(|memory| memory.focused().is_none()) {
+                cancel.request_focus();
+            }
+            if cancel.clicked() {
+                answer = Some(false);
+            }
+        });
+    });
+    answer.or(modal.should_close().then_some(false))
 }
 
 fn problem(status: &FirewallStatus, t: &'static Texts) -> Option<&'static str> {
@@ -397,6 +517,8 @@ mod tests {
         message: Told,
         actions: Vec<Action>,
         lang: Lang,
+        /// The profile that has been chosen.
+        bring: Option<PathBuf>,
     }
 
     /// The canonical state turned on, with some change.
@@ -424,6 +546,7 @@ mod tests {
             message: Told::Nothing,
             actions: Vec::new(),
             lang: Lang::Es,
+            bring: None,
         };
         let mut harness = Harness::builder()
             .with_size(size)
@@ -436,6 +559,9 @@ mod tests {
                     let mut ask = |command| fake.ask(command);
                     let now = ui.input(|input| input.time);
                     stage.firewall.refresh(now, &mut ask);
+                    if let Some(path) = stage.bring.take() {
+                        stage.firewall.import(path, ui);
+                    }
                     let action = stage.firewall.show(
                         ui,
                         &mut ask,
@@ -874,9 +1000,10 @@ mod tests {
             assert!(sign.left() >= 0.0, "{sign}");
             let on = harness.get_by_label(state).rect();
             let first = [t.fw_allow, t.fw_allow_hour, t.fw_block, t.fw_forget];
-            for label in first.into_iter().chain([t.own_rules, turn]) {
+            for label in first.into_iter().chain([t.own_rules, t.import, turn]) {
                 let rect = harness.get_by_label(label).rect();
-                assert!(rect.right() <= crate::window::MIN_SIZE[0], "{label} {rect}");
+                let inside = rect.left() >= 0.0 && rect.right() <= crate::window::MIN_SIZE[0];
+                assert!(inside, "{label} {rect}");
                 assert!(!first.contains(&label) || rect.bottom() <= on.top());
             }
         }
@@ -886,18 +1013,95 @@ mod tests {
     fn one_row_has_room_for_everything() {
         for lang in [Lang::Es, Lang::En] {
             let fake = answering(|status| status.on = false);
-            let mut harness = sized(fake, [ONE_ROW + 40.0, 600.0]); // 8 around it all, and 12 in the strip
+            let mut harness = sized(fake, [ONE_ROW + IMPORT + 40.0, 600.0]); // 8 around it all, and 12 in the strip
             harness.state_mut().lang = lang;
             harness.run_steps(4);
             let t = lang.t();
             let rect = |label| harness.get_by_label(label).rect();
-            let (last, sign) = (rect(t.fw_forget), rect(t.fw_simplewall));
+            let (last, sign) = (rect(t.import), rect(t.fw_simplewall));
             assert!(last.right() < sign.left(), "{last} {sign}");
             assert!(
                 (last.center().y - sign.center().y).abs() < 4.0,
                 "{last} {sign}"
             );
         }
+    }
+
+    #[test]
+    fn what_simplewall_had_is_offered_only_to_whoever_has_it() {
+        for (active, found, on) in [
+            (false, false, false),
+            (true, false, true),
+            (false, true, true),
+        ] {
+            let mut harness = stage(answering(|status| status.simplewall = active));
+            harness.state_mut().firewall.importable = found;
+            harness.run_steps(4);
+            assert_eq!(harness.query_by_label(Lang::Es.t().import).is_some(), on);
+        }
+        for (admin, actions) in [(false, vec![]), (true, vec![Action::ImportRules])] {
+            let mut harness = stage(answering(|status| status.available = admin));
+            click(&mut harness, "Importar de simplewall…");
+            assert_eq!(harness.state().actions, actions);
+        }
+    }
+
+    #[test]
+    fn what_simplewall_had_is_counted_first_and_brought_if_confirmed() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("profile.xml");
+        let own = std::env::current_exe().unwrap().display().to_string();
+        let missing = folder.path().join("missing.exe").display().to_string();
+        let item = |path: &str, more: &str| format!(r#"<item path="{path}" {more}/>"#);
+        let apps = [
+            item(&own, r#"is_enabled="true""#),
+            item(&missing, r#"is_enabled="true""#),
+            item("System", r#"is_enabled="true""#),
+        ];
+        let profile = format!("<root><apps>{}</apps></root>", apps.concat());
+        let bring = |harness: &mut Harness<Stage>, text: &str| {
+            std::fs::write(&file, text).unwrap();
+            harness.state_mut().bring = Some(file.clone());
+            harness.state_mut().message = Told::Nothing;
+            for _ in 0..500 {
+                harness.run_steps(2);
+                let asks = harness.query_by_label("Importar").is_some();
+                if asks || harness.state().message != Told::Nothing {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("it was never read");
+        };
+        let mut harness = stage(answering(|status| status.on = false));
+        bring(&mut harness, &profile);
+        harness.get_by_label("Programas permitidos: 1");
+        harness.get_by_label("Programas bloqueados: 0");
+        harness.get_by_label("Se dejan fuera los que ya no existen: 1");
+        harness.get_by_label("Se dejan fuera servicios y aplicaciones de la Tienda: 1");
+        let none = harness.query_by_label_contains("No se traen las reglas");
+        assert!(none.is_none(), "what does not happen is not told");
+        click(&mut harness, "Cancelar");
+        assert!(harness.query_by_label("Importar").is_none());
+        assert_eq!(orders(&harness), []);
+
+        bring(&mut harness, &profile);
+        click(&mut harness, "Importar");
+        let expected = FirewallCommand::Import {
+            allow: vec![own],
+            block: vec![],
+        };
+        assert_eq!(orders(&harness), [expected]);
+        let done = Told::Done("Lo de simplewall ya está en la lista".into());
+        assert_eq!(harness.state().message, done);
+
+        bring(&mut harness, "<root><apps></apps></root>");
+        click(&mut harness, "Importar");
+        assert_eq!(orders(&harness).len(), 1, "there is nothing to bring");
+        click(&mut harness, "Cancelar");
+        bring(&mut harness, "not a profile");
+        let failed = Told::Failed(Lang::Es.t().import_unreadable.into());
+        assert_eq!(harness.state().message, failed);
     }
 
     #[test]

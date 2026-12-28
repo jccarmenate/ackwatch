@@ -364,6 +364,45 @@ texts! {
     fw_simplewall:
         "simplewall también está activo: cada programa necesita permiso en los dos.",
         "simplewall is also active: each program needs permission in both.";
+    import:
+        "Importar de simplewall…",
+        "Import from simplewall…";
+    import_help:
+        "Trae lo que permitiste y bloqueaste en simplewall. Lo que ya has decidido aquí no cambia, y en simplewall no se toca nada.",
+        "Brings what you allowed and blocked in simplewall. What you have already decided here does not change, and nothing is touched in simplewall.";
+    import_title:
+        "¿Traer lo que decidiste en simplewall?",
+        "Bring what you decided in simplewall?";
+    import_allow:
+        "Programas permitidos: {count}",
+        "Allowed programs: {count}";
+    import_block:
+        "Programas bloqueados: {count}",
+        "Blocked programs: {count}";
+    import_gone:
+        "Se dejan fuera los que ya no existen: {count}",
+        "Left out, because they no longer exist: {count}";
+    import_undecided:
+        "Se dejan fuera los que no tenían respuesta, que preguntarán: {count}",
+        "Left out, because they had no answer and will ask: {count}";
+    import_others:
+        "Se dejan fuera servicios y aplicaciones de la Tienda: {count}",
+        "Left out, services and Store apps: {count}";
+    import_rules:
+        "No se traen las reglas que escribiste allí: {count}",
+        "The rules you wrote there are not brought: {count}";
+    import_check:
+        "Lo que ya has decidido aquí no cambia. Repasa la lista después: cualquier programa de tu cuenta puede escribir en ese archivo.",
+        "What you have already decided here does not change. Go through the list afterwards: any program of your account can write in that file.";
+    import_yes:
+        "Importar",
+        "Import";
+    import_done:
+        "Lo de simplewall ya está en la lista",
+        "What simplewall had is now in the list";
+    import_unreadable:
+        "No se entiende ese archivo. Tiene que ser el profile.xml de simplewall, guardado como texto y sin cifrar.",
+        "That file is not understood. It has to be the profile.xml of simplewall, saved as text and not encrypted.";
     fw_failed:
         "No se pudo cambiar el cortafuegos: {why}",
         "The firewall could not be changed: {why}";

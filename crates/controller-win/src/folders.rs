@@ -11,8 +11,8 @@ use windows::{
     Win32::{
         System::Com::CoTaskMemFree,
         UI::Shell::{
-            FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_System, FOLDERID_Windows,
-            KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+            FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_RoamingAppData, FOLDERID_System,
+            FOLDERID_Windows, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
         },
     },
     core::GUID,
@@ -33,6 +33,11 @@ pub fn program_files() -> io::Result<PathBuf> {
 /// Of whoever runs this.
 pub fn local() -> io::Result<PathBuf> {
     known(&FOLDERID_LocalAppData)
+}
+
+/// The same.
+pub fn roaming() -> io::Result<PathBuf> {
+    known(&FOLDERID_RoamingAppData)
 }
 
 /// Where it is once the redirections are followed, also those that `only_trusted_folders` does not

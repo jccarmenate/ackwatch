@@ -41,6 +41,7 @@
     { "cmd": "firewall", "do": "hours", "name": "curl.exe", "hours": { "days": [true, true, true, true, true, false, false], "from": 1320, "to": 480 } },
     { "cmd": "firewall", "do": "hours", "name": "curl.exe", "hours": null },
     { "cmd": "firewall", "do": "forget", "path": "C:\\Discord\\Discord.exe" },
+    { "cmd": "firewall", "do": "import", "allow": ["C:\\Discord\\Discord.exe"], "block": ["C:\\rogue.exe"] },
     { "cmd": "firewall", "do": "windows", "id": "windows_update", "on": true },
     {
       "cmd": "firewall", "do": "rules",

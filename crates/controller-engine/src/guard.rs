@@ -10,7 +10,7 @@ use std::{
 
 use controller_protocol::{
     CustomRule, ErrorCode, Event, FirewallCommand, FirewallProblem, FirewallStatus, Query,
-    WindowsRule,
+    Signature, WindowsRule,
 };
 
 use crate::{
@@ -32,6 +32,8 @@ const QUEUE: usize = 10_000;
 
 enum News {
     Attempt(Attempt),
+    /// Programs decided without looking at who signs them.
+    Unsigned(Vec<String>),
     /// It was turned on or off.
     Switched(bool),
     Stop,
@@ -204,6 +206,15 @@ impl Shared {
                 done
             }
             FirewallCommand::Forget { path } => self.change(|firewall| firewall.forget(&path)),
+            FirewallCommand::Import { allow, block } => {
+                let done = self.change(|firewall| firewall.import(&allow, &block));
+                if done.is_ok() {
+                    // If it is lost, their next version asks instead of inheriting.
+                    let paths = [allow, block].concat();
+                    let _ = self.news.try_send(News::Unsigned(paths));
+                }
+                done
+            }
             FirewallCommand::Windows { id, on } => {
                 if !self
                     .wall
@@ -355,6 +366,12 @@ impl Shared {
         }
     }
 
+    /// All together: each change puts every filter again.
+    fn signed(&mut self, signatures: &[(String, Signature)]) {
+        // Without it, their next version asks instead of inheriting.
+        let _ = self.change(|firewall| firewall.rules.signed(signatures));
+    }
+
     fn working(&self) -> bool {
         self.firewall.rules.on && self.wall.available()
     }
@@ -386,26 +403,41 @@ fn run(
         // Now too: the copy that Windows opens may be from an earlier version.
         autostart(shared, tools, true);
     }
+    let (mut unsigned, mut signed) = (Vec::new(), Vec::new());
     let mut next = Instant::now() + tick;
     for turn in 1_u32.. {
         // Even if attempts never stop arriving.
         while let left = next.saturating_duration_since(Instant::now())
             && !left.is_zero()
         {
-            match inbox.recv_timeout(left) {
+            // One at a time and only if nothing else waits: there may be hundreds.
+            let wait = match unsigned.is_empty() {
+                true => left,
+                false => Duration::ZERO,
+            };
+            match inbox.recv_timeout(wait) {
                 Ok(News::Attempt(attempt)) => look_at(shared, tools, attempt, clock),
                 Ok(News::Switched(on)) => {
                     lock(shared).turn(clock.now_ms());
                     autostart(shared, tools, on);
                     tidy(shared, tools);
                 }
+                Ok(News::Unsigned(paths)) => unsigned.extend(paths),
                 Ok(News::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                     let mut shared = lock(shared);
+                    shared.signed(&signed);
                     // The filters stay, and nobody would be here to end them.
                     shared.end_passes(u64::MAX);
                     return shared.remember(true);
                 }
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    let Some(path) = unsigned.pop() else { continue };
+                    let signature = (tools.verifier)(&path);
+                    signed.push((path, signature));
+                    if unsigned.is_empty() {
+                        lock(shared).signed(&std::mem::take(&mut signed));
+                    }
+                }
             }
         }
         next = Instant::now() + tick;

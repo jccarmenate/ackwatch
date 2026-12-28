@@ -115,6 +115,10 @@ checked when seen blocked; the next one goes through.
 
 ## Out of scope
 
-Logging to a file, importing simplewall's decisions and asking about each `svchost.exe` service.
+Logging to a file and asking about each `svchost.exe` service.
+
+Importing simplewall's decisions came in 0.3.1. Its `profile.xml` is read by the window and never by the service, which
+opens no file that somebody asks for. Allowed stays allowed; without permission and silenced is blocked; the rest asks.
+A permission with an end (`timer`) is not brought, because it would stay forever.
 
 Temporary permissions came in 0.2.8 and rules by address, site, port, adapter and account in 0.2.10.

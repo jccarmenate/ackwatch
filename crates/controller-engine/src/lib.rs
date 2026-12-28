@@ -21,6 +21,7 @@ pub mod replay;
 pub mod route;
 pub mod rule;
 mod runner;
+pub mod simplewall;
 pub mod source;
 pub mod system;
 mod talk;

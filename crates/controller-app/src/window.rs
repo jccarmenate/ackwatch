@@ -108,6 +108,8 @@ pub enum Action {
     End(ProcessKey, String),
     /// Opening this address in the browser.
     Site(String),
+    /// Choosing the profile of simplewall to bring.
+    ImportRules,
     SavePackets,
     OpenPackets,
     /// Another part of the same long capture.
@@ -125,7 +127,7 @@ pub struct Window {
     before: View,
     /// One per view; the network's is not used.
     tables: [Table; 9],
-    firewall: Firewall,
+    pub firewall: Firewall,
     pub packets: Packets,
     network: Network,
     history: History,

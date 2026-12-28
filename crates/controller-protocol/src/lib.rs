@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 30;
+pub const PROTOCOL_VERSION: u32 = 31;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -150,6 +150,11 @@ pub enum FirewallCommand {
     /// As if it had never been answered.
     Forget {
         path: String,
+    },
+    /// Decides several at once, by their paths. Those already decided stay as they are.
+    Import {
+        allow: Vec<String>,
+        block: Vec<String>,
     },
     /// One of the Windows rules.
     Windows {

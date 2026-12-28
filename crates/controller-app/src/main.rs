@@ -48,7 +48,7 @@ use controller_protocol::{
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    folders, install, pktmon, process, service, single,
+    folders, install, pktmon, process, service, simplewall, single,
 };
 use desk::Desk;
 use eframe::{
@@ -113,6 +113,8 @@ enum Pick {
     Capture,
     /// For long captures.
     Folder,
+    /// Of simplewall.
+    Profile,
 }
 
 struct Overlay {
@@ -179,6 +181,16 @@ impl App {
                 let folder = pick_file(dialog, FileDialog::pick_folder, frame, ui.ctx().clone());
                 self.picking = Some((Pick::Folder, folder));
             }
+            Some(Action::ImportRules) if self.picking.is_none() => {
+                let mut dialog = FileDialog::new().add_filter("simplewall", &["xml"]);
+                if let Some(folder) = simplewall::folder() {
+                    dialog = dialog
+                        .set_directory(folder)
+                        .set_file_name(simplewall::PROFILE);
+                }
+                let file = pick_file(dialog, FileDialog::pick_file, frame, ui.ctx().clone());
+                self.picking = Some((Pick::Profile, file));
+            }
             Some(Action::Service(on)) => {
                 self.link.change(match on {
                     true => service::turn_on,
@@ -206,6 +218,9 @@ impl App {
         };
         match answer.try_recv() {
             Err(TryRecvError::Empty) => return,
+            Ok(Some(path)) if matches!(what, Pick::Profile) => {
+                self.window.firewall.import(path, ui);
+            }
             Ok(Some(path)) => {
                 let path = path.to_string_lossy().into_owned();
                 match what {
@@ -217,6 +232,7 @@ impl App {
                     Pick::Packets => self.window.save_packets(ask, path, lang),
                     Pick::Capture => self.window.open_packets(ask, path, lang),
                     Pick::Folder => self.window.packets.folder = Some(path),
+                    Pick::Profile => {}
                 }
             }
             Ok(None) | Err(TryRecvError::Disconnected) => {}
@@ -638,6 +654,7 @@ fn open(background: bool) -> eframe::Result {
             }
             let mut window = Window::new();
             window.elevated = etw::is_elevated();
+            window.firewall.importable = simplewall::folder().is_some();
             window.go(settings.view);
             Ok(Box::new(App {
                 link: Link::new(link::find, || {

@@ -972,3 +972,63 @@ fn an_own_rule_only_holds_during_its_hours() {
     wall.0.lock().unwrap().moment = (0, 10 * 60);
     wait("it ends", || orders(&wall).is_empty());
 }
+
+fn import(allow: &[&str], block: &[&str]) -> FirewallCommand {
+    let paths = |all: &[&str]| all.iter().map(|path| path.to_string()).collect();
+    FirewallCommand::Import {
+        allow: paths(allow),
+        block: paths(block),
+    }
+}
+
+#[test]
+fn what_another_firewall_had_comes_in_at_once_without_touching_what_was_decided() {
+    let wall = world(|world| {
+        world.saved = allowed(&[]);
+        world.saved.decide(r"C:\rogue.exe", Decision::Block, None);
+    });
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    watching(&wall);
+    let for_an_hour = FirewallCommand::AllowFor {
+        path: r"C:\hour.exe".into(),
+        minutes: 60,
+    };
+    status(guard.command(for_an_hour));
+    let applies = || wall.0.lock().unwrap().applies;
+    let before = applies();
+    let allow = [r"c:\ROGUE.exe", r"C:\hour.exe", OLD, r"C:\a.exe"];
+    status(guard.command(import(&allow, &[r"C:\b.exe"])));
+    wait("signers", || {
+        let world = wall.0.lock().unwrap();
+        world.saved.find(OLD).unwrap().signer.is_some()
+    });
+    assert_eq!(
+        applies(),
+        before + 2,
+        "once for all, and once their signers"
+    );
+    let saved = wall.0.lock().unwrap().saved.clone();
+    let decision = |path| saved.find(path).map(|app| app.decision);
+    assert_eq!(decision(r"C:\rogue.exe"), Some(Decision::Block));
+    assert_eq!(decision(r"C:\hour.exe"), None);
+    assert_eq!(decision(r"C:\a.exe"), Some(Decision::Allow));
+    assert_eq!(decision(r"C:\b.exe"), Some(Decision::Block));
+    // So their next version does not ask.
+    attempt(&wall, NEW);
+    wait("inheritance", || {
+        wall.0.lock().unwrap().saved.find(NEW).is_some()
+    });
+}
+
+#[test]
+fn bringing_it_in_blocks_nothing_while_it_is_off_and_is_all_or_nothing() {
+    let wall = world(|_| {});
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    assert!(!status(guard.command(import(&[OLD], &[]))).on);
+    assert_eq!(rows(&guard, &query()).len(), 1);
+    assert_eq!(wall.0.lock().unwrap().applied, None);
+    wall.0.lock().unwrap().save_fails = true;
+    let failed = guard.command(import(&[r"C:\a.exe"], &[r"C:\b.exe"]));
+    assert_eq!(refused(failed), ErrorCode::Io);
+    assert_eq!(rows(&guard, &query()).len(), 1);
+}

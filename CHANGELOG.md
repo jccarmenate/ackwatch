@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.2.37 — unreleased
+## 0.2.37 — 2026-12-28
 
 - **Packets without installing Npcap**, as administrator: it captures with what comes with Windows, and the rest of the tab works the same. It has limits, which the tab tells: *Capture only…* and what this computer sends to itself still need Npcap, and packets take up to a second to show.
 - **With Npcap nothing changes**: it is still used first, since it does not need administrator.

@@ -334,6 +334,9 @@ fn the_history_is_added_up_by_country() {
     assert_eq!(german, ["two.exe", "one.exe"]);
     assert_eq!(names(By::Destination, "noruega"), ["3.0.0.1"]);
     assert!(names(By::Application, "país:francia").is_empty());
+    for local in ["país:local", "país:\"red local\""] {
+        assert_eq!(names(By::Destination, local), ["192.168.1.1"], "{local}");
+    }
     let plain = past(&monitor, By::Connection, "");
     assert!(plain.rows.iter().all(|row| row.land.is_none()));
     assert_eq!(plain.rows.len(), 5);

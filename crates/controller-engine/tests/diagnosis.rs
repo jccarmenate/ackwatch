@@ -49,6 +49,8 @@ enum Ping {
     Silent,
     /// The second device says there is no way.
     Refused,
+    /// The same, only in the second round.
+    Cut,
     Forbidden,
 }
 
@@ -157,7 +159,7 @@ impl Probe for Net {
     }
     /// Three devices, the second one silent, and then the destination: 10.0.0.4.
     fn echo(&self, to: Ipv4Addr, ttl: u8) -> io::Result<Option<Echo>> {
-        self.pings.fetch_add(1, Ordering::Relaxed);
+        let before = self.pings.fetch_add(1, Ordering::Relaxed);
         let from = |n, last| {
             Some(Echo {
                 from: Ipv4Addr::new(10, 0, 0, n),
@@ -169,6 +171,8 @@ impl Probe for Net {
         match (&self.ping, ttl) {
             (Ping::Forbidden, _) => Err(io::Error::other("it cannot get out")),
             (Ping::Refused, 2..) => Ok(from(2, true)),
+            // The first round is of 30, and the next ones of 4.
+            (Ping::Cut, 2..) if (30..34).contains(&before) => Ok(from(2, true)),
             (_, 2) => Ok(None),
             (_, 1 | 3) => Ok(from(ttl, false)),
             (Ping::Silent, _) => Ok(None),
@@ -455,6 +459,20 @@ fn a_destination_that_does_not_answer_ends_in_a_silence() {
     let (told, _) = measure(refused, "10.0.0.4", 3);
     let expected = [Some("10.0.0.1"), Some("10.0.0.2")];
     assert_eq!(who(told.last().unwrap()), expected);
+}
+
+#[test]
+fn a_moment_without_a_way_is_lost_and_the_rest_stays() {
+    let cut = Net {
+        ping: Ping::Cut,
+        ..Net::default()
+    };
+    let (told, _) = measure(cut, "10.0.0.4", 4);
+    let last = told.last().unwrap();
+    let hop = |n| Some(["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4"][n]);
+    assert_eq!(who(last), [hop(0), hop(1), hop(2), hop(3)]);
+    let counts: Vec<_> = last.hops.iter().map(|hop| (hop.sent, hop.lost)).collect();
+    assert_eq!(counts, [(3, 0), (3, 2), (3, 1), (3, 1)]);
 }
 
 #[test]

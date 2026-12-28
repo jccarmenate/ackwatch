@@ -422,8 +422,12 @@ impl RouteTable<'_> {
     }
 
     fn country(&self, route: &Route) -> Option<&str> {
-        let country = self.countries.get(&route.country?)?;
-        Some(country.name(self.spanish))
+        match route.country? {
+            // As the window calls it.
+            LOCAL if self.spanish => Some("Red local"),
+            LOCAL => Some("Local network"),
+            code => Some(self.countries.get(&code)?.name(self.spanish)),
+        }
     }
 }
 

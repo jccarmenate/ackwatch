@@ -128,15 +128,21 @@ fn go_through(probe: &dyn Probe, to: IpAddr, hops: &mut Vec<Tally>) -> bool {
         return false;
     }
     let answers = answers.into_iter().map(|answer| answer.ok().flatten());
-    let answers: Vec<_> = answers.collect();
-    for (tally, answer) in hops.iter_mut().zip(&answers) {
-        tally.add(answer.map(|echo| (echo.from.into(), echo.took)));
-    }
+    let mut answers: Vec<_> = answers.collect();
     let end = answers
         .iter()
         .position(|echo| echo.is_some_and(|echo| echo.last));
+    // Somebody on the way says that there is none, in place of those behind: they are lost, not gone.
+    let cut = end.filter(|end| !first && answers[*end].is_some_and(|echo| echo.from != to));
+    if let Some(cut) = cut {
+        answers[cut + 1..].fill(None);
+    }
+    for (tally, answer) in hops.iter_mut().zip(&answers) {
+        tally.add(answer.map(|echo| (echo.from.into(), echo.took)));
+    }
     let heard = answers.iter().rposition(Option::is_some);
     let length = match (end, heard) {
+        _ if cut.is_some() => hops.len(),
         (Some(end), _) => end + 1,
         // One more than those that answer: that it goes on is also to be seen.
         (None, heard) if first => heard.map_or(1, |heard| heard + 2),

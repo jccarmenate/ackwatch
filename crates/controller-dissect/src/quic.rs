@@ -194,9 +194,15 @@ fn pieces(said: &[u8]) -> Greeting {
     };
     let mut at = 0;
     let mut next = || {
+        // What fills it up is most of it.
+        at += said
+            .get(at..)?
+            .iter()
+            .take_while(|byte| **byte == 0)
+            .count();
         let kind = reading.number(&mut at)?;
         match kind {
-            0 | 1 => {}
+            1 => {}
             2 | 3 => {
                 let [_, _, more, _] = [(); 4].map(|()| reading.number(&mut at));
                 for _ in 0..more?

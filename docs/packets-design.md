@@ -92,7 +92,7 @@ Approved on 2026-12-28, for 0.2.41.
 Approved on 2026-12-28, for 0.2.42.
 
 - **The first message of the client is sealed with a key that comes from the packet itself** (RFC 9001, 5.2). Opening
-  it needs SHA-256 and AES-128-GCM, written in `cipher.rs`: some 170 lines instead of four dependencies. They keep
+  it needs SHA-256 and AES-128-GCM, written in `cipher.rs`: some 200 lines instead of four dependencies. They keep
   no secret, so it does not matter that they give away how long they take. Do not use them for anything else.
 - **The seal is checked.** What does not match, because it is damaged or its key comes from an earlier packet, says no
   site. What the server says is not opened: it has no name in it.

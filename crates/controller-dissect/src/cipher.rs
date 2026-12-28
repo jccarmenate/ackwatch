@@ -87,6 +87,19 @@ const BOX: [u8; 256] = {
     }
 };
 
+/// What each byte of the first row gives its column, already through the box. Those of the other
+/// rows are the same, turned.
+const MIXED: [u32; 256] = {
+    let mut table = [0; 256];
+    let mut n = 0;
+    while n < 256 {
+        let one = BOX[n];
+        table[n] = u32::from_le_bytes([double(one), one, one, double(one) ^ one]);
+        n += 1;
+    }
+    table
+};
+
 const fn double(byte: u8) -> u8 {
     (byte << 1) ^ ((byte >> 7) * 0x1b)
 }
@@ -115,39 +128,35 @@ impl Aes {
 
     pub fn encrypt(&self, block: Block) -> Block {
         let mut state = xor(block, self.0[0]);
-        for (n, key) in self.0.iter().enumerate().skip(1) {
+        // Of each column, the byte of each row comes from another one.
+        let from = |state: &Block, column, row| usize::from(state[(column + row) % 4 * 4 + row]);
+        for key in &self.0[1..10] {
             let mut next = [0; 16];
-            for (at, byte) in next.iter_mut().enumerate() {
-                *byte = BOX[usize::from(state[(at + at % 4 * 4) % 16])];
-            }
-            if n < 10 {
-                for column in next.as_chunks_mut::<4>().0 {
-                    let [a, b, c, d] = *column;
-                    let all = a ^ b ^ c ^ d;
-                    for (byte, beside) in column.iter_mut().zip([a ^ b, b ^ c, c ^ d, d ^ a]) {
-                        *byte ^= all ^ double(beside);
-                    }
-                }
+            for (n, column) in next.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let rows =
+                    (0..4).map(|row| MIXED[from(&state, n, row)].rotate_left(row as u32 * 8));
+                *column = rows.fold(0, |all, row| all ^ row).to_le_bytes();
             }
             state = xor(next, *key);
         }
-        state
+        let last = std::array::from_fn(|at| BOX[from(&state, at / 4, at % 4)]);
+        xor(last, self.0[10])
     }
 
     /// What was sealed with GCM, if neither it nor what goes outside has been touched.
     pub fn open(&self, nonce: [u8; 12], outside: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
         let (sealed, tag) = sealed.split_last_chunk::<16>()?;
-        let key = u128::from_be_bytes(self.encrypt([0; 16]));
+        let key = Key::new(u128::from_be_bytes(self.encrypt([0; 16])));
         let mut sum = 0;
         for part in [outside, sealed] {
             for piece in part.chunks(16) {
                 let mut block = [0; 16];
                 block[..piece.len()].copy_from_slice(piece);
-                sum = multiply(sum ^ u128::from_be_bytes(block), key);
+                sum = key.multiply(sum ^ u128::from_be_bytes(block));
             }
         }
         let lengths = ((outside.len() as u128 * 8) << 64) | (sealed.len() as u128 * 8);
-        sum = multiply(sum ^ lengths, key);
+        sum = key.multiply(sum ^ lengths);
         let stream = |n: u32| {
             let mut block = [0; 16];
             block[..12].copy_from_slice(&nonce);
@@ -167,14 +176,40 @@ fn xor(a: Block, b: Block) -> Block {
     (u128::from_ne_bytes(a) ^ u128::from_ne_bytes(b)).to_ne_bytes()
 }
 
-/// In the field of GCM, where the first bit is the smallest. Without choosing by the bits, which are
-/// as good as random: guessing them wrong would take most of the time.
-fn multiply(mut a: u128, mut b: u128) -> u128 {
-    let mut product = 0;
-    for _ in 0..128 {
-        product ^= b & (a as i128 >> 127) as u128;
-        a <<= 1;
-        b = b >> 1 ^ (b & 1).wrapping_neg() & 0xe1 << 120;
+/// In the field of GCM, where the first bit is the smallest: the double of it.
+const fn next(value: u128) -> u128 {
+    (value >> 1) ^ ((value & 1) * (0xe1 << 120))
+}
+
+/// What multiplies by the key four bits at a time: the key by each of the sixteen.
+struct Key([u128; 16]);
+
+impl Key {
+    fn new(key: u128) -> Self {
+        let mut table = [0; 16];
+        (table[8], table[4]) = (key, next(key));
+        (table[2], table[1]) = (next(table[4]), next(next(table[4])));
+        for n in 1..16_usize {
+            let high = 1 << n.ilog2();
+            table[n] = table[high] ^ table[n - high];
+        }
+        Self(table)
     }
-    product
+
+    fn multiply(&self, value: u128) -> u128 {
+        /// What comes back of the four bits that go out.
+        const BACK: [u128; 16] = {
+            let mut table = [0; 16];
+            let mut n = 0;
+            while n < 16 {
+                table[n] = next(next(next(next(n as u128))));
+                n += 1;
+            }
+            table
+        };
+        (0..32).fold(0, |product, n| {
+            let four = (value >> (4 * n) & 15) as usize;
+            product >> 4 ^ BACK[(product & 15) as usize] ^ self.0[four]
+        })
+    }
 }

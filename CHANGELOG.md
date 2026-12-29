@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.3.5 — unreleased
+## 0.3.5 — 2026-12-28
 
 - **A long sound can be stopped.** The alarm lasts more than five seconds and went on after answering the notice. Now it stops when the notice goes away, and on choosing *Silence* or another sound.
 - What can be downloaded is no longer built with a step of somebody else that could change from one day to the next. Its news also tell what came in the versions that were not published.

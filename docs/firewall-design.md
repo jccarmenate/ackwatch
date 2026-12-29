@@ -1,6 +1,6 @@
 # Firewall · design
 
-Status: approved by the user (2026-12-23). Items marked with † were decided later, while writing it.
+Status: approved by the user (2026-12-23) and built. What came later is said where it belongs, with its version. Items marked with † were decided later, while writing it.
 
 ## What and why
 

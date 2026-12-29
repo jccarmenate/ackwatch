@@ -36,7 +36,7 @@ A small window, always on top, that clicks go through. You choose what it shows,
 
 ### Firewall
 
-![Firewall: programs waiting, allowed, blocked, over their quota or out of hours](docs/images/firewall.png)
+![Firewall: programs waiting, allowed, blocked, over their quota or out of hours, each with its light](docs/images/firewall.png)
 
 Off by default. Once on, **no program connects without permission**: the first time one tries, a notice says who it is, who signed it and where it is going. You can allow it for an hour, block it at certain hours, or write rules by program, site, address, port, adapter, account and time.
 
@@ -63,6 +63,7 @@ It opens without administrator, and the rest is added only if you want it:
 | All of that counted with the window closed, from the moment Windows starts | *Settings*, *Keep counting with the window closed*: it installs a [Windows service](docs/user-guide.md#windows-service) |
 | Packets | *Restart as administrator* or, without administrator and with more in it, [Npcap](https://npcap.com/#download), which is not included |
 | The country and owner of each address | *Settings*, which downloads the list when you ask |
+| To know when there is a new version, and update from the window | *Settings*, or say yes the first time it opens |
 | The networks with a bad reputation marked, and an alert about them | *Settings*: once turned on, it downloads the list every day |
 
 ## Privacy
@@ -86,7 +87,7 @@ Nothing leaves the machine unless you ask for it: downloading the list of countr
 | [Changes](CHANGELOG.md) | What is new in each version |
 | [Action plan](docs/action-plan.md) | What gets built, in what order and where we are |
 | [Release checklist](docs/release-checklist.md) | What is tested by hand before each version |
-| Designs: [interface](docs/rust-ui-design.md), [its improvements](docs/ui-improvements-design.md), [firewall](docs/firewall-design.md), [service](docs/service-design.md), [packets](docs/packets-design.md), [country and owner](docs/destinations-design.md) | How each part works and why |
+| Designs: [interface](docs/rust-ui-design.md), [its improvements](docs/ui-improvements-design.md), [firewall](docs/firewall-design.md), [service](docs/service-design.md), [alerts](docs/alerts-design.md), [packets](docs/packets-design.md), [country and owner](docs/destinations-design.md) | How each part works and why |
 | [Measurements](docs/phase-1-measurements.md) | Performance and comparison with other tools |
 | [Spikes](docs/spikes/SUMMARY.md) | Results of Phase 0. Their code is in the `spikes-fase-0` tag |
 | [Plans](docs/plans/) | Those of each phase already built, kept as a record |

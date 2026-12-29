@@ -16,9 +16,11 @@
 | 5 | Built, except the notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
 | 6 | Built, except the map and the alert about a new country | [destinations-design.md](destinations-design.md) |
 | 7 | Built, except comparing DNS servers, and the ports and certificates of other machines | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
-| 4, 9 and 10 | Not started | Written when each one starts |
+| 4 | Dropped: the search by fields does [almost all of it](#phase-4--unified-filter-language-3-weeks--04) | — |
+| 9 | Started: downloads, updates signed with a key of ours, guide and license. The installer and the signature that Windows asks for are missing | [Phase 9](#phase-9--product-4-weeks--09-beta) |
+| 10 | Started early: 0.3.0 was already a public beta. The testers are missing | [Phase 10](#phase-10--public-beta--10-3-weeks) |
 
-Parts of several phases were brought forward at the user's request, so all of it is in the 0.2 versions: a phase takes its number when it is finished. What each version brought is in the [changelog](../CHANGELOG.md).
+Parts of several phases were brought forward at the user's request, so the number of a version no longer says which phase it is: this table does. What each version brought is in the [changelog](../CHANGELOG.md).
 
 ## The decision
 
@@ -64,11 +66,11 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | Interface in Spanish and English from the start | A product to distribute needs English; setting up the text catalog on day one is cheap, adding it later is not |
 | Only the local machine is observed | No remote capture, no agents, no hidden mode |
 
-**Product decisions still open** (none blocks Phase 0; all have a deadline in the roadmap):
+**Product decisions still open:**
 
-1. **Name**: Net Controller (chosen 2026-12-23). Trademark and domain still have to be checked. Deadline: before the public beta.
+1. **Name**: Net Controller (chosen 2026-12-23). Trademark and domain still have to be checked. The deadline was the public beta, and 0.3.0 is already one.
 2. **License**: open source, MIT (chosen 2026-12-25). Whether a paid version ever exists stays open. It determines which code signing route is available.
-3. **Code signing route**, which depends on the country and on whether there is a legal entity. Deadline: start of Phase 9.
+3. **Code signing route**, the one that Windows asks for, which depends on the country and on whether there is a legal entity. Still to be decided: what is left of Phase 9 needs it.
 
 ## What the product does
 
@@ -99,7 +101,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 ### What Net Controller does and the three tools do not
 
-1. **Filter packets by process**: `proc.name == "chrome.exe" and tls.sni contains "google"`.
+1. **Search packets by process**: `program:chrome google`.
 2. **Export pcapng with the process annotated on each packet**.
 3. **Explain a taken port**: owner, HTTP.sys reservations (the "PID 4 listens on 80" case) and ranges excluded by Hyper-V/WSL.
 4. **Show the real exposure**: listening port + bind address + firewall rule = "reachable from the network" or not.
@@ -122,7 +124,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 ```
 ┌──────────────────── UI · Rust + egui · unprivileged ──────────────────────┐
 │  Processes · Connections · Ports · Packets · Usage · History · Firewall   │
-│  virtualized tables · charts · overlay                                    │
+│  Network · Alerts · virtualized tables · charts · overlay                 │
 └──────────────────────────────────▲────────────────────────────────────────┘
                                    │  protocol: commands ↓  pages of rows ↑
                                    │  (same process · named pipe with the service)
@@ -132,7 +134,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 │  Sources        ETW · IP Helper · capture (Npcap | native | file)         │
 │                 proxy configuration · adapters · firewall · Wi-Fi         │
 │  Core           flow table · process attribution · dissection             │
-│                 filter language · packet store                            │
+│                 search by fields · packet store                           │
 │  Enrich         DNS and SNI → domain · GeoIP/ASN · reputation · signature │
 │  Persist        files (usage, history, decisions) · pcapng                │
 │  Act            firewall filters · close connection · active probes       │
@@ -147,11 +149,11 @@ Still to be built: the DNS and certificate probes.
 
 **2. The engine↔interface boundary is a message protocol from day one.** Engine and interface can live in the same process, elevated to measure. Since 0.2.12 the engine can also go in a Windows service, with the interface unprivileged and talking over a named pipe: with a serializable protocol from the start, that change was replacing the transport, not rewriting. The underlying reason: an elevated interface that also parses network traffic is not something that should be distributed.
 
-**3. Every Windows data source is behind a trait with a replay implementation.** Capture has three backends (Npcap, native, pcapng file); ETW and IP Helper have a "recorded" version. That way almost the whole engine is tested without administrator, without Npcap and in CI, where free Npcap cannot be installed silently.
+**3. Every Windows data source is behind a trait with a replay implementation.** Capture has three backends (Npcap, native, pcapng file); ETW and IP Helper have one with made-up events. That way almost the whole engine is tested without administrator, without Npcap and in CI, where free Npcap cannot be installed silently.
 
 **4. Process attribution is late.** A packet is assigned to its flow instantly by the 5-tuple. The flow gets its process when ETW or the connection table confirm it, whichever comes first: 64 ms at the median and almost half a second at p95 (S2). The interface shows the process as soon as it is resolved. Cases without an owner (ICMP, packets dropped by the firewall, kernel traffic) are shown as such, not made up.
 
-**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, each dissector arrives with its fuzzing target, and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
+**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, a test mutates packets (fuzzing with cargo-fuzz is pending), and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
 
 ### Repository structure
 
@@ -184,6 +186,7 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | HTTP.sys reservations | `HttpQueryServiceConfiguration` |
 | Ping and traceroute | `IcmpSendEcho`; `Icmp6SendEcho2` pending |
 | Wi-Fi | Native WLAN API |
+| New versions | The API of GitHub, over WinHTTP; their signature, with BCrypt |
 | Close connection | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
 
 ### External dependencies with conditions
@@ -193,7 +196,7 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | **Npcap** | Free for the end user on up to 5 machines; not redistributable; no silent installer | It is not bundled. It is detected; if missing, it is explained and the official download is linked. Monitor mode does not need it |
 | **GeoIP/ASN** | DB-IP Lite: Creative Commons with attribution, monthly update. GeoLite2 has a more restrictive EULA | DB-IP Lite in CSV, not bundled: it is downloaded when the user asks, with attribution in Settings and in the README |
 | **Reputation lists** | Each list has its license; some restrict commercial use | Review them one by one before including them. The lookup is always local: none of the user's IPs leaves the machine |
-| **Code signing** | Azure Artifact Signing (~$10/month) accepts individuals only in the US and Canada, and organizations in the US, Canada, the EU and the United Kingdom | Decide the route at the start of Phase 9: Artifact Signing with an entity, an OV certificate from a CA, or [SignPath Foundation](https://signpath.org/terms.html), for open source: it asks for a version already published in the form to be signed, a reputation that can be checked and a page with the signing policy, and it appears as the publisher (read on 2026-12-28) |
+| **Code signing** | Azure Artifact Signing (~$10/month) accepts individuals only in the US and Canada, and organizations in the US, Canada, the EU and the United Kingdom | Still to be decided: Artifact Signing with an entity, an OV certificate from a CA, or [SignPath Foundation](https://signpath.org/terms.html), for open source: it asks for a version already published in the form to be signed, a reputation that can be checked and a page with the signing policy, and it appears as the publisher (read on 2026-12-28) |
 
 ## Roadmap
 
@@ -354,7 +357,7 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 8 — Block and cut per application (2 weeks) → 0.8
 
-**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel; the rest of this list is still pending, and the installer will have to remove the filters when uninstalling.
+**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel. Of this list, only what has to do with uninstalling is pending, and it goes with the installer: it will have to remove the filters.
 
 - The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
 - Close a specific connection (IPv4): **done in 0.2.32**. End a process, with confirmation: **done in 0.2.38**. The window does it, with the permissions of whoever is looking, and never the service.
@@ -364,7 +367,7 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 9 — Product (4 weeks) → 0.9 beta
 
-- Installer (service, clean uninstall). Signed updates are done since 0.3.6, asking first.
+- Installer (service, clean uninstall). Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
 - Security review of the service and the named pipe; long fuzzing campaign; performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.
@@ -375,7 +378,7 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 10 — Public beta → 1.0 (3 weeks)
 
-- Beta with 20–30 users from the target audience; error channel.
+- Beta with 20–30 users from the target audience. It can be downloaded since 0.3.0, and errors are told in [Issues](https://github.com/jccarmenate/net-controller/issues).
 - Fixing what they find, by priority; no new features.
 - Version 1.0.
 
@@ -396,10 +399,10 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 | What | How |
 | --- | --- |
 | Dissectors | Tests with packets written byte by byte, never real captures; a test that mutates packets; fuzzing with cargo-fuzz is pending |
-| Engine | Integration tests replaying pcapng and recorded ETW events: deterministic, without administrator, in CI |
-| Filter language | Property tests: what is printed parses back the same; no input text causes a panic |
-| Interface | Component tests and an end-to-end walkthrough per view |
-| Performance | Benchmarks with a threshold in CI for dissection, filtering and flow table; a regression breaks the build |
+| Engine | Integration tests with capture files and made-up events: deterministic, without administrator, in CI |
+| Search by fields | Tests of each field, in both languages, and of what it does not understand |
+| Interface | Tests of each view with a made-up engine, without opening a window |
+| Performance | Thresholds in CI for the engine: events, searches, a full memory of packets, a year of history and QUIC; going over one breaks the build |
 | Live | Manual checklist per version on Windows 10 and 11, with and without Npcap |
 | Supply chain | `cargo-deny` on every change: known vulnerabilities, licenses and sources |
 
@@ -412,15 +415,16 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 | The interface is slow on modest machines | Low | Medium | On the development one it uses 0.10% of the processor ([measurements](phase-1-measurements.md)); it still has to be tried on a modest one |
 | Packets grows without end | High | High | A dissector or a view only goes in when a diagnosis needs it |
 | A faulty dissector compromises a privileged process | Low | Very high | No `unsafe`, fuzzing, controlled degradation, service with a minimal surface |
-| Antivirus or SmartScreen block the app (capture tools raise suspicion) | High | High | Signing from the first beta; submission for analysis; gradual reputation |
-| No signing route available for your situation | Medium | High | Decision with a date (start of Phase 9) and alternatives already identified |
+| Antivirus or SmartScreen block the app (capture tools raise suspicion) | High | High | The first betas are not signed: the guide says what Windows will ask and how to check the download. Then, signing; submission for analysis; gradual reputation |
+| No signing route available for your situation | Medium | High | Still to be decided, with the alternatives already identified. Meanwhile, the updates carry a signature of our own |
+| The key that signs the updates is lost, or somebody else gets it | Low | High | A copy with a password, away from the computer; it is not in GitHub; [what to do](development.md#the-key) in each case |
 | ETW loses events under heavy load | Medium | Medium | Size the buffers; count lost events and show them, never hide them |
 | One person's schedule stretches | High | Medium | Each phase delivers something usable; order of cuts already decided |
 | Misuse to spy on third parties | Low | Medium | Local machine only, visible capture indicator, no hidden mode, restricted access to history |
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and the service, and go through their part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
+Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and the service, and go through their part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Try updating from the program as administrator, with the firewall and with the service, once there is a version after 0.3.6. Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
 
 ## Sources
 

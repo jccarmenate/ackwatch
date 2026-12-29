@@ -56,7 +56,7 @@ Approved on 2026-12-25, for 0.2.13. The colors, the type, the density and the pl
 6. **Messages.** What went well leaves after 8 seconds. What failed gets its own strip, and stays until it is
    closed.
 
-Also Ctrl+1 to Ctrl+8 for the views.
+Also Ctrl+1 to Ctrl+8 for the views. Up to Ctrl+9 since 0.2.26, with Alerts.
 
 Another way considered: the views in a column on the left. It takes width from the tables, which is what
 is missing.

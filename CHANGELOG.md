@@ -1,6 +1,6 @@
 # Changes
 
-Each version matches a phase of the [action plan](docs/action-plan.md).
+What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
 ## 0.3.6 — 2026-12-29
 

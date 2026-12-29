@@ -14,12 +14,13 @@ All five pass. The code is in the git tag `spikes-fase-0`, folder `spikes/`.
 
 ## Still unverified
 
+As of 2026-12-29, with 0.3.6.
+
 | Pending | Spike | When |
 | --- | --- | --- |
-| Smoothness with `--disable-gpu` on a modest machine and with charts | S4 | Phase 1, once the first chart exists |
+| Smoothness on a modest machine. The interface is no longer the one of S4: since 2026-12-22 it is in Rust ([measurements](../phase-1-measurements.md#performance-of-the-rust-interface)) | S4 | Phase 1 |
 | pktmon's CPU use. Its memory, measured in 0.2.37: 704 MB to a file and 2 MB to memory, which is what is used | S3 | Phase 3 |
 | Windows 10 22H2 | S3 and all | Phase 1 for the Monitor, Phase 3 for pktmon |
-| Starting on a machine without Npcap | S2 | Phase 3 |
-| More than 50 Mbit/s, fast inbound, QUIC in depth and Ethernet | S2, S3 | Phase 3 |
-| Dragging a file onto the elevated window | S5 | Phase 3 |
+| Starting on a machine without Npcap. The tests do pass on those of GitHub, which do not have it | S2 | Phase 3 |
+| Fast inbound from the network, and Ethernet. Within the machine, nothing is lost at 400 Mbit/s (0.2.41), and QUIC says its site (0.2.42) | S2, S3 | Phase 3 |
 | Several signed-in users | S5 | Phase 5 |

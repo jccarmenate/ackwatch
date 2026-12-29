@@ -54,37 +54,43 @@ The firewall tests that need administrator are only run by hand: `cargo test -p 
 
 ## Publishing a version
 
-The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.md): phase 3 is 0.3.0, and fixes in between, 0.3.1, 0.3.2…
+The number is in `Cargo.toml`. The last part goes up with each version, whatever it brings; what each one brought is in the [changelog](../CHANGELOG.md), and which phases are finished, in the [plan](action-plan.md#where-we-are).
 
-1. Change it there and in the [README](../README.md), and build so that `Cargo.lock` follows.
+1. Change it there, in the [README](../README.md) and in the [plan](action-plan.md), and build so that `Cargo.lock` follows.
 2. Write what is new in the [changelog](../CHANGELOG.md).
 3. With `main` pushed and green, tag it:
 
    ```powershell
-   git tag -a v0.2.0 -m "Net Controller 0.2.0"
-   git push origin v0.2.0
+   git tag -a v0.3.6 -m "Net Controller 0.3.6"
+   git push origin v0.3.6
    ```
 
 4. For it to be downloaded, on that tag:
 
    ```powershell
-   gh workflow run release.yml --ref v0.3.0
+   gh workflow run release.yml --ref v0.3.6
    ```
 
    GitHub builds it, packs it with the [licenses](../about.toml) of what goes inside, and leaves a draft in Releases with what the changelog says since the last version published. Nobody else sees it until it is published: download it and try it first, with the [checklist](release-checklist.md#download).
 
-5. Sign that same file and add the signature to the draft, **before publishing it**. Without it, Net Controller refuses to update:
+5. Sign that same file and add the signature to the draft, **before publishing it**. Without it, Net Controller refuses to update. It needs PowerShell 7 and [the key](#the-key):
 
    ```powershell
    pwsh tools/sign.ps1 net-controller-0.3.6-windows-x64.zip
    gh release upload v0.3.6 net-controller-0.3.6-windows-x64.zip.sig
    ```
 
+6. Publish it. From then on, whoever has 0.3.6 or later and said yes to looking is told about it:
+
+   ```powershell
+   gh release edit v0.3.6 --draft=false
+   ```
+
 ### The key
 
 It is in the Windows account of who publishes, and its public half in `KEY`, in `crates/controller-win/src/update.rs`. It is not in GitHub on purpose: whoever got into the account could publish a program, but not make anybody's Net Controller take it.
 
-- **Keep a copy** away from this computer: `pwsh tools/sign.ps1 -Backup key.p8` asks for a password for it. `-Restore` brings it to another one.
+- **Keep a copy** away from this computer: `pwsh tools/sign.ps1 -Backup key.p8` asks for a password for it, of 12 characters or more. `-Restore` brings it to another one.
 - **If it is lost**, make another with `-New`, write what it says in `KEY` and sign the sample of the tests again. The versions already out will not accept the next one: it has to be downloaded by hand once.
 - **If somebody else gets it**, the same, and say it in Releases.
 

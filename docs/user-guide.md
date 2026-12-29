@@ -22,6 +22,7 @@ Download the `.zip` only from [Releases](https://github.com/jccarmenate/net-cont
   Get-FileHash .\net-controller-*.zip
   ```
 
+- **The file ending in `.sig`**, next to it, is for Net Controller to [update itself](#updating-and-removing-it): there is no need to download it.
 - **With Smart App Control on**, which some computers with Windows 11 have, Windows does not let it open and offers no way around. Do not turn that protection off for this: wait for a signed version.
 - GitHub builds it from the code of its version: [how](https://github.com/jccarmenate/net-controller/actions/workflows/release.yml). The `licenses` folder says what goes inside.
 
@@ -121,7 +122,7 @@ It starts with those to the Internet; the buttons above show the local network, 
 - **Country and owner** of each address, also in the conversations of Packets and in the firewall's notice. They need a list that *Settings* downloads when you ask (12 MB, from [DB-IP](https://db-ip.com)); a new one comes out every month. The addresses are looked up on this computer. The country is approximate, and the owner is that of the network: a site behind Cloudflare says Cloudflare.
 - **Bad reputation** marks an address whose network is on [DROP](https://www.spamhaus.org/drop/), a list by The Spamhaus Project of networks run by criminals. It is also in the conversations of Packets and in the firewall's notice. *Settings*, *Mark them and tell about them*, turns it on; from then on the list (about 100 KB) is downloaded once a day, until you turn it off. It blocks nothing. The list is short on purpose: **not being on it does not mean that an address is safe**.
 
-If another firewall is on, such as simplewall, it has to let Net Controller out to download the lists.
+If another firewall is on, such as simplewall, it has to let Net Controller out to download the lists and to look for new versions.
 
 ## Ports
 
@@ -333,6 +334,8 @@ On the machine, in `Program Files\Net Controller`:
 | What the firewall allows and blocks, your own rules, the programs waiting for an answer with where each one last tried to go, and the addresses of the sites that your rules name | `decisiones.json` and its copy, `decisiones.copia` | Every user of the machine |
 | The history | `history` | Only administrators, since it covers every user of the machine |
 | The alerts of the last 30 days, the programs, networks with a bad reputation, ports, DNS servers and names of the `hosts` file already known, and what is left out | `history\alerts.json` | The same |
+
+What you choose in *Settings* is kept for each user, in `%APPDATA%\Net Controller`. The lists of countries and owners go to `Program Files\Net Controller` as administrator, and otherwise to `%LOCALAPPDATA%\Net Controller`.
 
 If the power goes out, or the service is killed, up to 5 minutes of history and one of usage are lost. What was already saved stays whole.
 

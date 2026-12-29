@@ -54,6 +54,10 @@ Approved on 2026-12-27, for 0.2.35.
 - Protocol 23: `PacketRow.issue`, `TrafficRow.losses`, `CaptureCommand::Start.filter`, `CaptureStatus.bad_filter`
   and `SaveCapture.copy`, which is no longer there.
 
+## Without Npcap
+
+For 0.2.37.
+
 - **Without Npcap, `pktmon`**, and never the other way round: it needs administrator, does not filter by what a
   capture filter can say, does not see this machine's own traffic and only takes one capture in the whole system.
   Its own filters belong to the system too, so they are not touched.

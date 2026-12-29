@@ -1,4 +1,4 @@
-# Net Controller · Phase 1 (Live monitor) — Implementation plan
+# Ackwatch · Phase 1 (Live monitor) — Implementation plan
 
 Status: built on 2026-12-22; the week of use that closes the phase is missing. The web interface it describes was replaced by the one in [rust-ui-plan.md](rust-ui-plan.md). Kept as a record: the boxes were not ticked, and the paths and names are the ones from back then.
 
@@ -60,7 +60,7 @@ Without administrator, on 2026-12-22, unless stated otherwise.
 Situations the action plan takes for granted and that are most likely to bite whoever uses 0.1.
 
 1. **Windows reuses a PID**: the new process's traffic, connections and name do not mix with the previous one's. → Task 4.
-2. **Net Controller is opened twice**: the second window does not take the data from the first; it works in basic mode and says why. → Task 8.
+2. **Ackwatch is opened twice**: the second window does not take the data from the first; it works in basic mode and says why. → Task 8.
 3. **The machine comes back from suspend**: the chart shows a gap at zero, not a made-up spike. → Task 4.
 4. **A program opens tens of thousands of flows** (torrent, port scan): memory is capped and the totals stay exact. → Task 3.
 5. **Protected process or another user's**: it appears in the list with its name and "—" in what cannot be read; it does not disappear. → Task 7.
@@ -345,7 +345,7 @@ Rules of the views:
 - Processes without sorting or search: tree. With either of the two: flat list with `depth` 0.
 - Unknown values (`null`) go last in both ascending and descending order. Ties are resolved by key, so the rows do not dance.
 - `limit` is cut to 500. A column that does not belong to the view gives `bad_request`.
-- `New` for 2,000 ms from the first time, except what already existed when Net Controller was opened.
+- `New` for 2,000 ms from the first time, except what already existed when Ackwatch was opened.
 - In basic mode, speeds and bytes are `null`.
 
 - [ ] **Step 1: failing tests** in `tests/monitor.rs`, over `Monitor` and with events written by hand:

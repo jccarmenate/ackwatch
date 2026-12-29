@@ -206,7 +206,7 @@ pub struct FirewallRow {
     /// One of the user's own rules in force names it, and goes over the status.
     pub ruled: bool,
     pub hours: Option<Hours>,
-    /// Its last blocked attempt. `None`: none since Net Controller was opened.
+    /// Its last blocked attempt. `None`: none since Ackwatch was opened.
     pub remote: Option<Endpoint>,
     pub last_ms: Option<u64>,
     pub attempts: u64,

@@ -36,8 +36,8 @@ The notice is the card of the firewall and the quotas, with *Got it*, *See* and 
   nobody's. The variables of the environment are left out: they are different for each program. So are the exceptions,
   the automatic detection and the policies of the browsers.
 - **What is new stays marked while the tab is open**, and is seen on leaving it. *See*, in the card, leaves it marked.
-- **The alerts do not keep Net Controller open:** with the window closed, watching is up to the service, and the card needs
-  Net Controller open as administrator, like the other notices.
+- **The alerts do not keep Ackwatch open:** with the window closed, watching is up to the service, and the card needs
+  Ackwatch open as administrator, like the other notices.
 - **A known name in another folder is told** (since 0.2.28): whatever wants to go unnoticed takes the name of another
   program. For those known from before, the first folder seen is taken as good.
 - **A port that Windows Firewall blocks is not told, nor learned** (since 0.2.34): it is told if it opens later. When

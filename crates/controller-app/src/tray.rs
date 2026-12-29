@@ -48,7 +48,7 @@ impl Tray {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let icon = TrayIconBuilder::new()
             .with_icon(Icon::from_resource(1, None)?)
-            .with_tooltip("Net Controller")
+            .with_tooltip("Ackwatch")
             .with_menu(Box::new(menu(&settings)?))
             .with_menu_on_left_click(false)
             .build()?;
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(
             entries,
             [
-                ("Abrir Net Controller", Act::Open, false),
+                ("Abrir Ackwatch", Act::Open, false),
                 ("Velocidad en pantalla", Act::Overlay, true),
                 ("Arriba a la izquierda", Act::Corner(Corner::TopLeft), false),
                 ("Arriba a la derecha", Act::Corner(Corner::TopRight), true),

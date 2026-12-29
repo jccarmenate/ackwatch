@@ -6,7 +6,7 @@ Status: approved by the user (2026-12-23) and built. What came later is said whe
 
 Requested by the user: a firewall similar to simplewall; knowing what is trying to connect; that it cleans up
 by itself only when a program no longer exists (it was updated); and everything else as simplewall comes by default.
-Our reading: the point is to drop simplewall and have it all in Net Controller.
+Our reading: the point is to drop simplewall and have it all in Ackwatch.
 
 On the user's machine, simplewall 3.8.5 stores 470 programs and 237 no longer exist: 44 entries for `claude.exe`
 (3 exist) and 22 for Discord (1 exists). Of those 237, 173 are still allowed: whoever takes over that path would
@@ -50,7 +50,7 @@ Discord Inc. (valid signature)
 | --- | --- |
 | Inbound and outbound | blocked, except what is allowed |
 | Connections inside the machine | allowed |
-| While Windows starts and with Net Controller closed | blocked all the same |
+| While Windows starts and with Ackwatch closed | blocked all the same |
 | Closed ports | do not answer (stealth mode) |
 | DNS, DHCP, IGMP, LLMNR, mDNS, NetBIOS, time, SSDP, UPnP, WS-Discovery, Internet indicator, certificates, local security (`lsass`), KMS | allowed |
 | Windows Update, Microsoft account, network printers, RDP, SMB, SNMP, IPsec | blocked, with a checkbox |
@@ -85,7 +85,7 @@ checked when seen blocked; the next one goes through.
 - **`controller-win`**: filters, block reports, automatic start and full screen.
 - **Filters in their own group.** They are added and removed in a single operation: all or nothing. A block from another
   firewall still rules, and so does ours.
-- **Automatic start †.** When turned on, `net-controller.exe` is copied to `Program Files\Net Controller` and a Windows task opens it at
+- **Automatic start †.** When turned on, `ackwatch.exe` is copied to `Program Files\Ackwatch` and a Windows task opens it at
   sign-in, as administrator and without a window, only with the overlay and the icon. The copy is mandatory: an elevated
   task pointing to a user folder would give administrator to any program that changes the file. For the same reason, the
   decisions are saved there and not in the user's folder.
@@ -93,7 +93,7 @@ checked when seen blocked; the next one goes through.
   `decisiones.copia` in case the first one is damaged: the decisions, the rules and, since 0.2.22, the programs waiting for an
   answer and the addresses and paths the rules have found. What was seen is written once a minute if there is something new,
   and on closing.
-- **Emergency exit †.** `net-controller.exe --turn-off-firewall` removes everything without opening the window. A copy that was
+- **Emergency exit †.** `ackwatch.exe --turn-off-firewall` removes everything without opening the window. A copy that was
   open looks at what is saved before touching the filters, and once a minute: it turns itself off too.
 
 ## Known limits
@@ -102,16 +102,16 @@ checked when seen blocked; the next one goes through.
 - The notice says `svchost.exe`, not which service inside it: Windows does not tell.
 - Allowing a program applies to that path: if it is replaced by another in the same place, it is still allowed. Like
   simplewall.
-- If Net Controller is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
+- If Ackwatch is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
 - Another program with administrator can remove these filters. simplewall can protect its own; here they are only put back
-  when Net Controller opens or something changes.
+  when Ackwatch opens or something changes.
 - There is no mode that lasts only until the next restart, which simplewall offers: the filters are always permanent.
 
 ## Done when
 
 - Each rule above has its automated test or its line in the release checklist.
 - With test filters on this machine: a program that is not allowed does not connect and the notice appears; once allowed,
-  it connects; after turning off, no filter of Net Controller remains.
+  it connects; after turning off, no filter of Ackwatch remains.
 - A program without administrator can change neither the decisions nor the file that starts by itself.
 - The memory and processor limits of Phase 1 are still met.
 

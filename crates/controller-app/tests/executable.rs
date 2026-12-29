@@ -7,7 +7,7 @@ const SYSTEM_ONLY: u16 = 0x800;
 
 #[test]
 fn it_needs_nothing_installed_nor_looks_for_libraries_next_to_it() {
-    let program = fs::read(env!("CARGO_BIN_EXE_net-controller")).unwrap();
+    let program = fs::read(env!("CARGO_BIN_EXE_ackwatch")).unwrap();
     let needs = |name: &[u8]| program.windows(name.len()).any(|text| text == name);
     assert!(needs(b"opengl32.dll"), "the names can be read");
     // It comes with Visual C++, not with Windows.

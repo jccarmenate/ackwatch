@@ -1,17 +1,18 @@
 # Release checklist
 
-What the automated tests do not cover. Done with `target\release\net-controller.exe`, not with the development build.
+What the automated tests do not cover. Done with `target\release\ackwatch.exe`, not with the development build.
 
 ## Download
 
 With the `.zip` of the draft in Releases.
 
 - [ ] Its hash is the one GitHub shows, and it has the program, `LICENSE.txt` and `licenses` with three files that open.
-- [ ] Inside `net-controller.exe` there is no name of a user of yours.
+- [ ] Inside `ackwatch.exe` there is no name of a user of yours.
 - [ ] It is signed with `tools/sign.ps1` and its `.sig` is in the draft, before publishing it.
 - [ ] The first time it opens it asks whether to look for new versions. With *Do not look*, it does not ask again, and *Look now* still works.
 - [ ] Once published, the version before it says that there is a new one, and *Update* restarts into it, with and without administrator. Nothing is left next to the program.
 - [ ] The same with the firewall on, which goes on blocking meanwhile, and with the service on, which it then offers to update.
+- [ ] With 0.3.6 installed, its firewall and its service on, and some rules: after *Exit*, Ackwatch opens with the same settings, and as administrator with the same rules, usage and history. `Net Controller` is not left in `Program Files`, `%APPDATA%` nor `%LOCALAPPDATA%`, nor in the services or in Task Scheduler, and what was blocked was never let through.
 - [ ] Downloaded with a browser and extracted with Windows Explorer, it opens after *More info*, *Run anyway*.
 - [ ] Following *Updating and removing it* in the guide, step by step, nothing is left.
 
@@ -33,9 +34,9 @@ With the `.zip` of the draft in Releases.
 - [ ] It is a single line, also at 150%. It shows above the others, semi-transparent, and a click on it reaches the window underneath.
 - [ ] It does not appear in the taskbar or in Alt+Tab.
 - [ ] During a download, it names the program that is downloading. With a VPN too, and not the VPN.
-- [ ] Click on the icon: opens Net Controller in front. Menu: corners, show or hide, quit.
+- [ ] Click on the icon: opens Ackwatch in front. Menu: corners, show or hide, quit.
 - [ ] With two screens at different scales, and when the scale changes, it stays in its corner of the main one.
-- [ ] *Edit the on-screen speed…*, from Settings and from the icon with the window closed: every change shows at once. Drag it several times in a row, to the middle, past an edge and to the other screen: it follows the mouse, no part is left out of the screen and it stays there after closing and after opening Net Controller again, and clicks go through it. Unplug that screen: it goes back to its corner.
+- [ ] *Edit the on-screen speed…*, from Settings and from the icon with the window closed: every change shows at once. Drag it several times in a row, to the middle, past an edge and to the other screen: it follows the mouse, no part is left out of the screen and it stays there after closing and after opening Ackwatch again, and clicks go through it. Unplug that screen: it goes back to its corner.
 - [ ] With the background opacity at 0 % only the letters show: no line around, nor on top.
 - [ ] When Windows Explorer restarts, the icon comes back.
 
@@ -47,17 +48,17 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Turn it on: `curl.exe` brings up the notice and does not connect. Allow: it connects. Names are resolved.
 - [ ] The notice does not take the focus from what is being typed, does not cover the overlay and does not appear with a full-screen game.
 - [ ] Block, allow and forget several rows at once from the tab.
-- [ ] Restart Windows: Net Controller opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
-- [ ] Close Net Controller completely: what is blocked stays blocked. Restart Windows: the decisions, *My rules* and whoever was waiting for an answer are still in the tab.
+- [ ] Restart Windows: Ackwatch opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
+- [ ] Close Ackwatch completely: what is blocked stays blocked. Restart Windows: the decisions, *My rules* and whoever was waiting for an answer are still in the tab.
 - [ ] Turn it off: the list and the rules are still there. Change one and turn it on: it holds.
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
-- [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Net Controller, plug it in and open the program: after its first attempt it connects.
+- [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Ackwatch, plug it in and open the program: after its first attempt it connects.
 - [ ] *Import from simplewall…*, with the firewall off: the counts match its lists, *Cancel* changes nothing, and once imported the list has them with who signs them. A program already decided keeps its decision.
 - [ ] *Settings*, *Sounds of the notices*: each one is heard on choosing it, and the next notice of that kind sounds like that. With *Silence*, the notice appears without a sound. With *Alarm*, answering the notice stops it.
 - [ ] A rule of *My rules* that names a program: it goes amber in the list and in the details of the process, and back once the rule is off.
 - [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
-- [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.
-- [ ] `net-controller.exe --turn-off-firewall`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler. The same with Net Controller open next to the clock: within a minute its tab says it is off, and it still is after closing and opening it.
+- [ ] Open a newer version as administrator: the copy in `Program Files\Ackwatch` is updated.
+- [ ] `ackwatch.exe --turn-off-firewall`: the whole network comes back, and no "Ackwatch" task remains in Task Scheduler. The same with Ackwatch open next to the clock: within a minute its tab says it is off, and it still is after closing and opening it.
 - [ ] Turn it off from the tab: the same.
 
 ## Quotas
@@ -85,14 +86,14 @@ As administrator, with the firewall on and `curl.exe` allowed:
 - [ ] Above it, a rule that allows port 443: it connects. Swap them: it does not.
 - [ ] *Write a rule…* on a connection of the browser: the dialog has its program, destination and port. Save it: that site stops loading.
 - [ ] A rule through an adapter that does not exist, or outside its hours, says that it does nothing now.
-- [ ] Close Net Controller completely and open it: the rules are there, in the same order.
+- [ ] Close Ackwatch completely and open it: the rules are there, in the same order.
 
 ## My history
 
 As administrator:
 
-- [ ] Open a page in a browser: within 10 seconds it is in History with its site and its port. After closing and opening Net Controller it is still there.
-- [ ] Without administrator, `dir "$env:ProgramFiles\Net Controller\history"` is denied.
+- [ ] Open a page in a browser: within 10 seconds it is in History with its site and its port. After closing and opening Ackwatch it is still there.
+- [ ] Without administrator, `dir "$env:ProgramFiles\Ackwatch\history"` is denied.
 - [ ] *7 days*, a click on a bar and the arrows: each time the dates, the bars and the rows are those of that stretch.
 - [ ] *Keep history* off: a new page does not appear. *Delete…*: nothing is left, and Usage has not changed.
 
@@ -109,19 +110,19 @@ As administrator, once the first 24 hours are over:
 - [ ] Other DNS servers set by hand on the Wi-Fi: one alert. Back to automatic and set again: none. Connecting the VPN: none.
 - [ ] A line `203.0.113.9 test.example` in `hosts`: one alert. Removed: none.
 - [ ] With *Networks with a bad reputation* on, in the first 24 hours too: nothing is told in normal use. Never connect to one of them on purpose.
-- [ ] Without administrator, `type "$env:ProgramFiles\Net Controller\history\alerts.json"` is denied.
+- [ ] Without administrator, `type "$env:ProgramFiles\Ackwatch\history\alerts.json"` is denied.
 
 ## Service
 
 As administrator. It is turned on in *Settings*.
 
 - [ ] Turn it on, close the window and quit from the icon. Download something with `curl.exe`: on opening the window it is in Usage and in History.
-- [ ] Restart the machine and download something before opening Net Controller: the same.
+- [ ] Restart the machine and download something before opening Ackwatch: the same.
 - [ ] A quota that blocks, with the firewall on and every window closed: it cuts the program.
 - [ ] Without administrator: the speed of each program is there, History asks for administrator and every button that changes something is gray.
-- [ ] End the `net-controller.exe` of SYSTEM in the Task Manager with the window open: it says that the service does not answer, and goes back to it by itself within 10 seconds.
+- [ ] End the `ackwatch.exe` of SYSTEM in the Task Manager with the window open: it says that the service does not answer, and goes back to it by itself within 10 seconds.
 - [ ] With the service of the previous version on, open the new one: it offers to update it, and then says *Service on*.
-- [ ] Turn it off: `sc.exe query NetController` does not find it, no `net-controller.exe` of SYSTEM is left and Usage and History are still there.
+- [ ] Turn it off: `sc.exe query Ackwatch` does not find it, no `ackwatch.exe` of SYSTEM is left and Usage and History are still there.
 - [ ] Idle, with no window: less than 0.5% of the processor and 60 MB of private memory, which grows less than 10 MB between minutes 5 and 30.
 
 ## Data
@@ -135,10 +136,10 @@ As administrator. It is turned on in *Settings*.
 ## Network
 
 - [ ] Set a proxy in Windows Settings, then an address with instructions (PAC): Network shows each with its origin, and "Which proxy would be used?" answers with it.
-- [ ] Set `HTTPS_PROXY` with a user and password, open Net Controller again: the proxy shows and the password does not.
+- [ ] Set `HTTPS_PROXY` with a user and password, open Ackwatch again: the proxy shows and the password does not.
 - [ ] With a local proxy running (Fiddler, mitmproxy, `ssh -D`), "Find proxies" names it.
 - [ ] "Where does it fail?" with everything working: every line has its ✓. Then, one at a time: Wi-Fi off, router unplugged from the Internet, DNS set by hand to an address where there is nobody, a proxy set to a closed port, and a network with a sign-in page. Each says what it is.
-- [ ] The same with a firewall that does not let Net Controller out: it says so, and does not blame the network.
+- [ ] The same with a firewall that does not let Ackwatch out: it says so, and does not blame the network.
 - [ ] "Route and losses" without a VPN: the same devices as `tracert`, with similar times. *Stop* stops it, and so does closing the window.
 - [ ] On Windows 11 24H2, "Look for networks around" without permission to use the location: it explains it, and the button opens it. Signal, channel and speed show all the same.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.

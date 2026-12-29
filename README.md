@@ -1,10 +1,12 @@
-# <img src="crates/controller-app/assets/icon.svg" width="32" alt=""> Net Controller
+# <img src="crates/controller-app/assets/icon.svg" width="32" alt=""> Ackwatch
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.3.6, beta. [Download](https://github.com/jccarmenate/net-controller/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.4.0, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
-[![File downloads](https://img.shields.io/github/downloads/jccarmenate/net-controller/total?label=file%20downloads)](https://github.com/jccarmenate/net-controller/releases)
+Until 0.3.6 it was called Net Controller: [how to change to Ackwatch](docs/user-guide.md#coming-from-net-controller).
+
+[![File downloads](https://img.shields.io/github/downloads/jccarmenate/ackwatch/total?label=file%20downloads)](https://github.com/jccarmenate/ackwatch/releases)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 
@@ -41,19 +43,19 @@ A small window, always on top, that clicks go through. You choose what it shows,
 Off by default. Once on, **no program connects without permission**: the first time one tries, a notice says who it is, who signed it and where it is going. You can allow it for an hour, block it at certain hours, or write rules by program, site, address, port, adapter, account and time.
 
 > [!IMPORTANT]
-> With a VPN, allow the VPN first: until then nothing connects. And turn the firewall off before deleting Net Controller, because its filters stay in Windows. [What to know before turning it on](docs/user-guide.md#before-turning-it-on), including how to remove them if something goes wrong.
+> With a VPN, allow the VPN first: until then nothing connects. And turn the firewall off before deleting Ackwatch, because its filters stay in Windows. [What to know before turning it on](docs/user-guide.md#before-turning-it-on), including how to remove them if something goes wrong.
 
 ## Getting started
 
 Windows 10 22H2 or Windows 11, x64.
 
-1. Download the `.zip` from [Releases](https://github.com/jccarmenate/net-controller/releases) and extract it. There is no installer: `net-controller.exe` is a single file that needs nothing else.
+1. Download the `.zip` from [Releases](https://github.com/jccarmenate/ackwatch/releases) and extract it. There is no installer: `ackwatch.exe` is a single file that needs nothing else.
 2. Open it. **It is not signed yet**, so Windows says it does not know it: *More info*, *Run anyway*. The guide says [how to check the download](docs/user-guide.md#downloading-and-opening-it) first.
 
 > [!WARNING]
-> It is a beta: it has been tested on a single computer with Windows 11, not yet on Windows 10. If something goes wrong, [tell us](https://github.com/jccarmenate/net-controller/issues).
+> It is a beta: it has been tested on a single computer with Windows 11, not yet on Windows 10. If something goes wrong, [tell us](https://github.com/jccarmenate/ackwatch/issues).
 
-It can also be [built from here](docs/development.md#setup), with `cargo build --release -p net-controller`. How to [update it and remove it](docs/user-guide.md#updating-and-removing-it).
+It can also be [built from here](docs/development.md#setup), with `cargo build --release -p ackwatch`. How to [update it and remove it](docs/user-guide.md#updating-and-removing-it).
 
 It opens without administrator, and the rest is added only if you want it:
 
@@ -97,4 +99,4 @@ Nothing leaves the machine unless you ask for it: downloading the list of countr
 - Countries and owners: [IP Geolocation by DB-IP](https://db-ip.com), DB-IP Lite, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Networks with a bad reputation: [DROP](https://www.spamhaus.org/drop/), by The Spamhaus Project, which is downloaded from its site and not included here.
 - The list of Windows telemetry addresses comes from [WindowsSpyBlocker](https://github.com/crazy-max/WindowsSpyBlocker), under the MIT license ([text](crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker)).
-- Net Controller is under the [MIT license](LICENSE).
+- Ackwatch is under the [MIT license](LICENSE).

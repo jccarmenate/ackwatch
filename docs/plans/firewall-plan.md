@@ -177,8 +177,8 @@ is dropped and counted. The function Windows calls only copies and sends through
 
 **Files:** create `crates/controller-win/src/install.rs`; `crates/controller-app/src/main.rs`; `crates/controller-win/src/desktop.rs`.
 
-**Produces:** `install::enable() -> io::Result<()>` (copies the executable to `%ProgramFiles%\Net Controller` and creates the task
-`Net Controller` with `schtasks /Create /XML`: at user sign-in, `HighestAvailable`, without a time limit and also on battery),
+**Produces:** `install::enable() -> io::Result<()>` (copies the executable to `%ProgramFiles%\Ackwatch` and creates the task
+`Ackwatch` with `schtasks /Create /XML`: at user sign-in, `HighestAvailable`, without a time limit and also on battery),
 `install::disable()`, `install::rules_file() -> PathBuf`; `desktop::fullscreen() -> bool`
 (`SHQueryUserNotificationState`). Arguments: `--fondo` opens only the overlay and the icon;
 `--desactivar-cortafuegos` removes filters and task and exits with code 0.
@@ -223,4 +223,4 @@ it appears and it does receive clicks. In the same corner as the overlay, withou
 - [ ] Update `README.md`, `docs/plan-de-accion.md` (Phase 8) and `docs/lista-de-comprobacion.md`: restart with the
   firewall on, update Discord, unplug a USB drive, simplewall at the same time, emergency exit.
 - [ ] `cargo fmt`, `clippy -D warnings`, `cargo test --workspace`. Complete code review.
-- [ ] Deliver `net-controller.exe`. Turning it on permanently is up to the user.
+- [ ] Deliver `ackwatch.exe`. Turning it on permanently is up to the user.

@@ -1,4 +1,4 @@
-//! Packets, through Npcap. It cannot be handed out with Net Controller: whoever wants it installs
+//! Packets, through Npcap. It cannot be handed out with Ackwatch: whoever wants it installs
 //! it, and it is loaded the first time a capture starts.
 
 use std::{

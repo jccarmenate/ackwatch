@@ -22,7 +22,7 @@ const LARGEST: usize = 64 << 20;
 /// The conversations to come, through a proxy or without any.
 pub fn session(way: WINHTTP_ACCESS_TYPE, proxy: &str) -> io::Result<Handle> {
     let proxy = HSTRING::from(proxy);
-    let (agent, none) = (w!("Net Controller"), PCWSTR::null());
+    let (agent, none) = (w!("Ackwatch"), PCWSTR::null());
     let named = match proxy.is_empty() {
         true => none,
         false => PCWSTR(proxy.as_ptr()),

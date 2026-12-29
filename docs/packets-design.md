@@ -92,7 +92,7 @@ Approved on 2026-12-28, for 0.2.41.
 - **Nobody waits for the disk** (0.2.46): stopping and saving answer at once if it takes less than 0.3 seconds and, if
   not, they go on in their own thread, with a copy of the list that shares the bytes. Only closing, or starting
   another capture, waits. Protocol 30: `CaptureStatus.stopping`, `Command::CaptureSaved`, `Event::Saving`.
-- If Net Controller is killed, what was in memory is lost; the parts that were over are there.
+- If Ackwatch is killed, what was in memory is lost; the parts that were over are there.
 - Protocol 27: `CaptureCommand::Start.keep`, `CaptureStatus.disk`, `CaptureFile.before` and `after`.
 
 ## The site in QUIC
@@ -114,7 +114,7 @@ Approved on 2026-12-28, for 0.2.42.
 Approved on 2026-12-28, for 0.2.43.
 
 - **It is of the list**: the same search and the same conversation, from the first packet that matches to the last, so
-  searching is also a way of looking closer. It is off each time Net Controller opens, to leave the room to the list.
+  searching is also a way of looking closer. It is off each time Ackwatch opens, to leave the room to the list.
 - **At most 120 moments, each of a round length**: from 1 ms up, the shortest that is enough. They start at multiples
   of it, so they do not move while it captures. The engine adds up and the window only draws.
 - **Speed, not bytes**, so the height means the same whatever each moment lasts. What was lost goes below, on its own

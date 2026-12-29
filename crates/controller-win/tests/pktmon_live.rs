@@ -19,7 +19,7 @@ use std::{
 use controller_engine::{source::PacketSource, system::Adapter};
 use controller_win::{adapters, npcap, pktmon};
 
-const MARK: &[u8] = b"net-controller";
+const MARK: &[u8] = b"ackwatch";
 const ROUNDS: usize = 10;
 
 type Packets = Vec<(u64, Vec<u8>)>;

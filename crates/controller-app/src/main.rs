@@ -1,4 +1,4 @@
-//! Net Controller's window.
+//! Ackwatch's window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod alerts;
@@ -69,8 +69,8 @@ use texts::Lang;
 use tray::{Act, Tray};
 use window::{Action, Status, Told, Window, view_name};
 
-const OVERLAY: &str = "Net Controller: velocidad";
-const NOTICE: &str = "Net Controller: aviso";
+const OVERLAY: &str = "Ackwatch: velocidad";
+const NOTICE: &str = "Ackwatch: aviso";
 /// Removes the firewall without opening anything, in case it cuts off the network. The second one
 /// is from before 0.3.0, and may be written down somewhere.
 const TURN_OFF: [&str; 2] = ["--turn-off-firewall", "--desactivar-cortafuegos"];
@@ -571,7 +571,7 @@ fn pick_file(
 fn save_as(name: String, kind: &str) -> FileDialog {
     FileDialog::new()
         .add_filter(kind.to_uppercase(), &[kind])
-        .set_file_name(format!("net-controller-{name}.{kind}"))
+        .set_file_name(format!("ackwatch-{name}.{kind}"))
 }
 
 fn main() {
@@ -612,14 +612,14 @@ fn main() {
     // There is no console to say it on.
     MessageDialog::new()
         .set_level(MessageLevel::Error)
-        .set_title("Net Controller")
+        .set_title("Ackwatch")
         .set_description(Settings::default().lang.t().crashed.replace("{why}", &why))
         .show();
     std::process::exit(1);
 }
 
 fn keep_error(why: &str) {
-    let text = format!("Net Controller {}\n{why}\n", env!("CARGO_PKG_VERSION"));
+    let text = format!("Ackwatch {}\n{why}\n", env!("CARGO_PKG_VERSION"));
     let _ = desktop::keep_error(&text); // it is also said on the screen
 }
 
@@ -631,16 +631,26 @@ fn reason(panic: &(dyn Any + Send)) -> String {
 }
 
 fn open(background: bool) -> eframe::Result {
+    // The name it has always had: one of before may be open, and two would get in each other's way.
     let claim = match single::claim("net-controller") {
         Ok(Some(claim)) => claim,
         Ok(None) => return Ok(()),
-        Err(error) => panic!("could not tell whether Net Controller is already open: {error}"),
+        Err(error) => panic!("could not tell whether Ackwatch is already open: {error}"),
     };
+    let roaming = folders::roaming().ok();
+    for base in folders::local().ok().iter().chain(&roaming) {
+        let _ = folders::move_from_before(base); // what stays is used from where it is
+    }
+    if etw::is_elevated()
+        && let Err(why) = service::move_from_before()
+    {
+        keep_error(&format!("moving what Net Controller left: {why}"));
+    }
     folders::delete_old_copies();
     pktmon::clean();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/128x128.png"));
     let viewport = ViewportBuilder::default()
-        .with_title("Net Controller")
+        .with_title("Ackwatch")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size(window::MIN_SIZE)
         // The main one is not, but this is what decides whether the overlay can be.
@@ -648,10 +658,11 @@ fn open(background: bool) -> eframe::Result {
         .with_icon(icon.expect("the icon is inside the program"));
     let options = eframe::NativeOptions {
         viewport,
+        persistence_path: roaming.map(|base| folders::own(&base).join(r"data\app.ron")),
         ..Default::default()
     };
     eframe::run_native(
-        "Net Controller",
+        "Ackwatch",
         options,
         Box::new(|creation| {
             let ctx = creation.egui_ctx.clone();

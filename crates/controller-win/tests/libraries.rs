@@ -6,7 +6,7 @@ use windows::{Win32::System::LibraryLoader::LoadLibraryW, core::HSTRING};
 
 #[test]
 fn what_is_next_to_the_program_is_not_loaded_by_its_name() {
-    let name = "net-controller-decoy.dll";
+    let name = "ackwatch-decoy.dll";
     let decoy = env::current_exe().unwrap().with_file_name(name);
     fs::copy(r"C:\Windows\System32\version.dll", &decoy).unwrap();
     // SAFETY: it is a Windows library, which does nothing when it is loaded.

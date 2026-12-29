@@ -33,7 +33,7 @@ use crate::folders;
 
 /// Keeps the last error, and only that one, where whoever has it can look for it.
 pub fn keep_error(text: &str) -> io::Result<()> {
-    let folder = folders::local()?.join("Net Controller");
+    let folder = folders::own(&folders::local()?);
     fs::create_dir_all(&folder)?;
     fs::write(folder.join("error.txt"), text)
 }

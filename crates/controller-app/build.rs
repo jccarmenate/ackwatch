@@ -13,8 +13,8 @@ fn main() {
     println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     winresource::WindowsResource::new()
         .set_icon("assets/icon.ico")
-        .set("ProductName", "Net Controller")
-        .set("FileDescription", "Net Controller")
+        .set("ProductName", "Ackwatch")
+        .set("FileDescription", "Ackwatch")
         .compile()
         .expect("the icon could not be embedded");
 }

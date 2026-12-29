@@ -19,12 +19,15 @@ use windows::{
     core::{HSTRING, Owned, PCWSTR, PWSTR, w},
 };
 
-use crate::{WindowsSource, firewall::WindowsWall, install, pipe, security};
+use crate::{WindowsSource, firewall::WindowsWall, folders, install, pipe, security};
 
 /// What this program is started with to be the service. Then comes the account that turned it on.
 pub const ARGUMENT: &str = "--service";
+/// The one it has always had: that is how a service of before is known to be of another version.
 pub const PIPE: &str = "net-controller";
-const NAME: PCWSTR = w!("NetController");
+const NAME: PCWSTR = w!("Ackwatch");
+/// Until 0.3.6.
+const BEFORE: PCWSTR = w!("NetController");
 /// Clients at once.
 const PLACES: u32 = 8;
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -115,7 +118,7 @@ fn lock(engine: &Mutex<Engine>) -> MutexGuard<'_, Engine> {
 
 /// Returns when Windows stops it. It fails if it was not Windows that started this program.
 pub fn run() -> io::Result<()> {
-    let mut name = HSTRING::from("NetController").to_vec();
+    let mut name = HSTRING::from("Ackwatch").to_vec();
     name.push(0);
     let table = [
         SERVICE_TABLE_ENTRYW {
@@ -234,6 +237,30 @@ pub fn turn_off() -> io::Result<()> {
     Ok(())
 }
 
+/// Takes over what is installed under the earlier name: the folder of Program Files and what opens
+/// from it. What cannot be moved goes on where it was, and the next time it is tried again.
+pub fn move_from_before() -> io::Result<()> {
+    let base = folders::program_files()?;
+    if !folders::own(&base).ends_with(folders::BEFORE) {
+        return Ok(());
+    }
+    let (serves, opens) = (process()?.is_some(), install::exists(folders::BEFORE));
+    // They hold the folder.
+    if serves {
+        turn_off()?;
+    }
+    let moved = folders::move_from_before(&base);
+    let old = install::folder()?.join("net-controller.exe");
+    let _ = std::fs::remove_file(install::aside(&old));
+    let _ = std::fs::remove_file(old);
+    let started = if serves { turn_on() } else { Ok(()) };
+    if opens {
+        install::enable(install::TASK)?;
+        install::disable(folders::BEFORE)?;
+    }
+    moved.and(started)
+}
+
 /// Does something with the service stopped, if it was running.
 pub fn paused(work: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
     let running = process().ok().flatten().is_some_and(|process| process != 0);
@@ -255,7 +282,10 @@ fn manager(access: u32) -> io::Result<Service> {
 }
 
 fn open(access: u32) -> io::Result<Option<Service>> {
-    find(NAME, access)
+    match find(NAME, access)? {
+        None => find(BEFORE, access),
+        there => Ok(there),
+    }
 }
 
 /// Whether a service, or a driver, is running.
@@ -285,7 +315,7 @@ fn create(program: &str) -> io::Result<Service> {
         Ok(Owned::new(CreateServiceW(
             *manager,
             NAME,
-            w!("Net Controller"),
+            w!("Ackwatch"),
             SERVICE_ALL_ACCESS,
             SERVICE_WIN32_OWN_PROCESS,
             SERVICE_AUTO_START,
@@ -302,8 +332,8 @@ fn create(program: &str) -> io::Result<Service> {
 
 fn configure(service: &Service) -> io::Result<()> {
     let mut text = HSTRING::from(
-        "Counts what each program uses while the Net Controller window is closed. It is removed from \
-         the settings of Net Controller.",
+        "Counts what each program uses while the Ackwatch window is closed. It is removed from the \
+         settings of Ackwatch.",
     )
     .to_vec();
     text.push(0);

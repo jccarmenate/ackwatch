@@ -207,7 +207,7 @@ mod tests {
     #[test]
     fn a_missing_value_is_nothing() {
         assert_eq!(
-            text(HKEY_CURRENT_USER, r"Software\Net-Controller-missing", "a"),
+            text(HKEY_CURRENT_USER, r"Software\Ackwatch-missing", "a"),
             None
         );
         let known = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";

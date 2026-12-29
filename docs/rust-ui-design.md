@@ -12,7 +12,7 @@ Status: approved by the user (2026-12-22) and built. What has changed since:
 Requested by the user: that the whole application be Rust, with nothing web, and that it have an overlay
 with the connection speed and the application using the most at that moment.
 
-Our reading: the point is to see who is taking up the network without having Net Controller open. That is why the
+Our reading: the point is to see who is taking up the network without having Ackwatch open. That is why the
 overlay has to use little: today the web part takes about 200 MB and the Rust part, 18 MB.
 
 ## What will be seen
@@ -37,9 +37,9 @@ overlay has to use little: today the web part takes about 200 MB and the Rust pa
 
 ### Icon by the clock
 
-Menu: open Net Controller, show or hide the overlay, corner (four) and quit. The corner and whether it was visible
-are remembered. With the overlay visible, closing Net Controller leaves only the overlay and the icon; with the
-overlay hidden, closing Net Controller ends the program, as it does now.
+Menu: open Ackwatch, show or hide the overlay, corner (four) and quit. The corner and whether it was visible
+are remembered. With the overlay visible, closing Ackwatch leaves only the overlay and the icon; with the
+overlay hidden, closing Ackwatch ends the program, as it does now.
 
 ### Main window
 

@@ -1,6 +1,6 @@
-# Net Controller — Action plan
+# Ackwatch — Action plan
 
-2026-11-10 · updated on 2026-12-29, with version 0.3.6
+2026-11-10 · updated on 2026-12-29, with version 0.4.0
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -24,7 +24,7 @@ Parts of several phases were brought forward at the user's request, so the numbe
 
 ## The decision
 
-We are building **Net Controller**: a single Windows application that answers the question that today forces you to open three tools: **"which process is talking to whom, through where, and what are they saying to each other?"**
+We are building **Ackwatch**: a single Windows application that answers the question that today forces you to open three tools: **"which process is talking to whom, through where, and what are they saying to each other?"**
 
 - **TCPView** says which connections each process has, but not how much traffic they move over time or what they contain.
 - **Process Explorer** says what each process is (path, signature, tree, services), but barely looks at the network.
@@ -34,9 +34,9 @@ The product is the **union** of those three views over a single data model: each
 
 Three things govern everything that follows.
 
-**What a diagnosis needs is done here** (decided on 2026-12-28). Net Controller does not send anybody to another packet analyzer: what is missing gets implemented. That is not the same as knowing every protocol there is: the ~15 of today explain the great majority of desktop diagnoses, and one more goes in when a diagnosis needs it.
+**What a diagnosis needs is done here** (decided on 2026-12-28). Ackwatch does not send anybody to another packet analyzer: what is missing gets implemented. That is not the same as knowing every protocol there is: the ~15 of today explain the great majority of desktop diagnoses, and one more goes in when a diagnosis needs it.
 
-**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Net Controller has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap, which the user installs on their own. Without it, and as administrator, it uses pktmon, which comes with Windows.
+**Npcap cannot be bundled.** Npcap's free license lets the end user install it on up to 5 machines, but forbids redistributing it and includes no silent installer; the OEM redistribution license costs tens of thousands of dollars. A design consequence, not a legal detail: **Ackwatch has to be useful without Npcap**. Monitor mode (processes, connections, ports, usage per app, proxies, history, alerts) works with Windows components only. Packet capture uses Npcap, which the user installs on their own. Without it, and as administrator, it uses pktmon, which comes with Windows.
 
 **Cheap risks come before expensive work.** There are five technical questions that can invalidate parts of the plan. All are answered with throwaway prototypes in the first two weeks (Phase 0), before writing a line of product.
 
@@ -66,9 +66,9 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | Interface in Spanish and English from the start | A product to distribute needs English; setting up the text catalog on day one is cheap, adding it later is not |
 | Only the local machine is observed | No remote capture, no agents, no hidden mode |
 
-**Product decisions still open:**
+**Product decisions:**
 
-1. **Name**: Net Controller (chosen 2026-12-23). Trademark and domain still have to be checked. The deadline was the public beta, and 0.3.0 is already one.
+1. **Name**: Ackwatch (chosen 2026-12-29), instead of Net Controller, which was easy to confuse with other products. On that day no search of TMview or of the USPTO found the same name. It is not legal advice, and the name is not registered.
 2. **License**: open source, MIT (chosen 2026-12-25). Whether a paid version ever exists stays open. It determines which code signing route is available.
 3. **Code signing route**, the one that Windows asks for, which depends on the country and on whether there is a legal entity. Still to be decided: what is left of Phase 9 needs it.
 
@@ -99,7 +99,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 | **Alerts** | New listening port, an app's first connection, destination with a bad reputation, usage spike, proxy or DNS change | New |
 | **Diagnostics** | Ping, traceroute, DNS tests, Wi-Fi quality and an assistant that locates at which hop the connection fails | New |
 
-### What Net Controller does and the three tools do not
+### What Ackwatch does and the three tools do not
 
 1. **Search packets by process**: `program:chrome google`.
 2. **Export pcapng with the process annotated on each packet**.
@@ -164,7 +164,7 @@ Still to be built: the DNS and certificate probes.
 | `controller-engine` | Flow table, attribution, enrichment, packet store, usage, history and firewall decisions. Defines the data source traits | `controller-protocol`, `controller-dissect` |
 | `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy and firewall. Implements the engine's traits | `windows`, `controller-engine` |
 | `controller-cli` | Development tool: the engine without an interface, for tests and spikes | `controller-engine` |
-| `controller-app` | Interface with egui: main window, overlay and icon. Builds `net-controller.exe`, which is also the service (`--service`); without it, the engine goes in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
+| `controller-app` | Interface with egui: main window, overlay and icon. Builds `ackwatch.exe`, which is also the service (`--service`); without it, the engine goes in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
 
 ### Where each piece of data comes from
 
@@ -301,7 +301,7 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own.
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one.
 
 **What is left:** the frames of the Wi-Fi network itself and fuzzing with cargo-fuzz (today a test mutates packets).
 
@@ -341,7 +341,7 @@ Here the engine separates from the interface, because history and alerts require
 
 **Where it is:** 0.2.15 brings the country and the owner of each connection and conversation, with the lists of DB-IP, which are downloaded when asked ([design](destinations-design.md)). Reading them takes 0.34 s and 21 MB, and each address 0.2 µs. 0.2.36 brings the reputation, with one list (DROP, by Spamhaus) that is updated every day once it is turned on, its mark, its alert and `list:yes`, and the history by country. The map, more lists and telling about the first contact with a country are left out until someone misses them.
 
-**Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing Net Controller's own traffic).
+**Exit criterion:** enrichment does not lower the measured performance of the flow table by more than 5%; databases update without restarting; no enrichment lookup leaves the machine (verified by capturing Ackwatch's own traffic).
 
 ### Phase 7 — Active diagnostics (3 weeks) → 0.7
 
@@ -378,7 +378,7 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 10 — Public beta → 1.0 (3 weeks)
 
-- Beta with 20–30 users from the target audience. It can be downloaded since 0.3.0, and errors are told in [Issues](https://github.com/jccarmenate/net-controller/issues).
+- Beta with 20–30 users from the target audience. It can be downloaded since 0.3.0, and errors are told in [Issues](https://github.com/jccarmenate/ackwatch/issues).
 - Fixing what they find, by priority; no new features.
 - Version 1.0.
 
@@ -424,7 +424,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using Net Controller instead of TCPView. Turn on the firewall and the service, and go through their part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Try updating from the program as administrator, with the firewall and with the service, once there is a version after 0.3.6. Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
+Finish [Phase 1](plans/phase-1-plan.md): a week using Ackwatch instead of TCPView. Turn on the firewall and the service, and go through their part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Try updating from the program as administrator, with the firewall and with the service, once there is a version after 0.3.6. Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
 
 ## Sources
 

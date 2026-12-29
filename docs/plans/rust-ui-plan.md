@@ -28,7 +28,7 @@ another window (`show_viewport_deferred`) that opens and closes without ending t
 
 ## What can fail and does not show in a normal test
 
-1. Opening Net Controller from its shortcut with the overlay already running: it must open that window, not another copy
+1. Opening Ackwatch from its shortcut with the overlay already running: it must open that window, not another copy
    without permissions or measurement (task 8).
 2. A selected row that changes place when reordered: the selection follows the process, not the position (task 3).
 3. Changing monitor or scale: the overlay stays inside the screen (task 8).
@@ -40,7 +40,7 @@ another window (`show_viewport_deferred`) that opens and closes without ending t
 ### 1. Program, texts and format
 
 **Files:** create `crates/controller-app/{Cargo.toml,build.rs,src/main.rs,src/texts.rs,src/format.rs}`; the binary is
-called `net-controller`. Icon from `app/src-tauri/icons/icon.ico`.
+called `ackwatch`. Icon from `app/src-tauri/icons/icon.ico`.
 
 **Produces:** `enum Lang { Es, En }`; `Texts::get(lang: Lang) -> &'static Texts` (one field per key, so if one is
 missing it does not compile); `format::{bytes(Option<u64>, Lang), rate(Option<u64>, Lang), age(from_ms: u64, now_ms: u64)} -> String`.
@@ -151,4 +151,4 @@ a non-elevated copy can also signal. An elevated copy only gives way to another 
 
 - [ ] `tools/medir.ps1` by cycles. Measure with administrator: overlay only, window open, 60 s download without
   lost events, scrolling, and growth of less than 10 MB between minutes 5 and 30.
-- [ ] Record in `fase-1-mediciones.md`, review the complete code and deliver `net-controller.exe`.
+- [ ] Record in `fase-1-mediciones.md`, review the complete code and deliver `ackwatch.exe`.

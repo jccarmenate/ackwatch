@@ -45,8 +45,8 @@ The country is approximate, and the owner is that of the network: a site behind 
   in both languages, and `Query` says which one to sort by.
 - **The files are kept as they come**, compressed and with the month in their name: there is no format of our own nor
   another file with the date. They are read whole when opening and searched in memory.
-- **They go to `Program Files\Net Controller`** when there is permission, and otherwise to
-  `%LOCALAPPDATA%\Net Controller`. The newest wins. For the service the second one is that of the system account, so no
+- **They go to `Program Files\Ackwatch`** when there is permission, and otherwise to
+  `%LOCALAPPDATA%\Ackwatch`. The newest wins. For the service the second one is that of the system account, so no
   other program can hand it a list.
 - **Anyone may ask the service to download it:** the address is always the same, the size has a limit and what cannot
   be read is not kept. With this month's already there, nothing is asked for.

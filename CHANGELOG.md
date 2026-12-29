@@ -2,6 +2,13 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.0 — 2026-12-29
+
+- **Net Controller is now called Ackwatch.** The old name was easy to confuse with other products. The new one comes from ACK, what TCP answers to say that something arrived, and *watch*. The program is `ackwatch.exe`, and it does the same as before.
+- **This version has to be downloaded by hand, once.** 0.3.6 says that it is there but cannot install it, because it looks for a file with the old name. *Exit* the old one first, from the icon next to the clock, and open `ackwatch.exe`. From then on it updates itself again.
+- **Nothing of what was saved is lost.** The settings come along the first time it opens. The rules, the usage, the history, the service and the opening with Windows, the first time it opens **as administrator**; until then they are read from where they were, and what was blocked stays blocked.
+- Delete `net-controller.exe` afterwards and do not open it again: it would not find the rules.
+
 ## 0.3.6 — 2026-12-29
 
 - **Net Controller can update itself.** *Settings*, *Look for new versions*, asks GitHub once a day, and *Look now*, right away. It is off until you say so, and it asks the first time. When there is a new version, a notice in the window says what it brings; *Update* downloads it, checks it, puts it in place and restarts. Nothing is installed without pressing it, and if anything fails you keep the version you had.

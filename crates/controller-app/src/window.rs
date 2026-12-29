@@ -1729,7 +1729,7 @@ mod tests {
         assert!(harness.query_by_label_contains("Sin permisos").is_none());
 
         let harness = stage(basic(BasicReason::AlreadyRunning));
-        harness.get_by_label_contains("Otro Net Controller está midiendo");
+        harness.get_by_label_contains("Otro Ackwatch está midiendo");
         assert!(
             harness
                 .query_by_label("Reiniciar como administrador")
@@ -3138,7 +3138,7 @@ mod tests {
         fake.answers.push(Event::Alerts(Box::default()));
         let mut harness = stage(fake);
         click(&mut harness, "Alertas");
-        harness.get_by_label_contains("Solo se vigila con Net Controller abierto");
+        harness.get_by_label_contains("Solo se vigila con Ackwatch abierto");
         assert!(harness.query_by_label("Primera conexión").is_none());
         let mut harness = stage(quiet());
         (
@@ -3775,7 +3775,7 @@ mod tests {
             (false, Err(NotEnded::Gone), "ya había terminado"),
             (false, Err(NotEnded::Own), "no se termina a sí mismo"),
             (true, Err(NotEnded::Needed), "sin él, Windows se pararía"),
-            (false, Err(NotEnded::Denied), "reiniciar Net Controller"),
+            (false, Err(NotEnded::Denied), "reiniciar Ackwatch"),
             (
                 true,
                 Err(NotEnded::Denied),

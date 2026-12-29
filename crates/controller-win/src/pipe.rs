@@ -226,7 +226,7 @@ mod tests {
     const SOON: Duration = Duration::from_secs(5);
 
     fn name(test: &str) -> String {
-        format!("net-controller-test-{test}-{}", std::process::id())
+        format!("ackwatch-test-{test}-{}", std::process::id())
     }
 
     fn hello() -> Command {

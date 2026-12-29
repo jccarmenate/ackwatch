@@ -1,4 +1,4 @@
-# Net Controller · Phase 0 — Implementation plan
+# Ackwatch · Phase 0 — Implementation plan
 
 Status: finished on 2026-12-22 ([results](../spikes/SUMMARY.md)). Kept as a record: the boxes were not ticked, and the paths and names are the ones from back then.
 
@@ -6,7 +6,7 @@ Status: finished on 2026-12-22 ([results](../spikes/SUMMARY.md)). Kept as a reco
 
 > **For whoever executes it (person or agent):** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to execute this plan task by task. The steps have checkboxes (`- [ ]`) for tracking.
 
-**Goal:** answer with a number the five technical questions that can invalidate Net Controller's plan, and leave a repository with the real skeleton compiling and CI green.
+**Goal:** answer with a number the five technical questions that can invalidate Ackwatch's plan, and leave a repository with the real skeleton compiling and CI green.
 
 **Architecture:** two separate worlds in the same repository. `spikes/` contains five throwaway prototypes, outside the product workspace, whose only deliverable is a report with a verdict in `docs/spikes/`. The product workspace is born with the crates empty, a first real vertical slice (protocol → engine → replay of a capture file → CLI → Tauri interface) done with TDD, and CI.
 

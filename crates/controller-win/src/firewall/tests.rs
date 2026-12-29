@@ -284,7 +284,7 @@ fn live_blocking_stops_what_was_already_downloading() {
     const LONG: &str = "https://speed.cloudflare.com/__down?bytes=50000000";
     let mut wall = trial(Some(CURL));
     wall.apply(&rules(Some(Decision::Allow))).unwrap();
-    let file = std::env::temp_dir().join(format!("net-controller-{}", std::process::id()));
+    let file = std::env::temp_dir().join(format!("ackwatch-{}", std::process::id()));
     let mut download = Command::new(CURL);
     download.arg("-o").arg(&file);
     download.args(["-s", "--limit-rate", "500k", "--max-time", "60"]);
@@ -441,7 +441,7 @@ fn live_simplewall_is_noticed() {
 fn live_the_task_is_made_and_removed() {
     let folder = install::folder().unwrap();
     assert!(!folder.exists(), "already installed: it is left alone");
-    let task = "Net Controller test";
+    let task = "Ackwatch test";
     let made = install::enable(task).and_then(|()| install::save(&rules(None)));
     let read = install::load();
     let acl = Command::new("icacls").arg(&folder).output().unwrap();

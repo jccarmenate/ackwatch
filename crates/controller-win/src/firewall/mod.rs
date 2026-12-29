@@ -25,7 +25,7 @@ use windows::{
     core::{GUID, HRESULT, HSTRING, PWSTR},
 };
 
-use crate::{clock, etw::is_elevated, install, signature};
+use crate::{clock, etw::is_elevated, folders, install, signature};
 use filters::{Action, Condition, Filter};
 use watch::Watch;
 
@@ -35,7 +35,7 @@ mod windows_rules;
 
 const PROVIDER: GUID = GUID::from_u128(0x5e1f0c3a_7d42_4b0e_9a86_2f4c1b7d9e10);
 const SUBLAYER: GUID = GUID::from_u128(0x5e1f0c3a_7d42_4b0e_9a86_2f4c1b7d9e11);
-const NAME: &str = "Net Controller";
+const NAME: &str = "Ackwatch";
 
 /// Our own filters that must be reported when they block.
 type Told = Arc<Mutex<HashSet<u64>>>;
@@ -149,7 +149,9 @@ impl Wall for WindowsWall {
 pub fn turn_off() -> io::Result<()> {
     let mut wall = WindowsWall::new();
     wall.remove()?;
-    install::disable(install::TASK)?;
+    for task in [install::TASK, folders::BEFORE] {
+        install::disable(task)?;
+    }
     let rules = install::load()?;
     match rules.on {
         true => install::save(&Rules { on: false, ..rules }),

@@ -1,5 +1,5 @@
-# Signs what is going to be published. Net Controller only updates itself with what this key signed.
-#   pwsh tools/sign.ps1 net-controller-0.3.6-windows-x64.zip   leaves the .sig next to it
+# Signs what is going to be published. Ackwatch only updates itself with what this key signed.
+#   pwsh tools/sign.ps1 ackwatch-0.3.6-windows-x64.zip   leaves the .sig next to it
 #   pwsh tools/sign.ps1 -Backup key.p8                         keeps a copy of the key, with a password
 #   pwsh tools/sign.ps1 -Restore key.p8                        brings it to another computer
 #   pwsh tools/sign.ps1 -New                                   only if there is none
@@ -14,7 +14,7 @@ param(
     [Parameter(ParameterSetName = 'New', Mandatory)][switch]$New
 )
 $ErrorActionPreference = 'Stop'
-$name = 'Net Controller releases'
+$name = 'Net Controller releases' # the key was made before the program changed its name
 $there = [Security.Cryptography.CngKey]::Exists($name)
 
 function Resolve-Full([string]$path) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path) }
@@ -63,9 +63,9 @@ if ($Backup) {
 }
 
 $file = Resolve-Full $Zip
-if ((Split-Path $file -Leaf) -notmatch '^net-controller-(\d+\.\d+\.\d+)-windows-x64\.zip$') { throw 'that is not the file of a version' }
+if ((Split-Path $file -Leaf) -notmatch '^ackwatch-(\d+\.\d+\.\d+)-windows-x64\.zip$') { throw 'that is not the file of a version' }
 # With its number: an old one cannot be passed off as new.
-$said = [Text.Encoding]::ASCII.GetBytes("Net Controller $($Matches[1])`n") + [IO.File]::ReadAllBytes($file)
+$said = [Text.Encoding]::ASCII.GetBytes("Ackwatch $($Matches[1])`n") + [IO.File]::ReadAllBytes($file)
 [IO.File]::WriteAllBytes("$file.sig", $signer.SignData($said, 'SHA256'))
 "signed as version $($Matches[1])"
 Show-Public $signer

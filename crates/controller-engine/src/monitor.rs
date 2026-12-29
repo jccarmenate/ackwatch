@@ -1090,7 +1090,7 @@ impl Monitor {
         process.map_or(&[], |process| &process.services)
     }
 
-    /// `None`: it was there before Net Controller and the system does not say since when.
+    /// `None`: it was there before Ackwatch and the system does not say since when.
     fn since(&self, flow: &Flow) -> Option<u64> {
         let seen_opening = self
             .first_sockets_ms

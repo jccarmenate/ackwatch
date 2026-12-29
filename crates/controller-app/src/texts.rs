@@ -128,11 +128,11 @@ texts! {
         "Cortafuegos apagado",
         "Firewall off";
     fw_what:
-        "Al activarlo, ningún programa podrá conectarse sin tu permiso. Net Controller te preguntará la primera vez que lo intente cada uno, y recordará la respuesta aunque se actualice.",
-        "Once it is on, no program can connect without your permission. Net Controller asks the first time each one tries, and remembers the answer even after updates.";
+        "Al activarlo, ningún programa podrá conectarse sin tu permiso. Ackwatch te preguntará la primera vez que lo intente cada uno, y recordará la respuesta aunque se actualice.",
+        "Once it is on, no program can connect without your permission. Ackwatch asks the first time each one tries, and remembers the answer even after updates.";
     fw_how:
-        "Sigue protegiendo con Net Controller cerrada y mientras arranca Windows. Para poder preguntarte, Net Controller se abrirá al iniciar sesión.",
-        "It keeps protecting while Net Controller is closed and while Windows starts. So that it can ask you, Net Controller will open when you sign in.";
+        "Sigue protegiendo con Ackwatch cerrada y mientras arranca Windows. Para poder preguntarte, Ackwatch se abrirá al iniciar sesión.",
+        "It keeps protecting while Ackwatch is closed and while Windows starts. So that it can ask you, Ackwatch will open when you sign in.";
     fw_kept:
         "Lo que decidas aquí se guarda y valdrá cuando lo actives.",
         "What you decide here is kept and will hold once you turn it on.";
@@ -326,11 +326,11 @@ texts! {
         "No se ha terminado {name}: sin él, Windows se pararía o cerraría tu sesión",
         "{name} has not been ended: without it, Windows would stop or close your session";
     end_own:
-        "Net Controller no se termina a sí mismo. Usa «Salir» o, si es su servicio, desactívalo en Ajustes",
-        "Net Controller does not end itself. Use “Exit” or, if it is its service, turn it off in Settings";
+        "Ackwatch no se termina a sí mismo. Usa «Salir» o, si es su servicio, desactívalo en Ajustes",
+        "Ackwatch does not end itself. Use “Exit” or, if it is its service, turn it off in Settings";
     end_admin:
-        "Windows no deja terminar {name}. Prueba después de reiniciar Net Controller como administrador, en Ajustes",
-        "Windows does not let {name} be ended. Try after restarting Net Controller as administrator, in Settings";
+        "Windows no deja terminar {name}. Prueba después de reiniciar Ackwatch como administrador, en Ajustes",
+        "Windows does not let {name} be ended. Try after restarting Ackwatch as administrator, in Settings";
     end_denied:
         "Windows no deja terminar {name} ni siquiera como administrador: está protegido o es de un servicio",
         "Windows does not let {name} be ended, not even as administrator: it is protected or belongs to a service";
@@ -338,8 +338,8 @@ texts! {
         "No se ha podido terminar {name}: {why}",
         "{name} could not be ended: {why}";
     cut_admin:
-        "Para cerrar conexiones hay que abrir Net Controller como administrador",
-        "To close connections, open Net Controller as administrator";
+        "Para cerrar conexiones hay que abrir Ackwatch como administrador",
+        "To close connections, open Ackwatch as administrator";
     cut_unable:
         "Windows solo deja cerrar conexiones TCP por IPv4",
         "Windows only lets TCP connections over IPv4 be closed";
@@ -422,8 +422,8 @@ texts! {
         "Se bloquea, pero Windows no avisa de qué: no podremos preguntarte.",
         "Blocking works, but Windows does not tell what: we cannot ask you.";
     fw_autostart:
-        "No se pudo preparar el arranque con Windows. Se seguirá bloqueando, pero solo te preguntará con Net Controller abierta.",
-        "Could not set up starting with Windows. Blocking continues, but it only asks while Net Controller is open.";
+        "No se pudo preparar el arranque con Windows. Se seguirá bloqueando, pero solo te preguntará con Ackwatch abierta.",
+        "Could not set up starting with Windows. Blocking continues, but it only asks while Ackwatch is open.";
     fw_nobody:
         "Aquí saldrá cada programa que intente conectarse con el cortafuegos activado.",
         "Every program that tries to connect with the firewall on will show here.";
@@ -632,8 +632,8 @@ texts! {
         "Las direcciones se comparan en este equipo: ninguna sale de él.",
         "The addresses are compared on this computer: none of them leaves it.";
     listed_protected:
-        "La activó Net Controller como administrador. Para apagarla, ábrelo como administrador.",
-        "Net Controller turned it on as administrator. To turn it off, open it as administrator.";
+        "La activó Ackwatch como administrador. Para apagarla, ábrelo como administrador.",
+        "Ackwatch turned it on as administrator. To turn it off, open it as administrator.";
     listed_since:
         "Lista de hace {age}",
         "List from {age} ago";
@@ -683,8 +683,8 @@ texts! {
         "Visible, quizá bloqueado",
         "Visible, perhaps blocked";
     exposure_unknown_help:
-        "Escucha en la red, pero no se sabe si el Firewall de Windows lo bloquea: sus reglas no lo dicen con claridad, o hace falta abrir Net Controller como administrador para saber qué programa es.",
-        "Listens on the network, but there is no telling whether Windows Firewall blocks it: its rules do not say so clearly, or Net Controller has to be opened as administrator to know which program it is.";
+        "Escucha en la red, pero no se sabe si el Firewall de Windows lo bloquea: sus reglas no lo dicen con claridad, o hace falta abrir Ackwatch como administrador para saber qué programa es.",
+        "Listens on the network, but there is no telling whether Windows Firewall blocks it: its rules do not say so clearly, or Ackwatch has to be opened as administrator to know which program it is.";
     exposure_blocked:
         "Bloqueado por Windows",
         "Blocked by Windows";
@@ -738,10 +738,10 @@ texts! {
         "The saved usage was damaged and starts from scratch. Check the quotas, the programs that are not counted and whether the history is kept.";
     basic_not_elevated:
         "Sin permisos de administrador no se puede medir cuánto baja y sube cada programa.",
-        "Without administrator rights, Net Controller cannot measure how much each program downloads and uploads.";
+        "Without administrator rights, Ackwatch cannot measure how much each program downloads and uploads.";
     basic_already_running:
-        "Otro Net Controller está midiendo el tráfico, quizá el de otra cuenta. Cuando se cierre, se medirá aquí.",
-        "Another Net Controller is measuring traffic, maybe the one of another account. Once it closes, this one will measure.";
+        "Otro Ackwatch está midiendo el tráfico, quizá el de otra cuenta. Cuando se cierre, se medirá aquí.",
+        "Another Ackwatch is measuring traffic, maybe the one of another account. Once it closes, this one will measure.";
     basic_etw_failed:
         "Windows no ha permitido medir el tráfico. Reinicia el equipo si continúa.",
         "Windows did not allow traffic to be measured. Restart the computer if this continues.";
@@ -758,14 +758,14 @@ texts! {
         "Servicio activo",
         "Service on";
     service_silent:
-        "El servicio de Net Controller no responde. Se vuelve a intentar solo; mientras, esto es lo último que se supo.",
-        "The Net Controller service does not answer. It is tried again by itself; meanwhile, this is the last that was known.";
+        "El servicio de Ackwatch no responde. Se vuelve a intentar solo; mientras, esto es lo último que se supo.",
+        "The Ackwatch service does not answer. It is tried again by itself; meanwhile, this is the last that was known.";
     service_start:
         "Iniciarlo de nuevo",
         "Start it again";
     service_other:
-        "El servicio instalado es de otra versión de Net Controller y no se puede usar desde esta ventana.",
-        "The installed service is of another version of Net Controller and cannot be used from this window.";
+        "El servicio instalado es de otra versión de Ackwatch y no se puede usar desde esta ventana.",
+        "The installed service is of another version of Ackwatch and cannot be used from this window.";
     service_update:
         "Actualizar el servicio",
         "Update the service";
@@ -884,8 +884,8 @@ texts! {
         "Restablecer",
         "Reset";
     open:
-        "Abrir Net Controller",
-        "Open Net Controller";
+        "Abrir Ackwatch",
+        "Open Ackwatch";
     corner:
         "Esquina",
         "Corner";
@@ -1013,8 +1013,8 @@ texts! {
         "Abrir su carpeta",
         "Open its folder";
     crashed:
-        "Net Controller no se puede abrir o ha tenido que cerrarse.\n\n{why}\n\nSi lo habías activado, el cortafuegos sigue puesto.",
-        "Net Controller cannot be opened or had to close.\n\n{why}\n\nIf you had turned it on, the firewall is still in place.";
+        "Ackwatch no se puede abrir o ha tenido que cerrarse.\n\n{why}\n\nSi lo habías activado, el cortafuegos sigue puesto.",
+        "Ackwatch cannot be opened or had to close.\n\n{why}\n\nIf you had turned it on, the firewall is still in place.";
     menu_folder_failed:
         "No se pudo abrir la carpeta",
         "The folder could not be opened";
@@ -1064,11 +1064,11 @@ texts! {
         "No se pudo: {why}",
         "It failed: {why}";
     places_failed:
-        "No se pudo preparar la lista de direcciones ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Net Controller.",
-        "The list of addresses could not be prepared ({why}). Check the connection, and that your firewall lets Net Controller out.";
+        "No se pudo preparar la lista de direcciones ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Ackwatch.",
+        "The list of addresses could not be prepared ({why}). Check the connection, and that your firewall lets Ackwatch out.";
     updates_ask:
-        "¿Buscar cada día si hay una versión nueva de Net Controller? Se mira en github.com, y no se instala nada sin que lo pidas.",
-        "Look every day for a new version of Net Controller? It asks github.com, and nothing is installed unless you ask.";
+        "¿Buscar cada día si hay una versión nueva de Ackwatch? Se mira en github.com, y no se instala nada sin que lo pidas.",
+        "Look every day for a new version of Ackwatch? It asks github.com, and nothing is installed unless you ask.";
     updates_yes:
         "Sí, buscar",
         "Yes, look";
@@ -1088,11 +1088,11 @@ texts! {
         "Tienes la última versión, la {version}",
         "You have the latest version, {version}";
     update_look_failed:
-        "No se pudo saber si hay una versión nueva ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Net Controller.",
-        "It could not be known whether there is a new version ({why}). Check the connection, and that your firewall lets Net Controller out.";
+        "No se pudo saber si hay una versión nueva ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Ackwatch.",
+        "It could not be known whether there is a new version ({why}). Check the connection, and that your firewall lets Ackwatch out.";
     update_found:
-        "Hay una versión nueva de Net Controller, la {version}.",
-        "There is a new version of Net Controller, {version}.";
+        "Hay una versión nueva de Ackwatch, la {version}.",
+        "There is a new version of Ackwatch, {version}.";
     update_get:
         "Actualizar",
         "Update";
@@ -1103,11 +1103,11 @@ texts! {
         "Ahora no",
         "Not now";
     update_busy:
-        "Descargando la {version}. Net Controller se reiniciará solo…",
-        "Downloading {version}. Net Controller will restart by itself…";
+        "Descargando la {version}. Ackwatch se reiniciará solo…",
+        "Downloading {version}. Ackwatch will restart by itself…";
     update_ready:
-        "La {version} ya está puesta. Se usará al reiniciar Net Controller.",
-        "Version {version} is in place. It will be used once Net Controller restarts.";
+        "La {version} ya está puesta. Se usará al reiniciar Ackwatch.",
+        "Version {version} is in place. It will be used once Ackwatch restarts.";
     update_reopen:
         "Reiniciar ahora",
         "Restart now";
@@ -1115,11 +1115,11 @@ texts! {
         "No se ha actualizado ({why}). Sigues con la versión que tenías.",
         "It was not updated ({why}). You still have the version you had.";
     update_unsigned:
-        "No se ha actualizado: lo que hay en GitHub no lleva la firma de Net Controller. Sigues con la versión que tenías; no descargues esa a mano.",
-        "It was not updated: what is in GitHub is not signed by Net Controller. You still have the version you had; do not download that one by hand.";
+        "No se ha actualizado: lo que hay en GitHub no lleva la firma de Ackwatch. Sigues con la versión que tenías; no descargues esa a mano.",
+        "It was not updated: what is in GitHub is not signed by Ackwatch. You still have the version you had; do not download that one by hand.";
     update_denied:
-        "No se ha actualizado: Windows no deja cambiar el programa en su carpeta. Reinicia Net Controller como administrador y vuelve a intentarlo.",
-        "It was not updated: Windows does not let the program be changed in its folder. Restart Net Controller as administrator and try again.";
+        "No se ha actualizado: Windows no deja cambiar el programa en su carpeta. Reinicia Ackwatch como administrador y vuelve a intentarlo.",
+        "It was not updated: Windows does not let the program be changed in its folder. Restart Ackwatch as administrator and try again.";
     menu_block:
         "Bloquear en el cortafuegos",
         "Block in the firewall";
@@ -1442,8 +1442,8 @@ texts! {
         "Para ver las alertas hacen falta permisos de administrador.",
         "Seeing the alerts needs administrator permissions.";
     alerts_basic:
-        "Aquí aparece lo que se sale de lo normal: un programa que se conecta por primera vez, un puerto que se abre a la red, mucho consumo o un cambio de proxy. Solo se vigila con Net Controller abierto como administrador o, si lo activas en Ajustes, siempre.",
-        "What is not as usual appears here: a program that connects for the first time, a port opened to the network, heavy use or a change of proxy. It is only watched with Net Controller open as administrator or, if you turn it on in Settings, always.";
+        "Aquí aparece lo que se sale de lo normal: un programa que se conecta por primera vez, un puerto que se abre a la red, mucho consumo o un cambio de proxy. Solo se vigila con Ackwatch abierto como administrador o, si lo activas en Ajustes, siempre.",
+        "What is not as usual appears here: a program that connects for the first time, a port opened to the network, heavy use or a change of proxy. It is only watched with Ackwatch open as administrator or, if you turn it on in Settings, always.";
     alerts_blind:
         "Ahora mismo no se vigila nada",
         "Nothing is being watched right now";
@@ -1553,11 +1553,11 @@ texts! {
         "La conexión la abrió el otro equipo, hacia este puerto.",
         "The other computer opened the connection, to this port.";
     empty_history:
-        "Aquí aparece con quién se ha conectado cada aplicación. Solo se anota, y solo se ve lo de antes, con Net Controller abierto como administrador.",
-        "Who each application has connected to appears here. It is only noted, and what there was before only seen, with Net Controller open as administrator.";
+        "Aquí aparece con quién se ha conectado cada aplicación. Solo se anota, y solo se ve lo de antes, con Ackwatch abierto como administrador.",
+        "Who each application has connected to appears here. It is only noted, and what there was before only seen, with Ackwatch open as administrator.";
     empty_usage:
-        "Aquí aparece lo que gasta cada aplicación. Se cuenta con Net Controller abierto como administrador o, si lo activas en Ajustes, siempre.",
-        "What each application uses appears here. It is counted with Net Controller open as administrator or, if you turn it on in Settings, always.";
+        "Aquí aparece lo que gasta cada aplicación. Se cuenta con Ackwatch abierto como administrador o, si lo activas en Ajustes, siempre.",
+        "What each application uses appears here. It is counted with Ackwatch open as administrator or, if you turn it on in Settings, always.";
     empty_network:
         "Ningún proceso usa la red ahora mismo",
         "No process is using the network right now";
@@ -1703,11 +1703,11 @@ texts! {
         "Este paquete ya no se guarda: hizo falta sitio para los nuevos.",
         "This packet is no longer kept: room was needed for the new ones.";
     capture_missing:
-        "Para capturar paquetes hace falta Npcap, un programa gratuito que Net Controller no puede incluir. Instálalo y vuelve aquí.",
-        "Capturing packets requires Npcap, a free program that Net Controller cannot include. Install it and come back here.";
+        "Para capturar paquetes hace falta Npcap, un programa gratuito que Ackwatch no puede incluir. Instálalo y vuelve aquí.",
+        "Capturing packets requires Npcap, a free program that Ackwatch cannot include. Install it and come back here.";
     capture_elevate:
-        "Para capturar paquetes hace falta reiniciar como administrador, o instalar Npcap, un programa gratuito que Net Controller no puede incluir.",
-        "Capturing packets requires restarting as administrator, or installing Npcap, a free program that Net Controller cannot include.";
+        "Para capturar paquetes hace falta reiniciar como administrador, o instalar Npcap, un programa gratuito que Ackwatch no puede incluir.",
+        "Capturing packets requires restarting as administrator, or installing Npcap, a free program that Ackwatch cannot include.";
     capture_native:
         "sin Npcap",
         "without Npcap";
@@ -1742,8 +1742,8 @@ texts! {
         "Deteniendo…",
         "Stopping…";
     capture_help:
-        "Guarda en memoria lo que envían y reciben los programas, también su contenido, hasta que lo vacíes o cierres Net Controller.",
-        "Keeps in memory what programs send and receive, their contents too, until you clear it or close Net Controller.";
+        "Guarda en memoria lo que envían y reciben los programas, también su contenido, hasta que lo vacíes o cierres Ackwatch.",
+        "Keeps in memory what programs send and receive, their contents too, until you clear it or close Ackwatch.";
     capture_only:
         "Capturar solo…",
         "Capture only…";
@@ -1904,8 +1904,8 @@ texts! {
         "Abrir…",
         "Open…";
     capture_open_help:
-        "Una captura guardada con Net Controller o con otro programa (pcap o pcapng), en lugar de lo que hay en la lista.",
-        "A capture saved with Net Controller or another program (pcap or pcapng), instead of what is in the list.";
+        "Una captura guardada con Ackwatch o con otro programa (pcap o pcapng), en lugar de lo que hay en la lista.",
+        "A capture saved with Ackwatch or another program (pcap or pcapng), instead of what is in the list.";
     capture_lose_title:
         "Paquetes sin guardar",
         "Packets not saved";
@@ -2066,8 +2066,8 @@ texts! {
         "No se llega a Internet por la VPN ({detail}). Desconéctala y vuelve a comprobar: si entonces funciona, el fallo es suyo.",
         "The Internet is not reached through the VPN ({detail}). Disconnect it and check again: if it works then, the fault is its own.";
     check_blocked:
-        "Un cortafuegos o una VPN de este equipo no deja salir a Net Controller, así que no se puede saber si la red funciona. Permítele la salida y vuelve a comprobar.",
-        "A firewall or a VPN in this machine does not let Net Controller out, so there is no telling whether the network works. Allow it and check again.";
+        "Un cortafuegos o una VPN de este equipo no deja salir a Ackwatch, así que no se puede saber si la red funciona. Permítele la salida y vuelve a comprobar.",
+        "A firewall or a VPN in this machine does not let Ackwatch out, so there is no telling whether the network works. Allow it and check again.";
     check_no_dns:
         "Se llega a Internet, pero sus servidores de nombres ({detail}) no responden, y por su nombre no se abre ningún sitio. Reinicia el router o pon otros en Windows, como 1.1.1.1.",
         "The Internet is reached, but its name servers ({detail}) do not answer, and no site opens by its name. Restart the router or set others in Windows, such as 1.1.1.1.";
@@ -2123,8 +2123,8 @@ texts! {
         "En IPv6 se mide solo el destino, conectando con su puerto 443.",
         "Over IPv6 only the destination is measured, by connecting to its port 443.";
     route_blocked:
-        "Un cortafuegos o una VPN de este equipo no deja salir a Net Controller, así que no se puede medir. Permítele la salida y vuelve a medir.",
-        "A firewall or a VPN in this machine does not let Net Controller out, so it cannot be measured. Allow it and measure again.";
+        "Un cortafuegos o una VPN de este equipo no deja salir a Ackwatch, así que no se puede medir. Permítele la salida y vuelve a medir.",
+        "A firewall or a VPN in this machine does not let Ackwatch out, so it cannot be measured. Allow it and measure again.";
     wifi_now:
         "señal {signal} %, {band} GHz, canal {channel}, baja a {down} y sube a {up} Mbps",
         "signal {signal}%, {band} GHz, channel {channel}, {down} down and {up} up Mbps";
@@ -2144,8 +2144,8 @@ texts! {
         "No se han podido buscar.",
         "They could not be looked for.";
     wifi_refused:
-        "Windows solo enseña las redes de alrededor a quien tiene permiso de ubicación. Net Controller no la mira: solo cuenta las redes.",
-        "Windows only shows the networks around to those allowed to use the location. Net Controller does not look at it: it only counts the networks.";
+        "Windows solo enseña las redes de alrededor a quien tiene permiso de ubicación. Ackwatch no la mira: solo cuenta las redes.",
+        "Windows only shows the networks around to those allowed to use the location. Ackwatch does not look at it: it only counts the networks.";
     wifi_allow:
         "Abrir el permiso en Windows",
         "Open the permission in Windows";

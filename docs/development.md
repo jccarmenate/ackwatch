@@ -21,7 +21,7 @@ Windows 10 22H2 or Windows 11, x64.
 
 Always build from this folder and without `RUSTFLAGS`: `.cargo/config.toml` puts the Visual C++ libraries inside the program, and without it the release build stops.
 
-Npcap is neither included nor redistributed with Net Controller. Whoever wants to capture packets installs it on their own from npcap.com. Building does not need its SDK: the library is loaded when a capture starts.
+Npcap is neither included nor redistributed with Ackwatch. Whoever wants to capture packets installs it on their own from npcap.com. Building does not need its SDK: the library is loaded when a capture starts.
 
 The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it was installed for administrators only.
 
@@ -29,14 +29,14 @@ The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it
 
 | Folder | What it is |
 | --- | --- |
-| `crates/controller-app` | The interface: window, overlay, icon and notice. Builds `net-controller.exe` |
+| `crates/controller-app` | The interface: window, overlay, icon and notice. Builds `ackwatch.exe` |
 | `crates/controller-engine` | The engine: decides and calculates without knowing Windows |
 | `crates/controller-win` | Everything that talks to Windows, including the firewall filters |
 | `crates/controller-protocol` | The messages between engine and interface |
 | `crates/controller-cli` | The engine without an interface, for development |
 | `crates/controller-dissect` | Reads what a packet says. No `unsafe` and nothing else but bytes |
-| `tools/measure.ps1` | Measures Net Controller's processor and memory use |
-| `tools/sign.ps1` | Signs a version, so that Net Controller can update itself with it |
+| `tools/measure.ps1` | Measures Ackwatch's processor and memory use |
+| `tools/sign.ps1` | Signs a version, so that Ackwatch can update itself with it |
 
 ## Before pushing changes
 
@@ -61,34 +61,34 @@ The number is in `Cargo.toml`. The last part goes up with each version, whatever
 3. With `main` pushed and green, tag it:
 
    ```powershell
-   git tag -a v0.3.6 -m "Net Controller 0.3.6"
-   git push origin v0.3.6
+   git tag -a v0.4.0 -m "Ackwatch 0.4.0"
+   git push origin v0.4.0
    ```
 
 4. For it to be downloaded, on that tag:
 
    ```powershell
-   gh workflow run release.yml --ref v0.3.6
+   gh workflow run release.yml --ref v0.4.0
    ```
 
    GitHub builds it, packs it with the [licenses](../about.toml) of what goes inside, and leaves a draft in Releases with what the changelog says since the last version published. Nobody else sees it until it is published: download it and try it first, with the [checklist](release-checklist.md#download).
 
-5. Sign that same file and add the signature to the draft, **before publishing it**. Without it, Net Controller refuses to update. It needs PowerShell 7 and [the key](#the-key):
+5. Sign that same file and add the signature to the draft, **before publishing it**. Without it, Ackwatch refuses to update. It needs PowerShell 7 and [the key](#the-key):
 
    ```powershell
-   pwsh tools/sign.ps1 net-controller-0.3.6-windows-x64.zip
-   gh release upload v0.3.6 net-controller-0.3.6-windows-x64.zip.sig
+   pwsh tools/sign.ps1 ackwatch-0.4.0-windows-x64.zip
+   gh release upload v0.4.0 ackwatch-0.4.0-windows-x64.zip.sig
    ```
 
-6. Publish it. From then on, whoever has 0.3.6 or later and said yes to looking is told about it:
+6. Publish it. From then on, whoever has 0.4.0 or later and said yes to looking is told about it. 0.3.6 is told too, but it looks for a file with the earlier name and has to be [changed by hand](user-guide.md#coming-from-net-controller):
 
    ```powershell
-   gh release edit v0.3.6 --draft=false
+   gh release edit v0.4.0 --draft=false
    ```
 
 ### The key
 
-It is in the Windows account of who publishes, and its public half in `KEY`, in `crates/controller-win/src/update.rs`. It is not in GitHub on purpose: whoever got into the account could publish a program, but not make anybody's Net Controller take it.
+It is in the Windows account of who publishes, and its public half in `KEY`, in `crates/controller-win/src/update.rs`. It is not in GitHub on purpose: whoever got into the account could publish a program, but not make anybody's Ackwatch take it.
 
 - **Keep a copy** away from this computer: `pwsh tools/sign.ps1 -Backup key.p8` asks for a password for it, of 12 characters or more. `-Restore` brings it to another one.
 - **If it is lost**, make another with `-New`, write what it says in `KEY` and sign the sample of the tests again. The versions already out will not accept the next one: it has to be downloaded by hand once.

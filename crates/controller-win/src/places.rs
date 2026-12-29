@@ -44,7 +44,7 @@ pub struct Lists {
 
 impl Lists {
     pub fn new(only_looks: bool) -> Self {
-        let own = folders::local().map(|folder| folder.join("Net Controller"));
+        let own = folders::local().map(|folder| folders::own(&folder));
         Self {
             folders: [install::folder(), own].into_iter().flatten().collect(),
             only_looks,

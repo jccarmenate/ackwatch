@@ -3,10 +3,10 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.3.6"
+version = "0.4.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/jccarmenate/net-controller"
+repository = "https://github.com/jccarmenate/ackwatch"
 publish = false
 
 # Full debuginfo made target/ grow by tens of GB; backtraces keep file and line.

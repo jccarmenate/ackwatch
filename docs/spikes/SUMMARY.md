@@ -14,7 +14,7 @@ All five pass. The code is in the git tag `spikes-fase-0`, folder `spikes/`.
 
 ## Still unverified
 
-As of 2026-12-29, with 0.3.6.
+As of 2026-12-29, with 0.4.0.
 
 | Pending | Spike | When |
 | --- | --- | --- |

@@ -18,6 +18,28 @@ use windows::{
     core::GUID,
 };
 
+const NAME: &str = "Ackwatch";
+/// What it was called until 0.3.6.
+pub const BEFORE: &str = "Net Controller";
+
+/// Ours inside one of those below. What there is under the earlier name counts until it is moved.
+pub fn own(base: &Path) -> PathBuf {
+    let (own, before) = (base.join(NAME), base.join(BEFORE));
+    match !own.exists() && before.exists() {
+        true => before,
+        false => own,
+    }
+}
+
+/// Moves what there is under the earlier name, whole or not at all.
+pub fn move_from_before(base: &Path) -> io::Result<()> {
+    let there = own(base);
+    match there.ends_with(BEFORE) {
+        true => fs::rename(there, base.join(NAME)),
+        false => Ok(()),
+    }
+}
+
 pub fn windows() -> io::Result<PathBuf> {
     known(&FOLDERID_Windows)
 }
@@ -64,7 +86,7 @@ pub fn real(path: &Path) -> PathBuf {
 /// One that is still open stays until the next time.
 pub fn delete_old_copies() {
     if let Ok(local) = local() {
-        delete_copies_in(&local.join(r"Net Controller\Wireshark"));
+        delete_copies_in(&own(&local).join("Wireshark"));
     }
 }
 
@@ -90,6 +112,33 @@ fn known(id: &GUID) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_kept_under_the_earlier_name_is_not_lost() {
+        let base = tempfile::tempdir().unwrap();
+        let [new, before] = [NAME, BEFORE].map(|name| base.path().join(name));
+        assert_eq!(own(base.path()), new, "the first time ever");
+        move_from_before(base.path()).unwrap();
+        assert!(!new.exists());
+
+        fs::create_dir_all(before.join("history")).unwrap();
+        fs::write(before.join("history").join("a"), "x").unwrap();
+        // With a file in use Windows does not move the folder: it goes on where it was.
+        let held = fs::File::open(before.join("history").join("a")).unwrap();
+        assert!(move_from_before(base.path()).is_err());
+        assert_eq!(own(base.path()), before);
+        drop(held);
+        move_from_before(base.path()).unwrap();
+        assert_eq!(own(base.path()), new);
+        assert_eq!(fs::read(new.join("history").join("a")).unwrap(), b"x");
+        assert!(!before.exists());
+
+        // An old copy opened later makes its folder again: what is already here wins.
+        fs::create_dir(&before).unwrap();
+        move_from_before(base.path()).unwrap();
+        assert_eq!(own(base.path()), new);
+        assert!(before.exists() && new.join("history").exists());
+    }
 
     #[test]
     fn only_its_own_copies_are_deleted() {

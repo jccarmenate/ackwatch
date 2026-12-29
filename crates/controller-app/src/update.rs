@@ -249,7 +249,7 @@ impl Updates {
         let modal = modal.show(ui.ctx(), |ui| {
             ui.set_width(460.0);
             ui.spacing_mut().item_spacing.y = 8.0;
-            let title = format!("Net Controller {}", release.version);
+            let title = format!("Ackwatch {}", release.version);
             ui.label(RichText::new(title).size(16.0));
             let scroll = ScrollArea::vertical().max_height(360.0);
             scroll.show(ui, |ui| {

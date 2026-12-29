@@ -1,4 +1,4 @@
-//! Net Controller in Program Files: from there Windows opens it as administrator, and there the decisions
+//! Ackwatch in Program Files: from there Windows opens it as administrator, and there the decisions
 //! are saved. In a user folder, any program of theirs could change them.
 
 use std::{
@@ -15,12 +15,12 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::folders;
 
-pub const TASK: &str = "Net Controller";
+pub const TASK: &str = "Ackwatch";
 /// Without opening the main window.
 pub const BACKGROUND: &str = "--fondo";
 
 pub fn folder() -> io::Result<PathBuf> {
-    Ok(folders::program_files()?.join("Net Controller"))
+    Ok(folders::own(&folders::program_files()?))
 }
 
 /// With nothing saved, the defaults. What cannot be understood is set aside and gives an error.
@@ -82,7 +82,7 @@ pub fn read<T: Default + DeserializeOwned>(file: &Path) -> io::Result<T> {
 pub fn copy() -> io::Result<PathBuf> {
     let folder = folder()?;
     fs::create_dir_all(&folder)?;
-    let program = folder.join("net-controller.exe");
+    let program = folder.join("ackwatch.exe");
     let own = folders::real(&std::env::current_exe()?);
     // Even if opened with different capitals: setting itself aside would leave no copy.
     if !same(&own, &program) {
@@ -127,10 +127,14 @@ pub fn enable(task: &str) -> io::Result<()> {
 }
 
 pub fn disable(task: &str) -> io::Result<()> {
-    match schtasks(&["/Query", "/TN", task], None) {
-        Ok(()) => schtasks(&["/Delete", "/F", "/TN", task], None),
-        Err(_) => Ok(()), // it was not there
+    match exists(task) {
+        true => schtasks(&["/Delete", "/F", "/TN", task], None),
+        false => Ok(()),
     }
+}
+
+pub fn exists(task: &str) -> bool {
+    schtasks(&["/Query", "/TN", task], None).is_ok()
 }
 
 /// `false` if one is missing.
@@ -187,8 +191,8 @@ mod tests {
 
     #[test]
     fn the_task_survives_strange_paths() {
-        let xml = xml(Path::new(r"C:\Tom & Jerry\net-controller.exe"));
-        let command = r#"<Command>"C:\Tom &amp; Jerry\net-controller.exe"</Command>"#;
+        let xml = xml(Path::new(r"C:\Tom & Jerry\ackwatch.exe"));
+        let command = r#"<Command>"C:\Tom &amp; Jerry\ackwatch.exe"</Command>"#;
         assert!(xml.contains(command), "{xml}");
         assert!(xml.contains("<Arguments>--fondo</Arguments>"));
     }
@@ -196,8 +200,8 @@ mod tests {
     #[test]
     fn the_same_program_is_known_however_it_is_written() {
         let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("Net-Controller.exe");
-        let other = folder.path().join("net-controller.EXE");
+        let file = folder.path().join("Ackwatch.exe");
+        let other = folder.path().join("ackwatch.EXE");
         assert!(!same(&file, &other), "not there yet");
         fs::write(&file, "").unwrap();
         assert!(same(&file, &other));
@@ -207,7 +211,7 @@ mod tests {
     #[test]
     fn if_it_cannot_be_replaced_the_one_there_was_stays() {
         let folder = tempfile::tempdir().unwrap();
-        let program = folder.path().join("net-controller.exe");
+        let program = folder.path().join("ackwatch.exe");
         let own = folder.path().join("new.exe");
         fs::write(&program, "old").unwrap();
         let mut unreadable = fs::File::create(&own).unwrap();

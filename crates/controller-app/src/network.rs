@@ -388,7 +388,7 @@ mod tests {
                 CheckLink::Internet,
                 Outcome::Blocked,
                 "",
-                "no deja salir a Net Controller",
+                "no deja salir a Ackwatch",
             ),
             (
                 CheckLink::Portal,

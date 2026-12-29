@@ -1,11 +1,11 @@
 [package]
-name = "net-controller"
+name = "ackwatch"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Net Controller: who is using the network on this machine"
+description = "Ackwatch: who is using the network on this machine"
 
 [dependencies]
 # Without `default_fonts`: its fonts carry other licenses. The Windows ones are used.

@@ -50,7 +50,7 @@ pub fn remembered() -> io::Result<HashMap<IpAddr, String>> {
 }
 
 /// What `ipconfig /displaydns` asks. It is not documented: it is looked up when used, so that
-/// Net Controller still opens on a Windows without it.
+/// Ackwatch still opens on a Windows without it.
 fn questions() -> io::Result<Vec<(String, DNS_TYPE)>> {
     // SAFETY: only from the system folder, and with the signature `ipconfig` uses. The list and
     // its texts are Windows': they are copied and freed one by one, without touching them again.

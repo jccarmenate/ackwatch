@@ -6,7 +6,7 @@ On the development machine (Core Ultra 9 185H, Windows 11, ExpressVPN on), on 20
 
 `controller-cli monitor --seconds 40 --json`, with administrator, while Git's `curl` downloaded `10Mb.dat` from `proof.ovh.net`. Two runs.
 
-| What | Net Controller | Reference | Difference |
+| What | Ackwatch | Reference | Difference |
 | --- | --- | --- | --- |
 | Bytes received by `curl.exe` | 10,507,414 | 10,485,760 according to `curl` | +0.21% (HTTP and TLS headers); the same in both runs |
 | Established TCP connections, 8 comparisons per run | 54-57 | 54-57 according to `netstat -ano` | None extra or missing |

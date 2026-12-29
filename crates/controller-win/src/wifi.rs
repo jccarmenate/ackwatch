@@ -85,7 +85,7 @@ struct Library {
     free: Free,
 }
 
-/// Windows Server may come without it, and Net Controller has to open there too.
+/// Windows Server may come without it, and Ackwatch has to open there too.
 fn library() -> Option<&'static Library> {
     static LIBRARY: OnceLock<Option<Library>> = OnceLock::new();
     let load = || {

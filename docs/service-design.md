@@ -5,12 +5,12 @@ Status: approved by the user on 2026-12-25 and built in 0.2.12. What has changed
 - The alerts are also up to the service since 0.2.26 ([design](alerts-design.md)). Like the history, only for administrators.
 - So is closing a connection, since 0.2.32. Ending a process is done by the window, with the permissions of whoever is looking.
 - The protocol grows with each version: it is no longer 13, and window and service have to be of the same one.
-- Net Controller updates itself since 0.3.6, and then offers to update the service, as below.
+- Ackwatch updates itself since 0.3.6, and then offers to update the service, as below.
 - `--turn-off-firewall` was called `--desactivar-cortafuegos` until 0.3.0. The old name still works.
 
 ## What and why
 
-Usage, quotas and history only count while Net Controller is open as administrator. The user wants them to go
+Usage, quotas and history only count while Ackwatch is open as administrator. The user wants them to go
 on with it closed. With a service they also count before anyone signs in and after signing out, and the window
 opens without asking for administrator.
 
@@ -69,11 +69,11 @@ not touch the files in `Program Files`.
 
 ## One program
 
-The service is `net-controller.exe --service`, the copy that already goes to `Program Files\Net Controller`. One file
+The service is `ackwatch.exe --service`, the copy that already goes to `Program Files\Ackwatch`. One file
 to copy, sign and update. This replaces the `controller-service` crate of the action plan. It uses the `windows`
 crate that is already there: no new dependencies.
 
-- Name `NetController`, automatic start. Windows starts it again if it fails.
+- Name `Ackwatch`, automatic start. Windows starts it again if it fails.
 - It is told when the machine shuts down and saves: today up to 5 minutes of history are lost.
 - Quotas are kept by whoever asks for `QuotaStatus`. The service asks itself every second.
 - **Turning it on:** the window saves and lets go of its engine, copies the program, creates the service, starts it
@@ -85,7 +85,7 @@ crate that is already there: no new dependencies.
 
 ## Transport
 
-Named pipe `\\.\pipe\net-controller`. Each message is its length and its JSON: the same types as now, protocol 13.
+Named pipe `\\.\pipe\net-controller`: it kept the earlier name so that a window knows a service of before. Each message is its length and its JSON: the same types as now, protocol 13.
 The first one is always `Hello`. S5 measured 13 µs per round trip, so the channel is not a limit.
 
 - One thread per client, at most 8, of which 4 not elevated: a program must not be able to take every place.
@@ -111,7 +111,7 @@ The first one is always `Hello`. S5 measured 13 µs per round trip, so the chann
 - It is a list of what is allowed, so a new order is refused until someone thinks about it. `Capture`,
   `Packet` and `SaveCapture` are refused to everyone.
 - **A false service:** the real one insists on being the first to create the pipe, and the window checks that who
-  answers is the process Windows has registered for `NetController`. It connects without lending its identity
+  answers is the process Windows has registered for `Ackwatch`. It connects without lending its identity
   (`SECURITY_IDENTIFICATION`), so a false one could not act as an administrator.
 
 ## What changes for being SYSTEM
@@ -136,7 +136,7 @@ Each step leaves the program working, with its tests, on the `service` branch.
 ## How we will know it works
 
 - With the window closed, a download with `curl.exe` appears in Usage and History when it is opened again.
-- The same after restarting the machine, with a download made before opening Net Controller.
+- The same after restarting the machine, with a download made before opening Ackwatch.
 - A quota that blocks does so with the window closed and the firewall on.
 - Without administrator: per-program speeds are there; asking for the history, a change of quota or a firewall
   decision through the pipe is refused, tested by sending the messages directly and not through the window.

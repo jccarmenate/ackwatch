@@ -113,6 +113,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ackwatch"
+version = "0.4.0"
+dependencies = [
+ "controller-engine",
+ "controller-protocol",
+ "controller-win",
+ "eframe",
+ "egui_kittest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tray-icon",
+ "winresource",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -524,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "controller-cli"
-version = "0.3.6"
+version = "0.4.0"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -534,11 +551,11 @@ dependencies = [
 
 [[package]]
 name = "controller-dissect"
-version = "0.3.6"
+version = "0.4.0"
 
 [[package]]
 name = "controller-engine"
-version = "0.3.6"
+version = "0.4.0"
 dependencies = [
  "controller-dissect",
  "controller-protocol",
@@ -550,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "controller-protocol"
-version = "0.3.6"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -558,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "controller-win"
-version = "0.3.6"
+version = "0.4.0"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -1638,23 +1655,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
-]
-
-[[package]]
-name = "net-controller"
-version = "0.3.6"
-dependencies = [
- "controller-engine",
- "controller-protocol",
- "controller-win",
- "eframe",
- "egui_kittest",
- "rfd",
- "serde",
- "serde_json",
- "tempfile",
- "tray-icon",
- "winresource",
 ]
 
 [[package]]

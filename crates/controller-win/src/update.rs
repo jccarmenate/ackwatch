@@ -1,4 +1,4 @@
-//! New versions of Net Controller: whether there are, and putting one in the place of this one. They
+//! New versions of Ackwatch: whether there are, and putting one in the place of this one. They
 //! come from GitHub, but it is the signature that says whether they are ours: whoever got into that
 //! account would not have the key.
 
@@ -32,7 +32,7 @@ use crate::{folders, install, web::download};
 
 /// How the new one is opened: it waits for the old one to end.
 pub const ARGUMENT: &str = "--updated";
-const RELEASES: &str = "/jccarmenate/net-controller/releases";
+const RELEASES: &str = "/jccarmenate/ackwatch/releases";
 /// What `tools/sign.ps1` says: the two halves of the point, one after the other.
 const KEY: [u128; 4] = [
     0xb0a76866dbee0f0bfba9033544a31db9,
@@ -40,7 +40,7 @@ const KEY: [u128; 4] = [
     0xaacfbc2256d2c7d489845c78c40e441a,
     0xde72d190f1ff0867937307e07e32b6eb,
 ];
-const PROGRAM: &[u8] = b"net-controller.exe";
+const PROGRAM: &[u8] = b"ackwatch.exe";
 
 /// One that is newer than this.
 #[derive(Debug, Clone, PartialEq)]
@@ -92,7 +92,7 @@ pub struct Ready {
 /// `InvalidData` if it is not signed by us and `PermissionDenied` if Windows does not let its folder
 /// be changed.
 pub fn bring(version: &str) -> io::Result<Ready> {
-    let path = format!("{RELEASES}/download/v{version}/net-controller-{version}-windows-x64.zip");
+    let path = format!("{RELEASES}/download/v{version}/ackwatch-{version}-windows-x64.zip");
     let zip = download(w!("github.com"), &path)?.ok_or(ErrorKind::NotFound)?;
     let signature = download(w!("github.com"), &format!("{path}.sig"))?;
     if !signed(version, &zip, &signature.unwrap_or_default())? {
@@ -135,7 +135,7 @@ pub fn take_over() {
 
 /// With its number, so that an old one cannot be passed off as new.
 fn signed(version: &str, zip: &[u8], signature: &[u8]) -> io::Result<bool> {
-    let said = [format!("Net Controller {version}\n").as_bytes(), zip].concat();
+    let said = [format!("Ackwatch {version}\n").as_bytes(), zip].concat();
     let mut key = Vec::new();
     for part in [BCRYPT_ECDSA_PUBLIC_P256_MAGIC, 32] {
         key.extend(part.to_le_bytes());
@@ -208,9 +208,8 @@ mod tests {
     use super::*;
 
     /// Made with `tools/sign.ps1`, as the real ones.
-    const ZIP: &[u8] = include_bytes!("../tests/fixtures/net-controller-0.0.0-windows-x64.zip");
-    const SIGNATURE: &[u8] =
-        include_bytes!("../tests/fixtures/net-controller-0.0.0-windows-x64.zip.sig");
+    const ZIP: &[u8] = include_bytes!("../tests/fixtures/ackwatch-0.0.0-windows-x64.zip");
+    const SIGNATURE: &[u8] = include_bytes!("../tests/fixtures/ackwatch-0.0.0-windows-x64.zip.sig");
 
     #[test]
     fn only_what_the_key_signed_with_that_number_is_ours() {
@@ -263,7 +262,7 @@ mod tests {
     #[test]
     fn the_new_one_takes_the_place_of_the_old_and_nobody_changes_it() {
         let folder = tempfile::tempdir().unwrap();
-        let program = folder.path().join("net-controller.exe");
+        let program = folder.path().join("ackwatch.exe");
         fs::write(&program, "old").unwrap();
         let held = put(b"new", &program).unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"new");
@@ -282,8 +281,8 @@ mod tests {
         let page = download(w!("api.github.com"), &path).unwrap().unwrap();
         let found = newer(&page, "0.3.0").unwrap().unwrap();
         println!("{} {}", found.version, found.news);
-        // It is not signed: it was published before there was a key.
-        let refused = bring("0.3.5").err().unwrap();
-        assert_eq!(refused.kind(), ErrorKind::InvalidData);
+        // Its file has the earlier name.
+        let refused = bring("0.3.6").err().unwrap();
+        assert_eq!(refused.kind(), ErrorKind::NotFound);
     }
 }

@@ -1,5 +1,5 @@
 # Dependency policy. The license list only grows after reading
-# the new license. Net Controller itself is MIT.
+# the new license. Ackwatch itself is MIT.
 
 # Only what goes into the program: on Linux, egui brings others that Windows never uses.
 [graph]

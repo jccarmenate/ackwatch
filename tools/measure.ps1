@@ -1,6 +1,6 @@
-# Net Controller's processor and memory. Usage, with Net Controller open: .\tools\measure.ps1 [-Seconds 60]
+# Ackwatch's processor and memory. Usage, with Ackwatch open: .\tools\measure.ps1 [-Seconds 60]
 param(
-    [int]$Id = (Get-Process net-controller -ErrorAction Stop | Select-Object -First 1).Id,
+    [int]$Id = (Get-Process ackwatch -ErrorAction Stop | Select-Object -First 1).Id,
     [int]$Seconds = 60
 )
 
@@ -9,7 +9,7 @@ Add-Type -Namespace Controller -Name Cycles -MemberDefinition @'
 [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int id);
 [DllImport("kernel32.dll", SetLastError = true)] public static extern bool QueryProcessCycleTime(IntPtr process, out ulong cycles);
 '@
-# PROCESS_QUERY_LIMITED_INFORMATION: also works when Net Controller runs as administrator.
+# PROCESS_QUERY_LIMITED_INFORMATION: also works when Ackwatch runs as administrator.
 $process = [Controller.Cycles]::OpenProcess(0x1000, $false, $Id)
 if ($process -eq [IntPtr]::Zero) { throw "Cannot read process $Id" }
 $hz = (Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0').'~MHz' * 1e6

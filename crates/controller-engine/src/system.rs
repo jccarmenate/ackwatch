@@ -169,7 +169,7 @@ pub type AttemptSink = Arc<dyn Fn(Attempt) + Send + Sync>;
 pub struct WallTools {
     pub verifier: Verifier,
     pub presence: Box<dyn Fn(&str) -> Presence + Send>,
-    /// Have Net Controller open with the machine, so it can notify.
+    /// Have Ackwatch open with the machine, so it can notify.
     pub autostart: Box<dyn Fn(bool) -> io::Result<()> + Send>,
     /// Whether simplewall has filters in place.
     pub simplewall: Box<dyn Fn() -> bool + Send>,

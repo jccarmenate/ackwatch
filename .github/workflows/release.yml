@@ -38,15 +38,15 @@ jobs:
       - name: Build and pack
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --release --locked -p net-controller
+          cargo build --release --locked -p ackwatch
           New-Item -ItemType Directory pack/licenses | Out-Null
-          Copy-Item target/release/net-controller.exe pack
+          Copy-Item target/release/ackwatch.exe pack
           Copy-Item LICENSE pack/LICENSE.txt
           Copy-Item crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker pack/licenses/WindowsSpyBlocker.txt
           Copy-Item "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" pack/licenses/rust.html
           cargo about generate --locked --fail -c about.toml -m crates/controller-app/Cargo.toml -o pack/licenses/components.html about.hbs
 
-          Compress-Archive pack/* "out/net-controller-$env:VERSION-windows-x64.zip"
+          Compress-Archive pack/* "out/ackwatch-$env:VERSION-windows-x64.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: release
@@ -65,7 +65,7 @@ jobs:
           name: release
       - run: |
           gh release create "$TAG" ./*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
-            --title "Net Controller ${TAG#v} (beta)" --notes-file news.md
+            --title "Ackwatch ${TAG#v} (beta)" --notes-file news.md
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

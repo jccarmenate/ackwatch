@@ -49,7 +49,7 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Update a program that changes folder, such as Discord: it keeps its permission, and the old version disappears from the list.
 - [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Net Controller, plug it in and open the program: after its first attempt it connects.
 - [ ] *Import from simplewall…*, with the firewall off: the counts match its lists, *Cancel* changes nothing, and once imported the list has them with who signs them. A program already decided keeps its decision.
-- [ ] *Settings*, *Sounds of the notices*: each one is heard on choosing it, and the next notice of that kind sounds like that. With *Silence*, the notice appears without a sound.
+- [ ] *Settings*, *Sounds of the notices*: each one is heard on choosing it, and the next notice of that kind sounds like that. With *Silence*, the notice appears without a sound. With *Alarm*, answering the notice stops it.
 - [ ] A rule of *My rules* that names a program: it goes amber in the list and in the details of the process, and back once the rule is off.
 - [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
 - [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.

@@ -70,7 +70,7 @@ The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.
    gh workflow run release.yml --ref v0.3.0
    ```
 
-   GitHub builds it, packs it with the [licenses](../about.toml) of what goes inside, and leaves a draft in Releases with what the changelog says. Nobody else sees it until it is published: download it and try it first, with the [checklist](release-checklist.md#download).
+   GitHub builds it, packs it with the [licenses](../about.toml) of what goes inside, and leaves a draft in Releases with what the changelog says since the last version published. Nobody else sees it until it is published: download it and try it first, with the [checklist](release-checklist.md#download).
 
 Never hand out what is built on your own computer: it carries the paths of its folders, with the name of the user.
 

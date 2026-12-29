@@ -2,6 +2,12 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.5 — unreleased
+
+- **A long sound can be stopped.** The alarm lasts more than five seconds and went on after answering the notice. Now it stops when the notice goes away, and on choosing *Silence* or another sound.
+- What can be downloaded is no longer built with a step of somebody else that could change from one day to the next. Its news also tell what came in the versions that were not published.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.3.4 — 2026-12-28
 
 - **`--turn-off-firewall` is final, also with Net Controller open.** The copy that was open, perhaps next to the clock, turned the firewall on again when it closed. Now it notices within a minute and turns itself off too.

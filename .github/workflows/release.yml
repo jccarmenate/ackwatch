@@ -12,9 +12,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo install --locked --features cli cargo-about@0.9.3
-      - name: Build and pack
+      # Nobody else's action here: it would run right before building what people download.
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - name: What is new
         run: |
           # Otherwise PowerShell goes on after a program that fails.
           $PSNativeCommandUseErrorActionPreference = $true
@@ -22,19 +22,31 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "the tag is $env:GITHUB_REF_NAME and Cargo.toml says $version"
           }
-          $news = [regex]::Match((Get-Content -Raw CHANGELOG.md), "(?ms)^## $([regex]::Escape($version)) .*?\n(.+?)(?=^## )")
-          if (-not $news.Success) { throw "the changelog does not say what is new in $version" }
-
+          # Since the last one that was published: those in between were never told to anybody.
+          $published = gh release list --exclude-drafts --limit 100 --json tagName | ConvertFrom-Json
+          $last = $published | ForEach-Object { [version]$_.tagName.TrimStart('v') } |
+            Where-Object { $_ -lt [version]$version } | Sort-Object | Select-Object -Last 1
+          $until = $last ? "^## $([regex]::Escape($last)) " : '\z'
+          $news = [regex]::Match((Get-Content -Raw CHANGELOG.md), "(?ms)^## $([regex]::Escape($version)) .+?(?=$until)")
+          if (-not $news.Success) { throw "the changelog does not go from $version to $last" }
+          New-Item -ItemType Directory out | Out-Null
+          Set-Content out/news.md $news.Value.Trim()
+          "VERSION=$version" >> $env:GITHUB_ENV
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: cargo install --locked --features cli cargo-about@0.9.3
+      - name: Build and pack
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo build --release --locked -p net-controller
-          New-Item -ItemType Directory pack/licenses, out | Out-Null
+          New-Item -ItemType Directory pack/licenses | Out-Null
           Copy-Item target/release/net-controller.exe pack
           Copy-Item LICENSE pack/LICENSE.txt
           Copy-Item crates/controller-win/src/firewall/LICENSE-WindowsSpyBlocker pack/licenses/WindowsSpyBlocker.txt
           Copy-Item "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" pack/licenses/rust.html
           cargo about generate --locked --fail -c about.toml -m crates/controller-app/Cargo.toml -o pack/licenses/components.html about.hbs
 
-          Compress-Archive pack/* "out/net-controller-$version-windows-x64.zip"
-          Set-Content out/news.md $news.Groups[1].Value.Trim()
+          Compress-Archive pack/* "out/net-controller-$env:VERSION-windows-x64.zip"
       - uses: actions/upload-artifact@v7
         with:
           name: release

@@ -78,9 +78,12 @@ impl Sound {
     }
 
     pub fn play(self) {
-        let played = self.file().is_some_and(desktop::play);
+        if self.file().is_some_and(desktop::play) {
+            return; // it takes the place of the one before
+        }
+        desktop::hush();
         // If the file is missing, a notice still has to be heard.
-        if !played && self != Self::Silence {
+        if self != Self::Silence {
             desktop::chime();
         }
     }

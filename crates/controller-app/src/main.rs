@@ -420,10 +420,10 @@ impl App {
             return;
         }
         let which = |shown: &Option<Shown>| shown.as_ref().map(|shown| shown.news.dismiss());
-        if let Some(shown) = &self.notices.shown
-            && which(&self.notices.shown) != which(&before)
-        {
-            self.settings.sounds.of(&shown.news).play();
+        match &self.notices.shown {
+            None => desktop::hush(),
+            shown if which(shown) == which(&before) => {}
+            Some(shown) => self.settings.sounds.of(&shown.news).play(),
         }
         // Also with everything else hidden.
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);

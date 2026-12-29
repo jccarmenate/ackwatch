@@ -225,7 +225,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 
 ### Sounds
 
-*Settings*, *Sounds of the notices*, *Choose…* gives a sound to each kind of notice: a program that wants to connect, a used up quota and an alert. They come with Windows, *Silence* is one of them, and *Listen* plays it again. The notice appears all the same.
+*Settings*, *Sounds of the notices*, *Choose…* gives a sound to each kind of notice: a program that wants to connect, a used up quota and an alert. They come with Windows, *Silence* is one of them, and *Listen* plays it again. The notice appears all the same, and its sound ends with it.
 
 ### Deciding
 

@@ -114,6 +114,12 @@ pub fn play(file: &str) -> bool {
     path.is_file() && unsafe { PlaySoundW(&HSTRING::from(path.as_path()), None, how) }.as_bool()
 }
 
+/// Whatever `play` started and has not ended yet.
+pub fn hush() {
+    // SAFETY: it receives no pointer.
+    let _ = unsafe { PlaySoundW(None, None, SND_ASYNC) };
+}
+
 /// Out of the taskbar and Alt+Tab, without taking anyone's focus, unless it can be `grabbed`:
 /// Windows does not show how a window without focus moves until it is let go. And without the
 /// close button of a hidden title bar nor a border, which would show through: this thread's window
@@ -184,12 +190,13 @@ mod tests {
     use windows::{
         Win32::{
             Foundation::RECT,
+            Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT, SND_NOSTOP},
             UI::WindowsAndMessaging::{
                 CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, WINDOW_EX_STYLE,
                 WS_POPUP, WS_THICKFRAME,
             },
         },
-        core::w,
+        core::{HSTRING, w},
     };
 
     /// Any program can change it for the user, and this one may be running as administrator.
@@ -264,5 +271,18 @@ mod tests {
         assert!(!super::play("there is none like this.wav"));
         // It plays only while the program is open.
         std::thread::sleep(std::time::Duration::from_secs(1));
+        // Windows does not start another one over it if it is asked not to.
+        let free = || {
+            let ding = crate::folders::windows().unwrap().join(r"Media\ding.wav");
+            let how = SND_FILENAME | SND_ASYNC | SND_NODEFAULT | SND_NOSTOP;
+            // SAFETY: the path lasts until it returns.
+            unsafe { PlaySoundW(&HSTRING::from(ding.as_path()), None, how) }.as_bool()
+        };
+        assert!(super::play("Alarm01.wav"));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!free(), "it lasts more than five seconds");
+        super::hush();
+        std::thread::sleep(std::time::Duration::from_millis(200)); // it stops a moment later
+        assert!(free());
     }
 }

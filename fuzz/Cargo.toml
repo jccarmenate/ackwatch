@@ -1,0 +1,37 @@
+# Looks for what breaks the readers of data from outside. It is not part of the program, and it runs
+# on GitHub: see docs/development.md.
+[package]
+name = "ackwatch-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+controller-dissect = { path = "../crates/controller-dissect" }
+controller-engine = { path = "../crates/controller-engine" }
+controller-protocol = { path = "../crates/controller-protocol" }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+
+[[bin]]
+name = "packet"
+path = "targets/packet.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "capture"
+path = "targets/capture.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "text"
+path = "targets/text.rs"
+test = false
+doc = false

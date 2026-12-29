@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<root type="3"><apps><item path="C:\a &amp; b.exe" is_enabled="true"/><item path="C:\c.exe" timer="1" is_silent="true"/><!-- <item/> --></apps><rules_custom><item name="Mine" rule="1.2.3.4"/></rules_custom></root>

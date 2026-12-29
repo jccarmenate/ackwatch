@@ -1,0 +1,1 @@
+{"learning_until_ms":1,"programs":["a.exe"],"folders":{"a.exe":["c:\\"]},"ports":{"a.exe":[80]},"spikes":{"a.exe":20809},"proxies":[],"dns":{"x":["1.1.1.1"]},"hosts":["a.example 1.2.3.4"],"off":[],"muted":[],"list":[],"last_id":0,"told":0}

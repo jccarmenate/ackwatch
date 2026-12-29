@@ -1,0 +1,1 @@
+{"days":{"20809":{"a.exe":[100,5]},"20810":{"a.exe":[1,2]}},"paths":{"a.exe":"C:\\a.exe"},"quotas":{"a.exe":[{"bytes":10,"period":"day","block":true},null]},"ignored":["b.exe"],"no_history":false}

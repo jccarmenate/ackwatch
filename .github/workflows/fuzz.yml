@@ -1,0 +1,32 @@
+name: fuzz
+# By hand: gh workflow run fuzz.yml
+# Looks for data that breaks what reads it, two hours for each reader on every core: 24 in all.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [packet, capture, text]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install nightly --profile minimal --no-self-update
+      - run: cargo install --locked cargo-fuzz@0.13.2
+      - run: mkdir -p "fuzz/corpus/$TARGET"
+      # Taking too long or too much memory is a fault too: with -fork they are passed over unless told.
+      - run: >
+          cargo +nightly fuzz run "$TARGET" "fuzz/corpus/$TARGET" "fuzz/seeds/$TARGET" --
+          -fork=4 -max_total_time=7200 -timeout=10 -ignore_timeouts=0 -ignore_ooms=0
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ${{ matrix.target }}
+          path: fuzz/artifacts

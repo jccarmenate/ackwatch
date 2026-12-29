@@ -163,7 +163,8 @@ impl Aes {
             block[12..].copy_from_slice(&n.to_be_bytes());
             self.encrypt(block)
         };
-        if xor(sum.to_be_bytes(), stream(1)) != *tag {
+        // Whoever sends it can seal anything, but what tries things at random (`fuzz/`) cannot.
+        if xor(sum.to_be_bytes(), stream(1)) != *tag && !cfg!(fuzzing) {
             return None;
         }
         let pieces = sealed.chunks(16).zip(2..);

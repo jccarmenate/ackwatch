@@ -35,6 +35,7 @@ The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it
 | `crates/controller-protocol` | The messages between engine and interface |
 | `crates/controller-cli` | The engine without an interface, for development |
 | `crates/controller-dissect` | Reads what a packet says. No `unsafe` and nothing else but bytes |
+| `fuzz` | Looks for data that breaks what reads it. Not part of the program |
 | `tools/measure.ps1` | Measures Ackwatch's processor and memory use |
 | `tools/sign.ps1` | Signs a version, so that Ackwatch can update itself with it |
 
@@ -51,6 +52,18 @@ They pass without administrator and without Npcap. GitHub runs the same, plus th
 The comparison between capturing with Windows and with Npcap needs both and administrator, and sends packets to the router: `cargo test -p controller-win --test pktmon_live -- --ignored --nocapture --test-threads 1`. If a firewall does not let the test out, set `NODE` to the path of a Node that it does.
 
 The firewall tests that need administrator are only run by hand: `cargo test -p controller-win --lib -- --ignored --test-threads 1 live_`, with `CONTROLLER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
+
+## Looking for what breaks it
+
+`fuzz` throws damaged data at everything that reads what comes from outside: packets, captures, orders to the service, downloaded lists and saved files. GitHub does it, by hand and for two hours, since it needs Linux and the nightly Rust:
+
+```powershell
+gh workflow run fuzz.yml
+```
+
+Do it before publishing a version that changes one of those readers. If something breaks, the run fails and keeps the data that did it: write a test with it, and then fix it. The repository is public, and so is the run.
+
+What the engine is told by Windows and asked through the pipe has a test of its own, which can be made longer: `$env:ROUNDS = 2600; cargo test -p controller-engine --test hostile` takes about a minute.
 
 ## Publishing a version
 

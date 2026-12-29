@@ -8,6 +8,7 @@ use windows::{
         Graphics::Gdi::{
             ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromPoint,
         },
+        Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT},
         System::{Diagnostics::Debug::MessageBeep, Threading::GetCurrentThreadId},
         UI::{
             Input::KeyboardAndMouse::GetDoubleClickTime,
@@ -25,7 +26,7 @@ use windows::{
             },
         },
     },
-    core::BOOL,
+    core::{BOOL, HSTRING},
 };
 
 use crate::folders;
@@ -101,6 +102,16 @@ fn explorer() -> io::Result<Command> {
 pub fn chime() {
     // SAFETY: it receives no pointer.
     let _ = unsafe { MessageBeep(MB_ICONINFORMATION) };
+}
+
+/// One of the sounds that come with Windows, without waiting for it to end. Whether it is there.
+pub fn play(file: &str) -> bool {
+    let Ok(path) = folders::windows().map(|folder| folder.join("Media").join(file)) else {
+        return false;
+    };
+    let how = SND_FILENAME | SND_ASYNC | SND_NODEFAULT;
+    // SAFETY: the path lasts until it returns.
+    path.is_file() && unsafe { PlaySoundW(&HSTRING::from(path.as_path()), None, how) }.as_bool()
 }
 
 /// Out of the taskbar and Alt+Tab, without taking anyone's focus, unless it can be `grabbed`:
@@ -244,5 +255,14 @@ mod tests {
         // Windows does not allow more than five.
         let time = super::double_click_time();
         assert!(time > 0.0 && time <= 5.0, "{time}");
+    }
+
+    #[test]
+    #[ignore = "it is heard"]
+    fn live_a_sound_of_windows_plays() {
+        assert!(super::play("ding.wav"));
+        assert!(!super::play("there is none like this.wav"));
+        // It plays only while the program is open.
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

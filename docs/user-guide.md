@@ -223,6 +223,10 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 - Any program of your account can write in that file, so go through the list before turning the firewall on.
 - With both firewalls on, each program needs permission in both. Once you have checked that Net Controller blocks and allows what it should, turn simplewall's filters off from simplewall itself.
 
+### Sounds
+
+*Settings*, *Sounds of the notices*, *Choose…* gives a sound to each kind of notice: a program that wants to connect, a used up quota and an alert. They come with Windows, *Silence* is one of them, and *Listen* plays it again. The notice appears all the same.
+
 ### Deciding
 
 - The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.

@@ -790,6 +790,51 @@ texts! {
     overlay_edit_short:
         "Editar…",
         "Edit…";
+    sounds:
+        "Sonidos de los avisos",
+        "Sounds of the notices";
+    sounds_edit:
+        "Elegir los sonidos de los avisos…",
+        "Choose the sounds of the notices…";
+    sounds_edit_short:
+        "Elegir…",
+        "Choose…";
+    sounds_help:
+        "Con un juego o un vídeo a pantalla completa no suena ninguno, porque el aviso tampoco sale.",
+        "With a game or a video in full screen none is heard, because the notice does not appear either.";
+    sound_connect:
+        "Un programa quiere conectarse",
+        "A program wants to connect";
+    sound_quota:
+        "Cuota agotada",
+        "Quota used up";
+    sound_alert:
+        "Alerta",
+        "Alert";
+    sound_hear:
+        "Escuchar",
+        "Listen";
+    sound_silence:
+        "Silencio",
+        "Silence";
+    sound_windows:
+        "El de Windows",
+        "The one of Windows";
+    sound_notice:
+        "Aviso",
+        "Notice";
+    sound_ding:
+        "Campanilla",
+        "Bell";
+    sound_chimes:
+        "Campanas",
+        "Chimes";
+    sound_chord:
+        "Acorde",
+        "Chord";
+    sound_alarm:
+        "Alarma",
+        "Alarm";
     overlay_shows:
         "Qué muestra",
         "What it shows";

@@ -33,6 +33,7 @@ use crate::{
     poll::Poll,
     quota::{Answer, Dialog},
     settings::{List, Settings, Style},
+    sounds::{self, Sound},
     table::{self, Ask, Chosen, Table},
     texts::{Lang, Texts},
     timeline::{self, Timeline},
@@ -108,6 +109,8 @@ pub enum Action {
     End(ProcessKey, String),
     /// Opening this address in the browser.
     Site(String),
+    /// Playing it, to know what it is like.
+    Hear(Sound),
     /// Choosing the profile of simplewall to bring.
     ImportRules,
     SavePackets,
@@ -146,6 +149,8 @@ pub struct Window {
     ending: Option<(ProcessKey, String, Vec<String>)>,
     /// The overlay is being edited.
     pub editing: bool,
+    /// So are the sounds.
+    sounds: bool,
     chart: Chart,
     machine: Poll<(), Machine>,
     pub message: Told,
@@ -193,6 +198,7 @@ impl Window {
             cutting: None,
             ending: None,
             editing: false,
+            sounds: false,
             chart: Chart::default(),
             machine: Poll::new(MACHINE_EVERY),
             message: Told::Nothing,
@@ -325,6 +331,11 @@ impl Window {
             .inner;
         settings.view = self.view;
         self.editing = self.editing && overlay::edit(ui, settings);
+        if self.sounds {
+            let heard;
+            (self.sounds, heard) = sounds::edit(ui, &mut settings.sounds, settings.lang);
+            action = action.or(heard.map(Action::Hear));
+        }
         let t = settings.lang.t();
         self.failure(ui, t);
         let table = &mut self.tables[self.view as usize];
@@ -1109,6 +1120,17 @@ impl Window {
                 }
             });
         });
+        ui.horizontal(|ui| {
+            ui.label(t.sounds);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let edit = ui.button(t.sounds_edit_short);
+                edit.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.sounds_edit));
+                if edit.clicked() {
+                    self.sounds = true;
+                    ui.close();
+                }
+            });
+        });
         let mut on = self.service != Service::Off;
         let able = self.elevated && self.service != Service::Moving;
         let keep = ui.add_enabled(able, Checkbox::new(&mut on, t.service_keep));
@@ -1612,6 +1634,7 @@ mod tests {
                 list: List::Network,
                 view: View::Processes,
                 side: true,
+                sounds: sounds::Sounds::default(),
             },
             actions: Vec::new(),
         };
@@ -3266,6 +3289,7 @@ mod tests {
                 [t.theme, t.theme_system, t.theme_dark],
                 [t.language, "Español", "English"],
                 [t.overlay, t.overlay, t.overlay_edit],
+                [t.sounds, t.sounds, t.sounds_edit],
                 [t.places_get, t.places_get, "IP Geolocation by DB-IP"],
                 [t.listed_keep, t.listed_keep, "Spamhaus Project"],
             ] {
@@ -3299,6 +3323,28 @@ mod tests {
         click(&mut harness, "Ajustes");
         click(&mut harness, "Velocidad en pantalla");
         assert!(harness.state().settings.overlay);
+    }
+
+    #[test]
+    fn each_notice_is_given_a_sound_and_it_is_heard() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Ajustes");
+        click(&mut harness, "Elegir los sonidos de los avisos…");
+        let list = harness.get_by_role_and_label(Role::ComboBox, "Cuota agotada");
+        list.click();
+        harness.run_steps(4);
+        click(&mut harness, "Silencio");
+        let sounds = sounds::Sounds {
+            quota: Sound::Silence,
+            ..sounds::Sounds::default()
+        };
+        assert_eq!(harness.state().settings.sounds, sounds);
+        click(&mut harness, "Escuchar Alerta");
+        let heard = [Sound::Silence, Sound::Windows].map(Action::Hear);
+        assert_eq!(harness.state().actions, heard);
+        harness.key_press(Key::Escape);
+        harness.run_steps(4);
+        assert!(harness.query_by_label("Escuchar Alerta").is_none());
     }
 
     #[test]

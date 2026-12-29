@@ -2,6 +2,11 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.3 — unreleased
+
+- **Each notice can have its own sound, or none.** *Settings*, *Sounds of the notices*, *Choose…*: one for a program that wants to connect, another for a used up quota and another for an alert. They are heard on choosing them. Until you change it, all of them sound like the notices of Windows, as before.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.3.2 — 2026-12-28
 
 - **What is blocked can be seen at a glance.** In Firewall, each program has a light: green gets through, red does not and amber waits for your answer. So does the state in the details of a process, and each of your own rules that is on.

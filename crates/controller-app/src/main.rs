@@ -23,6 +23,7 @@ mod poll;
 mod quota;
 mod rules;
 mod settings;
+mod sounds;
 mod table;
 mod talk;
 mod texts;
@@ -199,6 +200,7 @@ impl App {
                 self.window.service = self.link.service();
                 return;
             }
+            Some(Action::Hear(sound)) => sound.play(),
             Some(Action::Site(address)) => {
                 // If it does not open, the address is on the button.
                 let _ = desktop::open_site(&address);
@@ -418,8 +420,10 @@ impl App {
             return;
         }
         let which = |shown: &Option<Shown>| shown.as_ref().map(|shown| shown.news.dismiss());
-        if self.notices.shown.is_some() && which(&self.notices.shown) != which(&before) {
-            desktop::chime();
+        if let Some(shown) = &self.notices.shown
+            && which(&self.notices.shown) != which(&before)
+        {
+            self.settings.sounds.of(&shown.news).play();
         }
         // Also with everything else hidden.
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);

@@ -4,7 +4,10 @@ use controller_protocol::View;
 use eframe::{Storage, egui::ThemePreference};
 use serde::{Deserialize, Serialize};
 
-use crate::texts::{Lang, Texts};
+use crate::{
+    sounds::Sounds,
+    texts::{Lang, Texts},
+};
 
 const KEY: &str = "ajustes";
 
@@ -22,6 +25,7 @@ pub struct Settings {
     pub view: View,
     /// Whether the side panel shows.
     pub side: bool,
+    pub sounds: Sounds,
 }
 
 /// What the overlay shows, and how.
@@ -104,6 +108,7 @@ impl Default for Settings {
             list: List::Network,
             view: View::Processes,
             side: true,
+            sounds: Sounds::default(),
         }
     }
 }
@@ -136,6 +141,7 @@ pub mod tests {
     use std::collections::HashMap;
 
     use super::*;
+    use crate::sounds::Sound;
 
     #[derive(Default)]
     pub struct Memory(HashMap<String, String>);
@@ -172,6 +178,10 @@ pub mod tests {
             list: List::Tree,
             view: View::Usage,
             side: false,
+            sounds: Sounds {
+                quota: Sound::Silence,
+                ..Sounds::default()
+            },
         };
         settings.save(&mut storage);
         assert_eq!(Settings::load(Some(&storage)), settings);
@@ -188,5 +198,6 @@ pub mod tests {
         let settings = Settings::load(Some(&storage));
         assert_eq!(settings.lang, Lang::En);
         assert!(settings.style.down && !settings.style.up);
+        assert_eq!(settings.sounds, Sounds::default());
     }
 }

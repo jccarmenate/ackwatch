@@ -8,7 +8,8 @@ use std::{
 
 use windows::{
     Win32::Networking::WinHttp::{
-        WINHTTP_ACCESS_TYPE, WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_QUERY_FLAG_NUMBER,
+        INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_QUERY_FLAG_NUMBER,
         WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
         WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
         WinHttpSendRequest,
@@ -28,6 +29,20 @@ pub fn session(way: WINHTTP_ACCESS_TYPE, proxy: &str) -> io::Result<Handle> {
     };
     // SAFETY: the texts live during the call.
     Handle::new(unsafe { WinHttpOpen(agent, way, named, none, 0) })
+}
+
+/// Over HTTPS, through the proxy Windows says. `None`: it is not there.
+pub fn download(host: PCWSTR, path: &str) -> io::Result<Option<Vec<u8>>> {
+    let port = INTERNET_DEFAULT_HTTPS_PORT;
+    let session = session(WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, "")?;
+    let got = get(&session, host, port, WINHTTP_FLAG_SECURE, path);
+    // Windows has no words for them.
+    got.map_err(
+        |error| match error.raw_os_error().map(|code| code & 0xffff) {
+            Some(code @ 12_001..=12_999) => io::Error::other(format!("WinHTTP {code}")),
+            _ => error,
+        },
+    )
 }
 
 /// `None`: it is not there.

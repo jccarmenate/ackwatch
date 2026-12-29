@@ -26,6 +26,10 @@ pub struct Settings {
     /// Whether the side panel shows.
     pub side: bool,
     pub sounds: Sounds,
+    /// Whether to look for new versions. Nothing until it is answered.
+    pub updates: Option<bool>,
+    /// The last day this one was the newest.
+    pub looked: u32,
 }
 
 /// What the overlay shows, and how.
@@ -109,6 +113,8 @@ impl Default for Settings {
             view: View::Processes,
             side: true,
             sounds: Sounds::default(),
+            updates: None,
+            looked: 0,
         }
     }
 }
@@ -182,6 +188,8 @@ pub mod tests {
                 quota: Sound::Silence,
                 ..Sounds::default()
             },
+            updates: Some(true),
+            looked: 155_000,
         };
         settings.save(&mut storage);
         assert_eq!(Settings::load(Some(&storage)), settings);

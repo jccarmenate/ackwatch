@@ -37,6 +37,7 @@ use crate::{
     table::{self, Ask, Chosen, Table},
     texts::{Lang, Texts},
     timeline::{self, Timeline},
+    update::Updates,
     views::{Tie, period},
 };
 
@@ -121,6 +122,8 @@ pub enum Action {
     CaptureFolder,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
+    /// Changing to the new version, which is already in place.
+    Reopen,
     Quit,
 }
 
@@ -159,6 +162,7 @@ pub struct Window {
     /// The last thing told, and since when.
     told: (Told, f64),
     pub service: Service,
+    pub updates: Updates,
     /// This window has administrator. With a service, things may work without it.
     pub elevated: bool,
 }
@@ -205,6 +209,7 @@ impl Window {
             damage_told: false,
             told: (Told::Nothing, 0.0),
             service: Service::Off,
+            updates: Updates::new(),
             elevated: true,
         }
     }
@@ -379,6 +384,7 @@ impl Window {
             });
         }
         action = action.or(self.service_notice(ui, t));
+        action = action.or(self.updates.notice(ui, settings));
         Panel::bottom("status")
             .exact_size(28.0)
             .frame(bar)
@@ -1154,6 +1160,8 @@ impl Window {
             }
         });
         ui.separator();
+        self.updates.choice(ui, settings);
+        ui.separator();
         self.lists(ui, ask, t).or(action)
     }
 
@@ -1436,7 +1444,7 @@ fn choices(ui: &mut Ui, view: View, table: &mut Table, t: &'static Texts) -> Opt
 }
 
 /// What explains another text.
-fn aside(ui: &mut Ui, text: impl Into<String>) {
+pub fn aside(ui: &mut Ui, text: impl Into<String>) {
     let text = RichText::new(text).color(palette(ui).quiet);
     ui.add(Label::new(text).wrap());
 }
@@ -1635,6 +1643,8 @@ mod tests {
                 view: View::Processes,
                 side: true,
                 sounds: sounds::Sounds::default(),
+                updates: Some(false),
+                looked: 0,
             },
             actions: Vec::new(),
         };
@@ -3290,6 +3300,7 @@ mod tests {
                 [t.language, "Español", "English"],
                 [t.overlay, t.overlay, t.overlay_edit],
                 [t.sounds, t.sounds, t.sounds_edit],
+                [t.updates_keep, t.updates_keep, t.updates_now],
                 [t.places_get, t.places_get, "IP Geolocation by DB-IP"],
                 [t.listed_keep, t.listed_keep, "Spamhaus Project"],
             ] {
@@ -3314,6 +3325,138 @@ mod tests {
             click(&mut harness, t.relaunch);
             assert_eq!(harness.state().actions, [Action::Elevate]);
         }
+    }
+
+    /// Until the work of the updates ends. What it says.
+    fn updated(harness: &mut Harness<Stage>) -> Option<Told> {
+        for _ in 0..500 {
+            let ctx = harness.ctx.clone();
+            let Stage {
+                window, settings, ..
+            } = harness.state_mut();
+            let told = window.updates.turn(settings, &ctx);
+            if told.is_some() || !window.updates.working() {
+                harness.run_steps(4);
+                return told;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("it does not end");
+    }
+
+    fn a_new_one() -> std::io::Result<Option<controller_win::update::Release>> {
+        Ok(Some(controller_win::update::Release {
+            version: "9.0.0".into(),
+            news: "## 9.0.0\n\n- **Faster.**".into(),
+        }))
+    }
+
+    #[test]
+    fn a_new_version_is_told_and_put_in_place_only_when_asked() {
+        let mut harness = stage(Fake::default());
+        let t = Lang::Es.t();
+        let found = t.update_found.replace("{version}", "9.0.0");
+        let state = harness.state_mut();
+        state.window.updates = Updates::with(a_new_one, |version| {
+            assert_eq!(version, "9.0.0");
+            Ok(Box::new(|| Ok(())))
+        });
+        state.settings.updates = None;
+        // Nothing is asked of anybody until it is wanted.
+        assert_eq!(updated(&mut harness), None);
+        assert!(!harness.state().window.updates.working());
+        narrow(&mut harness);
+        click(&mut harness, t.updates_yes);
+        assert_eq!(harness.state().settings.updates, Some(true));
+        assert!(harness.query_by_label(t.updates_ask).is_none());
+        assert_eq!(updated(&mut harness), None);
+        harness.get_by_label(&found);
+        assert_eq!(harness.state().settings.looked, 0, "told again next time");
+        click(&mut harness, t.update_news);
+        harness.get_by_label("9.0.0\n\n• Faster.");
+        click(&mut harness, t.close);
+        assert!(harness.query_by_label("9.0.0\n\n• Faster.").is_none());
+        assert!(harness.state().actions.is_empty());
+
+        click(&mut harness, t.update_get);
+        assert_eq!(updated(&mut harness), None);
+        assert_eq!(harness.state().actions, [Action::Reopen]);
+        assert!(harness.state().window.updates.open().is_ok());
+        // If what is not saved kept it from closing, it can be done later.
+        click(&mut harness, t.update_reopen);
+        assert_eq!(harness.state().actions, [Action::Reopen, Action::Reopen]);
+        click(&mut harness, t.update_later);
+        assert!(harness.query_by_label(t.update_reopen).is_none());
+    }
+
+    #[test]
+    fn why_it_was_not_updated_is_told() {
+        use std::io::{Error, ErrorKind};
+        let t = Lang::Es.t();
+        let whys: [(crate::update::Bring, String); 3] = [
+            (
+                |_| Err(ErrorKind::InvalidData.into()),
+                t.update_unsigned.into(),
+            ),
+            (
+                |_| Err(ErrorKind::PermissionDenied.into()),
+                t.update_denied.into(),
+            ),
+            (
+                |_| Err(Error::other("HTTP 503")),
+                t.update_failed.replace("{why}", "HTTP 503"),
+            ),
+        ];
+        for (bring, why) in whys {
+            let mut harness = stage(Fake::default());
+            harness.state_mut().window.updates = Updates::with(a_new_one, bring);
+            click(&mut harness, t.settings);
+            click(&mut harness, t.updates_now);
+            assert_eq!(updated(&mut harness), None);
+            click(&mut harness, t.settings);
+            click(&mut harness, t.update_get);
+            assert_eq!(updated(&mut harness), Some(Told::Failed(why)));
+            assert!(harness.state().window.updates.open().is_err());
+            harness.get_by_label(t.update_get); // it can be tried again
+            assert!(harness.state().actions.is_empty());
+        }
+    }
+
+    #[test]
+    fn looking_by_hand_always_says_something_and_by_itself_only_what_is_new() {
+        let t = Lang::Es.t();
+        let mut harness = stage(Fake::default());
+        let own = env!("CARGO_PKG_VERSION");
+        harness.state_mut().window.updates = Updates::with(|| Ok(None), |_| unreachable!());
+        click(&mut harness, t.settings);
+        click(&mut harness, t.updates_now);
+        let newest = t.update_newest.replace("{version}", own);
+        assert_eq!(updated(&mut harness), Some(Told::Done(newest)));
+        assert_eq!(updated(&mut harness), None);
+        assert!(
+            !harness.state().window.updates.working(),
+            "it was not wanted"
+        );
+
+        let fails = || Err(std::io::Error::other("WinHTTP 12029"));
+        harness.state_mut().window.updates = Updates::with(fails, |_| unreachable!());
+        harness.state_mut().settings.updates = Some(true);
+        assert_eq!(updated(&mut harness), None);
+        let problem = t.places_problem.replace("{why}", "WinHTTP 12029");
+        assert!(harness.query_by_label(&problem).is_none(), "today it did");
+        harness.state_mut().settings.looked = 0;
+        assert_eq!(updated(&mut harness), None);
+        harness.get_by_label(&problem); // it can be seen
+        // And it is not asked again right away.
+        let ctx = harness.ctx.clone();
+        let Stage {
+            window, settings, ..
+        } = harness.state_mut();
+        assert_eq!(window.updates.turn(settings, &ctx), None);
+        assert!(!window.updates.working());
+        click(&mut harness, t.updates_now);
+        let failed = t.update_look_failed.replace("{why}", "WinHTTP 12029");
+        assert_eq!(updated(&mut harness), Some(Told::Failed(failed)));
     }
 
     #[test]

@@ -297,7 +297,11 @@ impl Packets {
         let action = action?;
         let loses = matches!(
             action,
-            Action::OpenPackets | Action::Elevate | Action::Service(_) | Action::Quit
+            Action::OpenPackets
+                | Action::Elevate
+                | Action::Service(_)
+                | Action::Reopen
+                | Action::Quit
         );
         // Without having been here there are none, and what is known may be from before saving.
         if loses

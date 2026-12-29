@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.3.5
+2026-11-10 · updated on 2026-12-28, with version 0.3.6
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -298,7 +298,7 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published.
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own.
 
 **What is left:** the frames of the Wi-Fi network itself and fuzzing with cargo-fuzz (today a test mutates packets).
 
@@ -364,7 +364,7 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 9 — Product (4 weeks) → 0.9 beta
 
-- Installer (service, clean uninstall) and signed automatic updates.
+- Installer (service, clean uninstall). Signed updates are done since 0.3.6, asking first.
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
 - Security review of the service and the named pipe; long fuzzing campaign; performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.

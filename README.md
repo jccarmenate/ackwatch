@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.3.5, beta. [Download](https://github.com/jccarmenate/net-controller/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.3.6, beta. [Download](https://github.com/jccarmenate/net-controller/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 [![Downloads](https://img.shields.io/github/downloads/jccarmenate/net-controller/total?label=downloads)](https://github.com/jccarmenate/net-controller/releases)
 
@@ -67,7 +67,7 @@ It opens without administrator, and the rest is added only if you want it:
 
 ## Privacy
 
-Nothing leaves the machine unless you ask for it: downloading the list of countries, or every day that of networks with a bad reputation, looking an address up on the web, finding out which proxy Windows would use, or checking where the connection fails. The addresses are looked up on this computer. The history keeps who, where, when and how much, never what was said, and only administrators can read it. [What it keeps and what it sends](docs/user-guide.md#what-it-keeps-and-what-it-sends).
+Nothing leaves the machine unless you ask for it: downloading the list of countries, or every day that of networks with a bad reputation, asking GitHub every day whether there is a new version, looking an address up on the web, finding out which proxy Windows would use, or checking where the connection fails. The addresses are looked up on this computer. The history keeps who, where, when and how much, never what was said, and only administrators can read it. [What it keeps and what it sends](docs/user-guide.md#what-it-keeps-and-what-it-sends).
 
 ## Known limits
 

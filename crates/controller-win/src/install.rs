@@ -86,24 +86,28 @@ pub fn copy() -> io::Result<PathBuf> {
     let own = folders::real(&std::env::current_exe()?);
     // Even if opened with different capitals: setting itself aside would leave no copy.
     if !same(&own, &program) {
-        put(&own, &program)?;
+        put(&mut fs::File::open(own)?, &program)?;
     }
     Ok(program)
 }
 
+/// Where the one there was is left when it is replaced: while it is open it cannot be deleted.
+pub fn aside(program: &Path) -> PathBuf {
+    program.with_extension("viejo")
+}
+
 /// Either the new one ends up in its place or the one there was.
-fn put(own: &Path, program: &Path) -> io::Result<()> {
-    let old = program.with_extension("viejo");
-    let mut own = fs::File::open(own)?;
-    let mut aside = false;
+pub fn put(own: &mut impl io::Read, program: &Path) -> io::Result<()> {
+    let old = aside(program);
+    let mut moved = false;
     let done = replace(program, |new| {
-        io::copy(&mut own, new)?;
+        io::copy(own, new)?;
         // One that is open cannot be replaced, but it can be set aside.
         let _ = fs::remove_file(&old);
-        aside = fs::rename(program, &old).is_ok();
+        moved = fs::rename(program, &old).is_ok();
         Ok(())
     });
-    if done.is_err() && aside {
+    if done.is_err() && moved {
         let _ = fs::rename(old, program);
     }
     done
@@ -206,11 +210,11 @@ mod tests {
         let program = folder.path().join("net-controller.exe");
         let own = folder.path().join("new.exe");
         fs::write(&program, "old").unwrap();
-        assert!(put(&own, &program).is_err(), "there is nothing to copy");
+        let mut unreadable = fs::File::create(&own).unwrap();
+        assert!(put(&mut unreadable, &program).is_err());
         assert_eq!(fs::read(&program).unwrap(), b"old");
-        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
-        fs::write(&own, "new").unwrap();
-        put(&own, &program).unwrap();
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+        put(&mut &b"new"[..], &program).unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"new");
     }
 

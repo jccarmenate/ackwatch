@@ -36,6 +36,7 @@ The service, ETW and pktmon need an elevated terminal. Npcap does not, unless it
 | `crates/controller-cli` | The engine without an interface, for development |
 | `crates/controller-dissect` | Reads what a packet says. No `unsafe` and nothing else but bytes |
 | `tools/measure.ps1` | Measures Net Controller's processor and memory use |
+| `tools/sign.ps1` | Signs a version, so that Net Controller can update itself with it |
 
 ## Before pushing changes
 
@@ -71,6 +72,21 @@ The number is in `Cargo.toml` and goes with the phase in the [plan](action-plan.
    ```
 
    GitHub builds it, packs it with the [licenses](../about.toml) of what goes inside, and leaves a draft in Releases with what the changelog says since the last version published. Nobody else sees it until it is published: download it and try it first, with the [checklist](release-checklist.md#download).
+
+5. Sign that same file and add the signature to the draft, **before publishing it**. Without it, Net Controller refuses to update:
+
+   ```powershell
+   pwsh tools/sign.ps1 net-controller-0.3.6-windows-x64.zip
+   gh release upload v0.3.6 net-controller-0.3.6-windows-x64.zip.sig
+   ```
+
+### The key
+
+It is in the Windows account of who publishes, and its public half in `KEY`, in `crates/controller-win/src/update.rs`. It is not in GitHub on purpose: whoever got into the account could publish a program, but not make anybody's Net Controller take it.
+
+- **Keep a copy** away from this computer: `pwsh tools/sign.ps1 -Backup key.p8` asks for a password for it. `-Restore` brings it to another one.
+- **If it is lost**, make another with `-New`, write what it says in `KEY` and sign the sample of the tests again. The versions already out will not accept the next one: it has to be downloaded by hand once.
+- **If somebody else gets it**, the same, and say it in Releases.
 
 Never hand out what is built on your own computer: it carries the paths of its folders, with the name of the user.
 

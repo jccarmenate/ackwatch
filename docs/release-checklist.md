@@ -8,6 +8,8 @@ With the `.zip` of the draft in Releases.
 
 - [ ] Its hash is the one GitHub shows, and it has the program, `LICENSE.txt` and `licenses` with three files that open.
 - [ ] Inside `net-controller.exe` there is no name of a user of yours.
+- [ ] It is signed with `tools/sign.ps1` and its `.sig` is in the draft, before publishing it.
+- [ ] Once published, the version before it says that there is a new one, and *Update* restarts into it, with and without administrator. Nothing is left next to the program.
 - [ ] Downloaded with a browser and extracted with Windows Explorer, it opens after *More info*, *Run anyway*.
 - [ ] Following *Updating and removing it* in the guide, step by step, nothing is left.
 

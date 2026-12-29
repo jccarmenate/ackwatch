@@ -1066,6 +1066,60 @@ texts! {
     places_failed:
         "No se pudo preparar la lista de direcciones ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Net Controller.",
         "The list of addresses could not be prepared ({why}). Check the connection, and that your firewall lets Net Controller out.";
+    updates_ask:
+        "¿Buscar cada día si hay una versión nueva de Net Controller? Se mira en github.com, y no se instala nada sin que lo pidas.",
+        "Look every day for a new version of Net Controller? It asks github.com, and nothing is installed unless you ask.";
+    updates_yes:
+        "Sí, buscar",
+        "Yes, look";
+    updates_no:
+        "No buscar",
+        "Do not look";
+    updates_keep:
+        "Buscar versiones nuevas",
+        "Look for new versions";
+    updates_now:
+        "Buscar ahora",
+        "Look now";
+    updates_help:
+        "Tienes la {version}. Se mira en github.com una vez al día.",
+        "You have {version}. It asks github.com once a day.";
+    update_newest:
+        "Tienes la última versión, la {version}",
+        "You have the latest version, {version}";
+    update_look_failed:
+        "No se pudo saber si hay una versión nueva ({why}). Comprueba la conexión y que tu cortafuegos deje salir a Net Controller.",
+        "It could not be known whether there is a new version ({why}). Check the connection, and that your firewall lets Net Controller out.";
+    update_found:
+        "Hay una versión nueva de Net Controller, la {version}.",
+        "There is a new version of Net Controller, {version}.";
+    update_get:
+        "Actualizar",
+        "Update";
+    update_news:
+        "Novedades",
+        "What is new";
+    update_later:
+        "Ahora no",
+        "Not now";
+    update_busy:
+        "Descargando la {version}. Net Controller se reiniciará solo…",
+        "Downloading {version}. Net Controller will restart by itself…";
+    update_ready:
+        "La {version} ya está puesta. Se usará al reiniciar Net Controller.",
+        "Version {version} is in place. It will be used once Net Controller restarts.";
+    update_reopen:
+        "Reiniciar ahora",
+        "Restart now";
+    update_failed:
+        "No se ha actualizado ({why}). Sigues con la versión que tenías.",
+        "It was not updated ({why}). You still have the version you had.";
+    update_unsigned:
+        "No se ha actualizado: lo que hay en GitHub no lleva la firma de Net Controller. Sigues con la versión que tenías; no descargues esa a mano.",
+        "It was not updated: what is in GitHub is not signed by Net Controller. You still have the version you had; do not download that one by hand.";
+    update_denied:
+        "No se ha actualizado: Windows no deja cambiar el programa en su carpeta. Reinicia Net Controller como administrador y vuelve a intentarlo.",
+        "It was not updated: Windows does not let the program be changed in its folder. Restart Net Controller as administrator and try again.";
     menu_block:
         "Bloquear en el cortafuegos",
         "Block in the firewall";

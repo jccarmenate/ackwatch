@@ -46,6 +46,7 @@ pub mod simplewall;
 pub mod single;
 pub mod tables;
 pub mod tcp_stats;
+pub mod update;
 mod way;
 mod web;
 mod wifi;

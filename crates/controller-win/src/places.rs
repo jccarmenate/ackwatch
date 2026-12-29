@@ -17,19 +17,11 @@ use controller_engine::{
 use controller_protocol::{Country, Month};
 use flate2::bufread::GzDecoder;
 use windows::{
-    Win32::{
-        Globalization::{U_ZERO_ERROR, uloc_getDisplayCountry},
-        Networking::WinHttp::{
-            INTERNET_DEFAULT_HTTPS_PORT, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE,
-        },
-    },
+    Win32::Globalization::{U_ZERO_ERROR, uloc_getDisplayCountry},
     core::{PCSTR, PCWSTR, s, w},
 };
 
-use crate::{
-    clock, folders, install,
-    web::{get, session},
-};
+use crate::{clock, folders, install, web::download};
 
 /// The country and the owner.
 const LISTS: [&str; 2] = ["dbip-country-lite", "dbip-asn-lite"];
@@ -242,19 +234,6 @@ fn country(code: &str) -> Option<Country> {
     let (es, en) = (name(s!("es"))?, name(s!("en"))?);
     let code = code.into();
     Some(Country { code, es, en })
-}
-
-fn download(host: PCWSTR, path: &str) -> io::Result<Option<Vec<u8>>> {
-    let port = INTERNET_DEFAULT_HTTPS_PORT;
-    let session = session(WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, "")?;
-    let got = get(&session, host, port, WINHTTP_FLAG_SECURE, path);
-    // Windows has no words for them.
-    got.map_err(
-        |error| match error.raw_os_error().map(|code| code & 0xffff) {
-            Some(code @ 12_001..=12_999) => io::Error::other(format!("WinHTTP {code}")),
-            _ => error,
-        },
-    )
 }
 
 #[cfg(test)]

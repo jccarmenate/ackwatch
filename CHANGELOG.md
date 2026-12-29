@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.6 — unreleased
+
+- **Net Controller can update itself.** *Settings*, *Look for new versions*, asks GitHub once a day, and *Look now*, right away. It is off until you say so, and it asks the first time. When there is a new version, a notice in the window says what it brings; *Update* downloads it, checks it, puts it in place and restarts. Nothing is installed without pressing it, and if anything fails you keep the version you had.
+- Each version is signed with a key that is not in GitHub, and only what carries that signature is installed. It does not change the warning of Windows on the first download.
+- Versions before this one have to be updated by hand once more.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.3.5 — 2026-12-28
 
 - **A long sound can be stopped.** The alarm lasts more than five seconds and went on after answering the notice. Now it stops when the notice goes away, and on choosing *Silence* or another sound.

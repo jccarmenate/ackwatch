@@ -29,6 +29,7 @@ mod talk;
 mod texts;
 mod timeline;
 mod tray;
+mod update;
 mod views;
 mod window;
 
@@ -49,7 +50,7 @@ use controller_protocol::{
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    folders, install, pktmon, process, service, simplewall, single,
+    folders, install, pktmon, process, service, simplewall, single, update as versions,
 };
 use desk::Desk;
 use eframe::{
@@ -156,6 +157,16 @@ impl App {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
             }
+            Some(Action::Reopen) => match self.window.updates.open() {
+                Ok(()) => {
+                    self.desk.quit = true;
+                    ui.send_viewport_cmd(ViewportCommand::Close);
+                }
+                Err(why) => {
+                    let text = lang.t().update_failed.replace("{why}", &why.to_string());
+                    self.window.message = Told::Failed(text);
+                }
+            },
             Some(Action::Quit) => {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
@@ -467,6 +478,9 @@ impl eframe::App for App {
             };
         }
         self.window.service = self.link.service();
+        if let Some(told) = self.window.updates.turn(&mut self.settings, ctx) {
+            self.window.message = told;
+        }
         self.guard(ctx);
         if ctx.input(|input| input.viewport().close_requested()) && !self.desk.quit {
             // With the firewall on it has to keep going to be able to notify, and with quotas to
@@ -582,6 +596,9 @@ fn main() {
         keep_error(&panic.to_string());
         usual(panic);
     }));
+    if argument == versions::ARGUMENT {
+        versions::take_over();
+    }
     let background = argument == install::BACKGROUND;
     let why = match std::panic::catch_unwind(|| open(background)) {
         Ok(Ok(())) => return,

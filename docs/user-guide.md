@@ -27,7 +27,14 @@ Download the `.zip` only from [Releases](https://github.com/jccarmenate/net-cont
 
 ## Updating and removing it
 
-It does not look for new versions. **To update**, exit from the icon next to the clock, put the new `net-controller.exe` in place of the old one and open it as administrator: that also updates the copy of the firewall. With the service on, it offers to update it. Nothing of what was saved is lost.
+**From the program**, since 0.3.6: *Settings*, *Look for new versions*, asks GitHub once a day, and *Look now*, right away. The first time it opens it asks whether to do it. When there is one, a notice in the window says so, with *What is new* and *Update*, which downloads it, puts it in the place of the old one and restarts Net Controller. Nothing is installed without pressing it.
+
+- It only takes what carries the signature of Net Controller, made with a key that is not in GitHub. This is not the signature that Windows asks for, so the first download still gives its warning.
+- If the program is in a folder that only administrators can change, such as `Program Files`, restart as administrator first.
+- If anything fails, the version you had stays, and it says why. With the firewall on, it keeps working while Net Controller restarts.
+- Pressing *Update* updates the program that is open. If you also have it in another folder, that one is still the old one: do not open it, or it will put its version back in `Program Files\Net Controller`.
+
+**By hand**, exit from the icon next to the clock, put the new `net-controller.exe` in place of the old one and open it as administrator: that also updates the copy of the firewall. With the service on, it offers to update it. Nothing of what was saved is lost.
 
 **To remove it**, as administrator and in this order:
 
@@ -313,6 +320,7 @@ Nothing leaves the machine, with these exceptions, all of them when you ask or o
 - **Which proxy an address would use:** if the network gives instructions (PAC), Windows may download them.
 - **The list of countries and owners**, which is downloaded whole from db-ip.com.
 - **The list of networks with a bad reputation**, if you turn it on: it is downloaded whole from spamhaus.org once a day.
+- **Whether there is a new version**, if you turn it on or press *Look now*: it asks api.github.com. Only *Update* downloads it, from github.com.
 - ***Look up in VirusTotal*** and ***See whose it is***, which open virustotal.com and bgp.he.net with that address.
 - ***Where does it fail?*** connects to 1.1.1.1 (Cloudflare) and, if it does not answer, to 8.8.8.8 (Google), or to their IPv6 addresses if there is no IPv4, without saying anything to them, and asks Microsoft for `www.msftconnecttest.com/connecttest.txt`, the page Windows uses for the same thing.
 - ***Route and losses*** sends pings to the address you write, or connects to it, and asks your DNS servers for the names of those on the way. None of this is kept.

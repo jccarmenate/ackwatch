@@ -1,6 +1,6 @@
 # Ackwatch — Action plan
 
-2026-11-10 · updated on 2026-12-29, with version 0.4.1
+2026-11-10 · updated on 2026-12-29, with version 0.4.2
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -15,7 +15,7 @@
 | 3 | Packets built; [the rest](#phase-3--packet-capture-and-dissection-6-weeks--03) is missing | [packets-design.md](packets-design.md) |
 | 5 | Built, except the notifications of Windows | [service-design.md](service-design.md), [alerts-design.md](alerts-design.md) |
 | 6 | Built, except the map and the alert about a new country | [destinations-design.md](destinations-design.md) |
-| 7 | Built, except comparing DNS servers, and the ports and certificates of other machines | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
+| 7 | Built | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
 | 4 | Dropped: the search by fields does [almost all of it](#phase-4--unified-filter-language-3-weeks--04) | — |
 | 9 | Started: downloads, updates signed with a key of ours, guide and license. The installer and the signature that Windows asks for are missing | [Phase 9](#phase-9--product-4-weeks--09-beta) |
 | 10 | Started early: 0.3.0 was already a public beta. The testers are missing | [Phase 10](#phase-10--public-beta--10-3-weeks) |
@@ -141,8 +141,6 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-Still to be built: the DNS and certificate probes.
-
 ### Five architecture decisions and why
 
 **1. The engine owns the data; the interface only requests windows.** A capture has millions of rows and the connection table changes hundreds of times per second. The interface never receives "everything": it asks for the rows in view (sorting, filter, rows *i* to *j*) about 4 times per second. That is what lets the interface stay smooth at any volume.
@@ -162,7 +160,7 @@ Still to be built: the DNS and certificate probes.
 | `controller-protocol` | Command and event types between engine and interface | nothing |
 | `controller-dissect` | Packet dissectors. No `unsafe`, no I/O | nothing |
 | `controller-engine` | Flow table, attribution, enrichment, packet store, usage, history and firewall decisions. Defines the data source traits | `controller-protocol`, `controller-dissect` |
-| `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy and firewall. Implements the engine's traits | `windows`, `controller-engine` |
+| `controller-win` | Everything that touches Windows: the service and its pipe, ETW, IP Helper, capture, proxy and firewall. Implements the engine's traits | `windows`, `controller-engine`, `controller-dissect` |
 | `controller-cli` | Development tool: the engine without an interface, for tests and spikes | `controller-engine` |
 | `controller-app` | Interface with egui: main window, overlay and icon. Builds `ackwatch.exe`, which is also the service (`--service`); without it, the engine goes in the same process | `controller-protocol`, `controller-engine`, `controller-win` |
 
@@ -185,6 +183,8 @@ Those marked with (S) were confirmed in the Phase 0 spikes.
 | Windows Firewall, for the state of each port | Its rules, in the registry: COM leaves out what some are for. COM `INetFwPolicy2`, for whether it is on |
 | HTTP.sys reservations | `HttpQueryServiceConfiguration` |
 | Ping and traceroute | `IcmpSendEcho`; `Icmp6SendEcho2` pending |
+| Comparing DNS servers | Questions of our own over UDP: Windows waits 11 seconds for a server that is not there |
+| Certificates of other machines | WinHTTP to get them; `CertGetCertificateChain` and `CertVerifyCertificateChainPolicy` to know whether the root is one of those Microsoft sends |
 | Wi-Fi | Native WLAN API |
 | New versions | The API of GitHub, over WinHTTP; their signature, with BCrypt |
 | Close connection | `SetTcpEntry` (IPv4 only; in IPv6 the limitation is documented) |
@@ -301,7 +301,7 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon.
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine.
 
 **What is left:** the frames of the Wi-Fi network itself and fuzzing with cargo-fuzz (today a test mutates packets).
 
@@ -353,7 +353,7 @@ Here the engine separates from the interface, because history and alerts require
 
 **Exit criterion:** the assistant correctly locates the fault in six provoked scenarios (cable/Wi-Fi down, no DHCP, unreachable gateway, broken DNS, captive portal, proxy down).
 
-**Where it is:** 0.2.33 brings the assistant, the route with its losses, and the Wi-Fi. The six faults are told apart in made-up networks, by the tests; provoking them in a real one is in the [checklist](release-checklist.md#network). Pending: comparing DNS servers, and the ports and certificates of other machines.
+**Where it is:** 0.2.33 brings the assistant, the route with its losses, and the Wi-Fi. The six faults are told apart in made-up networks, by the tests; provoking them in a real one is in the [checklist](release-checklist.md#network). 0.4.2 compares the name servers and looks at the port and the certificate of a machine: the window does both by itself, with the permissions of whoever uses it, and not the service.
 
 ### Phase 8 — Block and cut per application (2 weeks) → 0.8
 

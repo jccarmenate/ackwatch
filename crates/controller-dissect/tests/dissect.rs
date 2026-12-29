@@ -1,6 +1,6 @@
 //! Packets written by hand.
 
-use controller_dissect::{ETHERNET, Greeting, LOOPBACK, Packet, RAW_IP, dissect};
+use controller_dissect::{ETHERNET, Greeting, LOOPBACK, Packet, RAW_IP, answer, dissect};
 
 fn ethernet(kind: u16, payload: &[u8]) -> Vec<u8> {
     let mut out = vec![0xaa, 0xbb, 0xcc, 0, 0, 1, 0xaa, 0xbb, 0xcc, 0, 0, 2];
@@ -201,6 +201,53 @@ fn names_are_read() {
         "A example.com → NXDOMAIN"
     );
     assert_eq!(over_udp(5353, 5353, &query).protocol, "mDNS");
+}
+
+#[test]
+fn what_a_name_server_answers() {
+    let question = [
+        b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00",
+        QUESTION,
+    ]
+    .concat();
+    let said = |flags: [u8; 2], records: &[&[u8]]| {
+        let count = [0, records.len() as u8];
+        let head = [&[0x12, 0x34], &flags[..], &[0, 1], &count, &[0; 4]].concat();
+        [head, QUESTION.to_vec(), records.concat()].concat()
+    };
+    let alias = b"\xc0\x0c\x00\x05\x00\x01\x00\x00\x00\x3c\x00\x04\x01a\xc0\x0c";
+    let v4 = b"\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\x05\x06\x07\x08";
+    let v6 = [
+        &b"\xc0\x0c\x00\x1c\x00\x01\x00\x00\x00\x3c\x00\x10"[..],
+        &[1; 16],
+    ]
+    .concat();
+    let whole = said([0x81, 0x80], &[alias, v4, &v6]);
+    let (first, second) = (
+        "5.6.7.8".parse().unwrap(),
+        "101:101:101:101:101:101:101:101",
+    );
+    let both = vec![first, second.parse().unwrap()];
+    assert_eq!(answer(&question, &whole), Some((0, both)));
+    // Some change the capitals of what they are asked.
+    let shouted = whole.to_ascii_uppercase();
+    assert_eq!(answer(&question, &shouted).unwrap().0, 0);
+    // Cut, the one that was whole.
+    let cut = answer(&question, &whole[..whole.len() - 1]);
+    assert_eq!(cut, Some((0, vec![first])));
+    let missing = answer(&question, &said([0x81, 0x83], &[]));
+    assert_eq!(missing, Some((3, vec![])));
+
+    let mut other = whole.clone();
+    other[1] = 0;
+    assert_eq!(answer(&question, &other), None, "that of another question");
+    other = whole.clone();
+    other[13] = b'x';
+    assert_eq!(answer(&question, &other), None, "that of another name");
+    assert_eq!(answer(&question, &question), None, "a question");
+    for length in 0..whole.len() {
+        answer(&question, &whole[..length]);
+    }
 }
 
 #[test]

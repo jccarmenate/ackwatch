@@ -12,6 +12,7 @@ use crate::{
     format::UNKNOWN,
     look::palette,
     poll::Poll,
+    probes::Probes,
     table::Ask,
     texts::{Lang, Texts},
     window::Action,
@@ -24,6 +25,7 @@ pub struct Network {
     url: String,
     /// Whose route is measured.
     target: String,
+    probes: Probes,
 }
 
 impl Network {
@@ -32,6 +34,7 @@ impl Network {
             status: Poll::new(EVERY),
             url: "https://www.example.com".into(),
             target: "www.example.com".into(),
+            probes: Probes::new(),
         }
     }
 
@@ -63,6 +66,8 @@ impl Network {
                 let mut right = |ui: &mut Ui| {
                     let route = status.route.as_ref();
                     let traced = diagnosis::route(ui, &mut self.target, route, lang);
+                    ui.add_space(24.0);
+                    self.probes.show(ui, status.adapters.as_deref(), lang);
                     ui.add_space(24.0);
                     proxies(ui, status.proxies.as_deref(), t);
                     ui.add_space(24.0);
@@ -97,6 +102,19 @@ pub fn title(ui: &mut Ui, text: &str, help: &str) {
     ui.label(RichText::new(text).size(16.0));
     ui.add(Label::new(RichText::new(help).color(palette(ui).quiet)).wrap());
     ui.add_space(8.0);
+}
+
+/// Where an address is written, with its button. `true`: it is asked for.
+pub fn entry(ui: &mut Ui, text: &mut String, name: &str, button: &str, able: bool) -> bool {
+    let row = ui.horizontal(|ui| {
+        let width = (ui.available_width() - 110.0).clamp(80.0, 320.0);
+        let edit = ui.add(TextEdit::singleline(text).desired_width(width));
+        ui.ctx()
+            .accesskit_node_builder(edit.id, |node| node.set_label(name));
+        let enter = edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
+        ui.add_enabled(able, Button::new(button)).clicked() || enter && able
+    });
+    row.inner
 }
 
 fn adapters(ui: &mut Ui, status: &NetworkStatus, lang: Lang) -> (Option<Command>, Option<Action>) {
@@ -177,15 +195,8 @@ fn lookup(
     t: &'static Texts,
 ) -> Option<Command> {
     title(ui, t.lookup, t.lookup_help);
-    let asked = ui.horizontal(|ui| {
-        let width = (ui.available_width() - 110.0).clamp(80.0, 320.0);
-        let edit = ui.add(TextEdit::singleline(url).desired_width(width));
-        ui.ctx()
-            .accesskit_node_builder(edit.id, |node| node.set_label(t.address));
-        let enter = edit.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
-        let ready = !url.trim().is_empty();
-        ui.add_enabled(ready, Button::new(t.lookup_ask)).clicked() || enter && ready
-    });
+    let ready = !url.trim().is_empty();
+    let asked = entry(ui, url, t.address, t.lookup_ask, ready);
     if let Some(ProxyLookup { url, answer }) = lookup {
         let answer = match answer {
             None => t.checking.into(),
@@ -197,7 +208,7 @@ fn lookup(
         };
         ui.add(Label::new(format!("{url}: {answer}")).wrap());
     }
-    asked.inner.then(|| Command::ProxyFor {
+    asked.then(|| Command::ProxyFor {
         url: url.trim().into(),
     })
 }
@@ -245,7 +256,7 @@ mod tests {
 
     fn stage(fake: Fake) -> Harness<'static, Stage> {
         let mut harness = Harness::builder()
-            .with_size([1020.0, 1000.0])
+            .with_size([1020.0, 1400.0])
             .with_step_dt(0.02)
             .allow_missing_glyphs()
             .with_context_setup(crate::look::install)

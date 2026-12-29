@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.4.1, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.4.2, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 Until 0.3.6 it was called Net Controller: [how to change to Ackwatch](docs/user-guide.md#coming-from-net-controller).
 
@@ -23,7 +23,7 @@ One window for what usually takes three: a live list of connections and ports, a
 | **Usage** | How much each application has used today and in 30 days, with quotas that warn or block |
 | **History** | Who each application has connected to, when and how much, going back a year |
 | **Firewall** | Who may use the network, until when and with which rules |
-| **Network** | Where the connection fails and what to do, who is on the way to an address and how much is lost, the Wi-Fi, and the proxies, also those hidden in policies and environment variables |
+| **Network** | Where the connection fails and what to do, who is on the way to an address and how much is lost, what each DNS server answers, whose certificate a site shows and whether somebody may be reading that connection, the Wi-Fi, and the proxies, also those hidden in policies and environment variables |
 | **Alerts** | What was not as usual: a program that connects for the first time or to a network with a bad reputation, a port opened to the network, heavy use, or a change of proxy, of DNS or of the `hosts` file |
 
 The lists can be searched, sorted and exported to CSV, and everything can be done from the keyboard. The [user guide](docs/user-guide.md) explains each tab in detail.
@@ -70,7 +70,7 @@ It opens without administrator, and the rest is added only if you want it:
 
 ## Privacy
 
-Nothing leaves the machine unless you ask for it: downloading the list of countries, or every day that of networks with a bad reputation, asking GitHub every day whether there is a new version, looking an address up on the web, finding out which proxy Windows would use, or checking where the connection fails. The addresses are looked up on this computer. The history keeps who, where, when and how much, never what was said, and only administrators can read it. [What it keeps and what it sends](docs/user-guide.md#what-it-keeps-and-what-it-sends).
+Nothing leaves the machine unless you ask for it: downloading the list of countries, or every day that of networks with a bad reputation, asking GitHub every day whether there is a new version, looking an address up on the web, finding out which proxy Windows would use, checking where the connection fails, comparing DNS servers, or looking at the port of another machine. The addresses are looked up on this computer. The history keeps who, where, when and how much, never what was said, and only administrators can read it. [What it keeps and what it sends](docs/user-guide.md#what-it-keeps-and-what-it-sends).
 
 ## Known limits
 

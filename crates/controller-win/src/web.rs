@@ -96,7 +96,7 @@ pub fn get(
 pub struct Handle(pub *mut c_void);
 
 impl Handle {
-    fn new(handle: *mut c_void) -> io::Result<Self> {
+    pub fn new(handle: *mut c_void) -> io::Result<Self> {
         match handle.is_null() {
             true => Err(io::Error::last_os_error()),
             false => Ok(Self(handle)),

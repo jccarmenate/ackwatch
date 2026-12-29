@@ -2,6 +2,11 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.2 — unreleased
+
+- **Compare name servers (DNS)**, in Network: asks for a site to the servers of your network and to those of Cloudflare, Google and Quad9, all at once, and tells what each one answers and how long it takes. If yours does not give a site that the public ones do, it says so: it is usually a filter or a block.
+- **Port and certificate of a machine**, in Network: whether a port is open, closed or does not answer, and whose certificate it shows, who signs it, until when, and its whole chain. It warns if it is out of date, for another name or from somebody unknown and, above all, if it hangs from a certificate installed in this computer, which means that somebody can read that connection.
+
 ## 0.4.1 — 2026-12-29
 
 - **New icon**, for the new name: the A of Ackwatch with a check, which is what an ACK says: received. It is on the program, on its window and next to the clock.

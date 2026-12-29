@@ -52,7 +52,7 @@ pub fn trace(
         target: target.into(),
         ..Trace::default()
     };
-    let Some(to) = find(&**probe, host(target)) else {
+    let Some(to) = find(&**probe, split(target).0) else {
         tell(&route);
         return;
     };
@@ -173,17 +173,18 @@ fn name(
     None
 }
 
-/// What is measured, if an address of the web was pasted.
-fn host(target: &str) -> &str {
+/// The machine and what is written as its port, also if an address of the web was pasted.
+pub fn split(target: &str) -> (&str, Option<&str>) {
     let target = target.trim();
     let target = target.split_once("://").map_or(target, |(_, rest)| rest);
     let target = target.split(['/', '?', '#']).next().unwrap_or_default();
     if let Some(rest) = target.strip_prefix('[') {
-        return rest.split(']').next().unwrap_or_default();
+        let (host, rest) = rest.split_once(']').unwrap_or((rest, ""));
+        return (host, rest.strip_prefix(':'));
     }
     match target.split_once(':') {
-        Some((host, port)) if !port.contains(':') => host,
-        _ => target,
+        Some((host, port)) if !port.contains(':') => (host, Some(port)),
+        _ => (target, None),
     }
 }
 
@@ -198,19 +199,20 @@ fn find(probe: &dyn Probe, host: &str) -> Option<IpAddr> {
 
 #[cfg(test)]
 mod tests {
-    use super::host;
+    use super::split;
 
     #[test]
     fn it_is_understood_however_it_is_written() {
         for (written, expected) in [
-            (" example.com ", "example.com"),
-            ("https://example.com/a?b", "example.com"),
-            ("example.com:8443", "example.com"),
-            ("1.1.1.1", "1.1.1.1"),
-            ("2001:db8::1", "2001:db8::1"),
-            ("http://[2001:db8::1]:80/", "2001:db8::1"),
+            (" example.com ", ("example.com", None)),
+            ("https://example.com/a?b", ("example.com", None)),
+            ("example.com:8443", ("example.com", Some("8443"))),
+            ("1.1.1.1", ("1.1.1.1", None)),
+            ("2001:db8::1", ("2001:db8::1", None)),
+            ("http://[2001:db8::1]:80/", ("2001:db8::1", Some("80"))),
+            ("[2001:db8::1]", ("2001:db8::1", None)),
         ] {
-            assert_eq!(host(written), expected);
+            assert_eq!(split(written), expected);
         }
     }
 }

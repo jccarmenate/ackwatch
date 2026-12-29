@@ -141,6 +141,9 @@ As administrator. It is turned on in *Settings*.
 - [ ] "Where does it fail?" with everything working: every line has its ✓. Then, one at a time: Wi-Fi off, router unplugged from the Internet, DNS set by hand to an address where there is nobody, a proxy set to a closed port, and a network with a sign-in page. Each says what it is.
 - [ ] The same with a firewall that does not let Ackwatch out: it says so, and does not blame the network.
 - [ ] "Route and losses" without a VPN: the same devices as `tracert`, with similar times. *Stop* stops it, and so does closing the window.
+- [ ] "Compare name servers" with a site that exists: the servers of each adapter, once each, and the three public ones, all with an address. With one that does not exist: *It does not exist* in all, without a warning. With a server that filters (an ad blocker) and a site it blocks: it says that yours hides it.
+- [ ] "Port and certificate" with `www.example.com:443`, `www.microsoft.com` and `github.com`: ✓ in the three, the same chain as in the browser. With the router: it is not known who signs it, or there is no certificate. With `expired.badssl.com`, `wrong.host.badssl.com` and `self-signed.badssl.com`: out of date, another name and not known.
+- [ ] The same with an antivirus or Fiddler reading HTTPS: it says which installed certificate vouches for it.
 - [ ] On Windows 11 24H2, "Look for networks around" without permission to use the location: it explains it, and the button opens it. Signal, channel and speed show all the same.
 - [ ] In Ports, search for a free port, one taken by a program, one of HTTP.sys and one inside a range from `netsh int ipv4 show excludedportrange protocol=tcp` without an asterisk: each gives its cause.
 - [ ] As administrator, `curl.exe https://example.com` shows `example.com` in Remote, not in gray.

@@ -11,6 +11,7 @@ ferrisetw = "1.2"
 flate2 = "1"
 serde = "1"
 serde_json = "1"
+controller-dissect = { path = "../controller-dissect" }
 controller-engine = { path = "../controller-engine" }
 controller-protocol = { path = "../controller-protocol" }
 

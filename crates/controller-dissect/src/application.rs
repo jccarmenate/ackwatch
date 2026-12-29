@@ -2,7 +2,7 @@
 //! another packet.
 //! shortcut: each packet is read on its own; only the site of a TLS conversation is read joined.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use crate::{Reading, clean};
 
@@ -115,6 +115,27 @@ impl Reading<'_> {
             at = from + length;
         }
         Some(())
+    }
+
+    /// Those of the answers, which start there. Cut short, the ones before the cut.
+    pub(crate) fn addresses(&self, mut at: usize) -> Vec<IpAddr> {
+        let mut found = Vec::new();
+        for _ in 0..usize::from(self.u16(6).unwrap_or(0)).min(MAX_RECORDS) {
+            let Some((_, end)) = self.host(0, at) else {
+                break;
+            };
+            let (Some(kind), Some(length)) = (self.u16(end), self.u16(end + 8)) else {
+                break;
+            };
+            let from = end + 10;
+            found.extend(match (kind, length) {
+                (1, 4) => self.array::<4>(from).map(IpAddr::from),
+                (28, 16) => self.array::<16>(from).map(IpAddr::from),
+                _ => None,
+            });
+            at = from + usize::from(length);
+        }
+        found
     }
 
     /// A name, and where what comes after it starts. It may go on somewhere before.

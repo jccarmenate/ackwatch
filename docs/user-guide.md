@@ -292,6 +292,19 @@ They are looked at in order, and the first one that fits decides over the decisi
 
 ***Route and losses*** measures every second who goes between you and an address, how long each one takes and how much is lost, until you stop it or close the window. That one in the middle loses or does not answer is not a fault if the next ones do. When ping cannot get out, and always over IPv6, only the destination is measured, by connecting to its port 443.
 
+***Compare name servers (DNS)*** asks for a site to the servers of your adapters and to 1.1.1.1 (Cloudflare), 8.8.8.8 (Google) and 9.9.9.9 (Quad9), all at once. The time is the middle one of three questions. If yours says that a site does not exist, or gives an address that leads nowhere, and Cloudflare or Google do give it, Ackwatch says so. Quad9 may not give a site by itself: it leaves out those it takes as dangerous. It asks without encryption, as Windows does unless told otherwise, so some networks answer in place of the public ones.
+
+***Port and certificate of a machine*** connects to one address and port at a time, such as `example.com:443`, and reads the certificate it shows:
+
+| It says | What it means |
+| --- | --- |
+| It is that of the site, and somebody Windows recognizes vouches for it | What is usual |
+| A certificate installed in this machine vouches for it | An antivirus that looks inside the web, a company, a debugging tool or whoever installed it can read that connection. It is normal on the internal pages of a company |
+| This machine does not know who signs it | Usual in routers, printers and other devices that sign their own. On a public site, do not go on |
+| It is for another name, or out of date | The site is badly set up, or it is not the one you wanted |
+
+It does not ask whether a certificate has been revoked. One from somebody unknown may take about 8 seconds, because Windows looks for who signs it.
+
 **Wi-Fi**, in its adapter: signal, band, channel and speed. *Look for networks around* counts how many share your channel. From version 24H2 of Windows 11 that needs the permission to use the location, and there is a button to open it; the rest is shown without it.
 
 ## Alerts
@@ -338,6 +351,8 @@ Nothing leaves the machine, with these exceptions, all of them when you ask or o
 - ***Look up in VirusTotal*** and ***See whose it is***, which open virustotal.com and bgp.he.net with that address.
 - ***Where does it fail?*** connects to 1.1.1.1 (Cloudflare) and, if it does not answer, to 8.8.8.8 (Google), or to their IPv6 addresses if there is no IPv4, without saying anything to them, and asks Microsoft for `www.msftconnecttest.com/connecttest.txt`, the page Windows uses for the same thing.
 - ***Route and losses*** sends pings to the address you write, or connects to it, and asks your DNS servers for the names of those on the way. None of this is kept.
+- ***Compare name servers (DNS)*** sends the name you write to your DNS servers, Cloudflare, Google and Quad9. Your network and whoever takes you to the Internet can see it too.
+- ***Port and certificate of a machine*** asks your DNS servers for the name you write, connects to it and asks it for the header of its first page, through your proxy if there is one. Windows may ask whoever signs the certificate for the ones missing in the chain. Neither of the two is kept.
 
 On the machine, in `Program Files\Ackwatch`:
 

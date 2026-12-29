@@ -106,6 +106,23 @@ pub fn site(said: &[u8]) -> Option<String> {
     Some(fields.find(|field| field.name == "Server name")?.value)
 }
 
+/// What a name server answers to a question: how it went (0 is well, 3 that there is no such name)
+/// and the addresses. `None`: it is not the answer to that one.
+pub fn answer(question: &[u8], said: &[u8]) -> Option<(u8, Vec<IpAddr>)> {
+    let reading = Reading {
+        data: said,
+        packet: Packet::default(),
+    };
+    let asked = question.get(12..)?;
+    let same = reading.array::<2>(0)? == [question[0], question[1]]
+        && (reading.bytes(12, asked.len())?).eq_ignore_ascii_case(asked);
+    let flags = reading.u16(2)?;
+    if !same || flags & 0x8000 == 0 {
+        return None;
+    }
+    Some(((flags & 0xf) as u8, reading.addresses(question.len())))
+}
+
 /// Each layer returns `None` if the bytes run out before it ends.
 struct Reading<'a> {
     data: &'a [u8],

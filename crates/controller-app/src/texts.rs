@@ -2125,6 +2125,105 @@ texts! {
     route_blocked:
         "Un cortafuegos o una VPN de este equipo no deja salir a Ackwatch, así que no se puede medir. Permítele la salida y vuelve a medir.",
         "A firewall or a VPN in this machine does not let Ackwatch out, so it cannot be measured. Allow it and measure again.";
+    servers:
+        "Comparar servidores de nombres (DNS)",
+        "Compare name servers (DNS)";
+    servers_help:
+        "Pregunta por un sitio a los servidores de tu red y a los de Cloudflare, Google y Quad9, que recibirán el nombre que escribas. Dice cuál tarda menos y si el tuyo oculta algo.",
+        "Asks for a site to the servers of your network and to those of Cloudflare, Google and Quad9, which will receive the name you write. It tells which one is faster and whether yours hides something.";
+    servers_name:
+        "Sitio por el que preguntar",
+        "Site to ask for";
+    servers_ask:
+        "Comparar",
+        "Compare";
+    servers_who:
+        "Servidor",
+        "Server";
+    servers_time:
+        "Tarda",
+        "Takes";
+    servers_answer:
+        "Contesta",
+        "Answers";
+    servers_missing:
+        "No existe",
+        "It does not exist";
+    servers_empty:
+        "Existe, sin dirección",
+        "It exists, without an address";
+    servers_refused:
+        "Con un error",
+        "With an error";
+    servers_blocked:
+        "No se puede preguntar",
+        "It cannot be asked";
+    servers_hidden:
+        "Tu servidor ({server}) no da este sitio y los públicos sí. Suele ser un filtro, un bloqueador de anuncios o un bloqueo de tu proveedor o de tu empresa.",
+        "Your server ({server}) does not give this site and the public ones do. It is usually a filter, an ad blocker or a block by your provider or your company.";
+    servers_silent:
+        "Que uno no conteste puede ser cosa suya, o de un cortafuegos o una VPN que no deja preguntarle.",
+        "That one does not answer may be its own doing, or that of a firewall or a VPN that does not let it be asked.";
+    servers_differ:
+        "Que den direcciones distintas es normal: los sitios grandes tienen muchas.",
+        "That they give different addresses is normal: large sites have many.";
+    door:
+        "Puerto y certificado de un equipo",
+        "Port and certificate of a machine";
+    door_help:
+        "Conecta con una dirección y un puerto, y mira el certificado que enseña: de quién es, quién lo firma y si alguien puede estar leyendo esa conexión.",
+        "Connects to an address and a port, and looks at the certificate it shows: whose it is, who signs it and whether somebody may be reading that connection.";
+    door_target:
+        "Dirección y puerto que mirar",
+        "Address and port to look at";
+    door_ask:
+        "Mirar",
+        "Look";
+    door_port:
+        "Puerto {port}",
+        "Port {port}";
+    door_open:
+        "Abierto, {time}",
+        "Open, {time}";
+    door_closed:
+        "Cerrado: el equipo contesta, pero nadie atiende ese puerto",
+        "Closed: the machine answers, but nobody is at that port";
+    door_silent:
+        "Sin respuesta: no hay nadie, o un cortafuegos no deja llegar",
+        "No answer: there is nobody, or a firewall does not let it through";
+    door_bare:
+        "Ese puerto no ha enseñado ningún certificado: no usa TLS, o no se ha podido leer.",
+        "That port has not shown any certificate: it does not use TLS, or it could not be read.";
+    certificate:
+        "Certificado de",
+        "Certificate of";
+    certificate_issuer:
+        "Lo firma",
+        "Signed by";
+    certificate_until:
+        "Caduca",
+        "Ends";
+    certificate_chain:
+        "Cadena",
+        "Chain";
+    certificate_good:
+        "Es de ese sitio y lo respalda una entidad reconocida por Windows.",
+        "It is that of the site, and somebody Windows recognizes vouches for it.";
+    certificate_local:
+        "Lo respalda un certificado instalado en este equipo ({root}), y no uno de los que reconoce Windows. Un antivirus, tu empresa o quien lo instalara puede leer esta conexión. En una página interna de una empresa, o hecha por ti, es normal.",
+        "A certificate installed in this machine ({root}) vouches for it, and not one of those Windows recognizes. An antivirus, your company or whoever installed it can read this connection. On an internal page of a company, or one of your own, it is normal.";
+    certificate_unknown:
+        "Este equipo no conoce a quien lo firma. Puede ser un aparato que se firma a sí mismo, como un router, o alguien que se hace pasar por el sitio.",
+        "This machine does not know who signs it. It may be a device that signs its own, such as a router, or somebody posing as the site.";
+    certificate_bad:
+        "Windows no lo da por bueno.",
+        "Windows does not take it as good.";
+    certificate_other:
+        "Es para otro nombre, y no para {host}.",
+        "It is for another name, and not for {host}.";
+    certificate_date:
+        "Está fuera de fecha: ha caducado o todavía no vale.",
+        "It is out of date: it has ended, or it is not valid yet.";
     wifi_now:
         "señal {signal} %, {band} GHz, canal {channel}, baja a {down} y sube a {up} Mbps",
         "signal {signal}%, {band} GHz, channel {channel}, {down} down and {up} up Mbps";

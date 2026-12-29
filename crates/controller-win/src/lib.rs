@@ -21,6 +21,7 @@ use controller_protocol::{BasicReason, Level, ProxySetting};
 
 pub mod adapters;
 mod archive;
+pub mod certificate;
 pub mod clock;
 pub mod desktop;
 pub mod dns;
@@ -39,6 +40,7 @@ pub mod probe;
 pub mod process;
 pub mod proxies;
 mod security;
+pub mod servers;
 pub mod service;
 pub mod services;
 pub mod signature;

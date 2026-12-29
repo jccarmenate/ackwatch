@@ -20,6 +20,7 @@ mod notice;
 mod overlay;
 mod packets;
 mod poll;
+mod probes;
 mod quota;
 mod rules;
 mod settings;

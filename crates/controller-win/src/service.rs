@@ -151,6 +151,11 @@ unsafe extern "system" fn control(order: u32, _: u32, _: *mut c_void, _: *mut c_
     NO_ERROR.0
 }
 
+/// Whether this process is the service, which runs as the system.
+pub fn is_this() -> bool {
+    STOP.get().is_some()
+}
+
 fn serve() -> io::Result<()> {
     let (stop, stopped) = mpsc::channel();
     let _ = STOP.set(stop);

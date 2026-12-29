@@ -164,3 +164,22 @@ Tried for real on 2026-12-25, on Windows 11 with a VPN and simplewall on:
 
 Not tried: a restart of the machine, a quota that blocks with every window closed (it needs the firewall on), and a
 false service while the real one is stopped, which is only covered by a test between two threads.
+
+## Security review
+
+Done on 2026-12-29, for 0.4.3: the pipe, its permissions, what the service reads and what it opens. Fixed:
+
+- Any program can write a notice to ETW in the name of a Windows provider. With a description of its own
+  (TraceLogging) it could end the process that reads it, or say anything. Those are no longer read.
+- A search of 1 MB held the engine for a long time (over a minute in a debug build), and looking is allowed without administrator. They are now
+  limited to 2,000 bytes.
+- To check a signature the service opened programs on network folders, identifying itself as this machine to a server
+  that any program can choose. It no longer opens them.
+
+Accepted:
+
+- A program can still write a well-formed notice in the name of Windows. It can make up traffic, or the name of an
+  address: that is why a rule that allows by site must name the program too. Avoiding it would take a driver.
+- Turning the service on copies the program that is open. Another program of the same account could have changed that
+  file before, as it could before it was opened: Windows does not see that as a barrier either.
+- Usage and firewall decisions can be read by any account of the machine, as the [guide](user-guide.md) says.

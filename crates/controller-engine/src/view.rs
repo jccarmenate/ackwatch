@@ -11,6 +11,8 @@ use serde::Serialize;
 use crate::rule::{Range, range, within};
 
 pub const MAX_PAGE: usize = 500;
+/// Each row is looked at once for every word: with a book in it the engine would answer nobody.
+const MAX_FILTER: usize = 2_000;
 /// What the cells say that only say something when it is so.
 const YES: &str = "yes";
 
@@ -115,6 +117,13 @@ enum Term {
 impl Search {
     /// It fails with a field that none of these columns has, or whose value makes no sense.
     pub fn new(filter: &str, columns: &[Column]) -> Result<Self, Event> {
+        if filter.len() > MAX_FILTER {
+            let start: String = filter.chars().take(20).collect();
+            return Err(Event::Error {
+                code: ErrorCode::BadValue,
+                message: format!("{start}…"),
+            });
+        }
         let mut quoted = false;
         let terms = filter.split(|letter: char| {
             quoted ^= letter == '"';

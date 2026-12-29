@@ -195,10 +195,13 @@ fn translate(inbox: &mpsc::Receiver<Raw>, sink: &AttemptSink) {
 /// From `\device\harddiskvolume3\…` to `C:\…`, with its capitals.
 fn real_path(app: &str) -> Option<String> {
     let path = to_drive(app, &volumes())?;
+    // On the network its server gives them, and asking it could take long.
+    if path.starts_with('\\') {
+        return Some(path);
+    }
     let real = std::fs::canonicalize(&path).ok();
     let real = real.and_then(|real| real.to_str().map(String::from));
     let real = real.and_then(|real| real.strip_prefix(r"\\?\").map(String::from));
-    // A network path comes out as `\\?\UNC\…`: that one was already right.
     Some(real.filter(|real| real.len() == path.len()).unwrap_or(path))
 }
 

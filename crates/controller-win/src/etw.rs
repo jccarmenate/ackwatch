@@ -3,6 +3,7 @@
 use std::{
     net::{IpAddr, SocketAddr},
     os::windows::io::{FromRawHandle, OwnedHandle},
+    sync::Arc,
 };
 
 use controller_engine::system::{EventSink, ProcessInfo, SourceEvent};
@@ -11,6 +12,7 @@ use ferrisetw::{
     EventRecord,
     parser::Parser,
     provider::{EventFilter, Provider},
+    schema::Schema,
     schema_locator::SchemaLocator,
     trace::{TraceProperties, UserTrace, stop_trace_by_name},
 };
@@ -169,6 +171,13 @@ pub(crate) fn only_one(name: PCWSTR) -> Option<OwnedHandle> {
     }
 }
 
+/// What its fields are, as Windows describes them. Any program can send a notice as if it were from
+/// Windows: with a description of its own it could say anything, and some end this program.
+fn schema(record: &EventRecord, schemas: &SchemaLocator) -> Option<Arc<Schema>> {
+    let own = record.extended_data().iter().any(|item| item.is_tlg());
+    (!own).then(|| schemas.event_schema(record).ok())?
+}
+
 fn network_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<SourceEvent> {
     enum Kind {
         Open,
@@ -184,7 +193,7 @@ fn network_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
         43 | 59 => (Proto::Udp, Kind::Data { received: true }),
         _ => return None,
     };
-    let schema = schemas.event_schema(record).ok()?;
+    let schema = schema(record, schemas)?;
     let parser = Parser::create(record, &schema);
     let addr = |ip: &str, port: &str| {
         let ip: IpAddr = parser.try_parse(ip).ok()?;
@@ -216,7 +225,7 @@ fn name_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<SourceEve
     if record.event_id() != DNS_DONE {
         return None;
     }
-    let schema = schemas.event_schema(record).ok()?;
+    let schema = schema(record, schemas)?;
     let parser = Parser::create(record, &schema);
     let results: String = parser.try_parse("QueryResults").ok()?;
     let addresses = addresses(&results);
@@ -239,7 +248,7 @@ fn process_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
         2 => false,
         _ => return None,
     };
-    let schema = schemas.event_schema(record).ok()?;
+    let schema = schema(record, schemas)?;
     let parser = Parser::create(record, &schema);
     let pid = parser.try_parse("ProcessID").ok()?;
     let created: Vec<u8> = parser.try_parse("CreateTime").ok()?;
@@ -266,7 +275,117 @@ fn process_event(record: &EventRecord, schemas: &SchemaLocator) -> Option<Source
 
 #[cfg(test)]
 mod tests {
+    use std::{path::Path, sync::mpsc, time::Duration};
+
+    use ferrisetw::FileTrace;
+    use windows::{
+        Win32::System::Diagnostics::Etw::{
+            CONTROLTRACE_HANDLE, EVENT_CONTROL_CODE_ENABLE_PROVIDER, EVENT_DATA_DESCRIPTOR,
+            EVENT_DATA_DESCRIPTOR_0, EVENT_DESCRIPTOR, EVENT_TRACE_CONTROL_STOP,
+            EVENT_TRACE_FILE_MODE_SEQUENTIAL, EVENT_TRACE_PRIVATE_IN_PROC,
+            EVENT_TRACE_PRIVATE_LOGGER_MODE, EnableTraceEx2, EventRegister, EventUnregister,
+            EventWriteTransfer, REGHANDLE, StartTraceW, WNODE_FLAG_TRACED_GUID,
+        },
+        core::GUID,
+    };
+
     use super::*;
+
+    /// Writes, as any program can, a notice that says it is from the DNS client and brings its own
+    /// description: one field, of that kind.
+    fn forge(file: &Path, kind: u8, data: &[u8]) {
+        #[repr(C)]
+        #[derive(Default)]
+        struct Properties {
+            properties: EVENT_TRACE_PROPERTIES,
+            names: [[[u16; 32]; 16]; 2],
+        }
+        let provider = GUID::try_from(DNS_CLIENT).unwrap();
+        let mut asked = Properties::default();
+        asked.properties.Wnode.BufferSize = size_of::<Properties>() as u32;
+        asked.properties.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
+        asked.properties.Wnode.Guid = provider;
+        asked.properties.LogFileMode = EVENT_TRACE_FILE_MODE_SEQUENTIAL
+            | EVENT_TRACE_PRIVATE_LOGGER_MODE
+            | EVENT_TRACE_PRIVATE_IN_PROC;
+        let names = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+        (
+            asked.properties.LoggerNameOffset,
+            asked.properties.LogFileNameOffset,
+        ) = (names, names + 1024);
+        for (to, unit) in asked.names[1]
+            .as_flattened_mut()
+            .iter_mut()
+            .zip(HSTRING::from(file).iter())
+        {
+            *to = *unit;
+        }
+        let named = |rest: &[u8]| [&(rest.len() as u16 + 2).to_le_bytes()[..], rest].concat();
+        let pieces = [
+            (2, named(b"Forged\0")),
+            (
+                1,
+                named(&[b"\0Notice\0QueryResults\0", &[kind][..]].concat()),
+            ),
+            (0, data.to_vec()),
+        ];
+        let pieces = pieces
+            .each_ref()
+            .map(|(what, bytes)| EVENT_DATA_DESCRIPTOR {
+                Ptr: bytes.as_ptr() as u64,
+                Size: bytes.len() as u32,
+                Anonymous: EVENT_DATA_DESCRIPTOR_0 { Reserved: *what },
+            });
+        let event = EVENT_DESCRIPTOR {
+            Id: DNS_DONE,
+            Channel: 11, // the one of those that bring their description
+            Level: 4,
+            Keyword: 1,
+            ..Default::default()
+        };
+        let (mut writer, mut session) = (REGHANDLE::default(), CONTROLTRACE_HANDLE::default());
+        // SAFETY: every pointer is to something that lives until the end.
+        unsafe {
+            assert_eq!(EventRegister(&provider, None, None, &mut writer), 0);
+            let name = HSTRING::from("ackwatch-forged");
+            let done = StartTraceW(&mut session, &name, (&raw mut asked).cast());
+            assert_eq!(done, NO_ERROR);
+            let on = EVENT_CONTROL_CODE_ENABLE_PROVIDER.0;
+            let done = EnableTraceEx2(session, &provider, on, 5, 0, 0, 0, None);
+            assert_eq!(done, NO_ERROR);
+            assert_eq!(
+                EventWriteTransfer(writer, &event, None, None, Some(&pieces)),
+                0
+            );
+            let asked = (&raw mut asked).cast();
+            let _ = ControlTraceW(session, &name, asked, EVENT_TRACE_CONTROL_STOP);
+            EventUnregister(writer);
+        }
+    }
+
+    #[test]
+    fn a_notice_that_describes_itself_is_not_believed() {
+        // One that looks right, and one of a kind that ends whoever reads it.
+        for (kind, data) in [
+            (1, &b"1\0.\x001\0.\x001\0.\x001\0\0\0"[..]),
+            (22, &[2, 0, 65, 0]),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            forge(&folder.path().join("notice.etl"), kind, data);
+            // Windows adds something to its name.
+            let mut files = std::fs::read_dir(folder.path()).unwrap();
+            let file = files.next().unwrap().unwrap().path();
+            let (said, heard) = mpsc::channel();
+            let trace = FileTrace::new(file, move |record, schemas| {
+                if record.event_id() == DNS_DONE {
+                    let _ = said.send(name_event(record, schemas).is_some());
+                }
+            });
+            let _trace = trace.start_and_process().unwrap();
+            let believed = heard.recv_timeout(Duration::from_secs(10));
+            assert_eq!(believed, Ok(false), "{kind}");
+        }
+    }
 
     #[test]
     fn only_the_addresses_of_an_answer() {

@@ -42,6 +42,8 @@ use windows::{
     core::{HRESULT, HSTRING, PCWSTR, w},
 };
 
+use crate::service;
+
 type Stamp = (SystemTime, u64);
 
 /// Checks the file's signature, or remembers the result if it has not changed.
@@ -50,6 +52,10 @@ pub fn verify(path: &str) -> Signature {
         LazyLock::new(Mutex::default);
     let known = || KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
 
+    // Opening it would tell its server who this machine is, and any program can be on any server.
+    if service::is_this() && path.starts_with(r"\\") {
+        return unsigned(SignatureStatus::Unknown);
+    }
     let opened = File::open(path).and_then(|file| {
         let metadata = file.metadata()?;
         Ok((file, (metadata.modified()?, metadata.len())))

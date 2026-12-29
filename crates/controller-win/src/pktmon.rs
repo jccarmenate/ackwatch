@@ -238,6 +238,9 @@ fn packet(record: &EventRecord, component: u16) -> Option<(LinkType, RawPacket)>
     // it carries is, and how much there is, while the event is being told.
     let event = unsafe {
         let record = &*std::ptr::from_ref(record).cast::<EVENT_RECORD>();
+        if record.UserData.is_null() {
+            return None; // empty: any program can send one
+        }
         std::slice::from_raw_parts(record.UserData.cast::<u8>(), record.UserDataLength.into())
     };
     let (link, orig_len, data) = read(event, component)?;

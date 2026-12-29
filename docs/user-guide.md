@@ -262,7 +262,7 @@ They go beyond one program: which programs (`chrome.exe`, `C:\Games\*`), to wher
 
 They are looked at in order, and the first one that fits decides over the decision, the hour, the quota and the hours. Only the Windows telemetry block and the connections inside the machine are out of their reach.
 
-**A site in a rule** is known by the addresses this computer has already asked for. The first connection may slip through before the rule reaches it, other sites at the same address are affected too, and a browser that resolves names on its own (DNS over HTTPS) hides them. Ackwatch has to be open, or its service on, to learn new ones; those it already knows are kept.
+**A site in a rule** is known by the addresses this computer has already asked for. The first connection may slip through before the rule reaches it, other sites at the same address are affected too, and a browser that resolves names on its own (DNS over HTTPS) hides them. Ackwatch has to be open, or its service on, to learn new ones; those it already knows are kept. Those names come from what programs ask Windows, and a program can lie: a rule that **allows** by site is not a safe barrier on its own, so name the program in it too.
 
 ### What it does on its own
 

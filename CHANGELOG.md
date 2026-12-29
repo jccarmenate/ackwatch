@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.3.4 — unreleased
+## 0.3.4 — 2026-12-28
 
 - **`--turn-off-firewall` is final, also with Net Controller open.** The copy that was open, perhaps next to the clock, turned the firewall on again when it closed. Now it notices within a minute and turns itself off too.
 - **The light counts on *My rules*.** One of them can allow or block a program whatever was decided about it, and the list did not say so. Now the program goes amber, with *your rules go first*.

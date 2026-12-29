@@ -2,7 +2,7 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
-## 0.3.3 — unreleased
+## 0.3.3 — 2026-12-28
 
 - **Each notice can have its own sound, or none.** *Settings*, *Sounds of the notices*, *Choose…*: one for a program that wants to connect, another for a used up quota and another for an alert. They are heard on choosing them. Until you change it, all of them sound like the notices of Windows, as before.
 - If you use the service, Net Controller will offer to update it.

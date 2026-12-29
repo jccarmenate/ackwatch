@@ -4,7 +4,7 @@ Network diagnostics for Windows: which process talks to whom, through where, and
 
 **Status:** version 0.3.6, beta. [Download](https://github.com/jccarmenate/net-controller/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
-[![Downloads](https://img.shields.io/github/downloads/jccarmenate/net-controller/total?label=downloads)](https://github.com/jccarmenate/net-controller/releases)
+[![File downloads](https://img.shields.io/github/downloads/jccarmenate/net-controller/total?label=file%20downloads)](https://github.com/jccarmenate/net-controller/releases)
 
 ![Processes: each program with its download, its upload and its last minute, and a summary of the computer on the right](docs/images/processes.png)
 

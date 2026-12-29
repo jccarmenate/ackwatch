@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.1 — unreleased
+## 0.4.1 — 2026-12-29
 
 - **New icon**, for the new name: the A of Ackwatch with a check, which is what an ACK says: received. It is on the program, on its window and next to the clock.
 

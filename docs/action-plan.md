@@ -1,6 +1,6 @@
 # Net Controller — Action plan
 
-2026-11-10 · updated on 2026-12-28, with version 0.3.6
+2026-11-10 · updated on 2026-12-29, with version 0.3.6
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 

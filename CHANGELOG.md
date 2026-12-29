@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.3 — unreleased
+## 0.4.3 — 2026-12-29
 
 A security review of the service and of everything that reads data from outside. Three faults, all of them fixed:
 

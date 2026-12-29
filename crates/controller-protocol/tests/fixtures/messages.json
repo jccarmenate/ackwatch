@@ -242,18 +242,18 @@
       "offset": 0,
       "rows": [
         {
-          "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe", "status": "pending", "until_ms": null, "hours": null,
+          "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe", "status": "pending", "until_ms": null, "ruled": false, "hours": null,
           "remote": { "ip": "162.159.135.232", "port": 443 }, "last_ms": 1766360000000, "attempts": 3,
           "signature": { "status": "valid", "signer": "Discord Inc." }
         },
         {
-          "path": "C:\\curl.exe", "name": "curl.exe", "status": "allowed", "until_ms": null,
+          "path": "C:\\curl.exe", "name": "curl.exe", "status": "allowed", "until_ms": null, "ruled": false,
           "hours": { "days": [true, true, true, true, true, false, false], "from": 1320, "to": 480 },
           "remote": null, "last_ms": null, "attempts": 0,
           "signature": { "status": "unknown", "signer": null }
         },
         {
-          "path": "C:\\rogue.exe", "name": "rogue.exe", "status": "blocked", "until_ms": null, "hours": null,
+          "path": "C:\\rogue.exe", "name": "rogue.exe", "status": "blocked", "until_ms": null, "ruled": false, "hours": null,
           "remote": { "ip": "2001:db8::1", "port": 80 }, "last_ms": 1766360000000, "attempts": 12,
           "signature": { "status": "unsigned", "signer": null }
         }

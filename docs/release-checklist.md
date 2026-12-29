@@ -50,9 +50,10 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Unplug a USB drive with an allowed program: it stays in the list. Restart Net Controller, plug it in and open the program: after its first attempt it connects.
 - [ ] *Import from simplewall…*, with the firewall off: the counts match its lists, *Cancel* changes nothing, and once imported the list has them with who signs them. A program already decided keeps its decision.
 - [ ] *Settings*, *Sounds of the notices*: each one is heard on choosing it, and the next notice of that kind sounds like that. With *Silence*, the notice appears without a sound.
+- [ ] A rule of *My rules* that names a program: it goes amber in the list and in the details of the process, and back once the rule is off.
 - [ ] Alongside simplewall: the tab shows its warning sign, and a program needs permission in both.
 - [ ] Open a newer version as administrator: the copy in `Program Files\Net Controller` is updated.
-- [ ] `net-controller.exe --turn-off-firewall`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler.
+- [ ] `net-controller.exe --turn-off-firewall`: the whole network comes back, and no "Net Controller" task remains in Task Scheduler. The same with Net Controller open next to the clock: within a minute its tab says it is off, and it still is after closing and opening it.
 - [ ] Turn it off from the tab: the same.
 
 ## Quotas

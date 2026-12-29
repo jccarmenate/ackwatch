@@ -12,6 +12,7 @@ use controller_protocol::{
 
 use crate::{
     alerts,
+    firewall::shown,
     format::{UNKNOWN, age, bytes, duration, number, rate},
     history::{self, Story},
     rules::blank,
@@ -243,7 +244,7 @@ static HISTORY: [ColumnDef; 10] = [
 
 static FIREWALL: [ColumnDef; 8] = [
     column(Column::Name, |t| t.program, 200.0, false),
-    column(Column::Status, |t| t.state, 190.0, false),
+    column(Column::Status, |t| t.state, 215.0, false),
     column(Column::Hours, |t| t.hours, 200.0, false),
     column(Column::Remote, |t| t.remote, 220.0, false),
     column(Column::Attempts, |t| t.attempts, 90.0, true),
@@ -948,6 +949,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
     // Rounded up: an hour just given is not 59 minutes.
     let left = row.until_ms.map(|until| age(now_ms, until + 59_999));
     let left = left.map(|left| t.time_left.replace("{time}", &left));
+    let notes = [left, row.ruled.then(|| t.ruled.into())];
     let remote = row.remote.as_ref();
     let last = row.last_ms.map(|last| age(last, now_ms));
     let path = Some(row.path.clone());
@@ -956,8 +958,9 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         cells: vec![
             program(Some(&row.name), &[], &path),
             Cell {
-                light: Some(row.status),
-                note: left.unwrap_or_default(),
+                light: Some(shown(&row)),
+                note: notes.into_iter().flatten().collect::<Vec<_>>().join(", "),
+                help: row.ruled.then_some(t.ruled_help),
                 ..status.into()
             },
             row.hours.map_or(Cell::default(), |own| hours(own, t)),

@@ -64,6 +64,12 @@ texts! {
     temporary:
         "Permitido un rato",
         "Allowed for a while";
+    ruled:
+        "mandan tus reglas",
+        "your rules go first";
+    ruled_help:
+        "Una de tus reglas nombra este programa y decide antes que esto. Está en «Mis reglas».",
+        "One of your rules names this program and decides before this does. It is in \"My rules\".";
     time_left:
         "quedan {time}",
         "{time} left";

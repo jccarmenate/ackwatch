@@ -2,6 +2,13 @@
 
 Each version matches a phase of the [action plan](docs/action-plan.md).
 
+## 0.3.4 — unreleased
+
+- **`--turn-off-firewall` is final, also with Net Controller open.** The copy that was open, perhaps next to the clock, turned the firewall on again when it closed. Now it notices within a minute and turns itself off too.
+- **The light counts on *My rules*.** One of them can allow or block a program whatever was decided about it, and the list did not say so. Now the program goes amber, with *your rules go first*.
+- The notice that the Windows filters could not be updated goes away once they are, within a minute. It used to stay until the firewall was turned off and on.
+- If you use the service, Net Controller will offer to update it.
+
 ## 0.3.3 — 2026-12-28
 
 - **Each notice can have its own sound, or none.** *Settings*, *Sounds of the notices*, *Choose…*: one for a program that wants to connect, another for a used up quota and another for an alert. They are heard on choosing them. Until you change it, all of them sound like the notices of Windows, as before.

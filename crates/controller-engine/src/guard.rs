@@ -272,6 +272,7 @@ impl Shared {
 
     /// Either it ends up applied and saved, or everything stays as it was.
     fn change(&mut self, edit: impl FnOnce(&mut Firewall)) -> io::Result<()> {
+        self.still_on();
         let before = self.firewall.rules.clone();
         edit(&mut self.firewall);
         if self.firewall.rules == before {
@@ -293,9 +294,9 @@ impl Shared {
             return;
         }
         let before = std::mem::replace(which(&mut self.firewall), names);
-        if self.working() && self.put().is_err() {
+        if self.still_on() && self.put().is_err() {
             *which(&mut self.firewall) = before;
-            self.problem = Some(FirewallProblem::Filters);
+            self.failed();
         }
     }
 
@@ -304,9 +305,9 @@ impl Shared {
         let (known, moment) = (self.firewall.known.clone(), self.firewall.moment);
         let before = self.firewall.orders();
         edit(&mut self.firewall);
-        if self.firewall.orders() != before && self.working() && self.put().is_err() {
+        if self.firewall.orders() != before && self.still_on() && self.put().is_err() {
             (self.firewall.known, self.firewall.moment) = (known, moment);
-            self.problem = Some(FirewallProblem::Filters);
+            self.failed();
         }
     }
 
@@ -316,7 +317,7 @@ impl Shared {
             firewall.rules.passes.retain(|pass| pass.until_ms > now_ms);
         };
         if self.wall.available() && self.change(ended).is_err() {
-            self.problem = Some(FirewallProblem::Filters);
+            self.failed();
         }
     }
 
@@ -347,8 +348,11 @@ impl Shared {
     /// Puts what was decided in place and listens to what it blocks.
     fn resume(&mut self) {
         self.unready = false;
+        if let Some(FirewallProblem::Filters | FirewallProblem::Watch) = self.problem {
+            self.problem = None;
+        }
         if self.put().is_err() {
-            (self.problem, self.unready) = (Some(FirewallProblem::Filters), true);
+            self.failed();
         }
         self.watch();
     }
@@ -374,6 +378,22 @@ impl Shared {
 
     fn working(&self) -> bool {
         self.firewall.rules.on && self.wall.available()
+    }
+
+    /// The same, before touching the filters: `--turn-off-firewall` may have been used meanwhile,
+    /// and it only says so in what is saved.
+    fn still_on(&mut self) -> bool {
+        if self.working() && self.wall.load().is_ok_and(|saved| !saved.on) {
+            self.firewall.rules.on = false;
+            (self.problem, self.unready) = (None, false);
+            let _ = self.wall.remove(); // those put while it was being turned off
+        }
+        self.working()
+    }
+
+    /// It is said until they are put, within a minute.
+    fn failed(&mut self) {
+        (self.problem, self.unready) = (Some(FirewallProblem::Filters), true);
     }
 }
 
@@ -445,14 +465,12 @@ fn run(
         {
             let mut shared = lock(shared);
             shared.simplewall = simplewall;
+            // Before the turn: if that one fails, it has to be said.
+            if shared.unready && shared.still_on() {
+                shared.resume();
+            }
             // shortcut: they open, close and end up to a minute late, until someone needs more.
             shared.turn(clock.now_ms());
-            if shared.unready && shared.working() {
-                shared.resume();
-                if !shared.unready && shared.problem != Some(FirewallProblem::Autostart) {
-                    shared.problem = None;
-                }
-            }
             shared.remember(false);
         }
         if turn.is_multiple_of(TICKS) {
@@ -478,11 +496,11 @@ fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: C
         let known = rule::known(rules, paths, std::iter::empty(), std::iter::empty());
         shared.update(|firewall| firewall.known.learn(known));
         // Its file was missing when the filters were put, as on a USB drive that was not there.
-        if !shared.unready && shared.working() && shared.firewall.allows(&attempt) {
+        if !shared.unready && shared.firewall.allows(&attempt) && shared.still_on() {
             // Windows reports late: whatever comes until the next minute waits for it.
             shared.unready = true;
             if shared.put().is_err() {
-                shared.problem = Some(FirewallProblem::Filters);
+                shared.failed();
             }
         }
     }
@@ -495,7 +513,7 @@ fn look_at(shared: &Mutex<Shared>, tools: &WallTools, attempt: Attempt, clock: C
         firewall.verified(&path, signature);
     };
     if shared.change(inherits).is_err() {
-        shared.problem = Some(FirewallProblem::Filters);
+        shared.failed();
     }
 }
 
@@ -519,6 +537,6 @@ fn tidy(shared: &Mutex<Shared>, tools: &WallTools) {
     };
     let done = shared.change(|firewall| drop(firewall.clean(presence)));
     if done.is_err() {
-        shared.problem = Some(FirewallProblem::Filters);
+        shared.failed();
     }
 }

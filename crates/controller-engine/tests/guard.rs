@@ -1032,3 +1032,80 @@ fn bringing_it_in_blocks_nothing_while_it_is_off_and_is_all_or_nothing() {
     assert_eq!(refused(failed), ErrorCode::Io);
     assert_eq!(rows(&guard, &query()).len(), 1);
 }
+
+/// `--turn-off-firewall` with the window open, which on closing would turn it on again.
+#[test]
+fn turned_off_from_outside_it_stays_off() {
+    let turned_off = |wall: &FakeWall| {
+        let mut world = wall.0.lock().unwrap();
+        world.applied = None;
+        world.saved.on = false;
+    };
+    let off = |wall: &FakeWall| {
+        let world = wall.0.lock().unwrap();
+        world.applied.is_none() && !world.saved.on
+    };
+    // It is noticed by itself.
+    let wall = world(|world| world.saved = allowed(&[OLD]));
+    let guard = Guard::start(Box::new(wall.clone()), Duration::from_millis(600));
+    watching(&wall);
+    turned_off(&wall);
+    wait("off", || !status(guard.status()).on);
+    drop(guard);
+    assert!(off(&wall));
+    // And nothing that is done before that puts the filters back.
+    type Deed = fn(&Guard, &FakeWall);
+    let deeds: [Deed; 4] = [
+        |guard, _| drop(guard.command(decide(NEW, Decision::Allow))),
+        |guard, _| guard.limit(BTreeSet::from(["discord.exe".into()])),
+        |_, wall| attempt(wall, OLD),
+        |_, wall| attempt(wall, r"C:\late.exe"),
+    ];
+    for deed in deeds {
+        let wall = world(|world| world.saved = allowed(&[OLD]));
+        let guard = Guard::start(Box::new(wall.clone()), HOUR);
+        watching(&wall);
+        turned_off(&wall);
+        deed(&guard, &wall);
+        drop(guard);
+        assert!(off(&wall));
+    }
+    // It can be turned on again.
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    assert!(status(guard.command(FirewallCommand::Enable)).on);
+}
+
+#[test]
+fn a_failure_with_the_filters_is_no_longer_said_once_they_are_in_place() {
+    let wall = world(|world| world.saved = allowed(&[OLD]));
+    let guard = Guard::start(Box::new(wall.clone()), Duration::from_millis(600));
+    watching(&wall);
+    let problem = || status(guard.status()).problem;
+    wall.0.lock().unwrap().apply_fails = true;
+    guard.limit(BTreeSet::from(["discord.exe".into()]));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(problem(), Some(FirewallProblem::Filters), "still failing");
+    wall.0.lock().unwrap().apply_fails = false;
+    wait("recovery", || problem().is_none());
+}
+
+/// They go over the decision, so on its own it would be a lie.
+#[test]
+fn a_program_named_by_an_own_rule_says_so() {
+    let wall = world(|world| world.saved = allowed(&[OLD, r"C:\other.exe"]));
+    let guard = Guard::start(Box::new(wall.clone()), HOUR);
+    let ruled = |rule: CustomRule| {
+        status(guard.command(FirewallCommand::Rules { rules: vec![rule] }));
+        let rows = rows(&guard, &query()).into_iter();
+        let ruled = rows.filter(|row| row.ruled).map(|row| row.name);
+        ruled.collect::<Vec<_>>()
+    };
+    let rule = CustomRule {
+        programs: vec!["discord.exe".into()],
+        ..own_rule("no", Decision::Block)
+    };
+    assert_eq!(ruled(rule.clone()), ["Discord.exe"]);
+    assert!(ruled(CustomRule { on: false, ..rule }).is_empty());
+    let any = own_rule("whichever program", Decision::Block);
+    assert!(ruled(any).is_empty(), "it names nobody");
+}

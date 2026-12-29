@@ -1,7 +1,7 @@
 //! The panel with everything known about a process.
 
 use controller_protocol::{
-    AppStatus, Command, Decision, Event, FirewallStatus, ProcessKey, RowState, View,
+    AppStatus, Command, Decision, Event, FirewallRow, FirewallStatus, ProcessKey, RowState, View,
 };
 use eframe::egui::{
     Align, Button, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role,
@@ -11,7 +11,7 @@ use eframe::egui::{
 };
 
 use crate::{
-    firewall::rule,
+    firewall::{rule, shown},
     format::{UNKNOWN, bytes},
     look::{light, palette, signs_font},
     poll::Poll,
@@ -50,7 +50,7 @@ pub struct Detail {
     /// Once the engine no longer knows it, the last thing known is still shown.
     last: Poll<(), Event>,
     ended: bool,
-    rule: Poll<String, Option<AppStatus>>,
+    rule: Poll<String, Option<FirewallRow>>,
     list: usize,
     tables: [Table; 2],
     focus: bool,
@@ -204,10 +204,11 @@ impl Detail {
                     }
                     self.rule
                         .refresh(path.clone(), now, |path| Some(rule(&mut *ask, path)));
-                    let rule = self.rule.value().copied().flatten();
+                    let decided = self.rule.value().and_then(Option::as_ref);
+                    let rule = decided.map(|row| row.status);
                     ui.horizontal_wrapped(|ui| {
-                        if let Some(rule) = rule {
-                            light(ui, rule);
+                        if let Some(row) = decided {
+                            light(ui, shown(row));
                         }
                         ui.label(match rule {
                             Some(AppStatus::Allowed) => t.allowed,
@@ -218,6 +219,10 @@ impl Detail {
                             Some(AppStatus::Temporary) => t.temporary,
                             None => t.rule_none,
                         });
+                        if decided.is_some_and(|row| row.ruled) {
+                            let text = ui.colored_label(colors.quiet, t.ruled);
+                            text.on_hover_text(t.ruled_help);
+                        }
                         use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Temporary};
                         let decide = |decision| Chosen::Decide {
                             path: path.clone(),

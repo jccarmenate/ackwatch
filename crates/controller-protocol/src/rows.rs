@@ -203,6 +203,8 @@ pub struct FirewallRow {
     pub status: AppStatus,
     /// When `Temporary` ends.
     pub until_ms: Option<u64>,
+    /// One of the user's own rules in force names it, and goes over the status.
+    pub ruled: bool,
     pub hours: Option<Hours>,
     /// Its last blocked attempt. `None`: none since Net Controller was opened.
     pub remote: Option<Endpoint>,

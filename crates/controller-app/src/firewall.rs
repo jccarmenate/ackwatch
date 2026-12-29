@@ -78,7 +78,7 @@ pub fn status(ask: Ask) -> Option<FirewallStatus> {
 }
 
 /// What was decided about a program. `None`: nothing yet.
-pub fn rule(ask: Ask, path: &str) -> Option<AppStatus> {
+pub fn rule(ask: Ask, path: &str) -> Option<FirewallRow> {
     let query = Query {
         view: View::Firewall,
         filter: path.into(),
@@ -97,8 +97,17 @@ pub fn rule(ask: Ask, path: &str) -> Option<AppStatus> {
     else {
         return None;
     };
-    let own = |row: &&FirewallRow| row.path.eq_ignore_ascii_case(path);
-    rows.iter().find(own).map(|row| row.status)
+    let own = |row: &FirewallRow| row.path.eq_ignore_ascii_case(path);
+    rows.into_iter().find(own)
+}
+
+/// Amber too if one of the user's own rules names it: it may hold only for some sites or ports, so
+/// neither green nor red would be true.
+pub fn shown(row: &FirewallRow) -> AppStatus {
+    match row.ruled {
+        true => AppStatus::Pending,
+        false => row.status,
+    }
 }
 
 impl Firewall {
@@ -956,6 +965,23 @@ mod tests {
         ] {
             assert_eq!(colors.light(status), color);
         }
+    }
+
+    #[test]
+    fn what_an_own_rule_decides_is_neither_green_nor_red() {
+        let mut fake = answering(|_| {});
+        let mut rows = canonical().into_iter();
+        let mut rows = rows.find(|event| matches!(event, Event::FirewallRows { .. }));
+        if let Some(Event::FirewallRows { rows, .. }) = &mut rows {
+            rows[1].ruled = true;
+        }
+        fake.answers.extend(rows);
+        let harness = stage(fake);
+        harness.get_by_label_contains("curl.exe Permitido mandan tus reglas");
+        let colors = &crate::look::DARK;
+        let lit = |shape: &Shape| matches!(shape, Shape::Circle(one) if one.fill == colors.down);
+        let mut shapes = harness.output().shapes.iter();
+        assert!(!shapes.any(|clipped| lit(&clipped.shape)));
     }
 
     #[test]

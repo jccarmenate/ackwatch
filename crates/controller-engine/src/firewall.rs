@@ -509,7 +509,11 @@ impl Firewall {
             .pending()
             .map(|(_, seen)| row(&seen.last.path, AppStatus::Pending, None, Some(seen)));
         let mut rows: Vec<_> = pending.chain(passes).chain(decided).collect();
+        let orders = self.orders();
+        let programs = orders.iter().filter_map(|order| order.programs.as_ref());
+        let named: HashSet<_> = programs.flatten().map(|path| key(path)).collect();
         for row in &mut rows {
+            row.ruled = named.contains(&key(&row.path));
             row.hours = self.rules.hours.get(&key(&row.name)).copied();
             if let Some(pass) = self.rules.pass(&row.path) {
                 (row.status, row.until_ms) = (AppStatus::Temporary, Some(pass.until_ms));
@@ -541,6 +545,7 @@ fn row(path: &str, status: AppStatus, signer: Option<&String>, seen: Option<&See
         name: file_name(path).into(),
         status,
         until_ms: None,
+        ruled: false,
         hours: None,
         remote: seen.map(|seen| endpoint(seen.last.remote)),
         last_ms: seen.map(|seen| seen.last_ms),

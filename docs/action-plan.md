@@ -1,6 +1,6 @@
 # Ackwatch — Action plan
 
-2026-11-10 · updated on 2026-12-29, with version 0.4.2
+2026-11-10 · updated on 2026-12-29, with version 0.4.3
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -151,7 +151,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 **4. Process attribution is late.** A packet is assigned to its flow instantly by the 5-tuple. The flow gets its process when ETW or the connection table confirm it, whichever comes first: 64 ms at the median and almost half a second at p95 (S2). The interface shows the process as soon as it is resolved. Cases without an owner (ICMP, packets dropped by the firewall, kernel traffic) are shown as such, not made up.
 
-**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, a test mutates packets (fuzzing with cargo-fuzz is pending), and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
+**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, a test mutates packets cargo-fuzz looks for what breaks them ([how](development.md#looking-for-what-breaks-it)), and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
 
 ### Repository structure
 
@@ -301,9 +301,9 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine.
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found.
 
-**What is left:** the frames of the Wi-Fi network itself and fuzzing with cargo-fuzz (today a test mutates packets).
+**What is left:** the frames of the Wi-Fi network itself, and the 24 hours of fuzzing: it is ready to run on GitHub.
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
 
@@ -369,7 +369,7 @@ Here the engine separates from the interface, because history and alerts require
 
 - Installer (service, clean uninstall). Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
-- Security review of the service and the named pipe; long fuzzing campaign; performance and memory profiling.
+- Security review of the service and the named pipe: done in 0.4.3 ([what it found](service-design.md#security-review)). Long fuzzing campaign: ready to run on GitHub. Performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.
 - Privacy statement and third-party notices. The [user guide](user-guide.md) and the [license](../LICENSE) are done.
 - Download website and winget. GitHub Releases is done since 0.3.0.
@@ -398,7 +398,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 | What | How |
 | --- | --- |
-| Dissectors | Tests with packets written byte by byte, never real captures; a test that mutates packets; fuzzing with cargo-fuzz is pending |
+| Dissectors | Tests with packets written byte by byte, never real captures; a test that mutates packets; cargo-fuzz, by hand, on GitHub |
 | Engine | Integration tests with capture files and made-up events: deterministic, without administrator, in CI |
 | Search by fields | Tests of each field, in both languages, and of what it does not understand |
 | Interface | Tests of each view with a made-up engine, without opening a window |

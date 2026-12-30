@@ -16,14 +16,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
-      - run: cargo test --release -p controller-engine --test perf -- --ignored
       # Here and nowhere else: it removes Ackwatch for real from the computer where it runs.
+      # Before the rest, which as administrator leave what they count in Program Files.
       - run: cargo build -p ackwatch
       - run: cargo test -p controller-win --lib -- --ignored --exact --nocapture $env:TEST
         env:
           TEST: firewall::tests::live_nothing_is_left_of_what_was_installed
           CONTROLLER_REMOVE: ${{ github.workspace }}\target\debug\ackwatch.exe
+      - run: cargo test --workspace
+      - run: cargo test --release -p controller-engine --test perf -- --ignored
 
   deny:
     runs-on: ubuntu-latest

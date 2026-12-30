@@ -14,7 +14,10 @@ use controller_protocol::{Command, ErrorCode, Event, View};
 use windows::{
     Win32::{
         Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE, NO_ERROR},
-        System::Services::*,
+        System::{
+            Services::*,
+            Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+        },
     },
     core::{HSTRING, Owned, PCWSTR, PWSTR, w},
 };
@@ -373,13 +376,23 @@ fn start(service: &Service) -> io::Result<()> {
 }
 
 fn stop(service: &Service) -> io::Result<()> {
+    // It says it has stopped before its program closes, and until then the file cannot be deleted.
+    let process = status(service)?.dwProcessId;
+    // SAFETY: the handle is ours and is closed when dropped.
+    let process =
+        unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, process).map(|own| Owned::new(own)) };
     let mut status = SERVICE_STATUS::default();
     // SAFETY: the handle is open and `status` lives during the call.
     match unsafe { ControlService(**service, SERVICE_CONTROL_STOP, &mut status) } {
         Err(error) if error.code() == ERROR_SERVICE_NOT_ACTIVE.to_hresult() => Ok(()),
         told => {
             told?;
-            wait(service, SERVICE_STOPPED)
+            wait(service, SERVICE_STOPPED)?;
+            if let Ok(process) = process {
+                // SAFETY: the handle is open.
+                unsafe { WaitForSingleObject(*process, PATIENCE.as_millis() as u32) };
+            }
+            Ok(())
         }
     }
 }

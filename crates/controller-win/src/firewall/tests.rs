@@ -475,7 +475,8 @@ fn live_nothing_is_left_of_what_was_installed() {
     let bases = bases.map(Result::unwrap);
     for base in &bases {
         for name in ["Ackwatch", folders::BEFORE] {
-            assert!(!base.join(name).exists(), "installed: it is left alone");
+            let there = base.join(name);
+            assert!(!there.exists(), "{} is left alone", there.display());
         }
     }
     assert!(!install::exists(install::TASK) && service::process().unwrap().is_none());

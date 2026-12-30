@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.8 — unreleased
+## 0.4.8 — 2026-12-30
 
 - **It installs itself.** The first time it opens it offers to. Windows asks for permission once, and then Ackwatch is in `Program Files`, in the Start menu and among the installed applications of Windows, from where it can be removed too. The download is the same as always, and it still works without installing it.
 - **It opens when the computer starts**, hidden next to the clock, without the firewall having to be on: chosen when installing it, or in *Settings*. For administrators only.

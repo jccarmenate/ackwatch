@@ -1106,7 +1106,9 @@ impl Window {
         let quiet = palette(ui).quiet;
         let mut action = None;
         ui.set_width(340.0);
-        ui.spacing_mut().item_spacing.y = 6.0;
+        // Closer together in a low window: they all have to fit.
+        let low = ui.ctx().content_rect().height() < 700.0;
+        ui.spacing_mut().item_spacing.y = if low { 3.0 } else { 6.0 };
         let choices = Grid::new("choices").num_columns(2).spacing([16.0, 4.0]);
         choices.show(ui, |ui| {
             ui.colored_label(quiet, t.theme);
@@ -3352,6 +3354,7 @@ mod tests {
             harness.state_mut().window.elevated = false;
             harness.run_steps(4);
             at(&harness, t.history_admin);
+            at(&harness, t.remove);
             at(
                 &harness,
                 &t.places_problem.replace("{why}", "WinHTTP 12029"),

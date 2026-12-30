@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.4.8, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.4.9, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 Until 0.3.6 it was called Net Controller: [how to change to Ackwatch](docs/user-guide.md#coming-from-net-controller).
 
@@ -38,7 +38,7 @@ A small window, always on top, that clicks go through. You choose what it shows,
 
 ### Firewall
 
-![Firewall: programs waiting, allowed, blocked, over their quota or out of hours, each with its light](docs/images/firewall.png)
+![Firewall: programs waiting, allowed, blocked, over their quota or out of hours, each with its light, and the panel of the chosen one with what can be done with it](docs/images/firewall.png)
 
 Off by default. Once on, **no program connects without permission**: the first time one tries, a notice says who it is, who signed it and where it is going. You can allow it for an hour, block it at certain hours, or write rules by program, site, address, port, adapter, account and time.
 

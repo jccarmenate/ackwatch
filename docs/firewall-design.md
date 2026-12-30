@@ -37,7 +37,8 @@ Discord Inc. (valid signature)
 - Off: a "Turn on" button, and what it does on pointing at it or at the ⓘ. Without administrator, a strip asks for it. Since 0.2.22, also the table and
   the rules, which can be changed: they are kept for when it is turned on.
 - On: table of programs with status (pending, allowed, blocked), last destination, attempts, last time,
-  signature and path. Pending ones first. Buttons to allow, block and forget the selection. The same filter,
+  signature and path. Pending ones first. Buttons to allow, block and forget the selection: since 0.4.9, in a panel on
+  the right, with the one that holds now marked, and in the menu of the row. The same filter,
   sorting, keyboard and copy as in the other tables. Since 0.3.2, a light in front of the status: green, red or amber.
   The word stays in the color of the text, because not everybody can tell them apart.
 - Windows rules: a list with checkboxes, with the same defaults as simplewall.

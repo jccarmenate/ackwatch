@@ -1,6 +1,6 @@
 # Ackwatch — Action plan
 
-2026-11-10 · updated on 2026-12-29, with version 0.4.3
+2026-11-10 · updated on 2026-12-30, with version 0.4.4
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -301,7 +301,7 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found.
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found. 0.4.4 removes itself from the computer, with everything it had put in Windows.
 
 **What is left:** the frames of the Wi-Fi network itself.
 
@@ -357,17 +357,17 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 8 — Block and cut per application (2 weeks) → 0.8
 
-**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel. Of this list, only what has to do with uninstalling is pending, and it goes with the installer: it will have to remove the filters.
+**Brought forward on 2026-12-23, at the user's request:** a per-application firewall in the style of simplewall, with our own Windows filters (WFP) and not with Windows Firewall. Design in [firewall-design.md](firewall-design.md). It blocks an application and, since 0.2.10, a destination or a port, with its panel. What has to do with uninstalling came in 0.4.4: the button in Settings removes the filters.
 
 - The service identifies the user, not the program talking to it (S5): commands that change the system need another authorization, for example UAC.
 - Close a specific connection (IPv4): **done in 0.2.32**. End a process, with confirmation: **done in 0.2.38**. The window does it, with the permissions of whoever is looking, and never the service.
-- When uninstalling, the rules are offered for deletion.
+- When uninstalling, the rules are offered for deletion: **done in 0.4.4**.
 
 **Exit criterion:** every action is visible and reversible from the panel; after uninstalling no orphan rule remains; no destructive action runs without confirmation.
 
 ### Phase 9 — Product (4 weeks) → 0.9 beta
 
-- Installer (service, clean uninstall). Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
+- Installer, with its entry among the installed applications of Windows. Removing it is done since 0.4.4, from Settings, and GitHub checks on each change that nothing is left. Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
 - Security review of the service and the named pipe: done in 0.4.3 ([what it found](service-design.md#security-review)). Long fuzzing campaign: done. The first run, on 2026-12-29, found a fault in the saved files, fixed in 0.4.3; the second one, over 0.4.3, ended clean on 2026-12-30 in its three parts, two hours each. Performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.

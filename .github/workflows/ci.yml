@@ -18,6 +18,12 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo test --release -p controller-engine --test perf -- --ignored
+      # Here and nowhere else: it removes Ackwatch for real from the computer where it runs.
+      - run: cargo build -p ackwatch
+      - run: cargo test -p controller-win --lib -- --ignored --exact --nocapture $env:TEST
+        env:
+          TEST: firewall::tests::live_nothing_is_left_of_what_was_installed
+          CONTROLLER_REMOVE: ${{ github.workspace }}\target\debug\ackwatch.exe
 
   deny:
     runs-on: ubuntu-latest

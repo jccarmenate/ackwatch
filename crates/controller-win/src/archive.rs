@@ -94,7 +94,7 @@ impl Folder {
     }
 }
 
-fn gone(file: &Path) -> io::Result<()> {
+pub(crate) fn gone(file: &Path) -> io::Result<()> {
     match fs::remove_file(file) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         removed => removed,

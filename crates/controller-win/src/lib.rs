@@ -39,6 +39,7 @@ mod places;
 pub mod probe;
 pub mod process;
 pub mod proxies;
+pub mod remove;
 mod security;
 pub mod servers;
 pub mod service;

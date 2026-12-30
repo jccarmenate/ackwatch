@@ -51,7 +51,7 @@ They pass without administrator and without Npcap. GitHub runs the same, plus th
 
 The comparison between capturing with Windows and with Npcap needs both and administrator, and sends packets to the router: `cargo test -p controller-win --test pktmon_live -- --ignored --nocapture --test-threads 1`. If a firewall does not let the test out, set `NODE` to the path of a Node that it does.
 
-The firewall tests that need administrator are only run by hand: `cargo test -p controller-win --lib -- --ignored --test-threads 1 live_`, with `CONTROLLER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected.
+The firewall tests that need administrator are only run by hand: `cargo test -p controller-win --lib -- --ignored --test-threads 1 live_`, with `CONTROLLER_SIMPLEWALL` set to `yes` or `no`. One of them blocks for a few seconds whatever is opened at that moment; what is already open stays connected. `live_nothing_is_left_of_what_was_installed` is not for a computer in use: it installs everything and removes it for real, so it refuses unless told where the program is, and if there is anything of Ackwatch there. GitHub runs it on each change.
 
 ## Looking for what breaks it
 

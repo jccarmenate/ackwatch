@@ -300,6 +300,7 @@ impl Packets {
             Action::OpenPackets
                 | Action::Elevate
                 | Action::Service(_)
+                | Action::Remove(_)
                 | Action::Reopen
                 | Action::Quit
         );

@@ -122,6 +122,8 @@ pub enum Action {
     CaptureFolder,
     /// Installing the Windows service, or updating it, or removing it.
     Service(bool),
+    /// Taking Ackwatch out of this computer. With `true`, also what was saved.
+    Remove(bool),
     /// Changing to the new version, which is already in place.
     Reopen,
     Quit,
@@ -150,6 +152,8 @@ pub struct Window {
     cutting: Option<(String, Tie)>,
     /// The process that would be ended, what it is called and its services.
     ending: Option<(ProcessKey, String, Vec<String>)>,
+    /// Ackwatch would be taken out of this computer, and whether with what was saved.
+    removing: Option<bool>,
     /// The overlay is being edited.
     pub editing: bool,
     /// So are the sounds.
@@ -201,6 +205,7 @@ impl Window {
             quota: None,
             cutting: None,
             ending: None,
+            removing: None,
             editing: false,
             sounds: false,
             chart: Chart::default(),
@@ -541,7 +546,7 @@ impl Window {
         }
         self.limit(ui, &mut *ask, settings.lang);
         self.cut(ui, ask, t);
-        self.end(ui, t).or(action)
+        self.end(ui, t).or(self.remove(ui, t)).or(action)
     }
 
     /// What was chosen about a row, or in what is beside it.
@@ -748,6 +753,17 @@ impl Window {
         self.tables[self.view as usize].take_focus();
         let (process, name, _) = self.ending.take()?;
         go_on.then_some(Action::End(process, name))
+    }
+
+    /// Asks before taking Ackwatch out of this computer.
+    fn remove(&mut self, ui: &Ui, t: &'static Texts) -> Option<Action> {
+        let data = self.removing.as_mut()?;
+        let go_on = ask_first(ui, [t.remove_title, t.remove_help, t.remove_yes], t, |ui| {
+            ui.checkbox(data, t.remove_data);
+            aside(ui, t.remove_data_help);
+        })?;
+        let data = self.removing.take()?;
+        go_on.then_some(Action::Remove(data))
     }
 
     /// What came of ending a process.
@@ -1162,7 +1178,14 @@ impl Window {
         ui.separator();
         self.updates.choice(ui, settings);
         ui.separator();
-        self.lists(ui, ask, t).or(action)
+        action = self.lists(ui, ask, t).or(action);
+        ui.separator();
+        let remove = ui.add_enabled(able, Button::new(t.remove));
+        if remove.on_disabled_hover_text(t.history_admin).clicked() {
+            self.removing = Some(false);
+            ui.close();
+        }
+        action
     }
 
     fn bar(
@@ -1340,7 +1363,17 @@ pub fn status(events: Vec<Event>) -> Option<Event> {
 /// Gives the order to the firewall. What there is to say about it.
 /// Asks before something that cannot be undone, with a title, what will happen and what says yes.
 /// Nothing until it is answered.
-fn confirm(ui: &Ui, [title, help, yes]: [&str; 3], t: &'static Texts) -> Option<bool> {
+fn confirm(ui: &Ui, texts: [&str; 3], t: &'static Texts) -> Option<bool> {
+    ask_first(ui, texts, t, |_| {})
+}
+
+/// The same, with something more to choose.
+fn ask_first(
+    ui: &Ui,
+    [title, help, yes]: [&str; 3],
+    t: &'static Texts,
+    choose: impl FnOnce(&mut Ui),
+) -> Option<bool> {
     let frame = Frame::popup(ui.style()).inner_margin(16);
     let modal = Modal::new(Id::unique("confirm")).frame(frame);
     let modal = modal.show(ui.ctx(), |ui| {
@@ -1348,6 +1381,7 @@ fn confirm(ui: &Ui, [title, help, yes]: [&str; 3], t: &'static Texts) -> Option<
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.label(RichText::new(title).size(16.0));
         ui.add(Label::new(help).wrap());
+        choose(ui);
         ui.horizontal(|ui| {
             let go_on = ui.button(yes).clicked();
             let cancel = ui.button(t.cancel);
@@ -4186,6 +4220,39 @@ mod tests {
             harness.run_steps(3);
             assert!(harness.get_by_label(keep).accesskit_node().is_disabled());
         }
+    }
+
+    #[test]
+    fn it_is_only_removed_if_confirmed_and_keeps_what_was_saved() {
+        let mut harness = stage(Fake::default());
+        let click = |harness: &mut Harness<Stage>, label: &str| {
+            harness.get_by_label(label).click();
+            harness.run_steps(3);
+        };
+        let remove = "Quitar Ackwatch de este equipo…";
+        let data = "Borrar también mis reglas, ajustes, consumo e historial";
+        for (chosen, answer, asked) in [
+            (false, "Cancelar", None),
+            (true, "Cancelar", None),
+            // What was ticked before cancelling is not ticked any more.
+            (false, "Quitar", Some(Action::Remove(false))),
+            (true, "Quitar", Some(Action::Remove(true))),
+        ] {
+            harness.state_mut().actions.clear();
+            click(&mut harness, "Ajustes");
+            click(&mut harness, remove);
+            assert!(harness.state().actions.is_empty(), "it asks first");
+            if chosen {
+                click(&mut harness, data);
+            }
+            click(&mut harness, answer);
+            assert_eq!(harness.state().actions, Vec::from_iter(asked));
+            assert!(harness.query_by_label(data).is_none());
+        }
+        harness.state_mut().window.elevated = false;
+        click(&mut harness, "Ajustes");
+        let button = harness.get_by_label(remove);
+        assert!(button.accesskit_node().is_disabled());
     }
 
     #[test]

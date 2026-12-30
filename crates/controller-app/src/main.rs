@@ -36,7 +36,10 @@ mod window;
 
 use std::{
     any::Any,
+    cell::Cell,
+    io,
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc, Mutex, PoisonError,
         mpsc::{Receiver, Sender, TryRecvError, channel},
@@ -51,7 +54,9 @@ use controller_protocol::{
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
     firewall::{WindowsWall, turn_off},
-    folders, install, pktmon, process, service, simplewall, single, update as versions,
+    folders, install, pktmon, process,
+    remove::{Left, remove},
+    service, simplewall, single, update as versions,
 };
 use desk::Desk;
 use eframe::{
@@ -66,7 +71,7 @@ use notice::{Notices, Shown};
 use poll::Poll;
 use rfd::{FileDialog, MessageDialog, MessageLevel};
 use settings::{Settings, Style};
-use texts::Lang;
+use texts::{Lang, Texts};
 use tray::{Act, Tray};
 use window::{Action, Status, Told, Window, view_name};
 
@@ -107,6 +112,16 @@ struct App {
     started: Instant,
     /// What the file that is being chosen is for.
     picking: Option<(Pick, Receiver<Option<PathBuf>>)>,
+    /// What to do once everything here has ended.
+    removing: Rc<Cell<Option<Removal>>>,
+}
+
+/// Taking Ackwatch out of this computer.
+#[derive(Clone, Copy)]
+struct Removal {
+    /// Also what was saved.
+    data: bool,
+    lang: Lang,
 }
 
 enum Pick {
@@ -211,6 +226,11 @@ impl App {
                 });
                 self.window.service = self.link.service();
                 return;
+            }
+            Some(Action::Remove(data)) => {
+                self.removing.set(Some(Removal { data, lang }));
+                self.desk.quit = true;
+                ui.send_viewport_cmd(ViewportCommand::Close);
             }
             Some(Action::Hear(sound)) => sound.play(),
             Some(Action::Site(address)) => {
@@ -662,6 +682,8 @@ fn open(background: bool) -> eframe::Result {
         persistence_path: roaming.map(|base| folders::own(&base).join(r"data\app.ron")),
         ..Default::default()
     };
+    let removing = Rc::new(Cell::new(None));
+    let asked = removing.clone();
     eframe::run_native(
         "Ackwatch",
         options,
@@ -709,14 +731,59 @@ fn open(background: bool) -> eframe::Result {
                 answers: channel(),
                 started: Instant::now(),
                 picking: None,
+                removing,
             }))
         }),
-    )
+    )?;
+    // Not before: on closing, the window saves its settings and the engine what it counted.
+    if let Some(Removal { data, lang }) = asked.get() {
+        let (level, text) = told_removed(remove(data), data, lang.t());
+        let dialog = MessageDialog::new().set_level(level).set_title("Ackwatch");
+        dialog.set_description(text).show();
+    }
+    Ok(())
+}
+
+/// What there is to say once it is out of this computer.
+fn told_removed(how: io::Result<Left>, data: bool, t: &'static Texts) -> (MessageLevel, String) {
+    let left = match how {
+        Ok(left) => left,
+        Err(why) => {
+            let text = t.remove_failed.replace("{why}", &why.to_string());
+            return (MessageLevel::Error, text);
+        }
+    };
+    let program = left.program.map(|path| path.display().to_string());
+    let program = program.map(|path| t.remove_program.replace("{path}", &path));
+    let kept = (!data).then(|| t.remove_kept.into());
+    let restart = left.restart.then(|| t.remove_restart.into());
+    let all = [Some(t.remove_done.into()), kept, restart, program];
+    let all: Vec<String> = all.into_iter().flatten().collect();
+    (MessageLevel::Info, all.join("\n\n"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn says_what_is_left_after_removing_it() {
+        let told = |restart, program: Option<&str>, data| {
+            let program = program.map(PathBuf::from);
+            told_removed(Ok(Left { restart, program }), data, Lang::Es.t()).1
+        };
+        let own = r"C:\Users\ana\Downloads\ackwatch.exe";
+        let all = told(true, Some(own), false);
+        assert!(all.contains("siguen guardados") && all.contains("al reiniciar"));
+        assert!(all.ends_with(own));
+        let least = "Ackwatch ya no está puesto en este equipo.";
+        assert_eq!(told(false, None, true), least);
+
+        let why = io::Error::other("the service has ended");
+        let (level, text) = told_removed(Err(why), true, Lang::Es.t());
+        assert!(matches!(level, MessageLevel::Error));
+        assert!(text.contains("the service has ended") && !text.contains(least));
+    }
 
     #[test]
     fn what_a_panic_said_can_be_told() {

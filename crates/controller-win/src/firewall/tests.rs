@@ -13,6 +13,7 @@ use controller_engine::{
 use controller_protocol::{Decision, Proto};
 
 use super::*;
+use crate::service;
 
 #[test]
 fn only_a_file_that_is_surely_gone_is_gone() {
@@ -463,4 +464,99 @@ fn live_the_task_is_made_and_removed() {
             .all(|line| line.contains("(RX)") || line.contains("(GR,GE)")),
         "{acl}"
     );
+}
+
+/// Never on a computer in use: it installs everything and then removes it for real.
+#[test]
+#[ignore = "only on a computer to throw away; say in CONTROLLER_REMOVE where ackwatch.exe is"]
+fn live_nothing_is_left_of_what_was_installed() {
+    let real = std::env::var_os("CONTROLLER_REMOVE").expect("where ackwatch.exe is");
+    let bases = [folders::program_files, folders::roaming, folders::local].map(|base| base());
+    let bases = bases.map(Result::unwrap);
+    for base in &bases {
+        for name in ["Ackwatch", folders::BEFORE] {
+            assert!(!base.join(name).exists(), "installed: it is left alone");
+        }
+    }
+    assert!(!install::exists(install::TASK) && service::process().unwrap().is_none());
+    let [installed, roaming, local] = bases.map(|base| base.join("Ackwatch"));
+    let program = installed.join("ackwatch.exe");
+    let old = install::aside(&program);
+
+    // What the firewall, the service and the window leave. The firewall is off in what is saved, or
+    // the service would cut the network of this computer.
+    let off = Rules {
+        on: false,
+        ..rules(Some(Decision::Block))
+    };
+    install::enable(install::TASK).unwrap();
+    std::fs::copy(real, &program).unwrap();
+    install::save(&off).unwrap();
+    std::fs::create_dir_all(roaming.join("data")).unwrap();
+    std::fs::write(roaming.join("data").join("app.ron"), "()").unwrap();
+    crate::desktop::keep_error("none").unwrap();
+    let account = crate::security::account().unwrap();
+    let order = format!(r#""{}" {} {account}"#, program.display(), service::ARGUMENT);
+    for arguments in [
+        &["create", "Ackwatch", "binPath=", &order, "start=", "auto"][..],
+        &["start", "Ackwatch"],
+    ] {
+        let done = Command::new("sc.exe").args(arguments).output().unwrap();
+        assert!(done.status.success(), "{done:?}");
+    }
+    let start = std::time::Instant::now();
+    while crate::pipe::Client::open(service::PIPE, service::process().unwrap().unwrap()).is_err() {
+        assert!(start.elapsed() < Duration::from_secs(30), "the service");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    std::thread::sleep(Duration::from_secs(5)); // it removes the filters there were on starting
+    let filters = filters::all(&rules(None), Some(Path::new(CURL))).unwrap();
+    let (keys, told) = (WindowsWall::new().keys, Told::default());
+    let engine = Engine::open(false).unwrap();
+    assert!(curl(OUTSIDE), "without filters it must connect");
+    let put = engine.transaction(|| engine.replace(keys, &filters, true, &told));
+    put.unwrap();
+    assert!(!curl(OUTSIDE), "it blocks");
+    assert!(engine.own(keys).unwrap().len() == filters.len());
+
+    let left = crate::remove::remove(false).unwrap();
+    assert!(curl(OUTSIDE), "everything comes back");
+    assert!(engine.own(keys).unwrap().is_empty());
+    let providers = engine.providers().unwrap();
+    assert!(!providers.contains(&NAME.to_string()), "{providers:?}");
+    assert!(service::process().unwrap().is_none());
+    assert!(!install::exists(install::TASK));
+    assert!(!program.exists() && !old.exists());
+    assert!(!left.restart);
+    assert_eq!(left.program, std::env::current_exe().ok());
+    assert!(
+        installed.join("decisiones.json").exists(),
+        "what was saved stays"
+    );
+    assert!(roaming.exists() && local.exists());
+
+    // Now with its copy open, as when Windows opened it, and also what was saved.
+    let ping = folders::system().unwrap().join("ping.exe");
+    std::fs::copy(ping, &program).unwrap();
+    let mut open = Command::new(&program);
+    let mut open = open.args(["-n", "60", "127.0.0.1"]).spawn().unwrap();
+    let left = crate::remove::remove(true);
+    let inside = std::fs::read_dir(&installed).unwrap().flatten();
+    let inside: Vec<_> = inside.map(|entry| entry.path()).collect();
+    let waiting = Command::new("reg")
+        .args([
+            "query",
+            r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager",
+        ])
+        .args(["/v", "PendingFileRenameOperations"])
+        .output()
+        .unwrap();
+    open.kill().unwrap();
+    open.wait().unwrap();
+    std::fs::remove_dir_all(&installed).unwrap();
+    assert!(left.unwrap().restart);
+    assert_eq!(inside, [old]);
+    assert!(!roaming.exists() && !local.exists());
+    let waiting = String::from_utf8_lossy(&waiting.stdout);
+    assert!(waiting.contains(r"\Ackwatch\ackwatch.viejo"), "{waiting}");
 }

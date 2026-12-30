@@ -1012,6 +1012,39 @@ texts! {
     menu_folder:
         "Abrir su carpeta",
         "Open its folder";
+    remove:
+        "Quitar Ackwatch de este equipo…",
+        "Remove Ackwatch from this computer…";
+    remove_title:
+        "Quitar Ackwatch de este equipo",
+        "Remove Ackwatch from this computer";
+    remove_help:
+        "Se quitará:\n• El cortafuegos: lo que ahora bloquea podrá conectarse\n• El servicio y la apertura al iniciar Windows\n• La copia de Archivos de programa",
+        "This will be removed:\n• The firewall: what it blocks now will be able to connect\n• The service, and opening when Windows starts\n• The copy in Program Files";
+    remove_data:
+        "Borrar también mis reglas, ajustes, consumo e historial",
+        "Also delete my rules, settings, usage and history";
+    remove_data_help:
+        "No se puede deshacer. Sin marcarla, siguen ahí por si vuelves.",
+        "This cannot be undone. If not ticked, they stay in case you come back.";
+    remove_yes:
+        "Quitar",
+        "Remove";
+    remove_done:
+        "Ackwatch ya no está puesto en este equipo.",
+        "Ackwatch is no longer set up on this computer.";
+    remove_kept:
+        "Tus reglas, ajustes, consumo e historial siguen guardados.",
+        "Your rules, settings, usage and history are still saved.";
+    remove_restart:
+        "Su copia de Archivos de programa estaba abierta: Windows la borrará al reiniciar.",
+        "Its copy in Program Files was open: Windows will delete it when it restarts.";
+    remove_program:
+        "Falta este programa, que no puede borrarse a sí mismo. Bórralo tú:\n{path}",
+        "This program is left, which cannot delete itself. Delete it yourself:\n{path}";
+    remove_failed:
+        "No se ha podido quitar todo: {why}\n\nAbre Ackwatch como administrador y vuelve a intentarlo.",
+        "Not everything could be removed: {why}\n\nOpen Ackwatch as administrator and try again.";
     crashed:
         "Ackwatch no se puede abrir o ha tenido que cerrarse.\n\n{why}\n\nSi lo habías activado, el cortafuegos sigue puesto.",
         "Ackwatch cannot be opened or had to close.\n\n{why}\n\nIf you had turned it on, the firewall is still in place.";

@@ -50,18 +50,14 @@ If a folder is in use and cannot be moved, everything goes on working from `Net 
 
 ### Removing it
 
-As administrator and in this order:
+As administrator, *Settings*, *Remove Ackwatch from this computer…*. It asks first, and then it closes and removes the firewall with everything it blocks, the service, what opens it when Windows starts, and its copy in `Program Files`. **Do not just delete the program**: the firewall would go on blocking, with nothing to turn it off.
 
-1. In *Firewall*, *Turn off*. Without this its filters stay in Windows, and they go on blocking.
-2. In *Settings*, turn off *Keep counting with the window closed*, which removes the service.
-3. *Exit*, from the icon next to the clock.
-4. Delete `ackwatch.exe` and these folders, if they are there. The first one has the usage, the history and the rules:
+- What you saved (rules, settings, usage and history) stays, in case you come back, unless you tick the box to delete it too. That cannot be undone.
+- At the end it says what is left. The `ackwatch.exe` you downloaded cannot delete itself: delete it yourself. If the one open was the copy in `Program Files`, Windows deletes it when it restarts.
+- What you exported or captured to other folders is yours and stays. So do the settings of other Windows accounts: they are in their `%APPDATA%\Ackwatch` and `%LOCALAPPDATA%\Ackwatch`.
+- If something could not be removed, it says why, and what was saved is still there: open Ackwatch and try again.
 
-   ```
-   C:\Program Files\Ackwatch
-   %APPDATA%\Ackwatch
-   %LOCALAPPDATA%\Ackwatch
-   ```
+If you had already deleted it and something is still blocked, download it again, open it as administrator and remove it from there.
 
 ## Finding your way
 

@@ -138,7 +138,7 @@ pub fn exists(task: &str) -> bool {
 }
 
 /// `false` if one is missing.
-fn same(one: &Path, other: &Path) -> bool {
+pub(crate) fn same(one: &Path, other: &Path) -> bool {
     let real = |path| fs::canonicalize(path).ok();
     real(one).is_some_and(|one| real(other) == Some(one))
 }

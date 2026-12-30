@@ -14,7 +14,9 @@ With the `.zip` of the draft in Releases.
 - [ ] The same with the firewall on, which goes on blocking meanwhile, and with the service on, which it then offers to update.
 - [ ] With 0.3.6 installed, its firewall and its service on, and some rules: after *Exit*, Ackwatch opens with the same settings, and as administrator with the same rules, usage and history. `Net Controller` is not left in `Program Files`, `%APPDATA%` nor `%LOCALAPPDATA%`, nor in the services or in Task Scheduler, and what was blocked was never let through.
 - [ ] Downloaded with a browser and extracted with Windows Explorer, it opens after *More info*, *Run anyway*.
-- [ ] Following *Updating and removing it* in the guide, step by step, nothing is left.
+- [ ] With the firewall and the service on, *Settings*, *Remove Ackwatch from this computer…*, without ticking the box: what was blocked connects, and there is no service nor task called Ackwatch. Opened again as administrator, the rules, the usage and the history are there.
+- [ ] The same with the box ticked, in the window that Windows opened at sign-in: after restarting Windows there is no `Ackwatch` in `Program Files`, `%APPDATA%` nor `%LOCALAPPDATA%`.
+- [ ] With packets not saved, it asks about them before removing anything.
 
 ## Opening and closing
 

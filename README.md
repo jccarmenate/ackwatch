@@ -2,7 +2,7 @@
 
 Network diagnostics for Windows: which process talks to whom, through where, and what they say to each other. And, if you turn it on, a firewall that decides who may.
 
-**Status:** version 0.4.7, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
+**Status:** version 0.4.8, beta. [Download](https://github.com/jccarmenate/ackwatch/releases) · [What is new](CHANGELOG.md) · [What is left](docs/action-plan.md)
 
 Until 0.3.6 it was called Net Controller: [how to change to Ackwatch](docs/user-guide.md#coming-from-net-controller).
 
@@ -49,8 +49,9 @@ Off by default. Once on, **no program connects without permission**: the first t
 
 Windows 10 22H2 or Windows 11, x64.
 
-1. Download the `.zip` from [Releases](https://github.com/jccarmenate/ackwatch/releases) and extract it. There is no installer: `ackwatch.exe` is a single file that needs nothing else.
+1. Download the `.zip` from [Releases](https://github.com/jccarmenate/ackwatch/releases) and extract it. `ackwatch.exe` is a single file that needs nothing else.
 2. Open it. **It is not signed yet**, so Windows says it does not know it: *More info*, *Run anyway*. The guide says [how to check the download](docs/user-guide.md#downloading-and-opening-it) first.
+3. It offers to [install itself](docs/user-guide.md#installing-it), which puts it in the Start menu and opens it when the computer starts. It also works without installing it.
 
 > [!WARNING]
 > It is a beta: it has been tested on a single computer with Windows 11, not yet on Windows 10. If something goes wrong, [tell us](https://github.com/jccarmenate/ackwatch/issues).

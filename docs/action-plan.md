@@ -1,6 +1,6 @@
 # Ackwatch — Action plan
 
-2026-11-10 · updated on 2026-12-30, with version 0.4.7
+2026-11-10 · updated on 2026-12-30, with version 0.4.8
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 
@@ -17,7 +17,7 @@
 | 6 | Built, except the map and the alert about a new country | [destinations-design.md](destinations-design.md) |
 | 7 | Built | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
 | 4 | Dropped: the search by fields does [almost all of it](#phase-4--unified-filter-language-3-weeks--04) | — |
-| 9 | Started: downloads, updates signed with a key of ours, guide and license. The installer and the signature that Windows asks for are missing | [Phase 9](#phase-9--product-4-weeks--09-beta) |
+| 9 | Started: downloads, updates signed with a key of ours, guide and license. The signature that Windows asks for is missing | [Phase 9](#phase-9--product-4-weeks--09-beta) |
 | 10 | Started early: 0.3.0 was already a public beta. The testers are missing | [Phase 10](#phase-10--public-beta--10-3-weeks) |
 
 Parts of several phases were brought forward at the user's request, so the number of a version no longer says which phase it is: this table does. What each version brought is in the [changelog](../CHANGELOG.md).
@@ -301,7 +301,7 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found. 0.4.4 removes itself from the computer, with everything it had put in Windows. 0.4.5 keeps out the libraries that other programs put in all the windows, such as that of MSI Afterburner. 0.4.6 leaves alone what another program keeps under our earlier name. 0.4.7 tells how much each alert matters, and only the critical ones appear on the screen.
+0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found. 0.4.4 removes itself from the computer, with everything it had put in Windows. 0.4.5 keeps out the libraries that other programs put in all the windows, such as that of MSI Afterburner. 0.4.6 leaves alone what another program keeps under our earlier name. 0.4.7 tells how much each alert matters, and only the critical ones appear on the screen. 0.4.8 installs itself, and opens when the computer starts.
 
 **What is left:** the frames of the Wi-Fi network itself.
 
@@ -367,7 +367,7 @@ Here the engine separates from the interface, because history and alerts require
 
 ### Phase 9 — Product (4 weeks) → 0.9 beta
 
-- Installer, with its entry among the installed applications of Windows. Removing it is done since 0.4.4, from Settings, and GitHub checks on each change that nothing is left. Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
+- Installer, with its entry among the installed applications of Windows: done in 0.4.8, inside the program itself, so that there is only one file to build, sign and update. Removing it is done since 0.4.4. GitHub installs it and removes it for real on each change, and checks that nothing is left. Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
 - Security review of the service and the named pipe: done in 0.4.3 ([what it found](service-design.md#security-review)). Long fuzzing campaign: done. The first run, on 2026-12-29, found a fault in the saved files, fixed in 0.4.3; the second one, over 0.4.3, ended clean on 2026-12-30 in its three parts, two hours each. Performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.

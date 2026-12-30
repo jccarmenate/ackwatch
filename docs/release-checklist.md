@@ -18,6 +18,16 @@ With the `.zip` of the draft in Releases.
 - [ ] The same with the box ticked, in the window that Windows opened at sign-in: after restarting Windows there is no `Ackwatch` in `Program Files`, `%APPDATA%` nor `%LOCALAPPDATA%`.
 - [ ] With packets not saved, it asks about them before removing anything.
 
+## Installing
+
+- [ ] Opened for the first time it offers to install itself. *Use it without installing*: it does not ask again, and *Settings* has a button for it.
+- [ ] Cancelling the Windows prompt changes nothing. Accepting it closes the window and opens the installed one, with the same settings, and it is in the Start menu.
+- [ ] After restarting Windows it is next to the clock, without a prompt and without a window. Closing its window leaves it there.
+- [ ] Without the box ticked it does not open. Turning the firewall on makes it open, and turning it off stops that.
+- [ ] With it open next to the clock, a newer copy offers to update it and ends in the new version, and an older one brings the installed one to the front. *Installed applications* says the version that there is.
+- [ ] *Uninstall* in *Installed applications*, with it open next to the clock: Windows asks for permission, Ackwatch asks what to delete, and afterwards it is not in the list nor in the Start menu.
+- [ ] From an account that is not an administrator, with the password of one: it installs, and it opens from the Start menu.
+
 ## Opening and closing
 
 - [ ] On a Windows without Visual C++ installed, such as Windows Sandbox: it opens.

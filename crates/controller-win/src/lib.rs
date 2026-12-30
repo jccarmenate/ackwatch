@@ -44,6 +44,7 @@ mod security;
 pub mod servers;
 pub mod service;
 pub mod services;
+pub mod setup;
 pub mod signature;
 pub mod simplewall;
 pub mod single;

@@ -26,6 +26,8 @@ pub struct Settings {
     /// Whether the side panel shows.
     pub side: bool,
     pub sounds: Sounds,
+    /// It was chosen to use it without installing it: it is not asked again.
+    pub portable: bool,
     /// Whether to look for new versions. Nothing until it is answered.
     pub updates: Option<bool>,
     /// The last day this one was the newest.
@@ -113,6 +115,7 @@ impl Default for Settings {
             view: View::Processes,
             side: true,
             sounds: Sounds::default(),
+            portable: false,
             updates: None,
             looked: 0,
         }
@@ -188,6 +191,7 @@ pub mod tests {
                 quota: Sound::Silence,
                 ..Sounds::default()
             },
+            portable: true,
             updates: Some(true),
             looked: 155_000,
         };

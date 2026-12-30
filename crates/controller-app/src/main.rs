@@ -56,7 +56,9 @@ use controller_win::{
     firewall::{WindowsWall, turn_off},
     folders, install, pktmon, process,
     remove::{Left, remove},
-    service, simplewall, single, update as versions,
+    service,
+    setup::{self, Choice},
+    simplewall, single, update as versions,
 };
 use desk::Desk;
 use eframe::{
@@ -69,12 +71,15 @@ use eframe::{
 use link::{Link, Service};
 use notice::{Notices, Shown};
 use poll::Poll;
-use rfd::{FileDialog, MessageDialog, MessageLevel};
+use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use settings::{Settings, Style};
 use texts::{Lang, Texts};
 use tray::{Act, Tray};
 use window::{Action, Status, Told, Window, view_name};
 
+/// By which one copy knows another. It is the one it has always had: one of before may be open, and
+/// two would get in each other's way.
+const NAME: &str = "net-controller";
 const OVERLAY: &str = "Ackwatch: velocidad";
 const NOTICE: &str = "Ackwatch: aviso";
 /// Removes the firewall without opening anything, in case it cuts off the network. The second one
@@ -183,6 +188,18 @@ impl App {
                     self.window.message = Told::Failed(text);
                 }
             },
+            // Another copy does it, once this one has ended: this one may be in the way.
+            Some(Action::Install(choice)) if elevation::relaunch(&choice.arguments()).is_ok() => {
+                self.desk.quit = true;
+                ui.send_viewport_cmd(ViewportCommand::Close);
+            }
+            Some(Action::OpenAtSignIn(on)) => {
+                if let Err(why) = setup::open_at_sign_in(on) {
+                    let text = lang.t().opens_failed.replace("{why}", &why.to_string());
+                    self.window.message = Told::Failed(text);
+                }
+                self.window.opens = setup::opens();
+            }
             Some(Action::Quit) => {
                 self.desk.quit = true;
                 ui.send_viewport_cmd(ViewportCommand::Close);
@@ -513,7 +530,9 @@ impl eframe::App for App {
             let guarding = status.is_some_and(|status| status.on && status.available);
             let watching = self.quotas.value().is_some_and(|(watching, _)| *watching);
             let counting = watching && self.link.service() == Service::Off;
-            let busy = self.settings.overlay || guarding || counting;
+            // The next time the computer is turned on it would open again.
+            let opens = self.window.opens == Some(true);
+            let busy = self.settings.overlay || guarding || counting || opens;
             self.desk.closed(busy, self.tray.is_some());
             if self.desk.quit && !self.window.may_quit(&mut |command| self.link.ask(command)) {
                 self.desk = Desk::new(true);
@@ -621,11 +640,25 @@ fn main() {
         keep_error(&panic.to_string());
         usual(panic);
     }));
+    if argument == setup::INSTALL {
+        install_and_open(Choice::read(std::env::args().skip(2)));
+        return;
+    }
+    if argument == setup::UNINSTALL {
+        if !etw::is_elevated() {
+            let done = elevation::relaunch(setup::UNINSTALL);
+            std::process::exit(done.is_err().into());
+        }
+        // If it does not end, it is brought to the front, and it can be removed from there.
+        let _ = single::leave(NAME);
+    }
     if argument == versions::ARGUMENT {
         versions::take_over();
     }
-    let background = argument == install::BACKGROUND;
-    let why = match std::panic::catch_unwind(|| open(background)) {
+    if argument.is_empty() && open_installed() {
+        return;
+    }
+    let why = match std::panic::catch_unwind(|| open(&argument)) {
         Ok(Ok(())) => return,
         Ok(Err(error)) => {
             let why = error.to_string();
@@ -643,6 +676,53 @@ fn main() {
     std::process::exit(1);
 }
 
+/// Once the ones that are open have ended. If it cannot, this one opens as it was.
+fn install_and_open(choice: Choice) {
+    let done = single::leave(NAME).and_then(|()| setup::install(choice));
+    let program = done.or_else(|error| {
+        keep_error(&format!("installing: {error}"));
+        let t = Settings::default().lang.t();
+        let why = match error.kind() {
+            io::ErrorKind::TimedOut => t.install_open.into(),
+            _ => error.to_string(),
+        };
+        let dialog = MessageDialog::new().set_level(MessageLevel::Error);
+        let dialog = dialog.set_title("Ackwatch");
+        dialog
+            .set_description(t.install_failed.replace("{why}", &why))
+            .show();
+        std::env::current_exe()
+    });
+    let _ = program.and_then(|program| versions::hand_over(&program));
+}
+
+/// With it installed, another copy only serves to update it: two would count the same twice, and an
+/// old one would put its version back. `false` if this is the one to open.
+fn open_installed() -> bool {
+    // The one being developed is not the one that is used.
+    let Some(there) = setup::elsewhere().filter(|_| !cfg!(debug_assertions)) else {
+        return false;
+    };
+    if there.older {
+        let text = Settings::default().lang.t().install_newer;
+        let text = text.replace("{old}", &there.version);
+        let dialog = MessageDialog::new()
+            .set_title("Ackwatch")
+            .set_description(text.replace("{new}", env!("CARGO_PKG_VERSION")))
+            .set_buttons(MessageButtons::YesNo);
+        let choice = Choice {
+            opens: setup::opens() == Some(true),
+            desktop: false, // if there was one, it stays
+        };
+        if dialog.show() == MessageDialogResult::Yes
+            && elevation::relaunch(&choice.arguments()).is_ok()
+        {
+            return true;
+        }
+    }
+    std::process::Command::new(there.program).spawn().is_ok()
+}
+
 fn keep_error(why: &str) {
     let text = format!("Ackwatch {}\n{why}\n", env!("CARGO_PKG_VERSION"));
     let _ = desktop::keep_error(&text); // it is also said on the screen
@@ -655,9 +735,8 @@ fn reason(panic: &(dyn Any + Send)) -> String {
     written.or_else(fixed).unwrap_or_default()
 }
 
-fn open(background: bool) -> eframe::Result {
-    // The name it has always had: one of before may be open, and two would get in each other's way.
-    let claim = match single::claim("net-controller") {
+fn open(argument: &str) -> eframe::Result {
+    let claim = match single::claim(NAME) {
         Ok(Some(claim)) => claim,
         Ok(None) => return Ok(()),
         Err(error) => panic!("could not tell whether Ackwatch is already open: {error}"),
@@ -670,6 +749,9 @@ fn open(background: bool) -> eframe::Result {
         && let Err(why) = service::move_from_before()
     {
         keep_error(&format!("moving what Net Controller left: {why}"));
+    }
+    if etw::is_elevated() {
+        let _ = setup::say_version(); // it is only what Windows shows
     }
     folders::delete_old_copies();
     pktmon::clean();
@@ -705,8 +787,10 @@ fn open(background: bool) -> eframe::Result {
             };
             let open = tell.clone();
             claim.on_open(move || open(Act::Open));
+            let leave = tell.clone();
+            claim.on_leave(move || leave(Act::Quit));
             let tray = Tray::new(settings, tell).ok();
-            let mut desk = Desk::new(!background);
+            let mut desk = Desk::new(argument != install::BACKGROUND);
             if tray.is_none() {
                 desk.open = true; // there would be no other way to open it
                 desk.front = true;
@@ -715,6 +799,10 @@ fn open(background: bool) -> eframe::Result {
             window.elevated = etw::is_elevated();
             window.firewall.importable = simplewall::folder().is_some();
             window.go(settings.view);
+            window.opens = setup::opens();
+            window.removing = (argument == setup::UNINSTALL).then_some(false);
+            let asks = window.opens.is_none() && window.removing.is_none();
+            window.installing = (asks && !settings.portable).then_some(Choice::FIRST);
             Ok(Box::new(App {
                 link: Link::new(link::find, || {
                     Engine::with_monitor(Box::new(WindowsSource::new()))

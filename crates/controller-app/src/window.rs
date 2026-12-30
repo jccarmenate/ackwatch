@@ -8,7 +8,7 @@ use controller_protocol::{
     ErrorCode, Event, FirewallCommand, Level, Month, PortUse, ProcessKey, Query, Reach, TopProcess,
     View,
 };
-use controller_win::process::NotEnded;
+use controller_win::{process::NotEnded, setup::Choice};
 use eframe::egui::{
     Align, Button, CentralPanel, Checkbox, Color32, Frame, Grid, Id, Key, Label, Layout, Margin,
     Modal, Modifiers, Panel, Popup, PopupCloseBehavior, Response, RichText, Role, ScrollArea,
@@ -124,6 +124,10 @@ pub enum Action {
     Service(bool),
     /// Taking Ackwatch out of this computer. With `true`, also what was saved.
     Remove(bool),
+    /// Installing it in this computer.
+    Install(Choice),
+    /// Whether it opens when the computer is turned on.
+    OpenAtSignIn(bool),
     /// Changing to the new version, which is already in place.
     Reopen,
     Quit,
@@ -154,7 +158,11 @@ pub struct Window {
     /// The process that would be ended, what it is called and its services.
     ending: Option<(ProcessKey, String, Vec<String>)>,
     /// Ackwatch would be taken out of this computer, and whether with what was saved.
-    removing: Option<bool>,
+    pub removing: Option<bool>,
+    /// It would be installed, and how.
+    pub installing: Option<Choice>,
+    /// Whether it opens when the computer is turned on. `None`: it is not installed.
+    pub opens: Option<bool>,
     /// The overlay is being edited.
     pub editing: bool,
     /// So are the sounds.
@@ -208,6 +216,8 @@ impl Window {
             cutting: None,
             ending: None,
             removing: None,
+            installing: None,
+            opens: None,
             editing: false,
             sounds: false,
             chart: Chart::default(),
@@ -559,7 +569,8 @@ impl Window {
         }
         self.limit(ui, &mut *ask, settings.lang);
         self.cut(ui, ask, t);
-        self.end(ui, t).or(self.remove(ui, t)).or(action)
+        let asked = self.end(ui, t).or(self.remove(ui, t));
+        asked.or(self.install(ui, settings)).or(action)
     }
 
     /// What was chosen about a row, or in what is beside it.
@@ -773,12 +784,27 @@ impl Window {
     /// Asks before taking Ackwatch out of this computer.
     fn remove(&mut self, ui: &Ui, t: &'static Texts) -> Option<Action> {
         let data = self.removing.as_mut()?;
-        let go_on = ask_first(ui, [t.remove_title, t.remove_help, t.remove_yes], t, |ui| {
+        let texts = [t.remove_title, t.remove_help, t.remove_yes, t.cancel];
+        let go_on = ask_first(ui, texts, |ui| {
             ui.checkbox(data, t.remove_data);
             aside(ui, t.remove_data_help);
         })?;
         let data = self.removing.take()?;
         go_on.then_some(Action::Remove(data))
+    }
+
+    /// Whether it is installed is only asked once: then it is in the settings.
+    fn install(&mut self, ui: &Ui, settings: &mut Settings) -> Option<Action> {
+        let t = settings.lang.t();
+        let choice = self.installing.as_mut()?;
+        let texts = [t.install_title, t.install_help, t.install_yes, t.install_no];
+        let go_on = ask_first(ui, texts, |ui| {
+            ui.checkbox(&mut choice.opens, t.opens);
+            ui.checkbox(&mut choice.desktop, t.install_desktop);
+        })?;
+        let choice = self.installing.take()?;
+        settings.portable = !go_on;
+        go_on.then_some(Action::Install(choice))
     }
 
     /// What came of ending a process.
@@ -1130,7 +1156,7 @@ impl Window {
         ui.set_width(340.0);
         // Closer together in a low window: they all have to fit.
         let low = ui.ctx().content_rect().height() < 700.0;
-        ui.spacing_mut().item_spacing.y = if low { 3.0 } else { 6.0 };
+        ui.spacing_mut().item_spacing.y = if low { 2.0 } else { 6.0 };
         let choices = Grid::new("choices").num_columns(2).spacing([16.0, 4.0]);
         choices.show(ui, |ui| {
             ui.colored_label(quiet, t.theme);
@@ -1199,6 +1225,28 @@ impl Window {
                 }
             }
         });
+        let guards = self.firewall.status().is_some_and(|status| status.on);
+        match self.opens {
+            Some(opens) => {
+                let mut opens = opens || guards;
+                let check = Checkbox::new(&mut opens, t.opens);
+                let check = ui.add_enabled(self.elevated && !guards, check);
+                let why = if guards {
+                    t.opens_firewall
+                } else {
+                    t.history_admin
+                };
+                if check.on_disabled_hover_text(why).changed() {
+                    action = Some(Action::OpenAtSignIn(opens));
+                }
+            }
+            None => {
+                if ui.button(t.install).clicked() {
+                    self.installing = Some(Choice::FIRST);
+                    ui.close();
+                }
+            }
+        }
         ui.separator();
         self.updates.choice(ui, settings);
         ui.separator();
@@ -1388,14 +1436,14 @@ pub fn status(events: Vec<Event>) -> Option<Event> {
 /// Asks before something that cannot be undone, with a title, what will happen and what says yes.
 /// Nothing until it is answered.
 fn confirm(ui: &Ui, texts: [&str; 3], t: &'static Texts) -> Option<bool> {
-    ask_first(ui, texts, t, |_| {})
+    let [title, help, yes] = texts;
+    ask_first(ui, [title, help, yes, t.cancel], |_| {})
 }
 
 /// The same, with something more to choose.
 fn ask_first(
     ui: &Ui,
-    [title, help, yes]: [&str; 3],
-    t: &'static Texts,
+    [title, help, yes, no]: [&str; 4],
     choose: impl FnOnce(&mut Ui),
 ) -> Option<bool> {
     let frame = Frame::popup(ui.style()).inner_margin(16);
@@ -1408,7 +1456,7 @@ fn ask_first(
         choose(ui);
         ui.horizontal(|ui| {
             let go_on = ui.button(yes).clicked();
-            let cancel = ui.button(t.cancel);
+            let cancel = ui.button(no);
             if ui.memory(|memory| memory.focused().is_none()) {
                 cancel.request_focus();
             }
@@ -1702,6 +1750,7 @@ mod tests {
                 view: View::Processes,
                 side: true,
                 sounds: sounds::Sounds::default(),
+                portable: false,
                 updates: Some(false),
                 looked: 0,
             },
@@ -3454,6 +3503,7 @@ mod tests {
             harness.state_mut().window.elevated = false;
             harness.run_steps(4);
             at(&harness, t.history_admin);
+            at(&harness, t.install);
             at(&harness, t.remove);
             at(
                 &harness,
@@ -4356,6 +4406,69 @@ mod tests {
         click(&mut harness, "Ajustes");
         let button = harness.get_by_label(remove);
         assert!(button.accesskit_node().is_disabled());
+    }
+
+    #[test]
+    fn it_is_installed_only_if_chosen_and_asks_once() {
+        let mut harness = stage(Fake::default());
+        let click = |harness: &mut Harness<Stage>, label: &str| {
+            harness.get_by_label(label).click();
+            harness.run_steps(3);
+        };
+        harness.state_mut().window.installing = Some(Choice::FIRST);
+        harness.run_steps(3);
+        click(&mut harness, "Usarlo sin instalar");
+        assert!(harness.state().actions.is_empty() && harness.state().settings.portable);
+        assert!(harness.query_by_label("Instalar").is_none());
+
+        // It is still in the settings.
+        click(&mut harness, "Ajustes");
+        click(&mut harness, "Instalar Ackwatch en este equipo…");
+        click(&mut harness, "Acceso directo en el escritorio");
+        click(&mut harness, "Instalar");
+        let choice = Choice {
+            opens: true,
+            desktop: true,
+        };
+        assert_eq!(harness.state().actions, [Action::Install(choice)]);
+        assert!(!harness.state().settings.portable);
+    }
+
+    #[test]
+    fn whether_it_opens_with_the_computer_is_chosen_unless_the_firewall_needs_it() {
+        let opens = "Abrirlo al encender el equipo";
+        for (on, elevated, able) in [
+            (false, true, true),
+            (true, true, false),
+            (false, false, false),
+        ] {
+            let off = (!on).then(|| Event::Firewall(Box::default()));
+            let mut harness = stage(Fake {
+                answers: Vec::from_iter(off),
+                ..Fake::default()
+            });
+            let window = &mut harness.state_mut().window;
+            (window.opens, window.elevated) = (Some(false), elevated);
+            harness.get_by_label("Ajustes").click();
+            harness.run_steps(3);
+            assert!(
+                harness
+                    .query_by_label("Instalar Ackwatch en este equipo…")
+                    .is_none()
+            );
+            let check = harness.get_by_label(opens);
+            assert_eq!(!check.accesskit_node().is_disabled(), able);
+            use eframe::egui::accesskit::Toggled;
+            let ticked = check.accesskit_node().toggled();
+            assert_eq!(
+                ticked,
+                Some(if on { Toggled::True } else { Toggled::False })
+            );
+            check.click();
+            harness.run_steps(3);
+            let asked = able.then_some(Action::OpenAtSignIn(true));
+            assert_eq!(harness.state().actions, Vec::from_iter(asked));
+        }
     }
 
     #[test]

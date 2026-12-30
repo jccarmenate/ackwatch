@@ -249,6 +249,11 @@ fn a_second_copy_opens_the_first() {
         asked.recv_timeout(soon * 5).unwrap();
     }
     assert!(!first.replaced());
+    // Only an administrator can ask it to end, as those of GitHub are.
+    let (tell, asked) = std::sync::mpsc::channel();
+    first.on_leave(move || tell.send(()).unwrap());
+    std::thread::spawn(move || single::leave(&name));
+    assert_eq!(asked.recv_timeout(soon * 5).is_ok(), etw::is_elevated());
 }
 
 #[test]

@@ -25,7 +25,7 @@ use windows::{
     core::{GUID, HRESULT, HSTRING, PWSTR},
 };
 
-use crate::{clock, etw::is_elevated, folders, install, signature};
+use crate::{clock, etw::is_elevated, folders, install, setup, signature};
 use filters::{Action, Condition, Filter};
 use watch::Watch;
 
@@ -138,7 +138,7 @@ impl Wall for WindowsWall {
             presence: Box::new(presence),
             autostart: Box::new(|on| match on {
                 true => install::enable(install::TASK),
-                false => install::disable(install::TASK),
+                false => setup::close_without_firewall(),
             }),
             simplewall: Box::new(simplewall),
         }
@@ -149,9 +149,8 @@ impl Wall for WindowsWall {
 pub fn turn_off() -> io::Result<()> {
     let mut wall = WindowsWall::new();
     wall.remove()?;
-    for task in [install::TASK, folders::BEFORE] {
-        install::disable(task)?;
-    }
+    setup::close_without_firewall()?;
+    install::disable(folders::BEFORE)?;
     let rules = install::load()?;
     match rules.on {
         true => install::save(&Rules { on: false, ..rules }),

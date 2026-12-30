@@ -1021,6 +1021,42 @@ texts! {
     menu_folder:
         "Abrir su carpeta",
         "Open its folder";
+    install:
+        "Instalar Ackwatch en este equipo…",
+        "Install Ackwatch on this computer…";
+    install_title:
+        "Instalar Ackwatch en este equipo",
+        "Install Ackwatch on this computer";
+    install_help:
+        "Se copia a Archivos de programa y aparece en el menú Inicio. Windows pedirá permiso. Tus reglas, ajustes, consumo e historial se conservan, y después puedes borrar el archivo que descargaste.",
+        "It is copied to Program Files and appears in the Start menu. Windows will ask for permission. Your rules, settings, usage and history are kept, and afterwards you can delete the file you downloaded.";
+    install_desktop:
+        "Acceso directo en el escritorio",
+        "Shortcut on the desktop";
+    install_yes:
+        "Instalar",
+        "Install";
+    install_no:
+        "Usarlo sin instalar",
+        "Use it without installing";
+    install_newer:
+        "Está instalado Ackwatch {old}, y este es el {new}. ¿Actualizar el instalado?\n\nCon No se abre el que está instalado.",
+        "Ackwatch {old} is installed, and this is {new}. Update the installed one?\n\nNo opens the one that is installed.";
+    install_failed:
+        "No se ha podido instalar Ackwatch: {why}",
+        "Ackwatch could not be installed: {why}";
+    install_open:
+        "sigue abierto. Ciérralo con Salir, en el icono junto al reloj, y vuelve a intentarlo.",
+        "it is still open. Close it with Exit, from the icon next to the clock, and try again.";
+    opens:
+        "Abrirlo al encender el equipo",
+        "Open it when the computer starts";
+    opens_firewall:
+        "Con el cortafuegos activado se abre siempre, para poder preguntarte por los programas nuevos.",
+        "With the firewall on it always opens, to be able to ask you about new programs.";
+    opens_failed:
+        "No se ha podido cambiar si se abre al encender el equipo: {why}",
+        "Whether it opens when the computer starts could not be changed: {why}";
     remove:
         "Quitar Ackwatch de este equipo…",
         "Remove Ackwatch from this computer…";
@@ -1028,8 +1064,8 @@ texts! {
         "Quitar Ackwatch de este equipo",
         "Remove Ackwatch from this computer";
     remove_help:
-        "Se quitará:\n• El cortafuegos: lo que ahora bloquea podrá conectarse\n• El servicio y la apertura al iniciar Windows\n• La copia de Archivos de programa",
-        "This will be removed:\n• The firewall: what it blocks now will be able to connect\n• The service, and opening when Windows starts\n• The copy in Program Files";
+        "Se quitará:\n• El cortafuegos: lo que ahora bloquea podrá conectarse\n• El servicio y la apertura al iniciar Windows\n• La copia de Archivos de programa y sus accesos directos",
+        "This will be removed:\n• The firewall: what it blocks now will be able to connect\n• The service, and opening when Windows starts\n• The copy in Program Files and its shortcuts";
     remove_data:
         "Borrar también mis reglas, ajustes, consumo e historial",
         "Also delete my rules, settings, usage and history";

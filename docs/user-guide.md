@@ -2,7 +2,7 @@
 
 Everything Ackwatch does, tab by tab, and what to know before relying on it. For a short tour, see the [README](../README.md).
 
-- [Downloading and opening it](#downloading-and-opening-it) · [Updating and removing it](#updating-and-removing-it)
+- [Downloading and opening it](#downloading-and-opening-it) · [Installing it](#installing-it) · [Updating and removing it](#updating-and-removing-it)
 - [Finding your way](#finding-your-way)
 - [With and without administrator](#with-and-without-administrator)
 - [On-screen speed](#on-screen-speed)
@@ -13,7 +13,7 @@ Everything Ackwatch does, tab by tab, and what to know before relying on it. For
 
 ## Downloading and opening it
 
-Download the `.zip` only from [Releases](https://github.com/jccarmenate/ackwatch/releases), extract it and open `ackwatch.exe`. It can be in any folder.
+Download the `.zip` only from [Releases](https://github.com/jccarmenate/ackwatch/releases), extract it and open `ackwatch.exe`. It can be in any folder, and the first time it offers to [install itself](#installing-it).
 
 - **The program is not signed yet**, so Windows cannot say who made it. *Windows protected your PC* appears the first time: *More info*, *Run anyway*. As administrator, the prompt says *Unknown publisher*.
 - **To check the download**, compare what this says with the `sha256` that GitHub shows next to the file. If they are not the same, do not open it:
@@ -26,6 +26,17 @@ Download the `.zip` only from [Releases](https://github.com/jccarmenate/ackwatch
 - **With Smart App Control on**, which some computers with Windows 11 have, Windows does not let it open and offers no way around. Do not turn that protection off for this: wait for a signed version.
 - GitHub builds it from the code of its version: [how](https://github.com/jccarmenate/ackwatch/actions/workflows/release.yml). The `licenses` folder says what goes inside.
 
+## Installing it
+
+The first time it opens it offers to install itself, and later there is a button for it in *Settings*. Windows asks for permission, and then:
+
+- Ackwatch is in `Program Files\Ackwatch`, in the Start menu and, if you tick it, on the desktop, for all the accounts of the computer. It opens from there, and the file you downloaded can be deleted.
+- **It opens when the computer starts**, if you leave it ticked: hidden next to the clock, as administrator and without asking, when an administrator signs in. Other accounts open it by hand. It is changed in *Settings*, as administrator. With the firewall on it always opens, to be able to ask you about new programs.
+- The rules, settings, usage and history you had are kept.
+- If you open another copy later, an older one only opens the installed one, and a newer one offers to update it. Copies from before 0.4.8 do not know about this: delete them.
+
+*Use it without installing* does not ask again. Without installing it, it only opens with the computer if the firewall is on.
+
 ## Updating and removing it
 
 **From the program**, since 0.3.6: *Settings*, *Look for new versions*, asks GitHub once a day, and *Look now*, right away. The first time it opens it asks whether to do it. When there is one, a notice in the window says so, with *What is new* and *Update*, which downloads it, puts it in the place of the old one and restarts Ackwatch. Nothing is installed without pressing it.
@@ -33,9 +44,9 @@ Download the `.zip` only from [Releases](https://github.com/jccarmenate/ackwatch
 - It only takes what carries the signature of Ackwatch, made with a key that is not in GitHub. This is not the signature that Windows asks for, so the first download still gives its warning.
 - If the program is in a folder that only administrators can change, such as `Program Files`, restart as administrator first.
 - If anything fails, the version you had stays, and it says why. With the firewall on, it keeps working while Ackwatch restarts.
-- Pressing *Update* updates the program that is open. If you also have it in another folder, that one is still the old one: do not open it, or it will put its version back in `Program Files\Ackwatch`.
+- Pressing *Update* updates the program that is open. If it is not installed and you also have it in another folder, that one is still the old one: do not open it, or it will put its version back in `Program Files\Ackwatch`.
 
-**By hand**, exit from the icon next to the clock, put the new `ackwatch.exe` in place of the old one and open it as administrator: that also updates the copy of the firewall. With the service on, it offers to update it. Nothing of what was saved is lost.
+**By hand**, if it is installed, open the new `ackwatch.exe` and say yes. If it is not, exit from the icon next to the clock, put the new `ackwatch.exe` in place of the old one and open it as administrator: that also updates the copy of the firewall. With the service on, it offers to update it. Nothing of what was saved is lost.
 
 ### Coming from Net Controller
 
@@ -50,7 +61,7 @@ Only what is really ours is moved: a folder, a service or a task of another prog
 
 ### Removing it
 
-As administrator, *Settings*, *Remove Ackwatch from this computer…*. It asks first, and then it closes and removes the firewall with everything it blocks, the service, what opens it when Windows starts, and its copy in `Program Files`. **Do not just delete the program**: the firewall would go on blocking, with nothing to turn it off.
+In the installed applications of Windows, *Uninstall*. Or, as administrator, *Settings*, *Remove Ackwatch from this computer…*. Both do the same: it asks first, and then it closes and removes the firewall with everything it blocks, the service, what opens it when Windows starts, its shortcuts and its copy in `Program Files`. **Do not just delete the program**: the firewall would go on blocking, with nothing to turn it off.
 
 - What you saved (rules, settings, usage and history) stays, in case you come back, unless you tick the box to delete it too. That cannot be undone.
 - At the end it says what is left. The `ackwatch.exe` you downloaded cannot delete itself: delete it yourself. If the one open was the copy in `Program Files`, Windows deletes it when it restarts.
@@ -382,4 +393,4 @@ If Ackwatch cannot open or breaks, a message says why, and the last error stays 
 - **Ports** leaves out some rules of Windows Firewall: those for wireless screens, sharing with who is near and Teredo, and those that block only one account. If an organization manages the firewall, it does not say whether a port is blocked.
 - **In Packets**, a connection that lasts less than a tenth of a second may be left without a program, mostly between programs of this computer. Encrypted contents are not decrypted. At most the first MB of a conversation is shown. Captures of Wi-Fi in monitor mode, or of "any" adapter on Linux, open but are not understood.
 - **As administrator, it does not save in a redirected folder** (a junction made without administrator) nor open captures from one, since any program could use it to have protected files changed. Choose the real folder. The rules that name a program that way do work.
-- **The program is [not signed](#downloading-and-opening-it) and has no installer yet.**
+- **The program is [not signed](#downloading-and-opening-it) yet.**

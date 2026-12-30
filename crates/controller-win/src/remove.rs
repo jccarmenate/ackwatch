@@ -10,7 +10,7 @@ use windows::{
     core::{HSTRING, PCWSTR},
 };
 
-use crate::{archive::gone, firewall, folders, install, service};
+use crate::{archive::gone, firewall, folders, install, service, setup};
 
 /// What does not go yet.
 #[derive(Debug)]
@@ -27,12 +27,14 @@ pub fn remove(data: bool) -> io::Result<Left> {
     // The service would put the filters back.
     service::turn_off()?;
     firewall::turn_off()?;
+    install::disable(install::TASK)?; // it may have been asked for apart from the firewall
     let own = folders::real(&env::current_exe()?);
     let installed = install::folder()?;
     let mut waiting = Vec::new();
     for name in ["ackwatch.exe", "net-controller.exe"] {
         waiting.extend(discard(&installed.join(name), at_restart)?);
     }
+    setup::remove()?;
     if data {
         // shortcut: a list of addresses still being downloaded could bring its folder back; wait for
         // it if anyone finds one.

@@ -59,10 +59,6 @@ pub fn look() -> io::Result<Option<Release>> {
 
 fn newer(page: &[u8], own: &str) -> io::Result<Option<Release>> {
     let all: Vec<Value> = serde_json::from_slice(page)?;
-    let number = |text: &str| -> Option<[u32; 3]> {
-        let parts: Option<Vec<_>> = text.split('.').map(|part| part.parse().ok()).collect();
-        parts?.try_into().ok()
-    };
     let own = number(own);
     let mut after: Vec<_> = all
         .iter()
@@ -79,6 +75,12 @@ fn newer(page: &[u8], own: &str) -> io::Result<Option<Release>> {
         version: format!("{a}.{b}.{c}"),
         news: news.join("\n\n"),
     }))
+}
+
+/// To compare versions.
+pub(crate) fn number(text: &str) -> Option<[u32; 3]> {
+    let parts: Option<Vec<_>> = text.split('.').map(|part| part.parse().ok()).collect();
+    parts?.try_into().ok()
 }
 
 /// The new one, already in its place. Until it is opened nobody can change it: it may be opened as
@@ -108,14 +110,18 @@ pub fn bring(version: &str) -> io::Result<Ready> {
 }
 
 impl Ready {
-    /// With the same permissions as this one, which has to end for the other to go on.
     pub fn open(&self) -> io::Result<()> {
-        let mut new = Command::new(&self.program);
-        let new = new.arg(ARGUMENT).stdin(Stdio::piped()).spawn()?;
-        // What tells it is that Windows closes this end along with the process.
-        mem::forget(new);
-        Ok(())
+        hand_over(&self.program)
     }
+}
+
+/// Opens it with the same permissions as this one, which has to end for the other to go on.
+pub fn hand_over(program: &Path) -> io::Result<()> {
+    let mut new = Command::new(program);
+    let new = new.arg(ARGUMENT).stdin(Stdio::piped()).spawn()?;
+    // What tells it is that Windows closes this end along with the process.
+    mem::forget(new);
+    Ok(())
 }
 
 /// What the new one does before anything else: it waits for the old one to end and deletes it.

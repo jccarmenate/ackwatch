@@ -2,6 +2,12 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.8 — unreleased
+
+- **It installs itself.** The first time it opens it offers to. Windows asks for permission once, and then Ackwatch is in `Program Files`, in the Start menu and among the installed applications of Windows, from where it can be removed too. The download is the same as always, and it still works without installing it.
+- **It opens when the computer starts**, hidden next to the clock, without the firewall having to be on: chosen when installing it, or in *Settings*. For administrators only.
+- **An older copy no longer takes the place of the installed one**: opening it opens the installed one. A newer copy offers to update it.
+
 ## 0.4.7 — 2026-12-30
 
 - **Alerts say how much they matter**, and only the critical ones appear on the screen. Until now installing a well known program interrupted as much as a program in disguise. The rest is in the list: those *To review* count in the number of the tab, and the *Usual* ones do not.

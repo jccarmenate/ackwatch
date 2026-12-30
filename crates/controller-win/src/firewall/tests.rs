@@ -494,8 +494,48 @@ fn live_nothing_is_left_of_what_was_installed() {
         on: false,
         ..rules(Some(Decision::Block))
     };
+    let task = || install::exists(install::TASK);
+    let shortcuts = folders::shared().unwrap();
+    let shortcuts = shortcuts.map(|folder| folder.join("Ackwatch.lnk"));
+    let there = |file: &std::path::PathBuf| file.exists();
+    assert!(setup::opens().is_none() && !shortcuts.iter().any(there));
+    let least = setup::Choice {
+        opens: false,
+        desktop: false,
+    };
+    assert_eq!(setup::install(least).unwrap(), program);
+    assert!(!task() && setup::opens() == Some(false));
+    assert!(shortcuts[0].exists() && !shortcuts[1].exists());
+    // This one as whoever downloads it: the program installs itself and opens the installed one.
+    let chosen = setup::Choice {
+        opens: true,
+        desktop: true,
+    };
+    let arguments = chosen.arguments();
+    let done = Command::new(&real).args(arguments.split(' ')).status();
+    assert!(done.unwrap().success());
+    let kill = ["/F", "/IM", "ackwatch.exe"];
+    let killed = Command::new("taskkill").args(kill).output();
+    println!("{killed:?}"); // there may be no screen for its window
+    let start = std::time::Instant::now();
+    while std::fs::File::options().write(true).open(&program).is_err() {
+        assert!(start.elapsed() < Duration::from_secs(30), "it does not end");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(task() && setup::opens() == Some(true) && shortcuts.iter().all(there));
+    let installed_one = setup::elsewhere().unwrap();
+    assert_eq!(installed_one.version, env!("CARGO_PKG_VERSION"));
+    assert!(installed_one.program == program && !installed_one.older);
+    // It opens without the firewall if that was asked for, and with it even if it was not.
+    turn_off().unwrap();
+    assert!(task());
+    setup::open_at_sign_in(false).unwrap();
+    assert!(!task());
     install::enable(install::TASK).unwrap();
-    assert!(install::exists(install::TASK));
+    install::save(&rules(None)).unwrap();
+    setup::open_at_sign_in(false).unwrap();
+    assert!(task(), "the firewall needs it");
+    setup::open_at_sign_in(true).unwrap();
     std::fs::copy(real, &program).unwrap();
     install::save(&off).unwrap();
     std::fs::create_dir_all(roaming.join("data")).unwrap();
@@ -534,7 +574,10 @@ fn live_nothing_is_left_of_what_was_installed() {
     let providers = engine.providers().unwrap();
     assert!(!providers.contains(&NAME.to_string()), "{providers:?}");
     assert!(service::process().unwrap().is_none());
-    assert!(!install::exists(install::TASK));
+    assert!(!task() && setup::opens().is_none() && !shortcuts.iter().any(there));
+    let entry = r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Ackwatch";
+    let entry = Command::new("reg").args(["query", entry]).output().unwrap();
+    assert!(!entry.status.success(), "{entry:?}");
     assert!(!program.exists() && !old.exists());
     assert!(!left.restart);
     assert_eq!(left.program, std::env::current_exe().ok());

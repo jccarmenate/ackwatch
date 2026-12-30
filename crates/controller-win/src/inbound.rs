@@ -40,10 +40,10 @@ const OF_OTHERS: [PCWSTR; 2] = [
 ];
 
 /// While it lives, this thread can use COM.
-struct Com;
+pub(crate) struct Com;
 
 impl Com {
-    fn start() -> Result<Self> {
+    pub(crate) fn start() -> Result<Self> {
         // SAFETY: each one that succeeds is undone once, when dropped, in the same thread.
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
         Ok(Self)

@@ -11,8 +11,9 @@ use windows::{
     Win32::{
         System::Com::CoTaskMemFree,
         UI::Shell::{
-            FOLDERID_LocalAppData, FOLDERID_ProgramFiles, FOLDERID_RoamingAppData, FOLDERID_System,
-            FOLDERID_Windows, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+            FOLDERID_CommonPrograms, FOLDERID_LocalAppData, FOLDERID_ProgramFiles,
+            FOLDERID_PublicDesktop, FOLDERID_RoamingAppData, FOLDERID_System, FOLDERID_Windows,
+            KF_FLAG_DEFAULT, SHGetKnownFolderPath,
         },
     },
     core::GUID,
@@ -69,6 +70,14 @@ pub fn system() -> io::Result<PathBuf> {
 
 pub fn program_files() -> io::Result<PathBuf> {
     known(&FOLDERID_ProgramFiles)
+}
+
+/// The Start menu and the desktop of all the accounts.
+pub(crate) fn shared() -> io::Result<[PathBuf; 2]> {
+    Ok([
+        known(&FOLDERID_CommonPrograms)?,
+        known(&FOLDERID_PublicDesktop)?,
+    ])
 }
 
 /// Of whoever runs this.

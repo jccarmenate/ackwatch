@@ -21,14 +21,33 @@ use windows::{
 const NAME: &str = "Ackwatch";
 /// What it was called until 0.3.6.
 pub const BEFORE: &str = "Net Controller";
+/// The program until then. With it or one of these, what has that name is ours, and not of another
+/// program called the same.
+pub(crate) const PROGRAM_BEFORE: &str = "net-controller.exe";
+const OURS_BEFORE: [&str; 8] = [
+    PROGRAM_BEFORE,
+    "net-controller.viejo",
+    "decisiones.json",
+    "decisiones.copia",
+    "usage.json",
+    "spamhaus-drop.json",
+    r"data\app.ron",
+    "Wireshark",
+];
 
 /// Ours inside one of those below. What there is under the earlier name counts until it is moved.
 pub fn own(base: &Path) -> PathBuf {
     let (own, before) = (base.join(NAME), base.join(BEFORE));
-    match !own.exists() && before.exists() {
+    match !own.exists() && was_ours(&before) {
         true => before,
         false => own,
     }
+}
+
+fn was_ours(folder: &Path) -> bool {
+    let list = |entry: fs::DirEntry| entry.file_name().to_string_lossy().starts_with("dbip-");
+    let lists = || fs::read_dir(folder).is_ok_and(|inside| inside.flatten().any(list));
+    OURS_BEFORE.iter().any(|name| folder.join(name).exists()) || lists()
 }
 
 /// Moves what there is under the earlier name, whole or not at all.
@@ -123,6 +142,7 @@ mod tests {
 
         fs::create_dir_all(before.join("history")).unwrap();
         fs::write(before.join("history").join("a"), "x").unwrap();
+        fs::write(before.join("usage.json"), "{}").unwrap();
         // With a file in use Windows does not move the folder: it goes on where it was.
         let held = fs::File::open(before.join("history").join("a")).unwrap();
         assert!(move_from_before(base.path()).is_err());
@@ -138,6 +158,23 @@ mod tests {
         move_from_before(base.path()).unwrap();
         assert_eq!(own(base.path()), new);
         assert!(before.exists() && new.join("history").exists());
+    }
+
+    #[test]
+    fn what_another_program_keeps_under_the_earlier_name_is_left_alone() {
+        let ours = OURS_BEFORE
+            .into_iter()
+            .chain(["dbip-asn-lite-2026-12.csv.gz"]);
+        for (name, moves) in ours.map(|name| (name, true)).chain([("other.exe", false)]) {
+            let base = tempfile::tempdir().unwrap();
+            let [new, before] = [NAME, BEFORE].map(|name| base.path().join(name));
+            let file = before.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+            assert_eq!(own(base.path()) == before, moves, "{name}");
+            move_from_before(base.path()).unwrap();
+            assert_eq!((new.exists(), before.exists()), (moves, !moves), "{name}");
+        }
     }
 
     #[test]

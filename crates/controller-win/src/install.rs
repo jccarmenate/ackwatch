@@ -121,20 +121,28 @@ pub fn enable(task: &str) -> io::Result<()> {
     let units = format!("\u{feff}{}", xml(&program));
     let bytes: Vec<_> = units.encode_utf16().flat_map(u16::to_le_bytes).collect();
     fs::write(&file, bytes)?;
-    let made = schtasks(&["/Create", "/F", "/TN", task, "/XML"], Some(&file));
+    let made = schtasks(&["/Create", "/F", "/TN", task, "/XML"], Some(&file)).map(drop);
     let _ = fs::remove_file(&file);
     made
 }
 
 pub fn disable(task: &str) -> io::Result<()> {
     match exists(task) {
-        true => schtasks(&["/Delete", "/F", "/TN", task], None),
+        true => schtasks(&["/Delete", "/F", "/TN", task], None).map(drop),
         false => Ok(()),
     }
 }
 
+/// Whether it is there and opens this program: another one may have a task called the same.
 pub fn exists(task: &str) -> bool {
-    schtasks(&["/Query", "/TN", task], None).is_ok()
+    schtasks(&["/Query", "/XML", "/TN", task], None).is_ok_and(|xml| opens_ours(&xml))
+}
+
+fn opens_ours(xml: &str) -> bool {
+    let xml = xml.to_lowercase();
+    ["ackwatch.exe", folders::PROGRAM_BEFORE]
+        .iter()
+        .any(|program| xml.contains(program))
 }
 
 /// `false` if one is missing.
@@ -143,14 +151,15 @@ pub(crate) fn same(one: &Path, other: &Path) -> bool {
     real(one).is_some_and(|one| real(other) == Some(one))
 }
 
-fn schtasks(arguments: &[&str], file: Option<&Path>) -> io::Result<()> {
+/// What it says.
+fn schtasks(arguments: &[&str], file: Option<&Path>) -> io::Result<String> {
     let output = Command::new(folders::system()?.join("schtasks.exe"))
         .args(arguments)
         .args(file)
         .creation_flags(CREATE_NO_WINDOW.0)
         .output()?;
     match output.status.success() {
-        true => Ok(()),
+        true => Ok(String::from_utf8_lossy(&output.stdout).into()),
         false => {
             let why = String::from_utf8_lossy(&output.stderr);
             Err(io::Error::other(why.trim().to_string()))
@@ -195,6 +204,9 @@ mod tests {
         let command = r#"<Command>"C:\Tom &amp; Jerry\ackwatch.exe"</Command>"#;
         assert!(xml.contains(command), "{xml}");
         assert!(xml.contains("<Arguments>--fondo</Arguments>"));
+        assert!(opens_ours(&xml));
+        assert!(opens_ours(r"<Command>C:\x\Net-Controller.exe</Command>"));
+        assert!(!opens_ours(r"<Command>C:\x\other.exe</Command>"));
     }
 
     #[test]

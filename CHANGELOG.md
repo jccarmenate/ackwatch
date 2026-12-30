@@ -2,6 +2,10 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.6 — unreleased
+
+- **What another program keeps under our earlier name is left alone.** A folder called `Net Controller`, or a service or a task with that name, was taken for ours without looking inside, and removing Ackwatch could have deleted it.
+
 ## 0.4.5 — 2026-12-30
 
 - **MSI Afterburner no longer writes its numbers on top of the overlay**, nor inside the window. It put a library of its own in every program with a window; Ackwatch no longer lets those in.

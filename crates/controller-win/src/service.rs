@@ -291,8 +291,32 @@ fn manager(access: u32) -> io::Result<Service> {
 
 fn open(access: u32) -> io::Result<Option<Service>> {
     match find(NAME, access)? {
-        None => find(BEFORE, access),
+        // Another program may have a service called the same.
+        None if program(BEFORE)?.is_some_and(|path| path.contains(folders::PROGRAM_BEFORE)) => {
+            find(BEFORE, access)
+        }
         there => Ok(there),
+    }
+}
+
+/// What a service opens, in lower case. `None`: it is not installed.
+fn program(name: PCWSTR) -> io::Result<Option<String>> {
+    let Some(service) = find(name, SERVICE_QUERY_CONFIG)? else {
+        return Ok(None);
+    };
+    let mut room = [0u64; 1024]; // the most Windows gives, aligned
+    let config = room.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
+    let mut needed = 0;
+    // SAFETY: Windows does not write more than it is told there is, and the text is inside `room`.
+    unsafe {
+        QueryServiceConfigW(
+            *service,
+            Some(config),
+            size_of_val(&room) as u32,
+            &mut needed,
+        )?;
+        let path = String::from_utf16_lossy((*config).lpBinaryPathName.as_wide());
+        Ok(Some(path.to_lowercase()))
     }
 }
 
@@ -431,6 +455,16 @@ fn status(service: &Service) -> io::Result<SERVICE_STATUS_PROCESS> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_service_opens_is_known_without_administrator() {
+        let dns = program(w!("Dnscache")).unwrap().unwrap();
+        assert!(dns.contains("svchost.exe"), "{dns}");
+        assert_eq!(
+            program(w!("Ackwatch does not have this one")).unwrap(),
+            None
+        );
+    }
 
     fn canonical(which: &str) -> serde_json::Value {
         let text = include_str!("../../controller-protocol/tests/fixtures/messages.json");

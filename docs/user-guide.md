@@ -46,7 +46,7 @@ That is what Ackwatch was called until 0.3.6. That version says there is a new o
 3. In *Settings*, restart as administrator. The rules, the usage, the history, the service and the opening with Windows come along too. Until then they are read from where they were, and what was blocked stays blocked.
 4. Delete `net-controller.exe` and do not open it again: it would not find the rules.
 
-If a folder is in use and cannot be moved, everything goes on working from `Net Controller`, and it is tried again the next time.
+Only what is really ours is moved: a folder, a service or a task of another program with that same name stays as it is. If a folder is in use and cannot be moved, everything goes on working from `Net Controller`, and it is tried again the next time.
 
 ### Removing it
 

@@ -495,6 +495,7 @@ fn live_nothing_is_left_of_what_was_installed() {
         ..rules(Some(Decision::Block))
     };
     install::enable(install::TASK).unwrap();
+    assert!(install::exists(install::TASK));
     std::fs::copy(real, &program).unwrap();
     install::save(&off).unwrap();
     std::fs::create_dir_all(roaming.join("data")).unwrap();

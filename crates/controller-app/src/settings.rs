@@ -30,7 +30,7 @@ pub struct Settings {
     pub portable: bool,
     /// Whether to look for new versions. Nothing until it is answered.
     pub updates: Option<bool>,
-    /// The last day this one was the newest.
+    /// The last day this one was the newest, or the new one was left for later.
     pub looked: u32,
 }
 

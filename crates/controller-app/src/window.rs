@@ -2162,6 +2162,15 @@ mod tests {
         click(&mut harness, "Seguir sin guardarlos");
         assert_eq!(harness.state().actions, [Action::Elevate]);
 
+        // The one that installs it asks this one to end.
+        harness.state_mut().actions.clear();
+        harness.state_mut().window.installing = Some(Choice::FIRST);
+        harness.run_steps(3);
+        click(&mut harness, "Instalar");
+        assert!(harness.state().actions.is_empty());
+        click(&mut harness, "Seguir sin guardarlos");
+        assert_eq!(harness.state().actions, [Action::Install(Choice::FIRST)]);
+
         // Once saved there is nothing to ask.
         harness.state_mut().fake = capture(|status| status.unsaved = false);
         assert!(quit(&mut harness));
@@ -3575,6 +3584,24 @@ mod tests {
         assert_eq!(harness.state().actions, [Action::Reopen, Action::Reopen]);
         click(&mut harness, t.update_later);
         assert!(harness.query_by_label(t.update_reopen).is_none());
+    }
+
+    #[test]
+    fn a_new_version_left_for_later_is_told_again_another_day() {
+        let mut harness = stage(Fake::default());
+        let t = Lang::Es.t();
+        let found = t.update_found.replace("{version}", "9.0.0");
+        let state = harness.state_mut();
+        state.window.updates = Updates::with(a_new_one, |_| unreachable!());
+        (state.settings.updates, state.settings.looked) = (Some(true), 0);
+        updated(&mut harness);
+        click(&mut harness, t.update_later);
+        updated(&mut harness);
+        assert!(harness.query_by_label(&found).is_none(), "not today");
+        // It stays open for days next to the clock.
+        harness.state_mut().settings.looked -= 1;
+        updated(&mut harness);
+        harness.get_by_label(&found);
     }
 
     #[test]

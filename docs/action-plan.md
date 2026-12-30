@@ -1,6 +1,6 @@
 # Ackwatch — Action plan
 
-2026-11-10 · updated on 2026-12-30, with version 0.4.9
+2026-11-10 · updated on 2026-12-30, with version 0.4.10
 
 > Product to distribute · Windows 10/11 x64 · Rust · Npcap + ETW
 

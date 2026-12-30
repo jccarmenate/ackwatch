@@ -227,6 +227,11 @@ impl Updates {
             });
             line.inner
         });
+        if self.hidden && matches!(self.state, State::Found(_)) {
+            // Tomorrow it is looked for again: by then there may be a newer one.
+            self.state = State::Nothing;
+            settings.looked = clock::day();
+        }
         let chosen = shown.inner?;
         if chosen == t.updates_yes || chosen == t.updates_no {
             settings.updates = Some(chosen == t.updates_yes);

@@ -113,12 +113,13 @@ pub fn install(choice: Choice) -> io::Result<PathBuf> {
     let program = install::copy()?;
     // First of all what lets it be removed, in case the rest fails.
     register(&program)?;
-    open_at_sign_in(choice.opens)?;
     let [menu, desktop] = shortcuts()?;
     shortcut(&menu, &program)?;
     if choice.desktop {
         shortcut(&desktop, &program)?;
     }
+    // The last: an antivirus may not let it, and it is the only one that the settings can do later.
+    open_at_sign_in(choice.opens)?;
     Ok(program)
 }
 

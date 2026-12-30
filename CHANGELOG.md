@@ -2,6 +2,12 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.10 — unreleased
+
+- **Installing Ackwatch no longer loses the packets that were not saved.** Like everything else that closes the window, it asks first.
+- **A new version left for later is told again the next day**, also if Ackwatch has stayed open all along. Until now it was not told again, nor any later one, until it was restarted.
+- **If Windows does not let it open when the computer starts, it is still in the Start menu.** Installing it stopped there, without the shortcuts and without being able to try again.
+
 ## 0.4.9 — 2026-12-30
 
 - **Choosing a program in the Firewall tab opens its panel**, with *Allow*, *Allow for 1 hour* and *Block* and the one that holds now marked, and why it does not connect if it is allowed: its quota, its hours or one of your rules. The five buttons above the list, which did not say what the program had, are gone. The arrows go down the list with the panel open, to decide one after another.

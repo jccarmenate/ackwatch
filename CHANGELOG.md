@@ -2,6 +2,13 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.7 — unreleased
+
+- **Alerts say how much they matter**, and only the critical ones appear on the screen. Until now installing a well known program interrupted as much as a program in disguise. The rest is in the list: those *To review* count in the number of the tab, and the *Usual* ones do not.
+- **Block from the alert**: the card has *Block* when it is about a program and the firewall is on.
+- **The Alerts tab says why each one matters** and what to do, when you choose it, with the buttons to block or allow its program. It can show only the critical ones, or those to review. What is watched is now in a button of its own.
+- **The firewall's question is clearer**: it says that the program is blocked until you answer, and warns if its signature is not valid or if it is called like another program you already knew.
+
 ## 0.4.6 — 2026-12-30
 
 - **What another program keeps under our earlier name is left alone.** A folder called `Net Controller`, or a service or a task with that name, was taken for ours without looking inside, and removing Ackwatch could have deleted it.

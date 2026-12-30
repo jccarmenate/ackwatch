@@ -134,6 +134,7 @@ fn query(filter: &str) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        severity: None,
         marks: vec![],
         spanish: false,
         offset: 0,
@@ -822,6 +823,7 @@ fn conversations_say_where_they_go() {
     let ask = |filter: &str, by, spanish| {
         let query = Query {
             traffic: Some(by),
+            severity: None,
             marks: vec![],
             spanish,
             ..query(filter)

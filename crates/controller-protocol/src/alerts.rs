@@ -26,6 +26,9 @@ pub enum What {
         remote: Option<Endpoint>,
         host: Option<String>,
         place: Option<Place>,
+        /// Its name was known, from another folder.
+        #[serde(default)]
+        moved: bool,
     },
     /// To a network with a bad name.
     Listed {
@@ -66,6 +69,17 @@ pub enum AlertKind {
     Proxy,
     Dns,
     Hosts,
+}
+
+/// How much it matters. Their names are sorted like this: first what matters most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    /// The only one with a card.
+    Critical,
+    Review,
+    /// It is only in the list.
+    Usual,
 }
 
 impl What {
@@ -110,7 +124,10 @@ pub struct AlertStatus {
     pub watching: bool,
     /// Until then it only learns what is usual.
     pub learning_until_ms: Option<u64>,
+    /// Of those that are not usual.
     pub unseen: u32,
+    /// How many of them are critical.
+    pub critical: u32,
     /// What has just happened, for the card.
     pub notice: Option<Alert>,
     /// The kinds that are off.

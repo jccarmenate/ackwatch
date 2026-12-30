@@ -19,7 +19,7 @@ use controller_win::simplewall;
 
 use crate::{
     hours::Dialog,
-    look::{WARNING, info, palette, warning},
+    look::{WARNING, info, light, palette, warning},
     poll::Poll,
     quota::Answer,
     rules::{self, Asked},
@@ -88,6 +88,7 @@ pub fn rule(ask: Ask, path: &str) -> Option<FirewallRow> {
         reach: None,
         past: None,
         traffic: None,
+        severity: None,
         marks: vec![],
         spanish: false,
         offset: 0,
@@ -108,6 +109,66 @@ pub fn shown(row: &FirewallRow) -> AppStatus {
         true => AppStatus::Pending,
         false => row.status,
     }
+}
+
+/// What the firewall does with a program, and the buttons that change it. `able`: it can be changed.
+pub fn decision(
+    ui: &mut Ui,
+    decided: Option<&FirewallRow>,
+    able: bool,
+    path: &str,
+    name: &str,
+    t: &'static Texts,
+) -> Option<Chosen> {
+    use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Pending, Temporary};
+    let rule = decided.map(|row| row.status);
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        if let Some(row) = decided {
+            light(ui, shown(row));
+        }
+        ui.label(match rule {
+            Some(Allowed) => t.allowed,
+            Some(Blocked) => t.blocked,
+            Some(Pending) => t.pending,
+            Some(OverQuota) => t.over_quota,
+            Some(OffHours) => t.off_hours,
+            Some(Temporary) => t.temporary,
+            None => t.rule_none,
+        });
+        if decided.is_some_and(|row| row.ruled) {
+            let text = ui.colored_label(palette(ui).quiet, t.ruled);
+            text.on_hover_text(t.ruled_help);
+        }
+        let decide = |decision| Chosen::Decide {
+            path: path.into(),
+            name: name.into(),
+            decision,
+        };
+        let pass = Chosen::Pass {
+            path: path.into(),
+            name: name.into(),
+        };
+        // Allowing it again would not give it more quota or more hours.
+        for (done, text, order) in [
+            (
+                &[Allowed, OverQuota, OffHours][..],
+                t.fw_allow,
+                decide(Decision::Allow),
+            ),
+            (&[Allowed, Temporary], t.fw_allow_hour, pass),
+            (&[Blocked], t.fw_block, decide(Decision::Block)),
+        ] {
+            if rule.is_some_and(|rule| done.contains(&rule)) {
+                continue;
+            }
+            let button = ui.add_enabled(able, Button::new(text));
+            if button.on_disabled_hover_text(t.fw_need_admin).clicked() {
+                chosen = Some(order);
+            }
+        }
+    });
+    chosen
 }
 
 impl Firewall {

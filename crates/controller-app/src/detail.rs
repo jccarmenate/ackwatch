@@ -1,19 +1,19 @@
 //! The panel with everything known about a process.
 
 use controller_protocol::{
-    AppStatus, Command, Decision, Event, FirewallRow, FirewallStatus, ProcessKey, RowState, View,
+    Command, Event, FirewallRow, FirewallStatus, ProcessKey, RowState, View,
 };
 use eframe::egui::{
-    Align, Button, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role,
-    ScrollArea, Ui, WidgetInfo,
+    Align, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role, ScrollArea, Ui,
+    WidgetInfo,
     text::{LayoutJob, TextFormat},
     vec2,
 };
 
 use crate::{
-    firewall::{rule, shown},
+    firewall::{decision, rule},
     format::{UNKNOWN, bytes},
-    look::{light, palette, signs_font},
+    look::{palette, signs_font},
     poll::Poll,
     table::{Ask, Chosen, Table, font},
     texts::Lang,
@@ -205,53 +205,8 @@ impl Detail {
                     self.rule
                         .refresh(path.clone(), now, |path| Some(rule(&mut *ask, path)));
                     let decided = self.rule.value().and_then(Option::as_ref);
-                    let rule = decided.map(|row| row.status);
-                    ui.horizontal_wrapped(|ui| {
-                        if let Some(row) = decided {
-                            light(ui, shown(row));
-                        }
-                        ui.label(match rule {
-                            Some(AppStatus::Allowed) => t.allowed,
-                            Some(AppStatus::Blocked) => t.blocked,
-                            Some(AppStatus::Pending) => t.pending,
-                            Some(AppStatus::OverQuota) => t.over_quota,
-                            Some(AppStatus::OffHours) => t.off_hours,
-                            Some(AppStatus::Temporary) => t.temporary,
-                            None => t.rule_none,
-                        });
-                        if decided.is_some_and(|row| row.ruled) {
-                            let text = ui.colored_label(colors.quiet, t.ruled);
-                            text.on_hover_text(t.ruled_help);
-                        }
-                        use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Temporary};
-                        let decide = |decision| Chosen::Decide {
-                            path: path.clone(),
-                            name: row.name.clone(),
-                            decision,
-                        };
-                        let pass = Chosen::Pass {
-                            path: path.clone(),
-                            name: row.name.clone(),
-                        };
-                        // Allowing it again would not give it more quota or more hours.
-                        for (done, text, order) in [
-                            (
-                                &[Allowed, OverQuota, OffHours][..],
-                                t.fw_allow,
-                                decide(Decision::Allow),
-                            ),
-                            (&[Allowed, Temporary], t.fw_allow_hour, pass),
-                            (&[Blocked], t.fw_block, decide(Decision::Block)),
-                        ] {
-                            if rule.is_some_and(|rule| done.contains(&rule)) {
-                                continue;
-                            }
-                            let button = ui.add_enabled(firewall.available, Button::new(text));
-                            if button.on_disabled_hover_text(t.fw_need_admin).clicked() {
-                                chosen = Some(order);
-                            }
-                        }
-                    });
+                    let able = firewall.available;
+                    chosen = decision(ui, decided, able, path, &row.name, t).or(chosen.take());
                 });
             }
             section(ui, t.tools, |ui| {

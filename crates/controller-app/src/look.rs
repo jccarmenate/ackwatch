@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use controller_protocol::AppStatus;
+use controller_protocol::{AppStatus, Severity};
 use controller_win::folders;
 use eframe::egui::{
     Color32, Context, CursorIcon, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Label,
@@ -111,15 +111,44 @@ pub fn info(ui: &mut Ui, help: &str) {
     mark(ui, text.color(palette(ui).quiet), help);
 }
 
-/// How wide the light of the firewall is, and what it takes with the gap after it.
+/// What a light says. Always in front of a word that says the same.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Light {
+    Good,
+    Beware,
+    Bad,
+    Neither,
+}
+
+/// Whether a program gets through the firewall now.
+impl From<AppStatus> for Light {
+    fn from(status: AppStatus) -> Self {
+        match status {
+            AppStatus::Allowed | AppStatus::Temporary => Self::Good,
+            AppStatus::Blocked | AppStatus::OverQuota | AppStatus::OffHours => Self::Bad,
+            AppStatus::Pending => Self::Beware,
+        }
+    }
+}
+
+impl From<Severity> for Light {
+    fn from(severity: Severity) -> Self {
+        match severity {
+            Severity::Critical => Self::Bad,
+            Severity::Review => Self::Beware,
+            Severity::Usual => Self::Neither,
+        }
+    }
+}
+
+/// How wide a light is, and what it takes with the gap after it.
 pub const LIGHT_SIZE: f32 = 8.0;
 pub const LIGHT_ROOM: f32 = 14.0;
 
-/// In front of the word that says the same.
-pub fn light(ui: &mut Ui, status: AppStatus) {
+pub fn light(ui: &mut Ui, light: impl Into<Light>) {
     let size = vec2(LIGHT_SIZE, ui.text_style_height(&TextStyle::Body));
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    let color = palette(ui).light(status);
+    let color = palette(ui).light(light);
     ui.painter()
         .circle_filled(rect.center(), LIGHT_SIZE / 2.0, color);
 }
@@ -131,7 +160,7 @@ fn mark(ui: &mut Ui, text: RichText, help: &str) {
 }
 
 /// Color means direction: green comes in, purple goes out. Besides, only a warning has one, the
-/// lights of the firewall, and what was asked to be marked, which also has its number: not everybody
+/// lights, and what was asked to be marked, which also has its number: not everybody
 /// can tell them apart.
 pub struct Palette {
     pub base: Color32,
@@ -191,12 +220,12 @@ pub static DARK: Palette = Palette {
 };
 
 impl Palette {
-    /// Whether a program gets through the firewall now.
-    pub fn light(&self, status: AppStatus) -> Color32 {
-        match status {
-            AppStatus::Allowed | AppStatus::Temporary => self.down,
-            AppStatus::Blocked | AppStatus::OverQuota | AppStatus::OffHours => self.stop,
-            AppStatus::Pending => self.warn,
+    pub fn light(&self, light: impl Into<Light>) -> Color32 {
+        match light.into() {
+            Light::Good => self.down,
+            Light::Bad => self.stop,
+            Light::Beware => self.warn,
+            Light::Neither => self.quiet,
         }
     }
 }
@@ -234,7 +263,7 @@ mod tests {
     fn the_lights_can_be_told_from_any_row() {
         for colors in [&LIGHT, &DARK] {
             for behind in [colors.paper, colors.stripe, colors.pick, colors.base] {
-                for light in [colors.down, colors.stop, colors.warn] {
+                for light in [colors.down, colors.stop, colors.warn, colors.quiet] {
                     let contrast = contrast(light, behind);
                     // Enough for what is not text.
                     assert!(contrast >= 3.0, "{light:?} on {behind:?}: {contrast:.2}");

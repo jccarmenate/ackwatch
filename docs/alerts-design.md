@@ -1,6 +1,6 @@
 # Alerts · design
 
-Approved by the user on 2026-12-27, for 0.2.26; DNS and `hosts`, for 0.2.34, and bad reputation, for 0.2.36. For whoever wants to know when something on the machine stops being as
+Approved by the user on 2026-12-27, for 0.2.26; DNS and `hosts`, for 0.2.34, and bad reputation, for 0.2.36; how much each one matters, on 2026-12-30, for 0.4.7. For whoever wants to know when something on the machine stops being as
 always, without watching the window.
 
 ## What it does
@@ -15,8 +15,24 @@ always, without watching the window.
 | Somebody **sets other DNS servers by hand** on an adapter | Once per server and adapter. Those of the network (DHCP) and those of a VPN do not count |
 | A name **appears in the `hosts` file**, or starts leading to another address of the Internet | One alert for all of them, with the first three and how many. A change to another address of the local network, as Docker makes, and removing lines do not count |
 
-The notice is the card of the firewall and the quotas, with *Got it*, *See* and *Do not tell about this program*. The
-**Alerts** tab keeps the last 30 days, with a mark on those not seen, and turns each kind on or off.
+## How much it matters
+
+Before 0.4.7 every alert had a card, so installing a well known program interrupted as much as a virus.
+
+| Level | Where it is told | What it is |
+| --- | --- | --- |
+| Critical | Card, list and number | Bad reputation; first connection with a signature that is not valid, or without one and with the name of a program known from another folder; a port of remote control (22, 23, 3389, 5900, 5985, 5986); a proxy that is set or changed; DNS set by hand or a name in `hosts` that lead to the Internet |
+| To review | List and number | First connection of a program that nobody signs, or it is not known; any other port; heavy use; DNS or `hosts` that lead to the local network |
+| Usual | List | First connection of a signed program; the proxy is removed; names in `hosts` that lead nowhere |
+
+It is worked out from the alert each time (`severity`, in the engine) and not saved, so it follows the signature: while
+it is being checked, a first connection is usual, and its card comes out once it is known that nobody signs it.
+
+The notice is the card of the firewall and the quotas, with *Block*, *See* and *Got it*. *Block* needs the firewall on;
+without it, the card says so. It is not offered for `svchost.exe`: all the services of Windows would go with it. The
+**Alerts** tab keeps the last 30 days, with a mark on those not seen. The chosen one says below why it matters, and
+its program is blocked or allowed there. Each kind is turned on or off in *What is watched…*, and a program is left out
+with the right click.
 
 **Not now:** which program changed the DNS or the `hosts` file, that Windows Firewall is turned off, notifications of Windows.
 
@@ -29,7 +45,8 @@ The notice is the card of the firewall and the quotas, with *Got it*, *See* and 
   administrators can see it, and it is kept in the same protected folder as the history, in `alerts.json`.
 - **Without history, or once it is deleted, an alert does not say where** the program connected.
 - **Behind the firewall, no second question:** if it already asked about a program, that it connected for the first time
-  goes to the list and there is no card. The other kinds still have theirs.
+  goes to the list and there is no card. The other kinds still have theirs. The firewall asks about every new program,
+  whatever it is, because it is blocked until there is an answer, and its card says what is odd about it.
 - **A card is for what has just happened**, up to 10 minutes. What happened with the window closed or in full screen is
   in the list, with its number on the tab.
 - **The proxy is that of the account that turned the service on.** The service runs as the system, whose own proxy is

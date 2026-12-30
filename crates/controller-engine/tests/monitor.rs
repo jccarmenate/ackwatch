@@ -11,7 +11,7 @@ use std::{
 
 use controller_engine::{
     Engine,
-    alerts::Alerts,
+    alerts::{Alerts, severity},
     firewall::{Presence, Rules},
     inbound::{Inbound, Profile},
     journal::{Archive, Day, Found, Journal, Route, Shelf, Sum},
@@ -111,6 +111,7 @@ fn query(view: View) -> Query {
         reach: None,
         past: None,
         traffic: None,
+        severity: None,
         marks: vec![],
         spanish: false,
         offset: 0,
@@ -2527,6 +2528,81 @@ fn the_first_time_a_program_connects_is_told_once() {
     assert_eq!(host, None);
 }
 
+/// Of a program: it is only told how much it matters once it is known who signs it.
+#[test]
+fn how_much_an_alert_matters() {
+    use SignatureStatus::{Invalid, Pending, Unknown, Unsigned, Valid};
+    let connected = |moved| What::Connected {
+        remote: None,
+        host: None,
+        place: None,
+        moved,
+    };
+    let listed = What::Listed {
+        remote: None,
+        host: None,
+        place: None,
+    };
+    let port = |port| What::Listening { port };
+    let spike = What::Spike { used: 2, usual: 1 };
+    let proxy = |set: bool| What::Proxy {
+        now: Vec::from_iter(set.then(|| ProxySetting {
+            origin: ProxyOrigin::User,
+            kind: ProxyKind::Server,
+            value: "127.0.0.1:8080".into(),
+        })),
+    };
+    let dns = |servers: &[&str]| What::Dns {
+        adapter: "Wi-Fi".into(),
+        now: servers.iter().map(|ip| ip.to_string()).collect(),
+    };
+    let hosts = |address: &str| What::Hosts {
+        names: vec![Pointed {
+            name: "bank.example".into(),
+            address: address.into(),
+        }],
+        total: 1,
+    };
+    let (critical, review, usual) = (Severity::Critical, Severity::Review, Severity::Usual);
+    for (what, signed, expected) in [
+        (connected(false), Some(Valid), usual),
+        (connected(false), Some(Pending), usual),
+        (connected(false), Some(Unsigned), review),
+        (connected(false), Some(Unknown), review),
+        (connected(false), None, review),
+        (connected(false), Some(Invalid), critical),
+        (connected(true), Some(Valid), usual),
+        (connected(true), Some(Pending), usual),
+        (connected(true), Some(Unsigned), critical),
+        (listed, Some(Valid), critical),
+        (port(3_000), Some(Valid), review),
+        (port(3_389), Some(Valid), critical),
+        (spike, Some(Valid), review),
+        (proxy(true), None, critical),
+        (proxy(false), None, usual),
+        (dns(&["192.168.1.2", "9.9.9.9"]), None, critical),
+        (dns(&["192.168.1.2"]), None, review),
+        (hosts("93.184.216.34"), None, critical),
+        (hosts("192.168.1.5"), None, review),
+        (hosts("0.0.0.0"), None, usual),
+        (hosts("::1"), None, usual),
+    ] {
+        let alert = Alert {
+            id: 1,
+            at_ms: LATER,
+            seen: false,
+            name: None,
+            path: None,
+            signature: signed.map(|status| Signature {
+                status,
+                signer: None,
+            }),
+            what,
+        };
+        assert_eq!(severity(&alert), expected, "{alert:?}");
+    }
+}
+
 /// Whoever wants to go unnoticed takes the name of another.
 #[test]
 fn a_known_name_in_another_folder_is_told() {
@@ -2549,6 +2625,43 @@ fn a_known_name_in_another_folder_is_told() {
     assert_eq!(connect(102, r"C:\Chrome\132.0\chrome.exe"), 0, "an update");
     assert_eq!(connect(103, r"C:\Temp\chrome.exe"), 1);
     assert_eq!(connect(104, r"C:\temp\Chrome.exe"), 1);
+    // Its card waits until it is known that nobody signs it.
+    let status = monitor.alert_status(LATER);
+    assert_eq!((status.unseen, status.notice), (0, None));
+    let unsigned = Signature {
+        status: SignatureStatus::Unsigned,
+        signer: None,
+    };
+    monitor.set_signature(r"C:\Temp\chrome.exe", unsigned);
+    let status = monitor.alert_status(LATER);
+    assert_eq!((status.unseen, status.critical), (1, 1));
+    assert!(status.notice.is_some());
+    let only = |severity| {
+        let query = Query {
+            severity: Some(severity),
+            ..query(View::Alerts)
+        };
+        match monitor.query(&query, LATER) {
+            Event::AlertRows { total, .. } => total,
+            event => panic!("{event:?}"),
+        }
+    };
+    assert_eq!((only(Severity::Critical), only(Severity::Review)), (1, 0));
+}
+
+/// The card of the firewall says it too, before letting it through.
+#[test]
+fn a_disguise_is_not_hidden_by_its_capitals() {
+    let mut alerts = Alerts::default();
+    let good = r"C:\Chrome\131.0\chrome.exe";
+    assert!(!alerts.moved("chrome.exe", good), "nobody was known");
+    assert_eq!(alerts.connects("chrome.exe", Some(good)), Some(false));
+    assert_eq!(alerts.connects("chrome.exe", Some(good)), None);
+    assert!(!alerts.moved("Chrome.exe", r"C:\Chrome\132.0\Chrome.exe"));
+    let bad = r"C:\Temp\Chrome.exe";
+    assert!(alerts.moved("Chrome.exe", bad));
+    assert_eq!(alerts.connects("Chrome.exe", Some(bad)), Some(true));
+    assert!(!alerts.moved("Chrome.exe", bad), "it was already told");
 }
 
 #[test]
@@ -2718,6 +2831,11 @@ fn a_name_in_the_hosts_file_is_told_when_it_is_new_or_goes_to_the_internet() {
     assert_eq!(change(&list), None);
     let both = list + "8.8.4.4 shop.example";
     assert_eq!(change(&both), one("shop.example 8.8.4.4"));
+
+    // The three that are told are those that matter most, wherever they are.
+    let last = "0.0.0.0 a.example\n0.0.0.0 b.example\n0.0.0.0 c.example\n192.168.1.5 d.example\n8.8.8.8 e.example";
+    let told = "e.example 8.8.8.8, d.example 192.168.1.5, a.example 0.0.0.0";
+    assert_eq!(change(last), Some((told.into(), 5)));
 }
 
 #[test]
@@ -2781,16 +2899,20 @@ fn alerts_are_marked_and_can_be_turned_off() {
         monitor.set_sockets(&[socket], LATER);
     };
     let card = |monitor: &Monitor, now| monitor.alert_status(now).notice.map(|alert| alert.id);
-    for number in [1_000, 1_001, 1_002] {
+    // Only those of Remote Desktop and VNC have a card.
+    for number in [1_000, 3_389, 5_900] {
         port(&mut monitor, 10, number);
     }
     let status = monitor.alert_status(LATER);
-    assert_eq!((status.watching, status.unseen), (true, 3));
-    assert_eq!(card(&monitor, LATER), Some(1));
-    // The card goes away and it is still unseen; seen, both.
-    monitor.alert(AlertCommand::Told { id: 1 }).unwrap();
-    assert_eq!(monitor.alert_status(LATER).unseen, 3);
+    assert_eq!(
+        (status.watching, status.unseen, status.critical),
+        (true, 3, 2)
+    );
     assert_eq!(card(&monitor, LATER), Some(2));
+    // The card goes away and it is still unseen; seen, both.
+    monitor.alert(AlertCommand::Told { id: 2 }).unwrap();
+    assert_eq!(monitor.alert_status(LATER).unseen, 3);
+    assert_eq!(card(&monitor, LATER), Some(3));
     monitor.alert(AlertCommand::Seen { id: 2 }).unwrap();
     assert_eq!(monitor.alert_status(LATER).unseen, 2);
     assert_eq!(card(&monitor, LATER), Some(3));
@@ -2898,7 +3020,8 @@ fn connected(id: u64, name: &str) -> serde_json::Value {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     serde_json::json!({
         "id": id, "at_ms": now.unwrap().as_millis() as u64 - 1_000, "seen": false,
-        "name": name, "path": format!(r"C:\{name}"), "signature": null,
+        "name": name, "path": format!(r"C:\{name}"),
+        "signature": { "status": "invalid", "signer": null },
         "what": {
             "kind": "connected", "host": "example.com", "place": null,
             "remote": { "ip": "93.184.216.34", "port": 443 },

@@ -65,6 +65,7 @@ fn monitor(seconds: u64, json: bool) -> io::Result<ExitCode> {
             reach: None,
             past: None,
             traffic: None,
+            severity: None,
             marks: vec![],
             spanish: false,
             offset: 0,

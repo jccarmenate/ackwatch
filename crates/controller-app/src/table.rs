@@ -4,7 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use controller_protocol::{
     By, Column, Command, CustomRule, Decision, ErrorCode, Event, Past, ProcessKey, Query, Quota,
-    Reach, RowState, Sort, Traffic, View,
+    Reach, RowState, Severity, Sort, Traffic, View,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -117,6 +117,8 @@ pub struct Table {
     pub list: List,
     /// Among the connections, only those that lead there.
     pub reach: Option<Reach>,
+    /// Among the alerts, only these.
+    pub severity: Option<Severity>,
     /// Of the history, which part.
     pub past: Option<Past>,
     /// Of the packets, which ones, or by what they are added up.
@@ -182,6 +184,7 @@ impl Table {
             sort: None,
             list: List::All,
             reach: (view == View::Connections && process.is_none()).then_some(Reach::Internet),
+            severity: None,
             past: None,
             traffic: None,
             marks: Vec::new(),
@@ -293,6 +296,7 @@ impl Table {
             process: self.process,
             active: self.view == View::Processes && self.list == List::Network,
             reach: self.reach,
+            severity: self.severity,
             past: self.past,
             traffic: self.traffic,
             marks: self.marks.clone(),
@@ -882,6 +886,7 @@ impl Table {
                 _ if self.story().is_some_and(|story| story.loading) => t.history_loading.into(),
                 "" if self.view == View::History => t.empty_history.into(),
                 "" if self.view == View::Alerts && !self.measured => t.alerts_blind.into(),
+                "" if self.severity.is_some() => t.empty_severity.into(),
                 "" if self.view == View::Alerts => t.empty_alerts.into(),
                 "" if network => t.empty_network.into(),
                 "" => t.empty.to_string(),

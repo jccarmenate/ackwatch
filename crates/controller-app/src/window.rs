@@ -140,6 +140,7 @@ pub struct Window {
     network: Network,
     history: History,
     alerts: Poll<(), AlertStatus>,
+    reading: alerts::Reading,
     port: Poll<u16, Event>,
     filter: String,
     status: Poll<(), Event>,
@@ -196,6 +197,7 @@ impl Window {
             network: Network::new(),
             history: History::new(),
             alerts: Poll::new(STATUS_EVERY),
+            reading: alerts::Reading::default(),
             port: Poll::new(PORT_EVERY),
             filter: String::new(),
             status: Poll::new(STATUS_EVERY),
@@ -484,11 +486,22 @@ impl Window {
         {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
-            let bar = |ui: &mut Ui| alerts::bar(ui, known, table::now_ms(), settings.lang);
+            let (only, lang) = (&mut table.severity, settings.lang);
+            let bar = |ui: &mut Ui| alerts::bar(ui, known, only, table::now_ms(), lang);
             if let Some(order) = Panel::top("alerts").frame(row).show(ui, bar).inner {
                 self.message = alerted(&mut *ask, order, t);
                 self.alerts = Poll::new(STATUS_EVERY);
             }
+            let line = table.current();
+            let alert = line.and_then(|line| line.alert.as_ref());
+            self.reading
+                .choose(table.selected().next().is_some(), alert);
+            let below = Panel::bottom("alert").exact_size(136.0).frame(row);
+            let below = below.show(ui, |ui| {
+                self.reading
+                    .show(ui, &mut *ask, self.firewall.status(), lang)
+            });
+            asked = below.inner.or(asked);
         }
         if self.view == View::History {
             table.past = Some(self.history.past());
@@ -603,6 +616,7 @@ impl Window {
                 };
                 let order = FirewallCommand::Decide { path, decision };
                 self.message = decided(&mut *ask, order, done, &name, t);
+                self.reading.decided();
             }
             Chosen::Rule(rule) => {
                 self.go(View::Firewall);
@@ -618,6 +632,7 @@ impl Window {
                 let minutes = firewall::HOUR;
                 let order = FirewallCommand::AllowFor { path, minutes };
                 self.message = decided(&mut *ask, order, t.menu_passed, &name, t);
+                self.reading.decided();
             }
             Chosen::Mute(name) => {
                 let order = AlertCommand::Mute {
@@ -998,6 +1013,13 @@ impl Window {
             self.view = view;
             self.detail = None;
         }
+    }
+
+    /// All of them, so the one that was told is there.
+    pub fn see_alerts(&mut self) {
+        self.go(View::Alerts);
+        self.filter.clear();
+        self.tables[View::Alerts as usize].severity = None;
     }
 
     /// How the download ended, once.
@@ -1645,7 +1667,8 @@ pub fn tab(ui: &mut Ui, name: &str, count: Option<u32>, current: bool) -> Respon
 #[cfg(test)]
 mod tests {
     use controller_protocol::{
-        CaptureDisk, CaptureFile, CaptureMeans, CaptureStatus, ListedStatus, RowState, Traffic,
+        CaptureDisk, CaptureFile, CaptureMeans, CaptureStatus, ListedStatus, RowState, Severity,
+        Traffic,
     };
     use egui_kittest::{
         Harness,
@@ -3133,12 +3156,83 @@ mod tests {
     }
 
     #[test]
+    fn the_alerts_are_chosen_by_how_much_they_matter() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Alertas 2");
+        for (button, severity) in [
+            ("Graves 1", Some(Severity::Critical)),
+            ("A revisar 1", Some(Severity::Review)),
+            ("Todas", None),
+        ] {
+            click(&mut harness, button);
+            assert_eq!(harness.state().fake.last_query().severity, severity);
+        }
+        // From a card, whatever was being looked for does not hide it.
+        click(&mut harness, "Graves 1");
+        harness.state_mut().window.filter = "chrome".into();
+        harness.state_mut().window.see_alerts();
+        harness.run_steps(5);
+        let query = harness.state().fake.last_query();
+        assert_eq!((&*query.filter, query.severity), ("", None));
+    }
+
+    #[test]
+    fn the_chosen_alert_says_why_it_matters_and_blocks_its_program() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Alertas 2");
+        harness.get_by_label_contains("Elige una alerta");
+        harness
+            .get_by_label_contains("example.com, Alemania")
+            .click();
+        harness.run_steps(5);
+        harness.get_by_label("Otro curl.exe, de otra carpeta, se ha conectado a Internet");
+        harness.get_by_label_contains("Los virus se disfrazan así");
+        click(&mut harness, "Bloquear");
+        let decided = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter();
+            let orders = asked.filter_map(|command| match command {
+                Command::Firewall(order) => Some(order.clone()),
+                _ => None,
+            });
+            orders.collect::<Vec<_>>()
+        };
+        let order = FirewallCommand::Decide {
+            path: r"C:\Tools\curl.exe".into(),
+            decision: Decision::Block,
+        };
+        assert_eq!(decided(&harness), [order]);
+        // One that is not about a program has nothing to block.
+        harness
+            .get_by_label_contains("bank.example lleva a")
+            .click();
+        harness.run_steps(5);
+        harness.get_by_label_contains("aunque sea un sitio falso");
+        assert!(harness.query_by_label("Bloquear").is_none());
+
+        // With the firewall off, it says so.
+        let off = Event::Firewall(Box::default());
+        let mut harness = stage(Fake {
+            answers: vec![off],
+            ..Fake::default()
+        });
+        click(&mut harness, "Alertas 2");
+        harness
+            .get_by_label_contains("example.com, Alemania")
+            .click();
+        harness.run_steps(5);
+        harness.get_by_label_contains("activa antes el cortafuegos");
+        assert!(harness.query_by_label("Bloquear").is_none());
+    }
+
+    #[test]
     fn each_kind_of_alert_is_turned_off_and_a_program_brought_back() {
         use controller_protocol::AlertKind;
         let mut harness = stage(Fake::default());
         click(&mut harness, "Alertas 2");
+        click(&mut harness, "Qué se vigila…");
         click(&mut harness, "Primera conexión");
         click(&mut harness, "Cambio de proxy"); // it was off
+        click(&mut harness, "Qué se vigila…");
         click(&mut harness, "Sin aviso: 1");
         click(&mut harness, "Volver a avisar de updater.exe");
         let kind = |kind, on| AlertCommand::Kind { kind, on };
@@ -3175,7 +3269,7 @@ mod tests {
         let mut harness = stage(fake);
         click(&mut harness, "Alertas");
         harness.get_by_label_contains("Solo se vigila con Ackwatch abierto");
-        assert!(harness.query_by_label("Primera conexión").is_none());
+        assert!(harness.query_by_label("Qué se vigila…").is_none());
         let mut harness = stage(quiet());
         (
             harness.state_mut().window.service,
@@ -3202,7 +3296,13 @@ mod tests {
         harness.state_mut().window.go(View::Alerts);
         harness.run_steps(5);
         harness.get_by_label_contains("Quedan 5 h");
-        for name in ["Primera conexión", "Cambio de proxy", "Sin aviso: 1"] {
+        for name in [
+            "Todas",
+            "Graves",
+            "A revisar",
+            "Qué se vigila…",
+            "Sin aviso: 1",
+        ] {
             let rect = harness.get_by_label(name).rect();
             assert!(rect.right() < MIN_SIZE[0], "{name} {rect}");
         }

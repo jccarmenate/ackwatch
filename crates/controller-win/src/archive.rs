@@ -307,6 +307,7 @@ mod tests {
                     by: By::Connection,
                 }),
                 traffic: None,
+                severity: None,
                 marks: vec![],
                 spanish: false,
                 offset: 0,

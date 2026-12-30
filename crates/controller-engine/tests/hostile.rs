@@ -106,6 +106,7 @@ impl Random {
             reach: self.one(&[None, Some(Reach::Internet), Some(Reach::Machine)]),
             past: None,
             traffic: None,
+            severity: None,
             marks: vec![self.text()],
             spanish: self.one(&[true, false]),
             offset: self.number() as u32,

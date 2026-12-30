@@ -8,7 +8,7 @@ use std::{
 
 use controller_protocol::{
     Alert, AlertCommand, AlertKind, AlertStatus, Column, Pointed, ProxyKind, ProxyOrigin,
-    ProxySetting, Signature, SignatureStatus, What,
+    ProxySetting, Severity, Signature, SignatureStatus, What,
 };
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,48 @@ pub const PASSING: u16 = 49_152;
 const LONG_LIST: usize = 5_000;
 /// How many of its names are told at once.
 const SHOWN: usize = 3;
+
+/// Through these, this machine is used from another: SSH, Telnet, Remote Desktop, VNC and the
+/// remote commands of Windows.
+const REMOTE: [u16; 6] = [22, 23, 3_389, 5_900, 5_985, 5_986];
+
+pub fn is_remote(port: u16) -> bool {
+    REMOTE.contains(&port)
+}
+
+/// How much it matters. It may change once it is known who signs it.
+pub fn severity(alert: &Alert) -> Severity {
+    use SignatureStatus::{Invalid, Pending, Unsigned, Valid};
+    let signed = alert.signature.as_ref().map(|signature| signature.status);
+    match &alert.what {
+        What::Listed { .. } => Severity::Critical,
+        What::Connected { .. } if signed == Some(Invalid) => Severity::Critical,
+        // Whoever wants to go unnoticed takes the name of another.
+        What::Connected { moved: true, .. } if signed == Some(Unsigned) => Severity::Critical,
+        What::Connected { .. } if matches!(signed, Some(Valid | Pending)) => Severity::Usual,
+        What::Listening { port } if is_remote(*port) => Severity::Critical,
+        What::Connected { .. } | What::Listening { .. } | What::Spike { .. } => Severity::Review,
+        What::Proxy { now } if now.is_empty() => Severity::Usual,
+        What::Proxy { .. } => Severity::Critical,
+        What::Dns { now, .. } => match now.iter().any(|ip| leads(ip) == Severity::Critical) {
+            true => Severity::Critical,
+            false => Severity::Review,
+        },
+        // The first one is the one that matters most.
+        What::Hosts { names, .. } => names
+            .first()
+            .map_or(Severity::Usual, |name| leads(&name.address)),
+    }
+}
+
+/// To the Internet, to the local network or, to be blocked, to nowhere.
+fn leads(address: &str) -> Severity {
+    match address.parse::<IpAddr>() {
+        Ok(ip) if far(ip).is_some() => Severity::Critical,
+        Ok(ip) if ip.is_loopback() || ip.is_unspecified() => Severity::Usual,
+        _ => Severity::Review,
+    }
+}
 
 /// Programs go by file name, like in `Usage`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -64,8 +106,8 @@ pub struct Alerts {
     /// Oldest first.
     list: Vec<Alert>,
     last_id: u64,
-    /// The last one whose card was shown.
-    told: u64,
+    /// Those whose card was shown.
+    carded: BTreeSet<u64>,
 }
 
 /// Who it is about.
@@ -92,17 +134,33 @@ impl Alerts {
         }
     }
 
-    /// `true` the first time, also from another folder.
-    pub fn connects(&mut self, name: &str, path: Option<&str>) -> bool {
-        let new = !self.programs.contains(name) && self.programs.insert(name.into());
-        let Some(path) = path else {
-            return new;
-        };
-        let folders = self.folders.entry(name.into()).or_default();
+    /// The first time, whether its name was known from another folder.
+    pub fn connects(&mut self, name: &str, path: Option<&str>) -> Option<bool> {
+        let folder = path.map(shape);
+        let own = self.folders.get(name);
+        let unseen = folder.filter(|folder| own.is_none_or(|all| !all.contains(folder)));
         // Of those only known by name, the first folder is learned without telling.
-        let others = !folders.is_empty();
-        let unseen = folders.insert(shape(path));
-        new || others && unseen
+        let others = own.is_some_and(|all| !all.is_empty());
+        let new = !self.programs.contains(name);
+        let told = (new || others && unseen.is_some())
+            .then(|| path.is_some_and(|path| self.moved(name, path)));
+        if new {
+            self.programs.insert(name.into());
+        }
+        if let Some(folder) = unseen {
+            self.folders.entry(name.into()).or_default().insert(folder);
+        }
+        told
+    }
+
+    /// Whether its name is known, but only from other folders. Windows does not tell capitals apart.
+    pub fn moved(&self, name: &str, path: &str) -> bool {
+        let same = self
+            .folders
+            .iter()
+            .filter(|(known, _)| known.eq_ignore_ascii_case(name));
+        let mut folders = same.flat_map(|(_, all)| all).peekable();
+        folders.peek().is_some() && folders.all(|folder| *folder != shape(path))
     }
 
     /// `true` the first time that it connects to this network, which has a bad name.
@@ -191,6 +249,8 @@ impl Alerts {
                 told.push(Pointed { name, address });
             }
         }
+        // Those that matter most are the ones that are told.
+        told.sort_by_key(|name| leads(&name.address) as u8);
         let total = told.len() as u32;
         if total > 0 && !first {
             told.truncate(SHOWN);
@@ -233,6 +293,8 @@ impl Alerts {
         self.learning_until_ms = self.learning_until_ms.map(|until| until.min(most));
         if sure {
             self.list.retain(|alert| alert.at_ms + KEPT_MS > now_ms);
+            let first = self.list.first().map_or(self.last_id, |alert| alert.id);
+            self.carded.retain(|id| *id >= first);
         }
     }
 
@@ -255,6 +317,7 @@ impl Alerts {
                 remote,
                 host,
                 place,
+                ..
             }
             | What::Listed {
                 remote,
@@ -273,7 +336,7 @@ impl Alerts {
             seen.for_each(|alert| alert.seen = true);
         };
         match command {
-            AlertCommand::Told { id } => self.told = self.told.max(id),
+            AlertCommand::Told { id } => drop(self.carded.insert(id)),
             AlertCommand::Seen { id } => see(&|alert| alert.id == id),
             AlertCommand::AllSeen => see(&|_| true),
             AlertCommand::Kind { kind, on: true } => drop(self.off.remove(&kind)),
@@ -291,9 +354,13 @@ impl Alerts {
     }
 
     pub fn status(&self, now_ms: u64) -> AlertStatus {
-        let unseen = || self.list.iter().filter(|alert| !alert.seen);
-        let mut cards = unseen().filter(|alert| {
-            alert.id > self.told
+        let unseen = |which| {
+            let all = self.list.iter().filter(|alert| !alert.seen);
+            all.filter(move |alert| severity(alert) == which)
+        };
+        let critical = unseen(Severity::Critical).count();
+        let mut cards = unseen(Severity::Critical).filter(|alert| {
+            !self.carded.contains(&alert.id)
                 && now_ms.saturating_sub(alert.at_ms) < RECENT_MS
                 && !self.off.contains(&alert.what.kind())
         });
@@ -301,7 +368,8 @@ impl Alerts {
             watching: true,
             learning_until_ms: self.learning(now_ms),
             notice: cards.next().cloned(),
-            unseen: unseen().count() as u32,
+            unseen: (critical + unseen(Severity::Review).count()) as u32,
+            critical: critical as u32,
             off: self.off.iter().copied().collect(),
             muted: self.muted.iter().cloned().collect(),
         }
@@ -339,6 +407,7 @@ impl AlertTable {
                 remote,
                 host,
                 place,
+                ..
             }
             | What::Listed {
                 remote,
@@ -373,6 +442,7 @@ impl Table for AlertTable {
     type Item = Alert;
     const COLUMNS: &'static [Column] = &[
         Column::LastSeen,
+        Column::Severity,
         Column::Alert,
         Column::Name,
         Column::Info,
@@ -383,6 +453,7 @@ impl Table for AlertTable {
     fn cell(&self, alert: &Alert, column: Column) -> Option<Cell> {
         match column {
             Column::LastSeen => Some(Cell::Number(alert.at_ms)),
+            Column::Severity => Some(Cell::label(severity(alert))),
             Column::Alert => Some(Cell::label(alert.what.kind())),
             Column::Name => Some(Cell::text(alert.name.as_ref()?)),
             Column::Info => {

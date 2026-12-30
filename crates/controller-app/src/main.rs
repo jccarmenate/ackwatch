@@ -49,7 +49,7 @@ use std::{
 
 use controller_engine::Engine;
 use controller_protocol::{
-    AlertCommand, AlertStatus, Command, Event, FirewallStatus, Query, QuotaNotice, View,
+    AlertCommand, AlertStatus, Command, Event, FirewallStatus, Query, QuotaNotice,
 };
 use controller_win::{
     WindowsSource, desktop, elevation, etw,
@@ -385,7 +385,7 @@ impl App {
         let other = overlay.and_then(|overlay| overlay.rect);
         let own_scale = card.scale.clone();
         let scale = current(&own_scale, ui);
-        let size = notice::size(&card.shown.news);
+        let size = notice::size(&card.shown);
         let at = desktop::work_area().map(|area| {
             let at = overlay::place(area, scale, size, corner);
             other.map_or(at, |other| overlay::beside(at, size, other / scale, corner))
@@ -411,12 +411,15 @@ impl App {
         for order in self.answers.1.try_iter() {
             // Among the answers, only that of "See" leaves it unseen: the list is what shows it.
             if matches!(order, Command::Alerts(AlertCommand::Told { .. })) {
-                self.window.go(View::Alerts);
+                self.window.see_alerts();
                 self.desk.act(Act::Open, &mut self.settings);
             }
-            let answer = ask(order).pop();
+            let answer = ask(order.clone()).pop();
             if let Some(shown) = &mut self.notices.shown {
                 shown.failed = matches!(answer, None | Some(Event::Error { .. }));
+                if let Some(rest) = shown.news.after(&order).filter(|_| !shown.failed) {
+                    let _ = ask(rest);
+                }
             }
             self.firewall = Poll::new(FIREWALL_EVERY);
             self.quotas = Poll::new(FIREWALL_EVERY);

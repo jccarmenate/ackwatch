@@ -246,7 +246,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 
 ### Deciding
 
-- The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. With no answer in a minute it stays blocked, and it asks again if the program tries after 15 minutes.
+- The first time a program tries, a notice appears with its name, who signed it and where it is going: Allow, 1 hour, Block or Later. It also warns if the signature is not valid, or if nobody signs it and it is called like another program you already knew. It is blocked until you answer: with no answer in a minute it stays so, and it asks again if the program tries after 15 minutes.
 - The tab shows who is waiting, who has permission and who does not, and how many times each has tried.
 - **The light** says it at a glance: green gets through, red does not, and amber waits for your answer. A program that is allowed goes red while its quota is used up or its hours block it. One named by any of [your rules](#my-rules) in force goes amber too, with *your rules go first*: they may hold only for some sites or ports. With the firewall off, it says what would happen once on.
 - **Allow for 1 hour** wins over everything else: the decision, the quota and the hours. Then all of that holds again; if nothing was decided, it asks again when the program tries. It also ends if Ackwatch is closed, or its service stops: nobody would be there to end it. If the power goes out it lasts until Ackwatch opens again.
@@ -305,14 +305,22 @@ It does not ask whether a certificate has been revoked. One from somebody unknow
 
 ## Alerts
 
-What was not as usual, in the last 30 days. Something new also shows a card in the corner, which can be answered with *Got it*, *See* or *Do not tell about this program*.
+What was not as usual, in the last 30 days. Each alert says how much it matters, with a colored light and a word. **Only the critical ones show a card in the corner**, with *Block* (if it is about a program and the firewall is on), *See* and *Got it*. The number on the tab counts those not seen that are critical or to review.
+
+| | What it is |
+| --- | --- |
+| **Critical** | A program connects to a network with a [bad reputation](#connections). One whose signature is not valid connects for the first time, or one that nobody signs and is called like another you already knew, in another folder. A port to use this computer from another is opened: SSH (22), Telnet (23), Remote Desktop (3389), VNC (5900) or the remote commands of Windows (5985 and 5986). The proxy is set or changed. DNS servers set by hand, or a name in `hosts`, lead to the Internet |
+| **To review** | A program that nobody signs connects for the first time. Any other port is opened to the network. Heavy use. DNS servers or names in `hosts` that lead to your own network |
+| **Usual** | A signed program connects for the first time. The proxy is removed. Names in `hosts` that lead nowhere |
+
+Choose one to read why it matters and what to do, and to block or allow its program in the firewall. The buttons above the list leave only the critical ones or those to review.
 
 | It tells when… | And not again |
 | --- | --- |
 | A program connects to the Internet for the first time | Even if it is updated. Another one with the same name in another folder is told |
 | A program connects to a network with a [bad reputation](#connections), if that list is turned on | For that program and that network |
 | A program opens a TCP port that can be reached from the network. One that Windows Firewall blocks is told if it stops being blocked | For that program and that port |
-| A program uses three times its daily average, and at least 500 MB | Until the next day |
+| A program uses three times its daily average, and at least 500 MB. It has to have been seen on three other days | Until the next day |
 | The proxy of Windows changes | Until it changes again |
 | Somebody sets other DNS servers by hand on an adapter. Those that each network or a VPN gives do not count | For those servers on that adapter |
 | A name appears in the `hosts` file of Windows, or one starts leading to another address of the Internet | For that name and that address |
@@ -321,7 +329,8 @@ What was not as usual, in the last 30 days. Something new also shows a card in t
 - It only watches while Ackwatch is open as administrator, or always with the [service](#windows-service). The card needs it open as administrator: what happens meanwhile is in the list, with its number on the tab.
 - DNS servers and the `hosts` file decide where each site is, so they are a way of taking you to a fake one. Which program changed them is not known, and neither is a change made inside the router. What there is the first time, and during those 24 hours, is taken as good. In a `hosts` file with more than 5,000 names, only those that lead to the Internet are told.
 - What is new is marked until you leave the tab.
-- Above the list, each kind is turned on or off, and *Left out* brings back a program that was not to be told about.
+- *What is watched…*, above the list, turns each kind on or off. The right click on a row stops telling about its program, and *Left out* brings it back.
+- A critical alert that depends on who signs the program waits for that to be checked.
 - With the firewall on, a program it has already asked about goes to the list without another card. In full screen there are no cards either.
 - An alert is not a verdict: most first connections are of programs you have just installed. Who signs it and where it connects are there to tell.
 

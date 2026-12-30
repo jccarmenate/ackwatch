@@ -246,6 +246,10 @@ impl Engine {
             && let Some(notice) = &mut status.notice
         {
             notice.place = self.atlas().named(&notice.remote);
+            let runner = self.runner.as_ref();
+            notice.moved = runner.is_some_and(|runner| {
+                runner.ask(|monitor, _| monitor.moved(&notice.name, &notice.path))
+            });
         }
         vec![event]
     }

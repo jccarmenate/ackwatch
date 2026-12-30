@@ -20,7 +20,7 @@ const MINUTE: usize = 60;
 const NAME_WAIT_MS: u64 = 10_000;
 
 use crate::{
-    alerts::{AlertTable, Alerts, PASSING, Who},
+    alerts::{AlertTable, Alerts, PASSING, Who, severity},
     flows::{CLOSED_VISIBLE_MS, Flow, Flows, Listener},
     inbound::{Inbound, Waiting},
     journal::{Found, Journal, Route, Shelf, Sum, Want},
@@ -510,15 +510,15 @@ impl Monitor {
                 && reach(flow) == Reach::Internet
             {
                 let name = &owner.info.name;
-                if alerts.connects(name, owner.info.path.as_deref()) {
-                    first.push((owner.key, flow.remote, host.clone(), false));
+                if let Some(moved) = alerts.connects(name, owner.info.path.as_deref()) {
+                    first.push((owner.key, flow.remote, host.clone(), Some(moved)));
                 }
                 // Anyone can send a datagram here: it counts if it is answered.
                 if let Some(network) = atlas.listed(flow.remote.ip())
                     && (flow.proto == Proto::Tcp || now.1 > 0)
                     && alerts.meets(name, if kept { network } else { "" })
                 {
-                    first.push((owner.key, flow.remote, host.clone(), true));
+                    first.push((owner.key, flow.remote, host.clone(), None));
                 }
             }
             let name = owner.map(Process::full_name).unwrap_or_default();
@@ -540,23 +540,25 @@ impl Monitor {
             };
             self.journal.add(self.today, hour, route, sum);
         }
-        for (owner, remote, host, listed) in first {
+        // Without `moved`, it is for the bad name of the network.
+        for (owner, remote, host, moved) in first {
             let Some(who) = self.processes.get(owner).map(|owner| self.who(owner)) else {
                 continue;
             };
             let place = atlas.of(remote.ip()).filter(|_| kept);
             let remote = kept.then(|| endpoint(remote));
             let host = host.filter(|_| kept);
-            let what = match listed {
-                true => What::Listed {
+            let what = match moved {
+                None => What::Listed {
                     remote,
                     host,
                     place,
                 },
-                false => What::Connected {
+                Some(moved) => What::Connected {
                     remote,
                     host,
                     place,
+                    moved,
                 },
             };
             if let Some(alerts) = &mut self.alerts {
@@ -594,6 +596,12 @@ impl Monitor {
             alerts.command(command);
         }
         Ok(())
+    }
+
+    /// Whether it has the name of a program that is known from another folder.
+    pub fn moved(&self, name: &str, path: &str) -> bool {
+        let alerts = self.alerts.as_ref();
+        alerts.is_some_and(|alerts| alerts.moved(name, path))
     }
 
     pub fn alert_status(&self, now_ms: u64) -> AlertStatus {
@@ -1039,7 +1047,9 @@ impl Monitor {
     }
 
     fn select_alerts(&self, query: &Query) -> Result<Vec<Alert>, Event> {
-        view::select(&alert_table(query), self.watched()?.rows(), query)
+        let mut rows = self.watched()?.rows();
+        rows.retain(|alert| query.severity.is_none_or(|only| severity(alert) == only));
+        view::select(&alert_table(query), rows, query)
     }
 
     /// What listens, by port: one for each protocol and program.

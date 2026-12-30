@@ -2,7 +2,7 @@
   "commands": [
     { "cmd": "hello", "protocol": 8 },
     { "cmd": "monitor_status" },
-    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "processes", "filter": "", "sort": null, "process": null, "active": true, "reach": null, "severity": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
     {
       "cmd": "query",
       "view": "connections",
@@ -10,7 +10,7 @@
       "sort": { "column": "down_rate", "desc": true },
       "process": { "pid": 4242, "started_ms": 1766360000000 },
       "active": false,
-      "reach": "internet",
+      "reach": "internet", "severity": null,
       "past": null, "traffic": null, "marks": [], "spanish": false,
       "offset": 100,
       "limit": 50
@@ -18,11 +18,11 @@
     { "cmd": "process_detail", "process": { "pid": 4242, "started_ms": 1766360000000 } },
     {
       "cmd": "export_csv",
-      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 0 },
+      "query": { "view": "ports", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 0 },
       "separator": ";"
     },
-    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
-    { "cmd": "query", "view": "usage", "filter": "", "sort": { "column": "total", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "firewall", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "usage", "filter": "", "sort": { "column": "total", "desc": true }, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "network" },
     { "cmd": "proxy_for", "url": "https://example.com/" },
     { "cmd": "find_proxies" },
@@ -61,7 +61,7 @@
     { "cmd": "places" },
     { "cmd": "update_places" },
     { "cmd": "keep_listed", "on": true },
-    { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": { "days": 7, "back": 0, "by": "destination" }, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "history", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "severity": null, "past": { "days": 7, "back": 0, "by": "destination" }, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "capture_status" },
     { "cmd": "capture", "do": "start", "adapter": "\\Device\\NPF_{A1}", "filter": "port 443",
       "keep": { "start": "C:\\capturas\\a", "most_bytes": 5368709120 } },
@@ -69,15 +69,15 @@
     { "cmd": "capture", "do": "clear" },
     { "cmd": "capture", "do": "open", "path": "C:\\capturas\\a.pcapng" },
     { "cmd": "conversation", "id": 3 },
-    { "cmd": "timeline", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": ["dns", "", "issue:repeated"], "spanish": false, "offset": 0, "limit": 0 },
-    { "cmd": "next", "query": { "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 0 }, "mark": "dns", "after": 7 },
-    { "cmd": "query", "view": "packets", "filter": "", "sort": { "column": "packets", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": "conversations", "marks": [], "spanish": false, "offset": 0, "limit": 50 },
-    { "cmd": "query", "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": { "conversation": 3 }, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "timeline", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": null, "marks": ["dns", "", "issue:repeated"], "spanish": false, "offset": 0, "limit": 0 },
+    { "cmd": "next", "query": { "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 0 }, "mark": "dns", "after": 7 },
+    { "cmd": "query", "view": "packets", "filter": "", "sort": { "column": "packets", "desc": true }, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": "conversations", "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "packets", "filter": "", "sort": null, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": { "conversation": 3 }, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
     { "cmd": "packet", "id": 7 },
     { "cmd": "save_capture", "path": "C:\\capturas\\b.pcapng" },
     { "cmd": "capture_saved" },
-    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
-    { "cmd": "query", "view": "alerts", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "past": null, "traffic": null, "marks": [], "spanish": true, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "packets", "filter": "dns", "sort": null, "process": null, "active": false, "reach": null, "severity": null, "past": null, "traffic": null, "marks": [], "spanish": false, "offset": 0, "limit": 50 },
+    { "cmd": "query", "view": "alerts", "filter": "", "sort": { "column": "last_seen", "desc": true }, "process": null, "active": false, "reach": null, "severity": "critical", "past": null, "traffic": null, "marks": [], "spanish": true, "offset": 0, "limit": 50 },
     { "cmd": "alert_status" },
     { "cmd": "alerts", "do": "told", "id": 4 },
     { "cmd": "alerts", "do": "seen", "id": 4 },
@@ -273,7 +273,7 @@
         "path": "C:\\Discord\\Discord.exe", "name": "Discord.exe",
         "signature": { "status": "valid", "signer": "Discord Inc." },
         "remote": { "ip": "162.159.135.232", "port": 443 },
-        "place": { "country": null, "owner": "Cloudflare, Inc.", "listed": null }, "proto": "tcp", "inbound": false, "more": 1
+        "place": { "country": null, "owner": "Cloudflare, Inc.", "listed": null }, "moved": false, "proto": "tcp", "inbound": false, "more": 1
       },
       "problem": null
     },
@@ -416,7 +416,7 @@
     { "evt": "conversation", "parts": [], "sealed": null, "more": false },
     {
       "evt": "alerts",
-      "watching": true, "learning_until_ms": null, "unseen": 2,
+      "watching": true, "learning_until_ms": null, "unseen": 2, "critical": 1,
       "notice": {
         "id": 4, "at_ms": 1766360000000, "seen": false,
         "name": "curl.exe", "path": "C:\\Tools\\curl.exe",
@@ -425,12 +425,12 @@
           "kind": "connected",
           "remote": { "ip": "93.184.215.14", "port": 443 },
           "host": "example.com",
-          "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting", "listed": null }
+          "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting", "listed": null }, "moved": true
         }
       },
       "off": ["proxy"], "muted": ["updater.exe"]
     },
-    { "evt": "alerts", "watching": true, "learning_until_ms": 1766446400000, "unseen": 0, "notice": null, "off": [], "muted": [] },
+    { "evt": "alerts", "watching": true, "learning_until_ms": 1766446400000, "unseen": 0, "critical": 0, "notice": null, "off": [], "muted": [] },
     {
       "evt": "alert_rows",
       "total": 7, "offset": 0,
@@ -454,7 +454,7 @@
             "kind": "connected",
             "remote": { "ip": "93.184.215.14", "port": 443 },
             "host": "example.com",
-            "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting", "listed": null }
+            "place": { "country": { "code": "DE", "es": "Alemania", "en": "Germany" }, "owner": "Example Hosting", "listed": null }, "moved": true
           }
         },
         {

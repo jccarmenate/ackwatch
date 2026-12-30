@@ -1,16 +1,22 @@
 //! What was not as usual: how it is told, and what goes above the list.
 
+use controller_engine::alerts::{is_remote, severity};
 use controller_protocol::{
-    Alert, AlertCommand, AlertKind, AlertStatus, Command, Endpoint, ErrorCode, Event, Pointed, What,
+    Alert, AlertCommand, AlertKind, AlertStatus, Command, Endpoint, ErrorCode, Event, FirewallRow,
+    FirewallStatus, Pointed, Severity, SignatureStatus, What, can_be_cut,
 };
-use eframe::egui::{Checkbox, Label, RichText, Ui};
+use eframe::egui::{Checkbox, Frame, Label, Popup, PopupCloseBehavior, RichText, ScrollArea, Ui};
 
 use crate::{
+    firewall::{decision, rule},
     format::{age, bytes},
-    look::palette,
-    table::Ask,
+    look::{light, palette},
+    poll::Poll,
+    table::{Ask, Chosen},
     texts::{Lang, Texts},
 };
+
+const RULE_EVERY: f64 = 0.5;
 
 pub fn status(ask: Ask) -> Option<AlertStatus> {
     match ask(Command::AlertStatus).pop()? {
@@ -37,8 +43,46 @@ pub fn kind(kind: AlertKind, t: &'static Texts) -> (&'static str, &'static str) 
     }
 }
 
+pub fn level(severity: Severity, t: &'static Texts) -> &'static str {
+    match severity {
+        Severity::Critical => t.severity_critical,
+        Severity::Review => t.severity_review,
+        Severity::Usual => t.severity_usual,
+    }
+}
+
+/// Why it matters as much as it does, and what to do.
+pub fn why(alert: &Alert, t: &'static Texts) -> &'static str {
+    use Severity::{Critical, Review, Usual};
+    let signed = alert.signature.as_ref().map(|signature| signature.status);
+    match (&alert.what, severity(alert)) {
+        (What::Listed { .. }, _) => t.why_listed,
+        (What::Connected { moved: true, .. }, Critical)
+            if signed != Some(SignatureStatus::Invalid) =>
+        {
+            t.why_moved
+        }
+        (What::Connected { .. }, Critical) => t.why_broken,
+        (What::Connected { .. }, Review) => t.why_unsigned,
+        (What::Connected { .. }, Usual) if signed == Some(SignatureStatus::Pending) => {
+            t.sig_pending
+        }
+        (What::Connected { .. }, Usual) => t.why_signed,
+        (What::Listening { .. }, Critical) => t.why_remote,
+        (What::Listening { .. }, _) => t.why_listening,
+        (What::Spike { .. }, _) => t.why_spike,
+        (What::Proxy { .. }, Critical) => t.why_proxy,
+        (What::Proxy { .. }, _) => t.why_no_proxy,
+        (What::Dns { .. }, Critical) => t.why_dns,
+        (What::Hosts { .. }, Critical) => t.why_hosts,
+        (What::Hosts { .. }, Usual) => t.why_hosts_nowhere,
+        (What::Dns { .. } | What::Hosts { .. }, _) => t.why_near,
+    }
+}
+
 pub fn title(alert: &Alert, t: &'static Texts) -> String {
     let title = match alert.what {
+        What::Connected { moved: true, .. } => t.alert_moved_title,
         What::Connected { .. } => t.alert_connected_title,
         What::Listed { .. } => t.alert_listed_title,
         What::Listening { .. } => t.alert_listening_title,
@@ -57,6 +101,7 @@ pub fn details(what: &What, lang: Lang) -> String {
             remote,
             host,
             place,
+            ..
         }
         | What::Listed {
             remote,
@@ -72,7 +117,13 @@ pub fn details(what: &What, lang: Lang) -> String {
             let all = [host.clone().or(ip), country, owner, network];
             all.into_iter().flatten().collect::<Vec<_>>().join(", ")
         }
-        What::Listening { port } => t.alert_port.replace("{port}", &port.to_string()),
+        What::Listening { port } => {
+            let text = match is_remote(*port) {
+                true => t.alert_port_remote,
+                false => t.alert_port,
+            };
+            text.replace("{port}", &port.to_string())
+        }
         What::Spike { used, usual } => t
             .alert_used
             .replace("{used}", &bytes(Some(*used), lang))
@@ -98,28 +149,57 @@ pub fn details(what: &What, lang: Lang) -> String {
     }
 }
 
-/// Which ones are told, who is left out, and whether it is still learning. What has to be asked for.
-pub fn bar(ui: &mut Ui, status: &AlertStatus, now_ms: u64, lang: Lang) -> Option<AlertCommand> {
+/// Which rows are seen, what is watched, who is left out, and whether it is still learning. What
+/// has to be asked for.
+pub fn bar(
+    ui: &mut Ui,
+    status: &AlertStatus,
+    only: &mut Option<Severity>,
+    now_ms: u64,
+    lang: Lang,
+) -> Option<AlertCommand> {
     let t = lang.t();
     let mut order = None;
     ui.horizontal_wrapped(|ui| {
-        ui.colored_label(palette(ui).quiet, t.alerts_which);
-        for which in [
-            AlertKind::Connected,
-            AlertKind::Listed,
-            AlertKind::Listening,
-            AlertKind::Spike,
-            AlertKind::Proxy,
-            AlertKind::Dns,
-            AlertKind::Hosts,
+        let review = status.unseen.saturating_sub(status.critical);
+        for (which, name, new) in [
+            (None, t.severity_all, 0),
+            (
+                Some(Severity::Critical),
+                t.severity_criticals,
+                status.critical,
+            ),
+            (Some(Severity::Review), t.severity_review, review),
         ] {
-            let (name, help) = kind(which, t);
-            let mut on = !status.off.contains(&which);
-            let tick = ui.add_enabled(status.watching, Checkbox::new(&mut on, name));
-            if tick.on_hover_text(help).changed() {
-                order = Some(AlertCommand::Kind { kind: which, on });
-            }
+            let name = match new {
+                0 => name.into(),
+                new => format!("{name} {new}"),
+            };
+            ui.selectable_value(only, which, name);
         }
+        let which = ui.button(t.alerts_which).on_hover_text(t.alerts_which_help);
+        // Not as a menu: its style hides the boxes that are not ticked.
+        Popup::from_toggle_button_response(&which)
+            .frame(Frame::popup(ui.style()).inner_margin(12))
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                for which in [
+                    AlertKind::Connected,
+                    AlertKind::Listed,
+                    AlertKind::Listening,
+                    AlertKind::Spike,
+                    AlertKind::Proxy,
+                    AlertKind::Dns,
+                    AlertKind::Hosts,
+                ] {
+                    let (name, help) = kind(which, t);
+                    let mut on = !status.off.contains(&which);
+                    let tick = ui.add_enabled(status.watching, Checkbox::new(&mut on, name));
+                    if tick.on_hover_text(help).changed() {
+                        order = Some(AlertCommand::Kind { kind: which, on });
+                    }
+                }
+            });
         if !status.muted.is_empty() {
             let count = status.muted.len().to_string();
             let muted = t.alerts_muted.replace("{count}", &count);
@@ -143,6 +223,84 @@ pub fn bar(ui: &mut Ui, status: &AlertStatus, now_ms: u64, lang: Lang) -> Option
         ui.add(Label::new(RichText::new(text).color(palette(ui).quiet)).wrap());
     }
     order
+}
+
+/// The chosen one.
+pub struct Reading {
+    alert: Option<Alert>,
+    rule: Poll<String, Option<FirewallRow>>,
+}
+
+impl Default for Reading {
+    fn default() -> Self {
+        Self {
+            alert: None,
+            rule: Poll::new(RULE_EVERY),
+        }
+    }
+}
+
+impl Reading {
+    /// What the firewall does with its program may have changed.
+    pub fn decided(&mut self) {
+        self.rule = Poll::new(RULE_EVERY);
+    }
+
+    /// The row that was chosen. It stays when it is no longer among those loaded.
+    pub fn choose(&mut self, chosen: bool, alert: Option<&Alert>) {
+        if !chosen {
+            self.alert = None;
+        } else if alert.is_some() {
+            self.alert = alert.cloned();
+        }
+    }
+
+    /// Why it matters, and what can be done with its program.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        ask: Ask,
+        firewall: Option<&FirewallStatus>,
+        lang: Lang,
+    ) -> Option<Chosen> {
+        let t = lang.t();
+        let quiet = palette(ui).quiet;
+        let Some(alert) = &self.alert else {
+            ui.add(Label::new(RichText::new(t.alerts_choose).color(quiet)).wrap());
+            return None;
+        };
+        let mut chosen = None;
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 5.0;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().interact_size.y = 18.0;
+                let matters = severity(alert);
+                light(ui, matters);
+                ui.strong(level(matters, t));
+                ui.label(title(alert, t));
+            });
+            ui.add(Label::new(why(alert, t)).wrap());
+            let about = [Some(details(&alert.what, lang)), alert.path.clone()];
+            let about = about.into_iter().flatten().collect::<Vec<_>>().join(", ");
+            ui.add(Label::new(RichText::new(about).color(quiet)).wrap());
+            let (Some(name), Some(path), Some(firewall)) = (&alert.name, &alert.path, firewall)
+            else {
+                return;
+            };
+            if !can_be_cut(name) {
+                ui.colored_label(quiet, t.alert_services);
+            } else if !firewall.on {
+                ui.colored_label(quiet, t.menu_block_off);
+            } else {
+                let now = ui.input(|input| input.time);
+                self.rule
+                    .refresh(path.clone(), now, |path| Some(rule(ask, path)));
+                let decided = self.rule.value().and_then(Option::as_ref);
+                chosen = decision(ui, decided, firewall.available, path, name, t);
+            }
+        });
+        chosen
+    }
 }
 
 #[cfg(test)]

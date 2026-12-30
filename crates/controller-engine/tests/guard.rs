@@ -169,6 +169,7 @@ fn query() -> Query {
         reach: None,
         past: None,
         traffic: None,
+        severity: None,
         marks: vec![],
         spanish: false,
         offset: 0,

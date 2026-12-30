@@ -14,7 +14,7 @@ pub use network::*;
 pub use packets::*;
 pub use rows::*;
 
-pub const PROTOCOL_VERSION: u32 = 32;
+pub const PROTOCOL_VERSION: u32 = 33;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -178,6 +178,8 @@ pub struct Query {
     pub active: bool,
     /// Among the connections, only those that lead there.
     pub reach: Option<Reach>,
+    /// Among the alerts, only these.
+    pub severity: Option<Severity>,
     /// Of the history, which part. Without it, today's.
     pub past: Option<Past>,
     /// Of the packets, which ones, or how they add up. Without it, all of them, one by one.
@@ -298,6 +300,7 @@ pub enum Column {
     Duration,
     /// What an alert is about.
     Alert,
+    Severity,
     Issue,
     /// Packets repeated, or with a gap before.
     Losses,
@@ -557,6 +560,8 @@ pub struct Notice {
     pub signature: Signature,
     pub remote: Endpoint,
     pub place: Option<Place>,
+    /// Another with its name was known, from another folder.
+    pub moved: bool,
     /// `None`: neither TCP nor UDP, like a ping.
     pub proto: Option<Proto>,
     pub inbound: bool,

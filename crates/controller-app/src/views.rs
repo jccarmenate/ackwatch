@@ -2,7 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
-use controller_engine::places::far;
+use controller_engine::{alerts::severity, places::far};
 use controller_protocol::{
     Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event, Exposure,
     FirewallRow, HistoryRow, Hours, Issue, Land, PacketRow, Period, Place, PortRow, ProcessKey,
@@ -15,6 +15,7 @@ use crate::{
     firewall::shown,
     format::{UNKNOWN, age, bytes, duration, number, rate},
     history::{self, Story},
+    look::Light,
     rules::blank,
     texts::{Lang, Texts},
 };
@@ -34,8 +35,8 @@ pub struct Cell {
     pub icon: Option<String>,
     pub text: String,
     pub tone: Tone,
-    /// A light in front, of the color of what the firewall does.
-    pub light: Option<AppStatus>,
+    /// In front.
+    pub light: Option<Light>,
     /// Tree indent.
     pub indent: f32,
     /// In small type, after it.
@@ -92,6 +93,8 @@ pub struct Line {
     /// The conversation it is, or is part of, and what it is called.
     pub talk: Option<(u32, String)>,
     pub tie: Option<Tie>,
+    /// The alert it is.
+    pub alert: Option<Alert>,
     /// The address on the Internet that it is about.
     pub site: Option<String>,
     pub state: RowState,
@@ -253,8 +256,9 @@ static FIREWALL: [ColumnDef; 8] = [
     column(Column::Path, |t| t.path, 400.0, false),
 ];
 
-static ALERTS: [ColumnDef; 6] = [
+static ALERTS: [ColumnDef; 7] = [
     column(Column::LastSeen, |t| t.alert_when, 110.0, false),
+    column(Column::Severity, |t| t.severity, 100.0, false),
     column(Column::Alert, |t| t.alert, 150.0, false),
     column(Column::Name, |t| t.program, 180.0, false),
     column(Column::Info, |t| t.alert_details, 280.0, false),
@@ -959,7 +963,7 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         cells: vec![
             program(Some(&row.name), &[], &path),
             Cell {
-                light: Some(shown(&row)),
+                light: Some(shown(&row).into()),
                 note: notes.into_iter().flatten().collect::<Vec<_>>().join(", "),
                 help: row.ruled.then_some(t.ruled_help),
                 ..status.into()
@@ -988,11 +992,17 @@ fn alert(row: Alert, lang: Lang, now_ms: u64) -> Line {
     };
     let site = site(remote.and_then(|end| end.ip.parse().ok()));
     let who = row.name.as_deref();
+    let matters = severity(&row);
     let signature = row.signature.as_ref();
     Line {
         id: row.id.to_string(),
         cells: vec![
             age(row.at_ms, now_ms).into(),
+            Cell {
+                light: Some(matters.into()),
+                help: Some(alerts::why(&row, lang.t())),
+                ..alerts::level(matters, lang.t()).into()
+            },
             Cell {
                 help: Some(help),
                 ..kind.into()
@@ -1002,13 +1012,14 @@ fn alert(row: Alert, lang: Lang, now_ms: u64) -> Line {
             signature.map_or(Cell::default(), |own| self::signature(own, lang).into()),
             row.path.clone().unwrap_or_default().into(),
         ],
-        name: row.name,
-        path: row.path,
+        name: row.name.clone(),
+        path: row.path.clone(),
         site,
         state: match row.seen {
             true => RowState::Normal,
             false => RowState::New,
         },
+        alert: Some(row),
         ..Line::default()
     }
 }
@@ -1109,6 +1120,7 @@ mod tests {
                     reach: None,
                     past: None,
                     traffic: sums,
+                    severity: None,
                     marks: vec![],
                     spanish: false,
                     offset: 0,

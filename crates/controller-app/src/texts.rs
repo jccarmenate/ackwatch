@@ -439,6 +439,15 @@ texts! {
     fw_inbound:
         "entrante",
         "inbound";
+    fw_held:
+        "Bloqueado hasta que respondas",
+        "Blocked until you answer";
+    fw_broken:
+        "La firma de su archivo no es válida: puede estar cambiado",
+        "The signature of its file is not valid: it may be altered";
+    fw_moved:
+        "Se llama como otro programa que ya conocías",
+        "It is called like another program you already knew";
     fw_later:
         "Más tarde",
         "Later";
@@ -1378,6 +1387,9 @@ texts! {
     alert_connected_title:
         "{name} se ha conectado a Internet por primera vez",
         "{name} has connected to the Internet for the first time";
+    alert_moved_title:
+        "Otro {name}, de otra carpeta, se ha conectado a Internet",
+        "Another {name}, from another folder, has connected to the Internet";
     alert_listed:
         "Mala fama",
         "Bad reputation";
@@ -1399,12 +1411,15 @@ texts! {
     alert_port:
         "Puerto {port}",
         "Port {port}";
+    alert_port_remote:
+        "Puerto {port}, para usar este equipo desde otro",
+        "Port {port}, to use this computer from another";
     alert_spike:
         "Mucho consumo",
         "Heavy use";
     alert_spike_help:
-        "Avisa cuando un programa gasta en un día el triple de su media, y al menos 500 MB. Una vez al día.",
-        "Tells you when a program uses in one day three times its average, and at least 500 MB. Once a day.";
+        "Avisa cuando un programa gasta en un día el triple de su media, y al menos 500 MB. Una vez al día, y solo si se ha visto otros tres días.",
+        "Tells you when a program uses in one day three times its average, and at least 500 MB. Once a day, and only if it was seen on three other days.";
     alert_spike_title:
         "{name} está gastando mucho más de lo normal",
         "{name} is using much more than usual";
@@ -1457,8 +1472,80 @@ texts! {
         "Ya no se avisará de {name}",
         "{name} will no longer be told about";
     alerts_which:
-        "Avisar de:",
-        "Tell about:";
+        "Qué se vigila…",
+        "What is watched…";
+    alerts_which_help:
+        "Todo queda en esta lista. En la pantalla solo salen las graves.",
+        "Everything stays in this list. Only the critical ones appear on the screen.";
+    alerts_choose:
+        "Elige una alerta para saber por qué importa y qué puedes hacer.",
+        "Choose an alert to know why it matters and what you can do.";
+    alert_services:
+        "Es parte de Windows: bloquearlo cortaría todos sus servicios, también el que busca las webs.",
+        "It is part of Windows: blocking it would cut all of its services, also the one that finds sites.";
+    severity:
+        "Importancia",
+        "Importance";
+    severity_critical:
+        "Grave",
+        "Critical";
+    severity_criticals:
+        "Graves",
+        "Critical";
+    severity_review:
+        "A revisar",
+        "To review";
+    severity_usual:
+        "Normal",
+        "Usual";
+    severity_all:
+        "Todas",
+        "All";
+    empty_severity:
+        "Ninguna así en los últimos 30 días",
+        "None like that in the last 30 days";
+    why_listed:
+        "Esa red está en la lista de Spamhaus, la de las que se usan para atacar, estafar o mandar correo basura.",
+        "That network is on the list by Spamhaus, of those used to attack, to scam or to send junk mail.";
+    why_broken:
+        "La firma de su archivo no es válida: puede que alguien lo haya cambiado después de firmarlo.",
+        "The signature of its file is not valid: somebody may have changed it after it was signed.";
+    why_moved:
+        "Se llama como un programa que ya conocías, pero está en otra carpeta y nadie lo firma. Los virus se disfrazan así.",
+        "It is called like a program you already knew, but it is in another folder and nobody signs it. Viruses disguise themselves like that.";
+    why_unsigned:
+        "No se sabe quién ha hecho este programa. Si no lo conoces, bloquéalo.",
+        "It is not known who made this program. If you do not know it, block it.";
+    why_signed:
+        "Está firmado: se sabe quién lo ha hecho.",
+        "It is signed: it is known who made it.";
+    why_remote:
+        "Por ese puerto se puede manejar este equipo desde otro. Si no lo usas para eso, apágalo.",
+        "Through that port this computer can be controlled from another. If you do not use it for that, turn it off.";
+    why_listening:
+        "Otros equipos de la red pueden conectarse a este programa.",
+        "Other computers on the network can connect to this program.";
+    why_spike:
+        "Puede ser una descarga grande, o que envía algo sin que lo sepas.",
+        "It may be a big download, or it may be sending something without you knowing.";
+    why_proxy:
+        "Lo que haces en Internet puede pasar por ahí, y quien lo maneja puede verlo. Si no lo has puesto tú, quítalo en la configuración de Windows.",
+        "What you do on the Internet may go through it, and whoever runs it may see it. If you did not set it, remove it in the settings of Windows.";
+    why_no_proxy:
+        "Lo que haces en Internet ya no pasa por ningún proxy.",
+        "What you do on the Internet no longer goes through a proxy.";
+    why_dns:
+        "Esos servidores deciden a qué sitio te lleva cada web. Si no los has puesto tú, quítalos en la configuración de Windows.",
+        "Those servers decide where each site takes you. If you did not set them, remove them in the settings of Windows.";
+    why_hosts:
+        "Esa web se abrirá en la dirección que dice el archivo, aunque sea un sitio falso. Si no lo has puesto tú, bórralo de ahí.",
+        "That site will open at the address in the file, even if it is a fake one. If you did not put it there, delete it.";
+    why_hosts_nowhere:
+        "Esos nombres no llevan a ningún sitio de fuera. Se suele hacer para quitar anuncios.",
+        "Those names do not lead anywhere outside. It is usually done to block ads.";
+    why_near:
+        "Lleva a un equipo de tu propia red, como un filtro de anuncios.",
+        "It leads to a computer on your own network, like an ad filter.";
     alerts_muted:
         "Sin aviso: {count}",
         "Left out: {count}";

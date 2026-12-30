@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use controller_protocol::{
     Alert, AlertCommand, Command, Decision, FirewallCommand, FirewallStatus, Notice, Period,
-    QuotaNotice, What,
+    QuotaNotice, SignatureStatus, What, can_be_cut,
 };
 use eframe::egui::{
     Button, Color32, FontId, Frame, Label, Margin, RichText, Ui, Vec2, accesskit, text::LayoutJob,
@@ -13,16 +13,20 @@ use eframe::egui::{
 
 use crate::{alerts, firewall::HOUR, look::DARK, texts::Lang, views};
 
-/// With a line more when it is known where the address is, or the program, and if it has a bad name.
-pub fn size(news: &News) -> Vec2 {
-    let more = match news {
-        News::Connect(Notice { place, .. }) => {
-            let place = place.as_ref();
+/// With a line more for each thing that is not always told.
+pub fn size(shown: &Shown) -> Vec2 {
+    let more = match &shown.news {
+        News::Connect(notice) => {
+            let place = notice.place.as_ref();
             let known = place.is_some_and(|place| place.country.is_some() || place.owner.is_some());
             let listed = place.is_some_and(|place| place.listed.is_some());
-            u8::from(known) + u8::from(listed)
+            let odd = suspicious(notice, Lang::En).is_some();
+            1 + u8::from(known) + u8::from(listed) + u8::from(odd)
         }
-        News::Alert(alert) => folder(alert).is_some().into(),
+        News::Alert(alert) => {
+            u8::from(folder(alert).is_some())
+                + u8::from(shown.failed || can_block(alert).is_some() && !shown.wall)
+        }
         News::Quota(_) => 0,
     };
     vec2(360.0, 162.0 + 22.0 * f32::from(more))
@@ -58,6 +62,16 @@ impl News {
             News::Alert(alert) => Command::Alerts(AlertCommand::Told { id: alert.id }),
         }
     }
+
+    /// What is left to tell the engine once this answer has been carried out.
+    pub fn after(&self, answer: &Command) -> Option<Command> {
+        match (self, answer) {
+            (News::Alert(Alert { id, .. }), Command::Firewall(_)) => {
+                Some(Command::Alerts(AlertCommand::Seen { id: *id }))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -66,6 +80,8 @@ pub struct Shown {
     pub since: Instant,
     /// It was answered and could not be applied.
     pub failed: bool,
+    /// The firewall is on.
+    pub wall: bool,
 }
 
 impl Notices {
@@ -89,6 +105,7 @@ impl Notices {
         };
         match &mut self.shown {
             Some(shown) if shown.news.dismiss() == news.dismiss() => {
+                shown.wall = status.on;
                 if now.duration_since(shown.since) >= PATIENCE {
                     self.shown = None;
                     return Some(news.dismiss());
@@ -106,6 +123,7 @@ impl Notices {
                     news,
                     since: now,
                     failed: false,
+                    wall: status.on,
                 });
             }
         }
@@ -131,7 +149,7 @@ pub fn show(ui: &mut Ui, shown: &Shown, lang: Lang, now: Instant) -> Option<Comm
         match &shown.news {
             News::Connect(notice) => connect(ui, notice, shown.failed, ready, lang),
             News::Quota(notice) => quota(ui, notice, ready, lang),
-            News::Alert(alert) => unusual(ui, alert, ready, lang),
+            News::Alert(alert) => unusual(ui, shown, alert, ready, lang),
         }
     })
     .inner
@@ -171,8 +189,24 @@ fn folder(alert: &Alert) -> Option<&str> {
     Some(path?.rsplit_once('\\')?.0)
 }
 
+/// The program that the firewall could block. Not the services of Windows: they would all go.
+fn can_block(alert: &Alert) -> Option<&String> {
+    let name = alert.name.as_deref()?;
+    alert.path.as_ref().filter(|_| can_be_cut(name))
+}
+
+/// What there is to be wary of in a program that asks to connect.
+fn suspicious(notice: &Notice, lang: Lang) -> Option<&'static str> {
+    let t = lang.t();
+    match notice.signature.status {
+        SignatureStatus::Invalid => Some(t.fw_broken),
+        SignatureStatus::Unsigned if notice.moved => Some(t.fw_moved),
+        _ => None,
+    }
+}
+
 /// `Told` is that it is to be seen in the list.
-fn unusual(ui: &mut Ui, alert: &Alert, ready: bool, lang: Lang) -> Option<Command> {
+fn unusual(ui: &mut Ui, shown: &Shown, alert: &Alert, ready: bool, lang: Lang) -> Option<Command> {
     let t = lang.t();
     let font = FontId::proportional(16.0);
     let title = alerts::title(alert, t);
@@ -188,19 +222,30 @@ fn unusual(ui: &mut Ui, alert: &Alert, ready: bool, lang: Lang) -> Option<Comman
     {
         line(ui, text, 13.0, DARK.ink);
     }
+    let path = can_block(alert);
+    if shown.failed {
+        line(ui, t.fw_notice_failed.into(), 12.0, Color32::WHITE);
+    } else if path.is_some() && !shown.wall {
+        line(ui, t.menu_block_off.into(), 12.0, DARK.quiet);
+    }
     ui.add_space(4.0);
     let id = alert.id;
-    let mute = alert.name.clone();
-    let mute = mute.map(|name| (t.alert_mute, AlertCommand::Mute { name, on: true }));
+    let block = path
+        .filter(|_| shown.wall)
+        .map(|path| FirewallCommand::Decide {
+            path: path.clone(),
+            decision: Decision::Block,
+        });
+    let block = block.map(|order| (t.fw_block, Command::Firewall(order)));
     let mut answer = None;
     ui.horizontal(|ui| {
         let own = [
-            (t.quota_ok, AlertCommand::Seen { id }),
-            (t.alert_see, AlertCommand::Told { id }),
+            (t.alert_see, Command::Alerts(AlertCommand::Told { id })),
+            (t.quota_ok, Command::Alerts(AlertCommand::Seen { id })),
         ];
-        for (text, order) in own.into_iter().chain(mute) {
+        for (text, order) in block.into_iter().chain(own) {
             if ui.add_enabled(ready, Button::new(text)).clicked() {
-                answer = Some(Command::Alerts(order));
+                answer = Some(order);
             }
         }
     });
@@ -221,12 +266,16 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
         16.0,
         Color32::WHITE,
     );
+    line(ui, t.fw_held.into(), 13.0, DARK.warn);
     line(
         ui,
         views::signature(&notice.signature, lang),
         13.0,
         DARK.ink,
     );
+    if let Some(odd) = suspicious(notice, lang) {
+        line(ui, odd.into(), 13.0, Color32::WHITE);
+    }
     let proto = notice
         .proto
         .map(|proto| format!("{proto:?}").to_uppercase());
@@ -294,7 +343,7 @@ fn connect(ui: &mut Ui, notice: &Notice, failed: bool, ready: bool, lang: Lang) 
 
 #[cfg(test)]
 mod tests {
-    use controller_protocol::{Endpoint, Event, Place, Pointed, Signature, SignatureStatus};
+    use controller_protocol::{Endpoint, Event, Place, Pointed, Signature};
     use egui_kittest::{Harness, kittest::Queryable};
 
     use super::*;
@@ -395,9 +444,10 @@ mod tests {
             news: News::Connect(status(r"C:\Discord\Discord.exe").notice.unwrap()),
             since,
             failed: false,
+            wall: true,
         };
         change(&mut shown);
-        let size = size(&shown.news);
+        let size = size(&shown);
         let state = Stage {
             shown,
             now: after(since, seconds),
@@ -422,6 +472,7 @@ mod tests {
     fn it_says_who_and_where() {
         let harness = stage(|_| {}, 1.0);
         harness.get_by_label("Discord.exe quiere conectarse");
+        harness.get_by_label("Bloqueado hasta que respondas");
         harness.get_by_label_contains("Discord Inc.");
         harness.get_by_label("162.159.135.232:443, TCP, saliente");
         harness.get_by_label("1 más esperan");
@@ -482,6 +533,34 @@ mod tests {
     }
 
     #[test]
+    fn what_is_odd_about_who_asks_is_told_apart() {
+        use SignatureStatus::{Invalid, Unsigned, Valid};
+        let (broken, disguised) = ("La firma de su archivo no es válida", "Se llama como otro");
+        for (status, moved, expected) in [
+            (Invalid, false, Some(broken)),
+            (Unsigned, true, Some(disguised)),
+            (Unsigned, false, None),
+            (Valid, true, None),
+        ] {
+            let change = |shown: &mut Shown| {
+                let News::Connect(notice) = &mut shown.news else {
+                    unreachable!()
+                };
+                notice.signature.status = status;
+                notice.moved = moved;
+            };
+            let harness = stage(change, 1.0);
+            for text in [broken, disguised] {
+                let told = harness.query_by_label_contains(text).is_some();
+                assert_eq!(told, expected == Some(text), "{status:?} {moved}");
+            }
+            let size = size(&harness.state().shown);
+            let button = harness.get_by_label("Bloquear").rect();
+            assert!(button.bottom() < size.y - 8.0, "{button}");
+        }
+    }
+
+    #[test]
     fn everything_fits_with_a_very_long_path() {
         for placed in [true, false] {
             fits(placed);
@@ -504,7 +583,7 @@ mod tests {
         );
         let owner = harness.query_by_label_contains("very long owner");
         assert_eq!(owner.is_some(), placed);
-        let size = size(&harness.state().shown.news);
+        let size = size(&harness.state().shown);
         for button in ["Permitir", "Permitir 1 hora", "Bloquear", "Más tarde"] {
             let rect = harness.get_by_label(button).rect();
             assert!(
@@ -556,7 +635,7 @@ mod tests {
             harness.get_by_label("chrome.exe ha llegado a su cuota");
             harness.get_by_label_contains(expected);
             let button = harness.get_by_label("Entendido").rect();
-            let size = size(&harness.state().shown.news);
+            let size = size(&harness.state().shown);
             assert!(button.bottom() < size.y - 8.0, "{button}");
             harness
         };
@@ -610,27 +689,56 @@ mod tests {
 
     #[test]
     fn an_alert_says_what_happened_and_its_buttons_answer() {
-        let mute = "No avisar de este programa";
-        let name = || "curl.exe".to_string();
+        let block = FirewallCommand::Decide {
+            path: r"C:\Tools\curl.exe".into(),
+            decision: Decision::Block,
+        };
+        let seen = Command::Alerts(AlertCommand::Seen { id: 4 });
+        let news = News::Alert(alert(|_| {}));
+        // Once it is blocked there is nothing left to look at.
+        assert_eq!(
+            news.after(&Command::Firewall(block.clone())),
+            Some(seen.clone())
+        );
+        assert_eq!(news.after(&seen), None);
         for (button, answer) in [
-            ("Entendido", AlertCommand::Seen { id: 4 }),
-            ("Ver", AlertCommand::Told { id: 4 }),
-            (
-                mute,
-                AlertCommand::Mute {
-                    name: name(),
-                    on: true,
-                },
-            ),
+            ("Entendido", seen),
+            ("Ver", Command::Alerts(AlertCommand::Told { id: 4 })),
+            ("Bloquear", Command::Firewall(block)),
         ] {
-            let mut harness = stage(|shown| shown.news = News::Alert(alert(|_| {})), 1.0);
-            harness.get_by_label("curl.exe se ha conectado a Internet por primera vez");
+            let mut harness = stage(|shown| shown.news = news.clone(), 1.0);
+            harness.get_by_label("Otro curl.exe, de otra carpeta, se ha conectado a Internet");
             harness.get_by_label("Sin firma");
             harness.get_by_label("example.com, Alemania, Example Hosting");
             harness.get_by_label(r"C:\Tools");
             harness.get_by_label(button).click();
             harness.run_steps(3);
-            assert_eq!(harness.state().answers, [Command::Alerts(answer)]);
+            assert_eq!(harness.state().answers, [answer]);
+        }
+    }
+
+    #[test]
+    fn an_alert_only_offers_to_block_what_the_firewall_can() {
+        let off = "Para bloquear, activa antes el cortafuegos";
+        for (name, wall, failed, blocks, told) in [
+            ("curl.exe", true, false, true, None),
+            ("curl.exe", false, false, false, Some(off)),
+            ("curl.exe", true, true, true, Some("No se pudo aplicar")),
+            // It would leave Windows without any of its services.
+            ("svchost.exe", true, false, false, None),
+        ] {
+            let change = |shown: &mut Shown| {
+                shown.news = News::Alert(alert(|alert| alert.name = Some(name.into())));
+                (shown.wall, shown.failed) = (wall, failed);
+            };
+            let harness = stage(change, 1.0);
+            assert_eq!(harness.query_by_label("Bloquear").is_some(), blocks);
+            for text in [off, "No se pudo aplicar"] {
+                let found = harness.query_by_label_contains(text).is_some();
+                assert_eq!(found, told == Some(text), "{name} {wall} {failed}");
+            }
+            let button = harness.get_by_label("Entendido").rect();
+            assert!(button.bottom() < size(&harness.state().shown).y - 8.0);
         }
     }
 
@@ -656,7 +764,7 @@ mod tests {
         harness.get_by_label_contains("red 2001:db8:1111::/48");
 
         // And also when it asks for permission, with whatever else is known of it.
-        for (owner, height) in [(None, 184.0), (Some("Edge"), 206.0)] {
+        for (owner, height) in [(None, 206.0), (Some("Edge"), 228.0)] {
             let place = Place {
                 country: None,
                 owner: owner.map(Into::into),
@@ -669,7 +777,7 @@ mod tests {
                 notice.place = Some(place);
             };
             let harness = stage(change, 1.0);
-            assert_eq!(size(&harness.state().shown.news).y, height);
+            assert_eq!(size(&harness.state().shown).y, height);
             harness.get_by_label("Esa red tiene mala fama (Spamhaus)");
             let button = harness.get_by_label("Bloquear").rect();
             assert!(button.bottom() < height - 8.0, "{button}");
@@ -709,13 +817,14 @@ mod tests {
             let about = alert(|alert| {
                 alert.what = what;
                 alert.name = (!proxy).then(|| "very long name".repeat(8));
+                alert.path.take_if(|_| proxy);
                 alert.signature.take_if(|_| proxy);
             });
             let harness = stage(|shown| shown.news = News::Alert(about), 1.0);
-            let size = size(&harness.state().shown.news);
-            let mute = "No avisar de este programa";
-            assert_eq!(harness.query_by_label(mute).is_none(), proxy);
-            for button in ["Entendido", "Ver", mute] {
+            let size = size(&harness.state().shown);
+            let block = "Bloquear";
+            assert_eq!(harness.query_by_label(block).is_none(), proxy);
+            for button in ["Entendido", "Ver", block] {
                 let Some(button) = harness.query_by_label(button) else {
                     continue;
                 };

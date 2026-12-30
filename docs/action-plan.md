@@ -303,7 +303,7 @@ From Phase 0:
 
 0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found.
 
-**What is left:** the frames of the Wi-Fi network itself, and a clean fuzzing run of the saved files: packets and captures got through theirs on 2026-12-29.
+**What is left:** the frames of the Wi-Fi network itself.
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
 
@@ -369,7 +369,7 @@ Here the engine separates from the interface, because history and alerts require
 
 - Installer (service, clean uninstall). Updates are done since 0.3.6: they ask first, and only take what our own key has signed ([how](development.md#the-key)).
 - Code signing by the decided route; submission to Microsoft for analysis if any antivirus flags it.
-- Security review of the service and the named pipe: done in 0.4.3 ([what it found](service-design.md#security-review)). Long fuzzing campaign: run on 2026-12-29, clean for packets and captures; in the saved files it found a fault, fixed in 0.4.3, and that part has to be run again. Performance and memory profiling.
+- Security review of the service and the named pipe: done in 0.4.3 ([what it found](service-design.md#security-review)). Long fuzzing campaign: done. The first run, on 2026-12-29, found a fault in the saved files, fixed in 0.4.3; the second one, over 0.4.3, ended clean on 2026-12-30 in its three parts, two hours each. Performance and memory profiling.
 - Accessibility by keyboard and screen reader; review of both translations.
 - Privacy statement and third-party notices. The [user guide](user-guide.md) and the [license](../LICENSE) are done.
 - Download website and winget. GitHub Releases is done since 0.3.0.

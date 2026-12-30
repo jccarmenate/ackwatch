@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.6 — unreleased
+## 0.4.6 — 2026-12-30
 
 - **What another program keeps under our earlier name is left alone.** A folder called `Net Controller`, or a service or a task with that name, was taken for ours without looking inside, and removing Ackwatch could have deleted it.
 

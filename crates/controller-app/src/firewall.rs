@@ -11,28 +11,54 @@ use controller_protocol::{
     FirewallStatus, Query, View, WindowsRule,
 };
 use eframe::egui::{
-    Align, Button, CentralPanel, Checkbox, Frame, Id, Label, Layout, Margin, Modal, Panel,
-    RichText, ScrollArea, Ui,
+    Align, Button, CentralPanel, Checkbox, Frame, Id, Key, Label, Layout, Margin, Modal, Modifiers,
+    Panel, Popup, RichText, ScrollArea, Ui, vec2,
 };
 
 use controller_win::simplewall;
 
 use crate::{
+    detail::{close, fact, named},
+    format::age,
     hours::Dialog,
+    icons,
     look::{WARNING, info, light, palette, warning},
     poll::Poll,
     quota::Answer,
     rules::{self, Asked},
-    table::{Ask, Chosen, Table},
+    table::{Ask, Chosen, Table, now_ms},
     texts::{Lang, Texts},
-    window::{Action, ONE_ROW, Told},
+    views::{self, endpoint, signature},
+    window::{Action, Told, aside},
 };
 
 const EVERY: f64 = 0.5;
 /// What a permission for a while lasts, in minutes.
 pub const HOUR: u32 = 60;
-/// What the button that brings the decisions of simplewall takes.
-const IMPORT: f32 = 170.0;
+/// With less, the button that brings the decisions of simplewall goes in a row of its own.
+const ONE_ROW: f32 = 740.0;
+
+/// What can be done with the chosen programs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Change {
+    Allow,
+    Hour,
+    Block,
+    /// Asking for the hours when they stay blocked.
+    Hours,
+    Forget,
+}
+
+/// The name of each one and, if it takes more, what it does.
+pub fn changes(t: &'static Texts) -> [(&'static str, Option<&'static str>, Change); 5] {
+    [
+        (t.fw_allow, None, Change::Allow),
+        (t.fw_allow_hour, Some(t.fw_allow_hour_help), Change::Hour),
+        (t.fw_block, None, Change::Block),
+        (t.hours_menu, None, Change::Hours),
+        (t.fw_forget, Some(t.fw_forget_help), Change::Forget),
+    ]
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Side {
@@ -44,8 +70,10 @@ pub struct Firewall {
     status: Poll<(), FirewallStatus>,
     /// "Turn off" was pressed and is still to be confirmed.
     leaving: bool,
-    /// Which rules are showing beside the table.
+    /// Which rules are showing beside the table. With them, no program is chosen.
     side: Option<Side>,
+    /// The last program chosen. `None`: it is no longer in the list.
+    row: Poll<String, Option<FirewallRow>>,
     hours: Option<Dialog>,
     rule: Option<rules::Dialog>,
     /// Whether there is something of simplewall to bring.
@@ -111,6 +139,17 @@ pub fn shown(row: &FirewallRow) -> AppStatus {
     }
 }
 
+fn word(status: AppStatus, t: &'static Texts) -> &'static str {
+    match status {
+        AppStatus::Pending => t.pending,
+        AppStatus::Allowed => t.allowed,
+        AppStatus::Blocked => t.blocked,
+        AppStatus::OverQuota => t.over_quota,
+        AppStatus::OffHours => t.off_hours,
+        AppStatus::Temporary => t.temporary,
+    }
+}
+
 /// What the firewall does with a program, and the buttons that change it. `able`: it can be changed.
 pub fn decision(
     ui: &mut Ui,
@@ -120,22 +159,14 @@ pub fn decision(
     name: &str,
     t: &'static Texts,
 ) -> Option<Chosen> {
-    use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Pending, Temporary};
+    use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Temporary};
     let rule = decided.map(|row| row.status);
     let mut chosen = None;
     ui.horizontal_wrapped(|ui| {
         if let Some(row) = decided {
             light(ui, shown(row));
         }
-        ui.label(match rule {
-            Some(Allowed) => t.allowed,
-            Some(Blocked) => t.blocked,
-            Some(Pending) => t.pending,
-            Some(OverQuota) => t.over_quota,
-            Some(OffHours) => t.off_hours,
-            Some(Temporary) => t.temporary,
-            None => t.rule_none,
-        });
+        ui.label(rule.map_or(t.rule_none, |rule| word(rule, t)));
         if decided.is_some_and(|row| row.ruled) {
             let text = ui.colored_label(palette(ui).quiet, t.ruled);
             text.on_hover_text(t.ruled_help);
@@ -177,6 +208,7 @@ impl Firewall {
             status: Poll::new(EVERY),
             leaving: false,
             side: None,
+            row: Poll::new(EVERY),
             hours: None,
             rule: None,
             importable: false,
@@ -258,24 +290,48 @@ impl Firewall {
             });
         }
         Panel::top("commands").frame(strip).show(ui, |ui| {
-            let room = match self.importable || status.simplewall {
-                true => ONE_ROW + IMPORT,
-                false => ONE_ROW,
+            let some = self.importable || status.simplewall;
+            let apart = some && ui.available_width() < ONE_ROW;
+            let mut import = |ui: &mut Ui| {
+                let import = ui.add_enabled(status.available, Button::new(t.import));
+                if import.on_hover_text(t.import_help).clicked() {
+                    action = Some(Action::ImportRules);
+                }
             };
-            if ui.available_width() < room {
-                ui.horizontal_wrapped(|ui| {
-                    let asked = self.orders(ui, &status, table, t, &mut orders);
-                    action = asked.or(action.take());
-                });
-                ui.horizontal(|ui| self.state(ui, &status, t, &mut orders));
-                return;
+            if apart {
+                import(ui);
             }
             ui.horizontal(|ui| {
-                let asked = self.orders(ui, &status, table, t, &mut orders);
-                action = asked.or(action.take());
+                if some && !apart {
+                    import(ui);
+                }
                 self.state(ui, &status, t, &mut orders);
             });
         });
+        if self.side.is_some() {
+            table.clear();
+        }
+        let mut asked = None;
+        let count = table.selected().count();
+        if let Some(path) = table.selected().last() {
+            let now = ui.input(|input| input.time);
+            self.row
+                .refresh(path.into(), now, |path| Some(rule(&mut *ask, path)));
+            if let Some(Some(row)) = self.row.value() {
+                // Closing a dialog must not close this too.
+                let dialog = self.hours.is_some() || self.rule.is_some() || self.import.is_some();
+                let esc =
+                    |ui: &Ui| ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
+                if !dialog && !Popup::is_any_open(ui.ctx()) && esc(ui) {
+                    asked = Some(Chosen::Close);
+                }
+                let panel = Panel::right("rules").resizable(false).exact_size(340.0);
+                let panel = panel
+                    .frame(paper.inner_margin(12))
+                    .show(ui, |ui| program(ui, row, count, status.available, lang));
+                asked = asked.or(panel.inner);
+            }
+        }
         if let Some(which) = self.side {
             let side = paper.inner_margin(12);
             let panel = Panel::right("rules").resizable(false).exact_size(340.0);
@@ -289,10 +345,27 @@ impl Firewall {
             });
         }
         CentralPanel::default().frame(paper).show(ui, |ui| {
-            if let Some(Chosen::Folder(path)) = table.show(ui, &mut *ask, filter, lang) {
-                action = Some(Action::Folder(path));
-            }
+            table.can_block = status.available;
+            asked = table.show(ui, &mut *ask, filter, lang).or(asked.take());
         });
+        if table.selected().next().is_some() {
+            self.side = None;
+        }
+        match asked {
+            Some(Chosen::Folder(path)) => action = Some(Action::Folder(path)),
+            Some(Chosen::Site(address)) => action = Some(Action::Site(address)),
+            Some(Chosen::Close) => {
+                table.clear();
+                table.take_focus();
+            }
+            Some(Chosen::Change(change)) => {
+                self.change(change, table, &mut orders);
+                if change != Change::Hours {
+                    table.take_focus(); // to go on with the next one
+                }
+            }
+            _ => {}
+        }
 
         if let Some(dialog) = &mut self.hours
             && let Some(answer) = dialog.show(ui, lang)
@@ -362,7 +435,9 @@ impl Firewall {
             if imported {
                 *message = Told::Done(t.import_done.into());
             }
-            self.status = Poll::new(EVERY); // so it shows in the next frame
+            // So it shows in the next frame.
+            self.status = Poll::new(EVERY);
+            self.row = Poll::new(EVERY);
         }
         if self.status.value().is_none() {
             self.refresh(ui.input(|input| input.time), ask);
@@ -370,53 +445,30 @@ impl Firewall {
         action
     }
 
-    fn orders(
-        &mut self,
-        ui: &mut Ui,
-        status: &FirewallStatus,
-        table: &Table,
-        t: &'static Texts,
-        orders: &mut Vec<FirewallCommand>,
-    ) -> Option<Action> {
-        let chosen: Vec<_> = table.selected().map(String::from).collect();
-        let ready = status.available && !chosen.is_empty();
-        let button = |ui: &mut Ui, text| ui.add_enabled(ready, Button::new(text));
-        let mut each = |order: &dyn Fn(String) -> FirewallCommand| {
-            orders.extend(chosen.iter().cloned().map(order));
-        };
+    /// For every chosen program.
+    fn change(&mut self, change: Change, table: &Table, orders: &mut Vec<FirewallCommand>) {
+        let chosen = table.selected().map(String::from);
         let decide = |decision| move |path| FirewallCommand::Decide { path, decision };
-        if button(ui, t.fw_allow).clicked() {
-            each(&decide(Decision::Allow));
-        }
-        let hour = button(ui, t.fw_allow_hour).on_hover_text(t.fw_allow_hour_help);
-        if hour.clicked() {
-            each(&|path| FirewallCommand::AllowFor {
+        match change {
+            Change::Allow => orders.extend(chosen.map(decide(Decision::Allow))),
+            Change::Block => orders.extend(chosen.map(decide(Decision::Block))),
+            Change::Hour => orders.extend(chosen.map(|path| FirewallCommand::AllowFor {
                 path,
                 minutes: HOUR,
-            });
+            })),
+            Change::Forget => {
+                orders.extend(chosen.map(|path| FirewallCommand::Forget { path }));
+            }
+            Change::Hours => {
+                let name = |path: String| path.rsplit('\\').next().unwrap_or(&path).to_string();
+                let mut names: Vec<_> = chosen.map(name).collect();
+                names.sort();
+                names.dedup();
+                // Of several, those of the last one.
+                let row = self.row.value().and_then(Option::as_ref);
+                self.hours = Some(Dialog::new(names, row.and_then(|row| row.hours)));
+            }
         }
-        if button(ui, t.fw_block).clicked() {
-            each(&decide(Decision::Block));
-        }
-        if button(ui, t.hours_menu).clicked() {
-            let name = |path: &String| path.rsplit('\\').next().unwrap_or(path).to_string();
-            let mut names: Vec<_> = chosen.iter().map(name).collect();
-            names.sort();
-            names.dedup();
-            // Of several, those of the last one.
-            let hours = table.current().and_then(|line| line.hours);
-            self.hours = Some(Dialog::new(names, hours));
-        }
-        let forget = button(ui, t.fw_forget).on_hover_text(t.fw_forget_help);
-        if forget.clicked() {
-            each(&|path| FirewallCommand::Forget { path });
-        }
-        if !status.simplewall && !self.importable {
-            return None;
-        }
-        let import = ui.add_enabled(status.available, Button::new(t.import));
-        let clicked = import.on_hover_text(t.import_help).clicked();
-        clicked.then_some(Action::ImportRules)
     }
 
     /// Turning it on and off, and its rules, on the right.
@@ -469,6 +521,114 @@ impl Firewall {
             }
         });
     }
+}
+
+/// The last chosen program, or how many there are, and what can be done with them.
+fn program(ui: &mut Ui, row: &FirewallRow, count: usize, able: bool, lang: Lang) -> Option<Chosen> {
+    let t = lang.t();
+    let quiet = palette(ui).quiet;
+    let mut chosen = None;
+    let one = count == 1;
+    ui.horizontal(|ui| {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if close(ui, t).clicked() {
+                chosen = Some(Chosen::Close);
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let icon = icons::of(ui.ctx(), &row.path).filter(|_| one);
+                if let Some(icon) = icon {
+                    ui.image((icon, vec2(16.0, 16.0)));
+                }
+                let name = match one {
+                    true => row.name.clone(),
+                    false => t.fw_several.replace("{count}", &count.to_string()),
+                };
+                ui.add(Label::new(RichText::new(name).size(16.0)).truncate());
+            });
+        });
+    });
+    let mut button = |ui: &mut Ui, marked, (text, help, change): (&str, Option<&str>, _)| {
+        let button = Button::selectable(marked, text).frame_when_inactive(true);
+        let mut button = ui.add_enabled(able, button);
+        if let Some(help) = help {
+            button = button.on_hover_text(help);
+        }
+        if button.on_disabled_hover_text(t.fw_need_admin).clicked() {
+            chosen = Some(Chosen::Change(change));
+        }
+    };
+    let [allow, hour, block, hours, forget] = changes(t);
+    let mut folder = false;
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        if one {
+            aside(ui, &row.path);
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                light(ui, shown(row));
+                ui.strong(word(row.status, t));
+                if let Some(until) = row.until_ms {
+                    let left = age(now_ms(), until + 59_999);
+                    ui.colored_label(quiet, t.time_left.replace("{time}", &left));
+                }
+            });
+            let why = match row.status {
+                _ if row.ruled => Some(t.ruled_help),
+                AppStatus::Pending => Some(t.fw_pending_why),
+                AppStatus::OverQuota => Some(t.fw_quota_why),
+                AppStatus::OffHours => Some(t.fw_hours_why),
+                _ => None,
+            };
+            if let Some(why) = why {
+                ui.add(Label::new(why).wrap());
+            }
+        }
+        ui.add_space(6.0);
+        ui.colored_label(quiet, t.fw_connection);
+        ui.horizontal_wrapped(|ui| {
+            use AppStatus::{Allowed, Blocked, OffHours, OverQuota, Temporary};
+            for (states, order) in [
+                (&[Allowed, OverQuota, OffHours][..], allow),
+                (&[Temporary], hour),
+                (&[Blocked], block),
+            ] {
+                button(ui, one && states.contains(&row.status), order);
+            }
+        });
+        ui.add_space(6.0);
+        if one {
+            named(ui, t.hours, |ui| {
+                ui.vertical(|ui| {
+                    if let Some(own) = row.hours {
+                        let own = views::hours(own, t);
+                        ui.add(Label::new(format!("{} {}", own.text, own.note)).wrap());
+                    }
+                    button(ui, false, hours);
+                });
+            });
+            let count = row.attempts.to_string();
+            let attempts = row.last_ms.map_or(count.clone(), |last| {
+                let last = t.fw_attempts.replace("{time}", &age(last, now_ms()));
+                last.replace("{count}", &count)
+            });
+            fact(ui, t.attempts, attempts);
+            if let Some(remote) = &row.remote {
+                fact(ui, t.destination, endpoint(remote));
+            }
+            fact(ui, t.signature, signature(&row.signature, lang));
+            ui.add_space(6.0);
+            folder = ui.button(t.menu_folder).clicked();
+        } else {
+            button(ui, false, hours);
+        }
+        ui.add_space(6.0);
+        button(ui, false, forget);
+        aside(ui, t.fw_forget_help);
+    });
+    if folder {
+        chosen = Some(Chosen::Folder(row.path.clone()));
+    }
+    chosen
 }
 
 /// Whether to bring it, once answered.
@@ -574,8 +734,14 @@ fn rule_name<'a>(id: &'a str, t: &'static Texts) -> &'a str {
 mod tests {
     use controller_engine::system::Wall;
     use controller_protocol::{ErrorCode, Hours, Proto, Reach, View};
-    use eframe::egui::{Key, Modifiers, Shape, accesskit::Role};
-    use egui_kittest::{Harness, kittest::Queryable};
+    use eframe::egui::{
+        Key, Modifiers, Shape,
+        accesskit::{Role, Toggled},
+    };
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
 
     use super::*;
     use crate::fake::{Fake, canonical};
@@ -725,6 +891,10 @@ mod tests {
             let mut harness = stage(answering(|status| {
                 (status.on, status.available) = (on, false);
             }));
+            choose(&mut harness, "rogue.exe Bloqueado");
+            for button in ["Permitir", "Permitir 1 hora", "Horario…", "Olvidar"] {
+                click(&mut harness, button);
+            }
             harness.get_by_label_contains("permisos de administrador");
             click(&mut harness, if on { "Desactivar" } else { "Activar" });
             assert_eq!(orders(&harness), []);
@@ -733,23 +903,154 @@ mod tests {
         }
     }
 
+    fn choose(harness: &mut Harness<Stage>, row: &str) {
+        harness.get_by_label_contains(row).click();
+        harness.run_steps(4);
+    }
+
+    /// Of the three that are always there, which one is marked.
+    fn marked(harness: &Harness<Stage>) -> Vec<&'static str> {
+        let all = ["Permitir", "Permitir 1 hora", "Bloquear"].into_iter();
+        let on = |label: &&str| {
+            harness.get_by_label(label).accesskit_node().toggled() == Some(Toggled::True)
+        };
+        all.filter(on).collect()
+    }
+
+    /// The canonical rows, with some change.
+    fn with_rows(change: impl FnOnce(&mut Vec<FirewallRow>)) -> Fake {
+        let mut fake = answering(|_| {});
+        let mut rows = canonical().into_iter();
+        let mut rows = rows.find(|event| matches!(event, Event::FirewallRows { .. }));
+        if let Some(Event::FirewallRows { rows, .. }) = &mut rows {
+            change(rows);
+        }
+        fake.answers.extend(rows);
+        fake
+    }
+
+    #[test]
+    fn choosing_a_program_opens_its_panel() {
+        let mut harness = stage(answering(|_| {}));
+        assert!(harness.query_by_label("Bloquear").is_none());
+        choose(&mut harness, "rogue.exe Bloqueado");
+        harness.get_by_label(r"C:\rogue.exe");
+        assert_eq!(marked(&harness), ["Bloquear"]);
+        // The panel goes with the arrows, also after deciding.
+        click(&mut harness, "Permitir");
+        harness.key_press(Key::ArrowUp);
+        harness.run_steps(4);
+        harness.get_by_label(r"C:\curl.exe");
+        assert_eq!(marked(&harness), ["Permitir"]);
+        harness.get_by_label("22:00–08:00 L M X J V");
+        choose(&mut harness, "Discord.exe Pendiente");
+        assert_eq!(marked(&harness), Vec::<&str>::new());
+        harness.get_by_label("No se conecta hasta que decidas.");
+        harness.get_by_label("162.159.135.232:443");
+        harness.get_by_label_contains("3, el último hace ");
+        click(&mut harness, "Abrir su carpeta");
+        let folder = Action::Folder(r"C:\Discord\Discord.exe".into());
+        assert_eq!(harness.state().actions, [folder]);
+    }
+
+    #[test]
+    fn the_panel_closes_and_gives_way_to_the_rules() {
+        let mut harness = stage(answering(|_| {}));
+        let open = |harness: &Harness<Stage>| harness.query_by_label("Bloquear").is_some();
+        choose(&mut harness, "rogue.exe Bloqueado");
+        click(&mut harness, "Cerrar");
+        assert!(!open(&harness));
+        choose(&mut harness, "rogue.exe Bloqueado");
+        // Esc is first for the dialog.
+        click(&mut harness, "Horario…");
+        for left in [true, false] {
+            harness.key_press(Key::Escape);
+            harness.run_steps(4);
+            assert_eq!(open(&harness), left);
+        }
+        choose(&mut harness, "rogue.exe Bloqueado");
+        click(&mut harness, "Mis reglas");
+        assert!(!open(&harness));
+        harness.get_by_label("Nueva regla…");
+        choose(&mut harness, "rogue.exe Bloqueado");
+        assert!(open(&harness));
+        assert!(harness.query_by_label("Nueva regla…").is_none());
+    }
+
+    #[test]
+    fn the_panel_says_why_an_allowed_program_does_not_connect() {
+        for lang in [Lang::Es, Lang::En] {
+            let t = lang.t();
+            for (status, ruled, why) in [
+                (AppStatus::OverQuota, false, t.fw_quota_why),
+                (AppStatus::OffHours, false, t.fw_hours_why),
+                (AppStatus::Allowed, true, t.ruled_help),
+            ] {
+                let mut harness = stage(with_rows(|rows| {
+                    (rows[1].status, rows[1].ruled) = (status, ruled);
+                }));
+                harness.state_mut().lang = lang;
+                harness.run_steps(4);
+                choose(&mut harness, "curl.exe ");
+                harness.get_by_label(why);
+                let allow = harness.get_by_label(t.fw_allow);
+                assert_eq!(allow.accesskit_node().toggled(), Some(Toggled::True));
+            }
+        }
+        let mut harness = stage(with_rows(|rows| {
+            let until = now_ms() + 45 * 60_000 - 30_000;
+            (rows[1].status, rows[1].until_ms) = (AppStatus::Temporary, Some(until));
+        }));
+        choose(&mut harness, "curl.exe ");
+        assert_eq!(marked(&harness), ["Permitir 1 hora"]);
+        harness.get_by_label("quedan 45 min");
+    }
+
+    #[test]
+    fn a_program_that_is_gone_leaves_no_panel() {
+        let mut harness = stage(answering(|_| {}));
+        choose(&mut harness, "rogue.exe Bloqueado");
+        let gone = with_rows(|rows| rows.retain(|row| row.name != "rogue.exe"));
+        harness.state_mut().fake = gone;
+        click(&mut harness, "Olvidar");
+        assert!(harness.query_by_label("Olvidar").is_none());
+    }
+
+    #[test]
+    fn the_right_click_does_the_same() {
+        let mut harness = stage(answering(|_| {}));
+        let menu = |harness: &mut Harness<Stage>, item: &str| {
+            let row = harness.get_by_label_contains("Discord.exe Pendiente");
+            row.click_secondary();
+            harness.run_steps(4);
+            // The menu is drawn after the panel, which has the same.
+            harness.get_all_by_label(item).last().unwrap().click();
+            harness.run_steps(4);
+        };
+        menu(&mut harness, "Bloquear");
+        let expected = FirewallCommand::Decide {
+            path: r"C:\Discord\Discord.exe".into(),
+            decision: Decision::Block,
+        };
+        assert_eq!(orders(&harness), [expected]);
+        menu(&mut harness, "Horario…");
+        harness.get_by_label("Bloquear Discord.exe a ciertas horas");
+        click(&mut harness, "Cancelar");
+        menu(&mut harness, Lang::Es.t().menu_check);
+        let page = "https://www.virustotal.com/gui/ip-address/162.159.135.232";
+        assert_eq!(harness.state().actions, [Action::Site(page.into())]);
+    }
+
     #[test]
     fn the_buttons_apply_to_every_chosen_row() {
         let mut harness = stage(answering(|_| {}));
-        click(&mut harness, "Permitir");
-        assert_eq!(
-            orders(&harness),
-            [],
-            "with nothing selected they do nothing"
-        );
-        harness
-            .get_by_label_contains("Discord.exe Pendiente")
-            .click();
-        harness.run_steps(4);
+        choose(&mut harness, "Discord.exe Pendiente");
         harness
             .get_by_label_contains("rogue.exe Bloqueado")
             .click_modifiers(Modifiers::COMMAND);
         harness.run_steps(4);
+        harness.get_by_label("2 programas elegidos");
+        assert_eq!(marked(&harness), Vec::<&str>::new());
         let paths = [r"C:\Discord\Discord.exe", r"C:\rogue.exe"];
         for (button, decision) in [("Permitir", Decision::Allow), ("Bloquear", Decision::Block)] {
             harness.state_mut().fake.asked.clear();
@@ -938,9 +1239,7 @@ mod tests {
         assert_eq!(names(&harness), [("Second".into(), false)]);
 
         click(&mut harness, "Cambiar Second");
-        // The one above the table has the same name.
-        harness.get_all_by_label("Permitir").last().unwrap().click();
-        harness.run_steps(4);
+        click(&mut harness, "Permitir");
         write(&mut harness, "Nombre", "Other");
         harness.key_press(Key::Enter);
         harness.run_steps(4);
@@ -1030,14 +1329,7 @@ mod tests {
 
     #[test]
     fn what_an_own_rule_decides_is_neither_green_nor_red() {
-        let mut fake = answering(|_| {});
-        let mut rows = canonical().into_iter();
-        let mut rows = rows.find(|event| matches!(event, Event::FirewallRows { .. }));
-        if let Some(Event::FirewallRows { rows, .. }) = &mut rows {
-            rows[1].ruled = true;
-        }
-        fake.answers.extend(rows);
-        let harness = stage(fake);
+        let harness = stage(with_rows(|rows| rows[1].ruled = true));
         harness.get_by_label_contains("curl.exe Permitido mandan tus reglas");
         let colors = &crate::look::DARK;
         let lit = |shape: &Shape| matches!(shape, Shape::Circle(one) if one.fill == colors.down);
@@ -1072,21 +1364,13 @@ mod tests {
             click(&mut harness, disable);
             let t = lang.t();
             let rect = |label| harness.get_by_label(label).rect();
-            let row = [t.fw_allow, t.fw_allow_hour, t.fw_block, t.hours_menu];
-            let row = row.into_iter().chain([t.fw_forget, t.fw_sure]);
-            let row = row.chain([t.fw_yes_disable, t.cancel]);
-            let row: Vec<_> = row.map(rect).collect();
+            let row = [t.import, t.fw_sure, t.fw_yes_disable, t.cancel].map(rect);
             for pair in row.windows(2) {
                 assert!(pair[0].right() < pair[1].left(), "{pair:?}");
             }
-            assert!(row[7].right() < crate::window::USUAL[0]);
+            assert!(row[3].right() < crate::window::USUAL[0]);
             let longest = harness.get_by_label(t.rule_ws_discovery).rect();
             assert!(longest.right() < crate::window::USUAL[0], "{longest}");
-            // Without the question, there is room for the names of the rules.
-            click(&mut harness, t.cancel);
-            let rect = |label| harness.get_by_label(label).rect();
-            let on = rect(t.fw_on);
-            assert!(rect(t.fw_forget).right() < on.left(), "{on}");
         }
     }
 
@@ -1110,14 +1394,27 @@ mod tests {
             };
             let sign = harness.get_by_label(t.fw_simplewall).rect();
             assert!(sign.left() >= 0.0, "{sign}");
-            let on = harness.get_by_label(state).rect();
-            let first = [t.fw_allow, t.fw_allow_hour, t.fw_block, t.fw_forget];
-            for label in first.into_iter().chain([t.own_rules, t.import, turn]) {
+            let own = harness.get_by_label(state).rect();
+            assert!(harness.get_by_label(t.import).rect().bottom() <= own.top());
+            let inside = |harness: &Harness<Stage>, label| {
                 let rect = harness.get_by_label(label).rect();
                 let inside = rect.left() >= 0.0 && rect.right() <= crate::window::MIN_SIZE[0];
                 assert!(inside, "{label} {rect}");
-                assert!(!first.contains(&label) || rect.bottom() <= on.top());
+            };
+            for label in [state, t.own_rules, t.import, turn] {
+                inside(&harness, label);
             }
+            // By the keyboard: the middle of a row is out of sight.
+            harness.state_mut().table.take_focus();
+            harness.run_steps(2);
+            harness.key_press(Key::ArrowDown);
+            harness.run_steps(4);
+            let row = [t.fw_allow, t.fw_allow_hour, t.fw_block];
+            for label in row.into_iter().chain([t.hours_menu, t.close]) {
+                inside(&harness, label);
+            }
+            let tops = row.map(|label| harness.get_by_label(label).rect().top());
+            assert_eq!(tops, [tops[0]; 3], "in one row");
         }
     }
 
@@ -1125,7 +1422,7 @@ mod tests {
     fn one_row_has_room_for_everything() {
         for lang in [Lang::Es, Lang::En] {
             let fake = answering(|status| status.on = false);
-            let mut harness = sized(fake, [ONE_ROW + IMPORT + 40.0, 600.0]); // 8 around it all, and 12 in the strip
+            let mut harness = sized(fake, [ONE_ROW + 40.0, 600.0]); // 8 around it all, and 12 in the strip
             harness.state_mut().lang = lang;
             harness.run_steps(4);
             let t = lang.t();

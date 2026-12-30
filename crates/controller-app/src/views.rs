@@ -87,7 +87,6 @@ pub struct Line {
     pub quota: Option<Quota>,
     /// Its usage is not counted.
     pub ignored: bool,
-    pub hours: Option<Hours>,
     /// The rule that would block a connection like this one.
     pub rule: Option<CustomRule>,
     /// The conversation it is, or is part of, and what it is called.
@@ -978,7 +977,6 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
         id: row.path,
         name: Some(row.name),
         path,
-        hours: row.hours,
         site,
         ..Line::default()
     }

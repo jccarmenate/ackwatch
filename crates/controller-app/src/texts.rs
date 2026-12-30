@@ -154,6 +154,24 @@ texts! {
     cancel:
         "Cancelar",
         "Cancel";
+    fw_connection:
+        "Conexión a Internet",
+        "Internet connection";
+    fw_several:
+        "{count} programas elegidos",
+        "{count} programs chosen";
+    fw_attempts:
+        "{count}, el último hace {time}",
+        "{count}, the last one {time} ago";
+    fw_pending_why:
+        "No se conecta hasta que decidas.",
+        "It does not connect until you decide.";
+    fw_quota_why:
+        "Está permitido, pero ha gastado su cuota. Se cambia en «Consumo».",
+        "It is allowed, but it has used up its quota. That is changed in \"Usage\".";
+    fw_hours_why:
+        "Está permitido, pero no a esta hora.",
+        "It is allowed, but not at this time.";
     fw_allow:
         "Permitir",
         "Allow";

@@ -18,6 +18,7 @@ use eframe::egui::{
 };
 
 use crate::{
+    firewall::{Change, changes},
     format::UNKNOWN,
     history::Story,
     icons,
@@ -103,6 +104,8 @@ pub enum Chosen {
         name: String,
         services: Vec<String>,
     },
+    /// In the firewall's tab, for every selected program.
+    Change(Change),
     /// The panel with its details is no longer wanted.
     Close,
     /// Starting again with administrator.
@@ -129,7 +132,7 @@ pub struct Table {
     pub measured: bool,
     /// There are lists with the place of each address.
     pub placed: bool,
-    /// The firewall is on.
+    /// The firewall is on. In its own tab, it is enough that it can be told what to do.
     pub can_block: bool,
     /// Usage is being counted.
     pub can_limit: bool,
@@ -311,6 +314,11 @@ impl Table {
         self.selected.iter().map(|(id, _)| &**id)
     }
 
+    /// None of them is selected any more. The arrows go on from where they were.
+    pub fn clear(&mut self) {
+        self.selected.clear();
+    }
+
     /// The row with the focus.
     pub fn current(&self) -> Option<&Line> {
         let active = self.active.as_ref()?;
@@ -469,6 +477,17 @@ impl Table {
             {
                 chosen = Some(Chosen::Mute(name.clone()));
             }
+            if self.view == View::Firewall {
+                for (text, help, change) in changes(t) {
+                    let mut item = item(ui, text, self.can_block);
+                    if let Some(help) = help {
+                        item = item.on_hover_text(help);
+                    }
+                    if item.on_disabled_hover_text(t.fw_need_admin).clicked() {
+                        chosen = Some(Chosen::Change(change));
+                    }
+                }
+            }
             let path = line.path.as_ref().filter(|_| own);
             if let Some(path) = path
                 && item(ui, t.menu_folder, true).clicked()
@@ -489,7 +508,6 @@ impl Table {
                 }
             }
             copy = item(ui, t.menu_copy, true).clicked();
-            // The firewall's tab has its own buttons.
             if let Some(path) = path.filter(|_| self.view != View::Firewall) {
                 let block = item(ui, t.menu_block, self.can_block);
                 if block.on_disabled_hover_text(t.menu_block_off).clicked() {
@@ -539,7 +557,11 @@ impl Table {
         let dialog = |chosen: &Chosen| {
             matches!(
                 chosen,
-                Chosen::Quota { .. } | Chosen::Rule(_) | Chosen::Cut { .. } | Chosen::End { .. }
+                Chosen::Quota { .. }
+                    | Chosen::Rule(_)
+                    | Chosen::Cut { .. }
+                    | Chosen::End { .. }
+                    | Chosen::Change(Change::Hours)
             )
         };
         if shown.is_none() || chosen.as_ref().is_some_and(dialog) {
@@ -611,6 +633,18 @@ impl Table {
                 None => self.selected.push(line),
             }
         }
+    }
+
+    /// From the row with the focus, which keeps it, to this one.
+    // shortcut: only the loaded rows, a screen or two; ask the engine for them all if it falls short.
+    fn extend(&mut self, index: usize) {
+        let (Some(active), Some(page)) = (&self.active, self.poll.value()) else {
+            return self.select(index, false);
+        };
+        let range = active.index.min(index)..=active.index.max(index);
+        let lines = range.filter_map(|index| line_at(page, index));
+        self.selected = lines.map(|line| (line.id.clone(), copied(line))).collect();
+        self.following = false; // so they do not get away
     }
 
     /// To a row that may not have been loaded, which becomes the chosen one.
@@ -805,15 +839,17 @@ impl Table {
                 if row.double_clicked() {
                     double = Some(line.process);
                 } else if row.clicked() {
-                    touched = Some((index, ui.input(|input| input.modifiers.command)));
+                    touched = Some((index, ui.input(|input| input.modifiers)));
                 }
                 if let Some(hint) = hint {
                     row.on_hover_text_at_pointer(hint);
                 }
             }
         }
-        if let Some((index, add)) = touched {
-            self.select(index, add);
+        match touched {
+            Some((index, with)) if with.shift => self.extend(index),
+            Some((index, with)) => self.select(index, with.command),
+            None => {}
         }
         if let Some((index, selected, line, at)) = menu {
             if !selected {
@@ -1496,6 +1532,12 @@ mod tests {
         harness.run_steps(4);
     }
 
+    fn click_disabled(harness: &mut Harness<Stage>, item: &str) {
+        harness.get_by_label(item).click();
+        harness.run_steps(4);
+        assert!(harness.state().chosen.is_empty(), "it cannot be done");
+    }
+
     fn pick(harness: &mut Harness<Stage>, item: &str) -> Option<Chosen> {
         harness.state_mut().chosen.clear();
         harness.get_by_label(item).click();
@@ -1574,12 +1616,22 @@ mod tests {
         let mut harness = stage(View::Firewall, Fake::default());
         menu(&mut harness, "curl.exe ");
         harness.get_by_label("Abrir su carpeta");
-        assert!(harness.query_by_label("Ver detalles").is_none());
-        assert!(
-            harness
-                .query_by_label("Bloquear en el cortafuegos")
-                .is_none()
-        );
+        for absent in ["Ver detalles", "Bloquear en el cortafuegos"] {
+            assert!(harness.query_by_label(absent).is_none());
+        }
+        harness.state_mut().chosen.clear();
+        click_disabled(&mut harness, "Permitir");
+        harness.state_mut().table.can_block = true;
+        for (item, change) in [
+            ("Permitir", Change::Allow),
+            ("Permitir 1 hora", Change::Hour),
+            ("Bloquear", Change::Block),
+            ("Horario…", Change::Hours),
+            ("Olvidar", Change::Forget),
+        ] {
+            menu(&mut harness, "curl.exe ");
+            assert_eq!(pick(&mut harness, item), Some(Chosen::Change(change)));
+        }
     }
 
     #[test]
@@ -1604,6 +1656,22 @@ mod tests {
         let text = text.unwrap();
         let names: Vec<_> = text.lines().map(|line| line.split('\t').next()).collect();
         assert_eq!(names, [Some("process1"), Some("process4")]);
+    }
+
+    #[test]
+    fn shift_chooses_from_one_row_to_another() {
+        let mut harness = many();
+        for (row, with, expected) in [
+            ("process3 ", Modifiers::NONE, vec!["3-1"]),
+            ("process5 ", Modifiers::SHIFT, vec!["3-1", "4-1", "5-1"]),
+            // From the same one, and not from the last.
+            ("process2 ", Modifiers::SHIFT, vec!["2-1", "3-1"]),
+            ("process5 ", Modifiers::COMMAND, vec!["2-1", "3-1", "5-1"]),
+        ] {
+            harness.get_by_label_contains(row).click_modifiers(with);
+            harness.run_steps(2);
+            assert_eq!(chosen(&harness), expected);
+        }
     }
 
     #[test]

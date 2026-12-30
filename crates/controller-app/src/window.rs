@@ -591,6 +591,7 @@ impl Window {
                 self.tables[self.view as usize].take_focus(); // back to the row
             }
             Chosen::Elevate => return Some(Action::Elevate),
+            Chosen::Change(_) => {} // the firewall's tab sees to it
             // With the panel hidden, only asking for the details brings it back.
             Chosen::Follow(_) if !self.sided(settings) => {}
             Chosen::Follow(process) => {

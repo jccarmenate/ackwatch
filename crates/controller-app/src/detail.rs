@@ -4,8 +4,8 @@ use controller_protocol::{
     Command, Event, FirewallRow, FirewallStatus, ProcessKey, RowState, View,
 };
 use eframe::egui::{
-    Align, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, RichText, Role, ScrollArea, Ui,
-    WidgetInfo,
+    Align, CollapsingHeader, Key, Label, Layout, Modifiers, Popup, Response, RichText, Role,
+    ScrollArea, Ui, WidgetInfo,
     text::{LayoutJob, TextFormat},
     vec2,
 };
@@ -16,7 +16,7 @@ use crate::{
     look::{palette, signs_font},
     poll::Poll,
     table::{Ask, Chosen, Table, font},
-    texts::Lang,
+    texts::{Lang, Texts},
     views::{signature, title},
     window::{tab, view_name},
 };
@@ -43,6 +43,13 @@ pub fn named<R>(ui: &mut Ui, name: &str, value: impl FnOnce(&mut Ui) -> R) -> R 
         row.inner
     });
     shown.inner
+}
+
+/// The button that closes a panel.
+pub fn close(ui: &mut Ui, t: &'static Texts) -> Response {
+    let close = ui.button("×").on_hover_text(t.close);
+    close.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.close));
+    close
 }
 
 pub struct Detail {
@@ -139,8 +146,7 @@ impl Detail {
 
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let close = ui.button("×").on_hover_text(t.close);
-                close.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.close));
+                let close = close(ui, t);
                 if std::mem::take(&mut self.focus) {
                     close.request_focus();
                 }

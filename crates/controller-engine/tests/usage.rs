@@ -161,3 +161,26 @@ fn the_ignored_stay_in_the_list_without_notices_and_are_kept() {
     usage.add(200, "vpn.exe", None, (10, 0));
     assert!(told(&usage, 200).is_some(), "its quota is still there");
 }
+
+#[test]
+fn absurd_amounts_in_a_damaged_file_stay_at_the_most() {
+    let most = u64::MAX;
+    let days: Vec<_> = (100..105)
+        .map(|day| format!(r#""{day}":{{"a.exe":[{most},{most}]}}"#))
+        .collect();
+    let quota = format!(
+        r#"[{{"bytes":{most},"period":"month","block":true}},{}]"#,
+        u32::MAX
+    );
+    let text = format!(
+        r#"{{"days":{{{}}},"paths":{{}},"quotas":{{"a.exe":{quota}}}}}"#,
+        days.join(",")
+    );
+    let saved: Usage = serde_json::from_str(&text).unwrap();
+    let mut usage = saved.clone();
+    usage.merge(saved);
+    assert_eq!(shown(&usage, 104), [("a.exe".into(), Some(most), most)]);
+    assert_eq!(usage.spikes(104)[0].1, most);
+    assert!(usage.over(104).contains("a.exe"));
+    assert_eq!(usage.notice(104), None, "read on a day yet to come");
+}

@@ -2997,3 +2997,39 @@ fn deleting_the_history_deletes_where_the_alerts_say_they_went() {
     // At once, without waiting for the next time it saves.
     assert!(!said());
 }
+
+#[test]
+fn absurd_amounts_in_a_damaged_history_stay_at_the_most() {
+    let most = u64::MAX;
+    let row = format!(r#"[1,"a.exe","site.test",443,false,"tcp",{most},{most},1]"#);
+    let damaged: Day = serde_json::from_str(&format!("[{row},{row}]")).unwrap();
+    let disk = Disk::default();
+    for day in TODAY - 2..=TODAY {
+        disk.save(day, &damaged).unwrap();
+    }
+    let asked = Past {
+        days: 364, // several days in the same bar
+        back: 0,
+        by: By::Application,
+    };
+    let mut journal = Journal::default();
+    journal.merge(TODAY, damaged.clone());
+    let want = journal.want(asked, TODAY);
+    let shelf = Shelf::read(&disk, &want);
+    let query = Query {
+        sort: Some(Sort {
+            column: Column::Total,
+            desc: true,
+        }),
+        ..past(364, 0, By::Application)
+    };
+    let found = journal.find(&shelf, &want, By::Application, &query, |_| None, &[]);
+    let Ok(found) = found else {
+        panic!("it was not answered");
+    };
+    assert_eq!(
+        (found.rows[0].down_bytes, found.rows[0].up_bytes),
+        (most, most)
+    );
+    assert_eq!(found.bars.last(), Some(&(most, most)));
+}

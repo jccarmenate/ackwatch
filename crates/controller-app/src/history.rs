@@ -1,6 +1,6 @@
 //! What is above the history: which part of it is shown, and its chart.
 
-use controller_protocol::{By, Command, Event, Past, date};
+use controller_protocol::{By, Command, Event, Past, date, plus};
 use eframe::egui::{
     Align, Align2, Button, Checkbox, Frame, Id, Label, Layout, Modal, RichText, Role, Sense, Ui,
     WidgetInfo, pos2, vec2,
@@ -191,9 +191,7 @@ impl History {
             _ => stretch(first + bar as u32 * 7, 7, t),
         };
         self.at = self.at.filter(|at| *at < count);
-        let all = bars
-            .iter()
-            .fold((0, 0), |all, bar| (all.0 + bar.0, all.1 + bar.1));
+        let all = bars.iter().fold((0, 0), |all, bar| plus(all, *bar));
         let (what, (down, up)) = match self.at {
             Some(at) => (whole(at), bars[at]),
             None => (t.history_total.into(), all),
@@ -214,7 +212,11 @@ impl History {
         );
         let (mut rect, plot) = ui.allocate_exact_size(size, Sense::click());
         rect.min.x += SCALE;
-        let peak = bars.iter().map(|(down, up)| down + up).max().unwrap_or(0);
+        let peak = bars
+            .iter()
+            .map(|(down, up)| down.saturating_add(*up))
+            .max()
+            .unwrap_or(0);
         plot.widget_info(|| {
             let peak = bytes(Some(peak), lang);
             WidgetInfo::labeled(Role::Image, true, t.history_chart.replace("{max}", &peak))

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use controller_protocol::{Period, Quota, QuotaNotice, UsageRow};
+use controller_protocol::{Period, Quota, QuotaNotice, UsageRow, plus};
 use serde::{Deserialize, Serialize};
 
 use crate::journal::{SURE, expired};
@@ -59,11 +59,10 @@ impl Usage {
         });
     }
 
-    pub fn add(&mut self, day: u32, name: &str, path: Option<&str>, (down, up): (u64, u64)) {
+    pub fn add(&mut self, day: u32, name: &str, path: Option<&str>, more: (u64, u64)) {
         let used = self.days.entry(day).or_default();
         let used = used.entry(name.into()).or_default();
-        used.0 += down;
-        used.1 += up;
+        *used = plus(*used, more);
         if let Some(path) = path {
             self.paths.insert(name.into(), path.into());
         }
@@ -117,7 +116,7 @@ impl Usage {
     /// Those that have used today much more than usual, with both amounts.
     pub fn spikes(&self, today: u32) -> Vec<(String, u64, u64)> {
         let sum = |apps: &BTreeMap<String, (u64, u64)>, name: &String| {
-            apps.get(name).map(|(down, up)| down + up)
+            apps.get(name).map(|(down, up)| down.saturating_add(*up))
         };
         let Some(now) = self.days.get(&today) else {
             return Vec::new();
@@ -126,7 +125,8 @@ impl Usage {
             let used = sum(now, name).filter(|used| *used >= SPIKE)?;
             let before = self.days.range(today.saturating_sub(DAYS - 1)..today);
             let before: Vec<_> = before.filter_map(|(_, apps)| sum(apps, name)).collect();
-            let usual = before.iter().sum::<u64>() / before.len().max(1) as u64;
+            let usual =
+                before.iter().copied().fold(0, u64::saturating_add) / before.len().max(1) as u64;
             let more = before.len() >= SPIKE_DAYS && used >= usual.saturating_mul(SPIKE_TIMES);
             more.then(|| (name.clone(), used, usual))
         });
@@ -154,7 +154,8 @@ impl Usage {
                 let first = today.saturating_sub(days(quota.period) - 1);
                 let used = self.days.range(first..=today);
                 let used = used.filter_map(|(_, apps)| apps.get(name));
-                let used = used.map(|(down, up)| down + up).sum();
+                let used = used.flat_map(|(down, up)| [*down, *up]);
+                let used = used.fold(0, u64::saturating_add);
                 (used >= quota.bytes).then_some((name, used, quota, seen))
             })
     }
@@ -168,7 +169,7 @@ impl Usage {
     /// The next one to tell. It is not known here whether it could be blocked.
     pub fn notice(&self, today: u32) -> Option<QuotaNotice> {
         let unread = |&(_, _, quota, seen): &(&String, u64, Quota, Option<u32>)| {
-            seen.is_none_or(|day| day + days(quota.period) <= today)
+            seen.is_none_or(|day| today.saturating_sub(day) >= days(quota.period))
         };
         let (name, used, quota, _) = self.reached(today).find(unread)?;
         Some(QuotaNotice {
@@ -186,17 +187,19 @@ impl Usage {
         let set = self.quotas.keys().chain(&self.ignored);
         let mut all: BTreeMap<&String, (u64, u64)> = set.map(|name| (name, (0, 0))).collect();
         for (_, apps) in self.days.range(today.saturating_sub(DAYS - 1)..=today) {
-            for (name, (down, up)) in apps {
+            for (name, used) in apps {
                 let sum = all.entry(name).or_default();
-                sum.0 += down;
-                sum.1 += up;
+                *sum = plus(*sum, *used);
             }
         }
-        let row = |(name, (down_bytes, up_bytes)): (&String, _)| UsageRow {
+        let row = |(name, (down_bytes, up_bytes)): (&String, (u64, u64))| UsageRow {
             name: name.clone(),
             path: self.paths.get(name).cloned(),
-            today: measured.map(|apps| apps.get(name).map_or(0, |(down, up)| down + up)),
-            total: down_bytes + up_bytes,
+            today: measured.map(|apps| {
+                apps.get(name)
+                    .map_or(0, |(down, up)| down.saturating_add(*up))
+            }),
+            total: down_bytes.saturating_add(up_bytes),
             down_bytes,
             up_bytes,
             quota: self.quotas.get(name).map(|(quota, _)| *quota),

@@ -455,6 +455,11 @@ pub enum Event {
     },
 }
 
+/// Received and sent, added up. It stays at the most: a damaged file may say any amount.
+pub fn plus(one: (u64, u64), other: (u64, u64)) -> (u64, u64) {
+    (one.0.saturating_add(other.0), one.1.saturating_add(other.1))
+}
+
 /// Year, month and day of one counted from 1 January 1601.
 pub fn date(day: u32) -> (u32, u32, u32) {
     // From 1 March of year 0: that way the leap day is the last one of its year.

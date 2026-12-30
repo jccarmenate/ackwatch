@@ -4,11 +4,12 @@ What is new in each version. What is left is in the [action plan](docs/action-pl
 
 ## 0.4.3 — 2026-12-29
 
-A security review of the service and of everything that reads data from outside. Three faults, all of them fixed:
+A security review of the service and of everything that reads data from outside. Four faults, all of them fixed:
 
 - **A program without permissions could stop the service**, or the window opened as administrator, by sending a false Windows notice. Notices that bring their own description are no longer read.
 - **A program without permissions could keep the service busy** for a long time with a gigantic search. Now it is refused.
 - **The service no longer opens programs that are in network folders** to look at their signature: doing so told that server who this computer is. It shows as not known. The notices of the firewall do not wait for the network either.
+- **A damaged file of usage or history** with absurd amounts could show a wrong total. Now it stops at the largest one there is. The long test with damaged data, on GitHub, found it.
 
 ## 0.4.2 — 2026-12-29
 

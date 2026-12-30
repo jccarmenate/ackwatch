@@ -5,7 +5,9 @@ use std::{
     io,
 };
 
-use controller_protocol::{By, Column, Country, Event, HistoryRow, Land, Past, Proto, Query, date};
+use controller_protocol::{
+    By, Column, Country, Event, HistoryRow, Land, Past, Proto, Query, date, plus,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -61,8 +63,7 @@ pub struct Sum {
 
 impl Sum {
     fn add(&mut self, other: Self) {
-        self.down += other.down;
-        self.up += other.up;
+        (self.down, self.up) = plus((self.down, self.up), (other.down, other.up));
         self.connections = self.connections.saturating_add(other.connections);
     }
 }
@@ -283,7 +284,7 @@ impl Shelf {
                 let bar = want.span.bar(day, hour);
                 match entry.bars.last_mut() {
                     Some((last, both)) if *last == bar => {
-                        (both.0, both.1) = (both.0 + sum.down, both.1 + sum.up);
+                        *both = plus(*both, (sum.down, sum.up));
                     }
                     _ => entry.bars.push((bar, (sum.down, sum.up))),
                 }
@@ -359,15 +360,15 @@ impl Journal {
         };
         for (route, entry) in shelf.0.iter().filter(|(route, _)| fits(route)) {
             add(route, entry.sum, entry.last);
-            for &(bar, (down, up)) in &entry.bars {
-                (bars[bar].0, bars[bar].1) = (bars[bar].0 + down, bars[bar].1 + up);
+            for &(bar, both) in &entry.bars {
+                bars[bar] = plus(bars[bar], both);
             }
         }
         for (&day, held) in self.days.range(span.covers()) {
             for ((hour, route), sum) in held.rows.0.iter().filter(|((_, route), _)| fits(route)) {
                 add(route, *sum, (day, *hour));
                 let bar = &mut bars[span.bar(day, *hour)];
-                (bar.0, bar.1) = (bar.0 + sum.down, bar.1 + sum.up);
+                *bar = plus(*bar, (sum.down, sum.up));
             }
         }
         let row = |(route, (sum, last)): (Route, (Sum, (u32, u8)))| HistoryRow {
@@ -499,7 +500,7 @@ impl Table for HistoryTable {
             Column::Connections => Cell::Number(row.connections.into()),
             Column::DownBytes => Cell::Number(row.down_bytes),
             Column::UpBytes => Cell::Number(row.up_bytes),
-            Column::Total => Cell::Number(row.down_bytes + row.up_bytes),
+            Column::Total => Cell::Number(row.down_bytes.saturating_add(row.up_bytes)),
             Column::LastSeen => Cell::Text(when(row.last_day, row.last_hour)),
             _ => return None,
         })

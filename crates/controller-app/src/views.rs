@@ -405,7 +405,8 @@ pub fn page(event: Event, shape: Shape, lang: Lang, now_ms: u64) -> Option<Page>
             loading,
             keeping,
         } => {
-            let all = bars.iter().map(|(down, up)| down + up).sum();
+            let both = bars.iter().flat_map(|(down, up)| [*down, *up]);
+            let all = both.fold(0, u64::saturating_add);
             story = Some(Story {
                 bars,
                 first_day,
@@ -858,7 +859,7 @@ fn usage(row: UsageRow, lang: Lang) -> Line {
 /// Where it was, and how much of `all` it is.
 fn land(row: &HistoryRow, all: u64, lang: Lang) -> Cell {
     let t = lang.t();
-    let share = (row.down_bytes + row.up_bytes) as f64 / all.max(1) as f64 * 100.0;
+    let share = row.down_bytes.saturating_add(row.up_bytes) as f64 / all.max(1) as f64 * 100.0;
     let note = match share < 1.0 {
         true => "< 1 %".into(),
         false => format!("{} %", number(share, 0, lang)),
@@ -908,7 +909,7 @@ fn past(row: HistoryRow, all: u64, lang: Lang) -> Line {
         row.connections.to_string().into(),
         count(row.down_bytes),
         count(row.up_bytes),
-        count(row.down_bytes + row.up_bytes),
+        count(row.down_bytes.saturating_add(row.up_bytes)),
         format!("{last}, {}:00", row.last_hour).into(),
     ];
     Line {

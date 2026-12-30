@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.9 — unreleased
+## 0.4.9 — 2026-12-30
 
 - **Choosing a program in the Firewall tab opens its panel**, with *Allow*, *Allow for 1 hour* and *Block* and the one that holds now marked, and why it does not connect if it is allowed: its quota, its hours or one of your rules. The five buttons above the list, which did not say what the program had, are gone. The arrows go down the list with the panel open, to decide one after another.
 - **The right click does the same** next to the mouse. In that tab, *Look up in VirusTotal* and *See whose it is* did nothing; now they open their page.

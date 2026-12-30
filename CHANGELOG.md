@@ -2,6 +2,17 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.11 — unreleased
+
+- **The alerts can be cleared.** *Clear list* removes those showing, and the Delete key or *Remove from the list*, the chosen ones, with *Undo*. The critical ones stay until you remove them on purpose. What was already told is not told again.
+- **One alert per program, and not one for each port.** Its ports are added to the same alert, and if the program is signed it is *Usual* and does not count in the number of the tab. Those to use this computer from another are still told one by one. The alerts you already had are put together too, and Ackwatch no longer tells about itself.
+- **Each alert says what to do**, when it was, who signs the program, the address it connected to and whether its ports are still open. The buttons to do it are below: block, allow, stop telling about it, open its folder or remove the alert.
+- **What you do goes for all the chosen alerts**, and the button says how many they are. Until now it was only done with one. *Block*, with the right click, does the same in every list. Shift with the arrows and Ctrl+A choose several rows with the keyboard, in every list.
+- **The latest alert is on top**, and *See*, in the card, opens the one it was about. Leaving the tab no longer marks as seen the critical ones you did not open.
+- **Fixed: the panel could go on talking about, and blocking, an alert that was no longer in the list** after searching or choosing only the critical ones.
+- **Fixed: the right click blocked `svchost.exe` without asking**, which leaves most services of Windows without network. Now it cannot be done, and other parts of Windows, like `lsass.exe`, ask first.
+- *Do not tell about this program* also removes the alerts it already had.
+
 ## 0.4.10 — 2026-12-30
 
 - **Installing Ackwatch no longer loses the packets that were not saved.** Like everything else that closes the window, it asks first.

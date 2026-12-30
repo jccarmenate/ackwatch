@@ -120,7 +120,8 @@ As administrator, once the first 24 hours are over:
 - [ ] That one again, in another folder: *Critical*, with a card. Choosing it in the list says why, and what to do.
 - [ ] *Do not tell about this program*, and then *Left out*: it is there, and can be brought back.
 - [ ] A program that listens on every address: *To review* on port 8000, and a card on 5900. Only on 127.0.0.1: nothing.
-- [ ] With the firewall on, *Block* in a card blocks its program. *See* goes to the alert.
+- [ ] With the firewall on, *Block* in a card blocks its program. *See* opens the alert.
+- [ ] *Clear list* leaves only the critical ones, *Undo* brings the rest back, and after opening Ackwatch again what was removed is still gone.
 - [ ] Turn on a proxy in the settings of Windows: a card within seconds. Turn it off: another alert, without a card.
 - [ ] In full screen there is no card, and the tab says how many critical ones or to review have not been seen.
 - [ ] With Windows Firewall on, a new program that listens on the network without a rule is *Blocked by Windows* in Ports, and another computer cannot connect to it. Allowed, within half a minute it is *Visible from the network*, the other computer connects, and the alert is in the list.

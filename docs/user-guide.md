@@ -74,7 +74,7 @@ If you had already deleted it and something is still blocked, download it again,
 
 - **Search** (Ctrl+F) looks for a name, PID, address, port, domain or service. [By fields](#searching-by-fields), it looks in one thing only.
 - **Choosing a row** shows its program in the panel on the right: its data, its firewall rule, its connections and its traffic. A double click or Enter also takes the keyboard there, and Esc closes it. With nothing chosen, the panel sums up the computer: its way out to the Internet, the ports visible from the network and the firewall. *Panel* hides it. In the [firewall](#deciding) it shows what can be done with the program.
-- **Several rows** are chosen with Ctrl, one by one, or with Shift, from the last one chosen to the one clicked, among those loaded: a screen or two.
+- **Several rows** are chosen with Ctrl, one by one, or with Shift, from the last one chosen to the one clicked, among those loaded: a screen or two. With the keyboard, Shift and the arrows, or Ctrl+A for all of them, up to 5,000.
 - **Right click** on a row, the Menu key or Shift+F10: its details, its connections, its packets, its folder, copy, and, if the firewall is on, block it or write a rule for a connection.
 - **Close the connection**, in the menu of a connection, cuts it after asking. It needs administrator, and Windows only does it with TCP over IPv4. The program may connect again right away: to prevent it, block it in the firewall.
 - **End the process**, in the menu of a process, a connection or a port, and in the panel, closes it at once after asking: whatever it has not saved is lost, and it cannot be undone. It ends that process only, not those it started, and some programs open again by themselves. If there are Windows services in it, it says which ones stop. Those of other users and of Windows need administrator, and some cannot be ended even then. Ackwatch does not end itself, nor what Windows cannot do without.
@@ -87,6 +87,9 @@ If you had already deleted it and something is still blocked, download it again,
 | Ctrl+1 to Ctrl+9 | Change the view |
 | Ctrl+F | Search |
 | Ctrl+C | Copy the row |
+| Shift+Up or Shift+Down | Choose several rows |
+| Ctrl+A | Choose all the rows |
+| Delete | In Alerts, remove the chosen ones from the list |
 | Enter | Go to the panel of the chosen row |
 | Esc | Close it |
 | Menu or Shift+F10 | Menu of the row |
@@ -324,16 +327,21 @@ What was not as usual, in the last 30 days. Each alert says how much it matters,
 | | What it is |
 | --- | --- |
 | **Critical** | A program connects to a network with a [bad reputation](#connections). One whose signature is not valid connects for the first time, or one that nobody signs and is called like another you already knew, in another folder. A port to use this computer from another is opened: SSH (22), Telnet (23), Remote Desktop (3389), VNC (5900) or the remote commands of Windows (5985 and 5986). The proxy is set or changed. DNS servers set by hand, or a name in `hosts`, lead to the Internet |
-| **To review** | A program that nobody signs connects for the first time. Any other port is opened to the network. Heavy use. DNS servers or names in `hosts` that lead to your own network |
-| **Usual** | A signed program connects for the first time. The proxy is removed. Names in `hosts` that lead nowhere |
+| **To review** | A program that nobody signs connects for the first time, or opens any other port to the network. Heavy use. DNS servers or names in `hosts` that lead to your own network |
+| **Usual** | A signed program connects for the first time, or opens a port. The proxy is removed. Names in `hosts` that lead nowhere |
 
-Choose one to read why it matters and what to do, and to block or allow its program in the firewall. The buttons above the list leave only the critical ones or those to review.
+The latest one is on top. Choose one to read below when it was, who signs the program, where it connected or whether its ports are still open, why it matters and **what to do**. The buttons to do it are there: block or allow its program in the firewall, stop telling about it, open its folder, or remove the alert. The buttons above the list leave only the critical ones or those to review.
+
+- **To clear the list**, *Clear list* removes what is showing, also after a search. The critical ones stay, unless you choose *Critical* first. *Remove from the list*, or the Delete key, removes the chosen ones. *Undo* brings them back until you leave the tab. What was already told is not told again.
+- **Several at once:** choose them with Ctrl, with Shift, with Shift and the arrows, or all of them with Ctrl+A. The buttons say how many they are about to change.
+- **Do not tell about this program** also removes the alerts it already had, and does not tell even about what is critical. *Left out*, above the list, brings it back.
+- `svchost.exe` cannot be blocked from here: most services of Windows, like updates, would lose the network. For other parts of Windows, like `lsass.exe`, it asks first.
 
 | It tells when… | And not again |
 | --- | --- |
 | A program connects to the Internet for the first time | Even if it is updated. Another one with the same name in another folder is told |
 | A program connects to a network with a [bad reputation](#connections), if that list is turned on | For that program and that network |
-| A program opens a TCP port that can be reached from the network. One that Windows Firewall blocks is told if it stops being blocked | For that program and that port |
+| A program opens a TCP port that can be reached from the network. One that Windows Firewall blocks is told if it stops being blocked | For that program: its next ports are added to the same alert. Those to use this computer from another always tell, once for each port |
 | A program uses three times its daily average, and at least 500 MB. It has to have been seen on three other days | Until the next day |
 | The proxy of Windows changes | Until it changes again |
 | Somebody sets other DNS servers by hand on an adapter. Those that each network or a VPN gives do not count | For those servers on that adapter |
@@ -342,8 +350,8 @@ Choose one to read why it matters and what to do, and to block or allow its prog
 - **For the first 24 hours it only learns** what is usual on this computer, and only tells about networks with a bad reputation.
 - It only watches while Ackwatch is open as administrator, or always with the [service](#windows-service). The card needs it open as administrator: what happens meanwhile is in the list, with its number on the tab.
 - DNS servers and the `hosts` file decide where each site is, so they are a way of taking you to a fake one. Which program changed them is not known, and neither is a change made inside the router. What there is the first time, and during those 24 hours, is taken as good. In a `hosts` file with more than 5,000 names, only those that lead to the Internet are told.
-- What is new is marked until you leave the tab.
-- *What is watched…*, above the list, turns each kind on or off. The right click on a row stops telling about its program, and *Left out* brings it back.
+- What is new is marked until you leave the tab. The critical ones, until you open them.
+- *What is watched…*, above the list, turns each kind on or off.
 - A critical alert that depends on who signs the program waits for that to be checked.
 - With the firewall on, a program it has already asked about goes to the list without another card. In full screen there are no cards either.
 - An alert is not a verdict: most first connections are of programs you have just installed. Who signs it and where it connects are there to tell.

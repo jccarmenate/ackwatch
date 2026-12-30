@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.10 — unreleased
+## 0.4.10 — 2026-12-30
 
 - **Installing Ackwatch no longer loses the packets that were not saved.** Like everything else that closes the window, it asks first.
 - **A new version left for later is told again the next day**, also if Ackwatch has stayed open all along. Until now it was not told again, nor any later one, until it was restarted.

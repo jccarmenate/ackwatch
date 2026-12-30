@@ -51,7 +51,11 @@ fn trial(only: Option<&str>) -> WindowsWall {
 }
 
 fn curl(url: &str) -> bool {
-    let mut curl = Command::new(CURL);
+    connects(Path::new(CURL), url)
+}
+
+fn connects(curl: &Path, url: &str) -> bool {
+    let mut curl = Command::new(curl);
     curl.args([
         "-s",
         "-o",
@@ -511,7 +515,10 @@ fn live_nothing_is_left_of_what_was_installed() {
         std::thread::sleep(Duration::from_millis(200));
     }
     std::thread::sleep(Duration::from_secs(5)); // it removes the filters there were on starting
-    let filters = filters::all(&rules(None), Some(Path::new(CURL))).unwrap();
+    // The one of Windows: the one of Git is not where it is here.
+    let own = folders::system().unwrap().join("curl.exe");
+    let curl = |url| connects(&own, url);
+    let filters = filters::all(&rules(None), Some(&own)).unwrap();
     let (keys, told) = (WindowsWall::new().keys, Told::default());
     let engine = Engine::open(false).unwrap();
     assert!(curl(OUTSIDE), "without filters it must connect");

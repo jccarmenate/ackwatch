@@ -114,7 +114,7 @@ dependencies = [
 
 [[package]]
 name = "ackwatch"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -541,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "controller-cli"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "controller-engine",
  "controller-protocol",
@@ -551,11 +551,11 @@ dependencies = [
 
 [[package]]
 name = "controller-dissect"
-version = "0.4.4"
+version = "0.4.5"
 
 [[package]]
 name = "controller-engine"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "controller-dissect",
  "controller-protocol",
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "controller-protocol"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -575,7 +575,7 @@ dependencies = [
 
 [[package]]
 name = "controller-win"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "controller-dissect",
  "controller-engine",

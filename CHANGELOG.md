@@ -2,6 +2,10 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.5 — unreleased
+
+- **MSI Afterburner no longer writes its numbers on top of the overlay**, nor inside the window. It put a library of its own in every program with a window; Ackwatch no longer lets those in.
+
 ## 0.4.4 — 2026-12-30
 
 - **Remove Ackwatch from this computer**, in Settings: it removes the firewall with everything it blocks, the service, what opens it when Windows starts and its copy in `Program Files`. It asks first, and says at the end what is left. What you saved stays unless you choose to delete it too. Until now it was done by hand, and deleting only the program left its blocks in Windows.

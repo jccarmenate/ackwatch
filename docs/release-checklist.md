@@ -33,6 +33,7 @@ With the `.zip` of the draft in Releases.
 
 ## Overlay and icon
 
+- [ ] With MSI Afterburner showing its numbers on screen (RivaTuner Statistics Server), on Windows 10 and 11, they do not appear in the overlay nor in the window.
 - [ ] It is a single line, also at 150%. It shows above the others, semi-transparent, and a click on it reaches the window underneath.
 - [ ] It does not appear in the taskbar or in Alt+Tab.
 - [ ] During a download, it names the program that is downloading. With a VPN too, and not the VPN.

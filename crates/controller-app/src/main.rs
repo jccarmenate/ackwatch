@@ -597,6 +597,7 @@ fn save_as(name: String, kind: &str) -> FileDialog {
 
 fn main() {
     controller_win::only_system_libraries();
+    controller_win::no_libraries_of_others();
     if etw::is_elevated() {
         controller_win::only_trusted_folders();
     }

@@ -59,7 +59,10 @@ use windows::Win32::{
     Globalization::{GetLocaleInfoEx, GetUserDefaultUILanguage, LOCALE_SLIST},
     System::{
         LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories},
-        Threading::{ProcessRedirectionTrustPolicy, SetProcessMitigationPolicy},
+        Threading::{
+            PROCESS_MITIGATION_POLICY, ProcessExtensionPointDisablePolicy,
+            ProcessRedirectionTrustPolicy, SetProcessMitigationPolicy,
+        },
     },
 };
 
@@ -70,17 +73,27 @@ pub fn only_system_libraries() {
     let _ = unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) };
 }
 
+/// Some programs ask Windows to put a library of theirs in all the others. That of MSI Afterburner
+/// writes its numbers inside whatever draws with OpenGL, and so on top of the overlay. It is for
+/// good, and has to be before there is any window.
+pub fn no_libraries_of_others() {
+    enforce(ProcessExtensionPointDisablePolicy); // `DisableExtensionPoints`
+}
+
 /// The settings and the last error are in folders of the user, where any program could put a
 /// redirection to a protected one: with the permissions of administrator it would be written there.
 /// From then on nothing is written or read through one, unless an administrator put it: programs
 /// are named with `folders::real`. It is of the whole process, for good.
 pub fn only_trusted_folders() {
-    let enforce = 1u32; // `EnforceRedirectionTrust`
-    let from = (&raw const enforce).cast();
+    enforce(ProcessRedirectionTrustPolicy); // `EnforceRedirectionTrust`
+}
+
+/// Turns on the first thing that each policy has.
+fn enforce(policy: PROCESS_MITIGATION_POLICY) {
+    let first = 1u32;
+    let from = (&raw const first).cast();
     // SAFETY: Windows reads the four bytes. One that is too old for this refuses, and goes on as is.
-    let _ = unsafe {
-        SetProcessMitigationPolicy(ProcessRedirectionTrustPolicy, from, size_of_val(&enforce))
-    };
+    let _ = unsafe { SetProcessMitigationPolicy(policy, from, size_of_val(&first)) };
 }
 
 /// The list separator of the user's region, the one Excel expects in a CSV.

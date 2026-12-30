@@ -2,7 +2,15 @@
 
 use std::{env, fs, path::Path};
 
-use windows::{Win32::System::LibraryLoader::LoadLibraryW, core::HSTRING};
+use windows::{
+    Win32::System::{
+        LibraryLoader::LoadLibraryW,
+        Threading::{
+            GetCurrentProcess, GetProcessMitigationPolicy, ProcessExtensionPointDisablePolicy,
+        },
+    },
+    core::HSTRING,
+};
 
 #[test]
 fn what_is_next_to_the_program_is_not_loaded_by_its_name() {
@@ -17,4 +25,17 @@ fn what_is_next_to_the_program_is_not_loaded_by_its_name() {
     let _ = fs::remove_file(&decoy); // in use if it was loaded: the next run writes the same
     assert!(!by_name);
     assert!(by_path, "it could be loaded");
+}
+
+#[test]
+fn others_cannot_put_their_libraries_in_it() {
+    controller_win::no_libraries_of_others();
+    let mut on = 0u32;
+    let to = (&raw mut on).cast();
+    // SAFETY: Windows writes the four bytes.
+    unsafe {
+        let policy = ProcessExtensionPointDisablePolicy;
+        GetProcessMitigationPolicy(GetCurrentProcess(), policy, to, size_of_val(&on)).unwrap();
+    }
+    assert_eq!(on & 1, 1);
 }

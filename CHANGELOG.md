@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.7 — unreleased
+## 0.4.7 — 2026-12-30
 
 - **Alerts say how much they matter**, and only the critical ones appear on the screen. Until now installing a well known program interrupted as much as a program in disguise. The rest is in the list: those *To review* count in the number of the tab, and the *Usual* ones do not.
 - **Block from the alert**: the card has *Block* when it is about a program and the firewall is on.

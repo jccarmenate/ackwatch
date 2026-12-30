@@ -26,6 +26,14 @@ jobs:
       - run: cargo test --workspace
       - run: cargo test --release -p controller-engine --test perf -- --ignored
 
+  # Only that it still builds: running it takes hours, by hand (fuzz.yml).
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - run: cargo check --manifest-path fuzz/Cargo.toml
+
   deny:
     runs-on: ubuntu-latest
     steps:

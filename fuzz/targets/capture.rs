@@ -25,6 +25,7 @@ fuzz_target!(|data: &[u8]| {
         reach: None,
         past: None,
         traffic: None,
+        severity: None,
         marks: vec!["port:443".into()],
         spanish: false,
         offset: 0,

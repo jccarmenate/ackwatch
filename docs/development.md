@@ -47,7 +47,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-They pass without administrator and without Npcap. GitHub runs the same, plus the engine's performance and, for the dependencies, their licenses and known vulnerabilities.
+They pass without administrator and without Npcap. GitHub runs the same, plus the engine's performance, that [`fuzz`](#looking-for-what-breaks-it) still builds and, for the dependencies, their licenses and known vulnerabilities.
 
 The comparison between capturing with Windows and with Npcap needs both and administrator, and sends packets to the router: `cargo test -p controller-win --test pktmon_live -- --ignored --nocapture --test-threads 1`. If a firewall does not let the test out, set `NODE` to the path of a Node that it does.
 

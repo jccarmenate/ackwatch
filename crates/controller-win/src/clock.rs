@@ -2,9 +2,31 @@
 
 use controller_protocol::Month;
 use windows::Win32::{
-    Foundation::FILETIME,
-    System::{SystemInformation::GetLocalTime, Time::SystemTimeToFileTime},
+    Foundation::{FILETIME, SYSTEMTIME},
+    System::{
+        SystemInformation::GetLocalTime,
+        Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime},
+    },
 };
+
+/// Between 1601, where Windows counts from, and 1970.
+const TO_1970_MS: u64 = 11_644_473_600_000;
+
+/// The month, the day, the hour and the minute here, given the milliseconds since 1970.
+pub fn local(ms: u64) -> Option<(u16, u16, u16, u16)> {
+    let ticks = ms.checked_add(TO_1970_MS)?.checked_mul(10_000)?;
+    let time = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let (mut there, mut here) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    // SAFETY: they only touch the values they are given.
+    unsafe {
+        FileTimeToSystemTime(&time, &mut there).ok()?;
+        SystemTimeToTzSpecificLocalTime(None, &there, &mut here).ok()?;
+    }
+    Some((here.wMonth, here.wDay, here.wHour, here.wMinute))
+}
 
 /// Days since 1601. It changes at midnight here, not in Greenwich.
 pub fn day() -> u32 {
@@ -51,6 +73,19 @@ mod tests {
         let (before, (day, minute), after) = (super::day(), super::moment(), super::day());
         assert!([before, after].contains(&(before - before % 7 + day as u32)) || before != after);
         assert!(minute < 24 * 60);
+    }
+
+    #[test]
+    fn a_moment_is_told_as_the_clock_on_the_wall() {
+        let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        // Around the change of minute, the second try is right.
+        let right = || {
+            let (_, minute) = super::moment();
+            let (month, _, hour, past) = super::local(now().as_millis() as u64).unwrap();
+            (hour * 60 + past, u32::from(month)) == (minute, super::month().1)
+        };
+        assert!(right() || right());
+        assert_eq!(super::local(u64::MAX), None);
     }
 
     #[test]

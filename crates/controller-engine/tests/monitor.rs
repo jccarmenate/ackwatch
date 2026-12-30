@@ -11,7 +11,7 @@ use std::{
 
 use controller_engine::{
     Engine,
-    alerts::{Alerts, severity},
+    alerts::{Alerts, Who, severity},
     firewall::{Presence, Rules},
     inbound::{Inbound, Profile},
     journal::{Archive, Day, Found, Journal, Route, Shelf, Sum},
@@ -2543,7 +2543,7 @@ fn how_much_an_alert_matters() {
         host: None,
         place: None,
     };
-    let port = |port| What::Listening { port };
+    let port = |port| What::Listening { port, more: vec![] };
     let spike = What::Spike { used: 2, usual: 1 };
     let proxy = |set: bool| What::Proxy {
         now: Vec::from_iter(set.then(|| ProxySetting {
@@ -2575,7 +2575,10 @@ fn how_much_an_alert_matters() {
         (connected(true), Some(Pending), usual),
         (connected(true), Some(Unsigned), critical),
         (listed, Some(Valid), critical),
-        (port(3_000), Some(Valid), review),
+        (port(3_000), Some(Valid), usual),
+        (port(3_000), Some(Pending), usual),
+        (port(3_000), Some(Unsigned), review),
+        (port(3_000), None, review),
         (port(3_389), Some(Valid), critical),
         (spike, Some(Valid), review),
         (proxy(true), None, critical),
@@ -2701,10 +2704,155 @@ fn a_new_port_is_told_if_the_network_reaches_it() {
     // Of another program, and on another port.
     assert_eq!(open(&[tcp(1, "0.0.0.0:8080")], LATER), 1);
     assert_eq!(open(&[tcp(10, "0.0.0.0:9000")], LATER), 2);
-    // Those that Windows hands out are different each time.
-    assert_eq!(open(&[tcp(10, "0.0.0.0:49700")], LATER), 3);
-    assert_eq!(open(&[tcp(10, "0.0.0.0:51234")], LATER), 3);
-    assert_eq!(alerts(&monitor)[1].what, What::Listening { port: 9_000 });
+    // From then on they go to the row of their program, and those that Windows hands out are one.
+    for local in [
+        "0.0.0.0:1030",
+        "0.0.0.0:49700",
+        "0.0.0.0:51234",
+        "0.0.0.0:1030",
+    ] {
+        assert_eq!(open(&[tcp(10, local)], LATER), 2);
+    }
+    let what = What::Listening {
+        port: 49_700,
+        more: vec![1_030, 9_000],
+    };
+    assert_eq!(alerts(&monitor)[1].what, what);
+    // Those of remote control are always told.
+    let remote = [tcp(10, "0.0.0.0:3389"), tcp(10, "0.0.0.0:5900")];
+    monitor.set_sockets(&remote, LATER);
+    assert_eq!(alerts(&monitor).len(), 4);
+}
+
+/// Up to 0.4.10 there was an alert for each port.
+#[test]
+fn the_alerts_of_each_port_become_one_for_each_program() {
+    let opened = |id: u64, name: &str, port: u16, seen: bool| {
+        serde_json::json!({
+            "id": id, "at_ms": LATER, "seen": seen, "name": name, "path": format!(r"C:\{name}"),
+            "signature": { "status": "unsigned", "signer": null },
+            "what": { "kind": "listening", "port": port },
+        })
+    };
+    let list = [
+        opened(1, "chrome.exe", 1_030, true),
+        opened(2, "other.exe", 1_031, true),
+        opened(3, "chrome.exe", 1_032, false),
+        opened(4, "chrome.exe", 3_389, true),
+        opened(5, "chrome.exe", 1_033, true),
+    ];
+    let saved = serde_json::json!({ "learning_until_ms": 1, "last_id": 5, "list": list });
+    let mut monitor = monitor_with(FULL);
+    monitor.start_alerts(serde_json::from_value(saved).unwrap(), 2_000);
+    let rows = |monitor: &Monitor| {
+        let rows = alerts(monitor).into_iter().map(|alert| match alert.what {
+            What::Listening { port, more } => (alert.id, alert.seen, port, more),
+            what => panic!("{what:?}"),
+        });
+        rows.collect::<Vec<_>>()
+    };
+    let expected = [
+        (1, false, 1_033, vec![1_032, 1_030]),
+        (2, true, 1_031, vec![]),
+        (4, true, 3_389, vec![]),
+    ];
+    assert_eq!(rows(&monitor), expected);
+    // It has already been told, also once it is removed.
+    let remove = AlertCommand::Remove { ids: vec![1] };
+    monitor.alert(remove).unwrap();
+    monitor.set_sockets(&[listener(10, "0.0.0.0:7000", Proto::Tcp)], LATER);
+    assert_eq!(rows(&monitor), expected[1..]);
+}
+
+#[test]
+fn what_is_removed_comes_back_until_the_list_is_left() {
+    let mut monitor = watching();
+    let unsigned = Signature {
+        status: SignatureStatus::Unsigned,
+        signer: None,
+    };
+    monitor.set_signature(r"C:\chrome.exe", unsigned);
+    for (pid, port) in [(10, 1_000), (10, 3_389), (1, 1_001), (1, 5_900)] {
+        let socket = listener(pid, &format!("0.0.0.0:{port}"), Proto::Tcp);
+        monitor.set_sockets(&[socket], LATER);
+    }
+    let ids = |monitor: &Monitor| {
+        let ids = alerts(monitor).into_iter().map(|alert| alert.id);
+        let mut ids: Vec<_> = ids.collect();
+        ids.sort();
+        (ids, monitor.alert_status(LATER).removed)
+    };
+    let remove = |id| AlertCommand::Remove { ids: vec![id] };
+    let clear = |filter: &str, severity| AlertCommand::Clear {
+        query: Box::new(Query {
+            filter: filter.into(),
+            severity,
+            ..query(View::Alerts)
+        }),
+    };
+    assert_eq!(ids(&monitor), (vec![1, 2, 3, 4], 0));
+    // The critical ones stay, unless they are what is being looked at.
+    monitor.alert(clear("", None)).unwrap();
+    assert_eq!(ids(&monitor), (vec![2, 4], 2));
+    let only = clear("chrome", Some(Severity::Critical));
+    monitor.alert(only).unwrap();
+    assert_eq!(ids(&monitor), (vec![4], 1));
+    // One step at a time.
+    monitor.alert(AlertCommand::Undo).unwrap();
+    assert_eq!(ids(&monitor), (vec![2, 4], 2));
+    monitor.alert(AlertCommand::Undo).unwrap();
+    assert_eq!(ids(&monitor), (vec![1, 2, 3, 4], 0));
+    monitor.alert(AlertCommand::Undo).unwrap();
+    // What is not there leaves nothing to bring back.
+    monitor.alert(remove(9)).unwrap();
+    monitor.alert(clear("nobody", None)).unwrap();
+    assert_eq!(ids(&monitor), (vec![1, 2, 3, 4], 0));
+
+    // Not telling about a program takes its alerts with it, and both come back.
+    let names = vec!["chrome.exe".to_string()];
+    let mute = AlertCommand::Mute {
+        names: names.clone(),
+        on: true,
+    };
+    monitor.alert(mute).unwrap();
+    assert_eq!(ids(&monitor), (vec![3, 4], 2));
+    assert_eq!(monitor.alert_status(LATER).muted, names);
+    monitor.alert(AlertCommand::Undo).unwrap();
+    assert_eq!(ids(&monitor), (vec![1, 2, 3, 4], 0));
+    assert!(monitor.alert_status(LATER).muted.is_empty());
+
+    // Once the list is left, only the critical ones are still to be seen.
+    monitor.alert(remove(1)).unwrap();
+    monitor.alert(AlertCommand::Left).unwrap();
+    monitor.alert(AlertCommand::Undo).unwrap();
+    assert_eq!(ids(&monitor), (vec![2, 3, 4], 0));
+    let status = monitor.alert_status(LATER);
+    assert_eq!((status.unseen, status.critical), (2, 2));
+}
+
+#[test]
+fn what_ackwatch_itself_does_is_not_told() {
+    let here = std::env::current_exe().unwrap();
+    let mut alerts = Alerts::default();
+    alerts.start(std::iter::empty(), 0);
+    let mut raise = |path: String| {
+        let who = Who {
+            name: "ackwatch.exe".into(),
+            path: Some(path),
+            signature: Signature {
+                status: SignatureStatus::Unsigned,
+                signer: None,
+            },
+        };
+        let what = What::Listening {
+            port: 1_000,
+            more: vec![],
+        };
+        alerts.raise(Some(who), what, LATER);
+        alerts.rows().len()
+    };
+    assert_eq!(raise(here.to_str().unwrap().to_uppercase()), 0);
+    assert_eq!(raise(r"C:\Temp\ackwatch.exe".into()), 1);
 }
 
 #[test]
@@ -2899,6 +3047,11 @@ fn alerts_are_marked_and_can_be_turned_off() {
         monitor.set_sockets(&[socket], LATER);
     };
     let card = |monitor: &Monitor, now| monitor.alert_status(now).notice.map(|alert| alert.id);
+    let unsigned = Signature {
+        status: SignatureStatus::Unsigned,
+        signer: None,
+    };
+    monitor.set_signature(r"C:\chrome.exe", unsigned);
     // Only those of Remote Desktop and VNC have a card.
     for number in [1_000, 3_389, 5_900] {
         port(&mut monitor, 10, number);
@@ -2918,35 +3071,35 @@ fn alerts_are_marked_and_can_be_turned_off() {
     assert_eq!(card(&monitor, LATER), Some(3));
     // It is about what has just happened.
     assert_eq!(card(&monitor, LATER + HOUR), None);
-    monitor.alert(AlertCommand::AllSeen).unwrap();
-    assert_eq!(monitor.alert_status(LATER).unseen, 0);
+    monitor.alert(AlertCommand::Left).unwrap();
+    assert_eq!(monitor.alert_status(LATER).unseen, 1);
 
     let mute = |on| AlertCommand::Mute {
-        name: "chrome.exe".into(),
+        names: vec!["chrome.exe".into()],
         on,
     };
     monitor.alert(mute(true)).unwrap();
     assert_eq!(monitor.alert_status(LATER).muted, ["chrome.exe"]);
-    port(&mut monitor, 10, 1_003);
-    assert_eq!(alerts(&monitor).len(), 3);
+    port(&mut monitor, 10, 22);
+    assert_eq!(alerts(&monitor).len(), 0);
     monitor.alert(mute(false)).unwrap();
     let kind = |on| AlertCommand::Kind {
         kind: AlertKind::Listening,
         on,
     };
     monitor.alert(kind(false)).unwrap();
-    port(&mut monitor, 10, 1_004);
-    assert_eq!(alerts(&monitor).len(), 3);
+    port(&mut monitor, 10, 23);
+    assert_eq!(alerts(&monitor).len(), 0);
     // What happened meanwhile does not come back.
     monitor.alert(kind(true)).unwrap();
-    port(&mut monitor, 10, 1_004);
-    assert_eq!(alerts(&monitor).len(), 3);
-    port(&mut monitor, 10, 1_005);
-    assert_eq!(alerts(&monitor).len(), 4);
+    port(&mut monitor, 10, 23);
+    assert_eq!(alerts(&monitor).len(), 0);
+    port(&mut monitor, 10, 5_985);
+    assert_eq!(alerts(&monitor).len(), 1);
     // A month later they go, but not because of a clock that is wrong for a while.
     let month = LATER + 31 * 24 * HOUR;
     monitor.tick(month);
-    assert_eq!(alerts(&monitor).len(), 4);
+    assert_eq!(alerts(&monitor).len(), 1);
     for day in 31..38 {
         monitor.count_usage(day);
     }

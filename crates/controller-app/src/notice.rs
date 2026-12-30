@@ -789,7 +789,10 @@ mod tests {
         for what in [
             alert(|_| {}).what,
             listed(),
-            What::Listening { port: 65_535 },
+            What::Listening {
+                port: 65_535,
+                more: vec![65_535; 100],
+            },
             What::Spike {
                 used: 123_456_789_012,
                 usual: 12_345_678_901,

@@ -427,8 +427,8 @@ impl App {
         let before = self.notices.shown.clone();
         for order in self.answers.1.try_iter() {
             // Among the answers, only that of "See" leaves it unseen: the list is what shows it.
-            if matches!(order, Command::Alerts(AlertCommand::Told { .. })) {
-                self.window.see_alerts();
+            if let Command::Alerts(AlertCommand::Told { id }) = order {
+                self.window.see_alert(&mut *ask, id);
                 self.desk.act(Act::Open, &mut self.settings);
             }
             let answer = ask(order.clone()).pop();

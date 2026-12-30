@@ -26,7 +26,7 @@ use crate::{
     poll::Poll,
     quota::Answer,
     rules::{self, Asked},
-    table::{Ask, Chosen, Table, now_ms},
+    table::{Ask, Chosen, Program, Table, now_ms},
     texts::{Lang, Texts},
     views::{self, endpoint, signature},
     window::{Action, Told, aside},
@@ -172,8 +172,10 @@ pub fn decision(
             text.on_hover_text(t.ruled_help);
         }
         let decide = |decision| Chosen::Decide {
-            path: path.into(),
-            name: name.into(),
+            programs: vec![Program {
+                path: path.into(),
+                name: name.into(),
+            }],
             decision,
         };
         let pass = Chosen::Pass {

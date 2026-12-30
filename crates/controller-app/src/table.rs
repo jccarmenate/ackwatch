@@ -1,10 +1,13 @@
 //! The table for every view: it only requests and paints the rows in view.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    collections::BTreeSet,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use controller_protocol::{
     By, Column, Command, CustomRule, Decision, ErrorCode, Event, Past, ProcessKey, Query, Quota,
-    Reach, RowState, Severity, Sort, Traffic, View,
+    Reach, RowState, Severity, Sort, Traffic, View, can_be_cut, is_vital,
 };
 use eframe::egui::{
     self, Align, Align2, Button, Color32, EventFilter, FontId, Id, Key, Layout, Modifiers, Popup,
@@ -42,6 +45,9 @@ const EXTRA: usize = 20;
 const STEP: usize = 10;
 /// Of the marks, in the order of their colors.
 const NUMBERS: [&str; MARKS] = ["1", "2", "3"];
+/// How many rows are selected at once with the keyboard.
+// shortcut: with more rows it selects none; let the engine act on a search if it falls short.
+const MOST: usize = 5_000;
 
 /// Who the window talks to.
 pub type Ask<'a> = &'a mut dyn FnMut(Command) -> Vec<Event>;
@@ -63,8 +69,7 @@ pub enum Chosen {
     },
     Folder(String),
     Decide {
-        path: String,
-        name: String,
+        programs: Vec<Program>,
         decision: Decision,
     },
     /// Its quota is to be changed. This is the one it has.
@@ -77,8 +82,12 @@ pub enum Chosen {
         name: String,
         on: bool,
     },
-    /// Not telling about it any more.
-    Mute(String),
+    /// Not telling about these programs any more.
+    Mute(Vec<String>),
+    /// Taking these alerts out of the list.
+    Remove(Vec<u64>),
+    /// Going to the firewall's tab.
+    Wall,
     /// Letting it connect for an hour.
     Pass {
         path: String,
@@ -110,6 +119,54 @@ pub enum Chosen {
     Close,
     /// Starting again with administrator.
     Elevate,
+}
+
+/// Which one it is, and what it is called.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub path: String,
+    pub name: String,
+}
+
+impl Program {
+    /// Without the network, parts of Windows would stop working.
+    pub fn is_vital(&self) -> bool {
+        !can_be_cut(&self.path) || self.path.rsplit('\\').next().is_some_and(is_vital)
+    }
+}
+
+/// Those of these rows, each one once, that are blocked without taking others with them.
+pub fn programs<'a>(lines: impl Iterator<Item = &'a Line>) -> Vec<Program> {
+    let mut all: Vec<Program> = Vec::new();
+    for line in lines {
+        if let Some(path) = line.path.clone().filter(|path| can_be_cut(path))
+            && all.iter().all(|one| one.path != path)
+        {
+            let name = line.name.clone().unwrap_or_default();
+            all.push(Program { path, name });
+        }
+    }
+    all
+}
+
+/// The names in these rows, each one once.
+pub fn names<'a>(lines: impl Iterator<Item = &'a Line>) -> Vec<String> {
+    let names = lines.filter_map(|line| line.name.clone());
+    names.collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+/// The alerts that these rows are.
+pub fn ids<'a>(lines: impl Iterator<Item = &'a Line>) -> Vec<u64> {
+    let ids = lines.filter_map(|line| line.alert.as_ref());
+    ids.map(|alert| alert.id).collect()
+}
+
+/// What a button does, and to how many if there are several.
+pub fn counted(one: &str, some: &str, count: usize) -> String {
+    match count {
+        0 | 1 => one.into(),
+        _ => some.replace("{count}", &count.to_string()),
+    }
 }
 
 pub struct Table {
@@ -152,9 +209,18 @@ pub struct Table {
     turn: u32,
     /// Its row was opened, with a double click or Enter.
     entered: bool,
-    /// The selected rows and, in case they go out of view, their text.
-    selected: Vec<(String, String)>,
+    /// The selected rows, as they were when they were selected: they may go out of view.
+    selected: Vec<Line>,
     active: Option<Active>,
+    /// Up to where they are being selected with Shift, from the active one.
+    end: Option<usize>,
+    /// Ctrl+A, or Delete, was pressed.
+    all: bool,
+    remove: bool,
+    /// Among the alerts, what the selected ones were found with.
+    looked: (String, Option<Severity>),
+    /// The height there was for the table.
+    room: f32,
     /// The last one said to be selected.
     followed: Option<String>,
     /// The row whose menu is open, and where. By then the row may be somewhere else.
@@ -208,6 +274,11 @@ impl Table {
             entered: false,
             selected: Vec::new(),
             active: None,
+            end: None,
+            all: false,
+            remove: false,
+            looked: (String::new(), None),
+            room: 0.0,
             followed: None,
             menu: None,
             focus: false,
@@ -283,8 +354,8 @@ impl Table {
             // What can be reached from the network, first.
             View::Ports => Some((Column::Exposure, false)),
             View::Usage | View::History => Some((Column::Total, true)),
-            // The alerts come with the latest one first.
-            View::Packets | View::Firewall | View::Network | View::Alerts => None,
+            View::Alerts => Some((Column::LastSeen, true)),
+            View::Packets | View::Firewall | View::Network => None,
         };
         let usual = usual.map(|(column, desc)| Sort { column, desc });
         let own = self.sort.filter(|_| !self.arriving());
@@ -311,12 +382,37 @@ impl Table {
 
     /// The keys of the selected rows.
     pub fn selected(&self) -> impl Iterator<Item = &str> {
-        self.selected.iter().map(|(id, _)| &**id)
+        self.selected.iter().map(|line| &*line.id)
+    }
+
+    /// The selected rows, as they are now if they are still loaded.
+    pub fn lines(&self) -> impl Iterator<Item = &Line> {
+        let page = self.poll.value();
+        let latest = move |old| latest(page, old);
+        self.selected.iter().map(latest)
     }
 
     /// None of them is selected any more. The arrows go on from where they were.
     pub fn clear(&mut self) {
         self.selected.clear();
+    }
+
+    /// The selected ones are no longer in the list. With `next`, the one below is selected.
+    pub fn gone(&mut self, next: bool) {
+        self.selected.clear();
+        self.end = None;
+        self.active = self.active.take().filter(|_| next).map(|row| Active {
+            index: row.index,
+            id: None,
+            process: None,
+        });
+        self.poll.again();
+        self.focus = true;
+    }
+
+    /// The rows have changed: they are asked for again without waiting.
+    pub fn again(&mut self) {
+        self.poll.again();
     }
 
     /// The row with the focus.
@@ -335,23 +431,37 @@ impl Table {
         let id = ui
             .scope_id()
             .with(("table", self.view as u8, self.process.is_some(), self.turn));
-        self.refresh(ui, ask, filter, lang);
+        self.refresh(ui, &mut *ask, filter, lang);
         if std::mem::take(&mut self.focus) {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
         let focused = ui.memory(|memory| memory.has_focus(id));
         let (mut opened, mut menu_key) = (None, false);
         if focused {
-            let filter = EventFilter {
+            let arrows = EventFilter {
                 vertical_arrows: true,
                 ..EventFilter::default()
             };
-            ui.memory_mut(|memory| memory.set_focus_lock_filter(id, filter));
+            ui.memory_mut(|memory| memory.set_focus_lock_filter(id, arrows));
             opened = self.keyboard(ui);
+            if std::mem::take(&mut self.all) {
+                self.select_all(&mut *ask, filter, lang);
+            }
             menu_key = ui.input_mut(|input| {
                 input.consume_key(Modifiers::NONE, Key::Menu)
                     || input.consume_key(Modifiers::SHIFT, Key::F10)
             });
+        }
+
+        // If something opens below, the row that was in view still is.
+        let room = ui.available_height();
+        let less = std::mem::replace(&mut self.room, room) - room;
+        if less > 0.0
+            && let Some(row) = &self.active
+            && (self.top..self.top + self.height - HEAD).contains(&(row.index as f32 * ROW))
+        {
+            self.height -= less;
+            self.reveal(row.index);
         }
 
         let mut area = ScrollArea::both().id_salt(id).auto_shrink(false);
@@ -388,7 +498,9 @@ impl Table {
             .filter(|_| self.view != View::Packets);
         let opened = opened.map(Chosen::Open);
         let elevate = std::mem::take(&mut self.elevate).then_some(Chosen::Elevate);
-        let chosen = chosen.or(elevate).or(talk);
+        let ids = std::mem::take(&mut self.remove).then(|| ids(self.lines()));
+        let remove = ids.filter(|ids| !ids.is_empty()).map(Chosen::Remove);
+        let chosen = chosen.or(elevate).or(talk).or(remove);
         chosen.or(opened).or(self.follow())
     }
 
@@ -472,10 +584,16 @@ impl Table {
                     chosen = Some(ignore(&line));
                 }
             }
-            if let Some(name) = line.name.as_ref().filter(|_| self.view == View::Alerts)
-                && item(ui, t.alert_mute, true).clicked()
-            {
-                chosen = Some(Chosen::Mute(name.clone()));
+            if self.view == View::Alerts {
+                let (names, ids) = (names(self.lines()), ids(self.lines()));
+                let mute = counted(t.alert_mute, t.alert_mute_some, names.len());
+                if !names.is_empty() && item(ui, &mute, true).clicked() {
+                    chosen = Some(Chosen::Mute(names));
+                }
+                let remove = counted(t.alert_remove, t.alert_remove_some, ids.len());
+                if item(ui, &remove, true).clicked() {
+                    chosen = Some(Chosen::Remove(ids));
+                }
             }
             if self.view == View::Firewall {
                 for (text, help, change) in changes(t) {
@@ -508,12 +626,18 @@ impl Table {
                 }
             }
             copy = item(ui, t.menu_copy, true).clicked();
-            if let Some(path) = path.filter(|_| self.view != View::Firewall) {
-                let block = item(ui, t.menu_block, self.can_block);
-                if block.on_disabled_hover_text(t.menu_block_off).clicked() {
+            if path.is_some() && self.view != View::Firewall {
+                let programs = programs(self.lines());
+                let able = self.can_block && !programs.is_empty();
+                let text = counted(t.menu_block, t.menu_block_some, programs.len());
+                let why = match self.can_block {
+                    true => t.alert_services,
+                    false => t.menu_block_off,
+                };
+                let block = item(ui, &text, able);
+                if block.on_disabled_hover_text(why).clicked() {
                     chosen = Some(Chosen::Decide {
-                        path: path.clone(),
-                        name: line.name.clone().unwrap_or_default(),
+                        programs,
                         decision: Decision::Block,
                     });
                 }
@@ -554,15 +678,14 @@ impl Table {
             self.copy(ui);
         }
         // The dialog takes the keyboard: the row must not get it back when the menu closes.
-        let dialog = |chosen: &Chosen| {
-            matches!(
-                chosen,
-                Chosen::Quota { .. }
-                    | Chosen::Rule(_)
-                    | Chosen::Cut { .. }
-                    | Chosen::End { .. }
-                    | Chosen::Change(Change::Hours)
-            )
+        let dialog = |chosen: &Chosen| match chosen {
+            Chosen::Quota { .. }
+            | Chosen::Rule(_)
+            | Chosen::Cut { .. }
+            | Chosen::End { .. }
+            | Chosen::Change(Change::Hours) => true,
+            Chosen::Decide { programs, .. } => programs.iter().any(Program::is_vital),
+            _ => false,
         };
         if shown.is_none() || chosen.as_ref().is_some_and(dialog) {
             self.menu = None;
@@ -573,15 +696,7 @@ impl Table {
     }
 
     fn copy(&self, ui: &Ui) {
-        let Some(page) = self.poll.value() else {
-            return;
-        };
-        // For those still loaded, the latest known; for the rest, what was there when selected.
-        let latest = |(id, old): &(String, String)| {
-            let line = page.lines.iter().find(|line| line.id == *id);
-            line.map_or_else(|| old.clone(), copied)
-        };
-        let lines: Vec<_> = self.selected.iter().map(latest).collect();
+        let lines: Vec<_> = self.lines().map(copied).collect();
         ui.copy_text(lines.join("\n"));
     }
 
@@ -599,6 +714,21 @@ impl Table {
             page(event, *shape, *lang, now_ms)
         });
         ui.request_repaint_after_secs(EVERY as f32);
+        // An alert that is no longer in the list is not to be read, nor blocked.
+        let looked = (filter.to_string(), self.severity);
+        if self.view == View::Alerts
+            && self.looked != looked
+            && let Some(page) = self.poll.value()
+        {
+            let there = |id: &String| page.lines.iter().any(|line| line.id == *id);
+            self.selected.retain(|line| there(&line.id));
+            self.active = self
+                .active
+                .take()
+                .filter(|row| row.id.as_ref().is_none_or(there));
+            self.end = None;
+            self.looked = looked;
+        }
 
         // The focused row is recognized by its key: its number changes when reordered.
         let (Some(active), Some(page)) = (&mut self.active, self.poll.value()) else {
@@ -608,10 +738,15 @@ impl Table {
             if let Some(found) = page.lines.iter().position(|line| line.id == *id) {
                 active.index = page.offset + found;
             }
-        } else if let Some(line) = line_at(page, active.index) {
-            active.id = Some(line.id.clone());
-            active.process = line.process;
-            self.selected = vec![(line.id.clone(), copied(line))];
+        } else if page.total == 0 {
+            self.active = None; // so that the next one to come is not selected
+        } else {
+            active.index = active.index.min(page.total - 1);
+            if let Some(line) = line_at(page, active.index) {
+                active.id = Some(line.id.clone());
+                active.process = line.process;
+                self.selected = vec![line.clone()];
+            }
         }
     }
 
@@ -623,12 +758,13 @@ impl Table {
             id: line.map(|line| line.id.clone()),
             process: line.and_then(|line| line.process),
         });
-        let line = line.map(|line| (line.id.clone(), copied(line)));
+        let line = line.cloned();
+        self.end = None;
         if !add {
             self.selected.clear();
         }
         if let Some(line) = line {
-            match self.selected.iter().position(|(id, _)| *id == line.0) {
+            match self.selected.iter().position(|one| one.id == line.id) {
                 Some(already) => drop(self.selected.remove(already)),
                 None => self.selected.push(line),
             }
@@ -641,15 +777,64 @@ impl Table {
         let (Some(active), Some(page)) = (&self.active, self.poll.value()) else {
             return self.select(index, false);
         };
+        let down = active.index <= index;
         let range = active.index.min(index)..=active.index.max(index);
-        let lines = range.filter_map(|index| line_at(page, index));
-        self.selected = lines.map(|line| (line.id.clone(), copied(line))).collect();
+        let lines = range.filter_map(|index| line_at(page, index)).cloned();
+        // With the arrows, those that are no longer loaded were selected on the way here.
+        let going = self.end.is_some();
+        let far = |line: &Line| going && page.lines.iter().all(|one| one.id != line.id);
+        self.selected.retain(far);
+        let at = if down { self.selected.len() } else { 0 };
+        self.selected.splice(at..at, lines);
+        self.end = Some(index);
         self.following = false; // so they do not get away
+    }
+
+    fn select_all(&mut self, ask: Ask, filter: &str, lang: Lang) {
+        if self.total() > MOST {
+            return;
+        }
+        if self.active.is_none() {
+            self.select(0, false);
+        }
+        let mut lines: Vec<Line> = Vec::new();
+        while lines.len() < self.total() {
+            let query = self.query(filter, lines.len() as u32, MOST as u32, lang);
+            let event = ask(Command::Query(query)).into_iter().next();
+            let more = event.and_then(|event| page(event, self.shape(), lang, now_ms()));
+            match more.filter(|page| !page.lines.is_empty()) {
+                Some(page) => lines.extend(page.lines),
+                None => break,
+            }
+        }
+        self.selected = lines;
+        self.end = None;
+        self.following = false;
+    }
+
+    /// Scrolls just enough for this row to be in view.
+    fn reveal(&mut self, index: usize) {
+        let start = index as f32 * ROW;
+        let end = start + ROW + HEAD - self.height;
+        if start < self.top {
+            self.scroll_to = Some(start);
+        } else if end > self.top {
+            self.scroll_to = Some(end);
+        }
     }
 
     /// To a row that may not have been loaded, which becomes the chosen one.
     pub fn jump(&mut self, index: usize) {
-        self.select(index, false);
+        self.following = false;
+        self.selected.clear();
+        self.end = None;
+        // Which one it is, only the rows that are now asked for know.
+        self.poll.again();
+        self.active = Some(Active {
+            index,
+            id: None,
+            process: None,
+        });
         self.scroll_to = Some(index as f32 * ROW);
     }
 
@@ -662,10 +847,23 @@ impl Table {
             .saturating_sub(1)
             .max(1);
         let from = match &self.active {
-            Some(active) => active.index,
+            Some(active) => self.end.unwrap_or(active.index),
             None => (self.top / ROW).ceil() as usize,
         };
         let first = self.active.is_none();
+        for (key, to) in [
+            (Key::ArrowDown, (from + 1).min(total - 1)),
+            (Key::ArrowUp, from.saturating_sub(1)),
+        ] {
+            if !first && ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, key)) {
+                let page = self.poll.value();
+                if page.is_some_and(|page| line_at(page, to).is_some()) {
+                    self.extend(to);
+                }
+                self.reveal(to);
+                return None;
+            }
+        }
         let targets = [
             (Key::ArrowDown, if first { from } else { from + 1 }),
             (Key::ArrowUp, from.saturating_sub(1)),
@@ -678,13 +876,7 @@ impl Table {
             if ui.input_mut(|input| input.consume_key(Modifiers::NONE, key)) {
                 let index = to.min(total - 1);
                 self.select(index, false);
-                let start = index as f32 * ROW;
-                let end = start + ROW + HEAD - self.height;
-                if start < self.top {
-                    self.scroll_to = Some(start);
-                } else if end > self.top {
-                    self.scroll_to = Some(end);
-                }
+                self.reveal(index);
                 return None;
             }
         }
@@ -692,6 +884,8 @@ impl Table {
         {
             self.copy(ui);
         }
+        self.all = ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A));
+        self.remove = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Delete));
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter)) {
             self.entered = true;
             return self.active.as_ref()?.process;
@@ -766,12 +960,13 @@ impl Table {
                 if !rect.intersects(body) {
                     continue;
                 }
-                let selected = self.selected.iter().any(|(id, _)| *id == line.id);
+                let selected = self.selected.iter().any(|one| one.id == line.id);
                 let above = slot.checked_sub(1).map(|above| &page.lines[above].name);
                 let first = above.is_none_or(|above| above.is_none() || *above != line.name);
                 // The first one in view also says it: the one above cannot be read.
                 let hushed = grouped && !first && !selected && top - ROW >= body.top();
-                let active = self.active.as_ref().is_some_and(|row| row.index == index);
+                let at = self.active.as_ref();
+                let active = at.is_some_and(|row| self.end.unwrap_or(row.index) == index);
                 // No Tab key: it is reached with the arrows.
                 let row = ui.interact(rect, id.with(slot), Sense::CLICK);
                 row.widget_info(|| {
@@ -847,7 +1042,10 @@ impl Table {
             }
         }
         match touched {
-            Some((index, with)) if with.shift => self.extend(index),
+            Some((index, with)) if with.shift => {
+                self.end = None;
+                self.extend(index);
+            }
             Some((index, with)) => self.select(index, with.command),
             None => {}
         }
@@ -1149,6 +1347,12 @@ fn spark(ui: &Ui, rect: Rect, values: &[u32], colors: &Palette) {
     ui.painter().add(egui::Shape::line(points.collect(), line));
 }
 
+/// This row as it is now, if it is still loaded.
+fn latest<'a>(page: Option<&'a Page>, old: &'a Line) -> &'a Line {
+    let lines = page.map_or(&[][..], |page| &page.lines);
+    lines.iter().find(|line| line.id == old.id).unwrap_or(old)
+}
+
 fn line_at(page: &Page, index: usize) -> Option<&Line> {
     page.lines.get(index.checked_sub(page.offset)?)
 }
@@ -1215,7 +1419,7 @@ mod tests {
 
     fn chosen(harness: &Harness<Stage>) -> Vec<String> {
         let selected = &harness.state().table.selected;
-        selected.iter().map(|(id, _)| id.clone()).collect()
+        selected.iter().map(|line| line.id.clone()).collect()
     }
 
     #[test]
@@ -1565,8 +1769,7 @@ mod tests {
             (
                 "Bloquear en el cortafuegos",
                 Chosen::Decide {
-                    path,
-                    name,
+                    programs: vec![Program { path, name }],
                     decision: Decision::Block,
                 },
             ),
@@ -1672,6 +1875,150 @@ mod tests {
             harness.run_steps(2);
             assert_eq!(chosen(&harness), expected);
         }
+    }
+
+    #[test]
+    fn shift_and_the_arrows_choose_row_by_row() {
+        let mut harness = many();
+        press(&mut harness, Key::ArrowDown);
+        let mut shift = |key, times| {
+            for _ in 0..times {
+                harness.key_press_modifiers(Modifiers::SHIFT, key);
+                harness.run_steps(3);
+            }
+            chosen(&harness)
+        };
+        assert_eq!(shift(Key::ArrowDown, 2), ["0-1", "1-1", "2-1"]);
+        assert_eq!(shift(Key::ArrowUp, 1), ["0-1", "1-1"]);
+        // Also those that went out of view on the way.
+        let far = shift(Key::ArrowDown, 199);
+        assert_eq!((far.len(), &*far[0], &*far[200]), (201, "0-1", "200-1"));
+        // Without Shift, only the next one.
+        press(&mut harness, Key::ArrowDown);
+        assert_eq!(chosen(&harness), ["201-1"]);
+    }
+
+    #[test]
+    fn every_row_is_chosen_at_once_unless_there_are_too_many() {
+        for (many, expected) in [(1_000, 1_000), (MOST as u32 + 1, 1)] {
+            let fake = Fake {
+                many: Some(many),
+                ..Fake::default()
+            };
+            let mut harness = stage(View::Processes, fake);
+            harness.state_mut().table.take_focus();
+            harness.run_steps(2);
+            press(&mut harness, Key::ArrowDown);
+            harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+            harness.run_steps(3);
+            assert_eq!(chosen(&harness).len(), expected);
+        }
+    }
+
+    fn alerts(rows: impl FnOnce(&mut Vec<controller_protocol::Alert>)) -> Event {
+        let mut events = crate::fake::canonical();
+        let mut own = |event: &Event| matches!(event, Event::AlertRows { .. });
+        let at = events.iter().position(&mut own).unwrap();
+        let mut event = events.swap_remove(at);
+        if let Event::AlertRows {
+            total, rows: all, ..
+        } = &mut event
+        {
+            rows(all);
+            *total = all.len() as u32;
+        }
+        event
+    }
+
+    #[test]
+    fn what_is_done_with_the_alerts_is_done_with_every_chosen_one() {
+        let mut harness = stage(View::Alerts, Fake::default());
+        harness.state_mut().table.can_block = true;
+        for row in ["curl.exe", "node.exe", "bank.example"] {
+            let row = harness.get_by_label_contains(row);
+            row.click_modifiers(Modifiers::COMMAND);
+            harness.run_steps(2);
+        }
+        for (item, expected) in [
+            (
+                "No avisar de estos 2 programas",
+                Chosen::Mute(vec!["curl.exe".into(), "node.exe".into()]),
+            ),
+            ("Quitar las 3 de la lista", Chosen::Remove(vec![4, 3, 6])),
+            (
+                "Bloquear los 2 en el cortafuegos",
+                Chosen::Decide {
+                    programs: vec![
+                        Program {
+                            path: r"C:\Tools\curl.exe".into(),
+                            name: "curl.exe".into(),
+                        },
+                        Program {
+                            path: r"C:\Program Files\nodejs\node.exe".into(),
+                            name: "node.exe".into(),
+                        },
+                    ],
+                    decision: Decision::Block,
+                },
+            ),
+        ] {
+            menu(&mut harness, "curl.exe");
+            harness.get_by_label(item).click();
+            harness.run_steps(4);
+            assert_eq!(harness.state().chosen.last(), Some(&expected));
+        }
+        press(&mut harness, Key::Delete);
+        let last = harness.state().chosen.last();
+        assert_eq!(last, Some(&Chosen::Remove(vec![4, 3, 6])));
+    }
+
+    #[test]
+    fn an_alert_that_is_no_longer_listed_is_not_chosen() {
+        let mut harness = stage(View::Alerts, Fake::default());
+        harness.get_by_label_contains("curl.exe").click();
+        harness.run_steps(3);
+        assert_eq!(chosen(&harness), ["4"]);
+        harness.state_mut().fake.answers = vec![alerts(|rows| rows.retain(|row| row.id != 4))];
+        harness.state_mut().filter = "node".into();
+        harness.run_steps(30); // the next click is not the second one of a double click
+        assert_eq!(chosen(&harness), [""; 0]);
+
+        // The one after the one that was removed is chosen, and it stays in the list.
+        harness.get_by_label_contains("node.exe").click();
+        harness.run_steps(3);
+        harness.state_mut().fake.answers = vec![alerts(|rows| rows.retain(|row| row.id < 3))];
+        harness.state_mut().table.gone(true);
+        harness.run_steps(3);
+        assert_eq!(chosen(&harness), ["1"]);
+        // Without any left, the next one to arrive is not chosen by itself.
+        harness.state_mut().fake.answers = vec![alerts(Vec::clear)];
+        harness.state_mut().table.gone(true);
+        harness.run_steps(3);
+        harness.state_mut().fake.answers.clear();
+        harness.state_mut().table.again();
+        harness.run_steps(3);
+        harness.get_by_label_contains("curl.exe");
+        assert_eq!(chosen(&harness), [""; 0]);
+    }
+
+    #[test]
+    fn what_holds_the_services_of_windows_is_not_blocked() {
+        let host = alerts(|rows| {
+            rows.retain(|row| row.id == 4);
+            rows[0].name = Some("svchost.exe".into());
+            rows[0].path = Some(r"C:\Windows\System32\svchost.exe".into());
+        });
+        let fake = Fake {
+            answers: vec![host],
+            ..Fake::default()
+        };
+        let mut harness = stage(View::Alerts, fake);
+        harness.state_mut().table.can_block = true;
+        menu(&mut harness, "svchost.exe");
+        let blocks = |chosen: &Chosen| matches!(chosen, Chosen::Decide { .. });
+        harness.get_by_label("Bloquear en el cortafuegos").click();
+        harness.run_steps(4);
+        assert!(!harness.state().chosen.iter().any(blocks));
     }
 
     #[test]

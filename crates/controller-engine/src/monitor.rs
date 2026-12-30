@@ -10,8 +10,8 @@ use controller_protocol::{
     AdapterRow, Alert, AlertCommand, AlertStatus, By, CaptureAdapter, Check, Column, ConnectionRow,
     CustomRule, Endpoint, ErrorCode, Event, Exposure, Level, LocalProxy, Nearby, NetworkStatus,
     Past, PortRow, ProcessKey, ProcessRow, Proto, ProxyLookup, ProxyProtocol, ProxyScan,
-    ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Signature, SignatureStatus,
-    TcpState, TopProcess, Trace, UsageRow, View, What, can_be_cut,
+    ProxySetting, Query, Quota, QuotaNotice, Reach, RowState, Scope, Severity, Signature,
+    SignatureStatus, TcpState, TopProcess, Trace, UsageRow, View, What, can_be_cut,
 };
 
 /// Seconds of the whole machine that are kept.
@@ -183,7 +183,10 @@ impl Monitor {
             if let Some(owner) = owner
                 && alerts.listens(&owner.info.name, port.number)
             {
-                let what = What::Listening { port: port.number };
+                let what = What::Listening {
+                    port: port.number,
+                    more: vec![],
+                };
                 alerts.raise(Some(self.who(owner)), what, now_ms);
             }
         }
@@ -590,8 +593,15 @@ impl Monitor {
         self.alerts.as_ref().ok_or_else(|| not_here(View::Alerts))
     }
 
-    pub fn alert(&mut self, command: AlertCommand) -> Result<(), Event> {
+    pub fn alert(&mut self, mut command: AlertCommand) -> Result<(), Event> {
         self.watched()?;
+        if let AlertCommand::Clear { query } = &command {
+            let all = query.severity == Some(Severity::Critical);
+            let found = self.select_alerts(query)?.into_iter();
+            let found = found.filter(|alert| all || severity(alert) != Severity::Critical);
+            let ids = found.map(|alert| alert.id).collect();
+            command = AlertCommand::Remove { ids };
+        }
         if let Some(alerts) = &mut self.alerts {
             alerts.command(command);
         }

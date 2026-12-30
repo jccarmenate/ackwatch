@@ -28,6 +28,11 @@ impl<K: PartialEq, T> Poll<K, T> {
         self.last = Some((key, now));
     }
 
+    /// The answer may have changed: it asks again the next time.
+    pub fn again(&mut self) {
+        self.last = None;
+    }
+
     pub fn value(&self) -> Option<&T> {
         self.value.as_ref()
     }

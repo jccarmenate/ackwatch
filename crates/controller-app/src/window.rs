@@ -34,7 +34,7 @@ use crate::{
     quota::{Answer, Dialog},
     settings::{List, Settings, Style},
     sounds::{self, Sound},
-    table::{self, Ask, Chosen, Table},
+    table::{self, Ask, Chosen, Program, Table, counted},
     texts::{Lang, Texts},
     timeline::{self, Timeline},
     update::Updates,
@@ -53,6 +53,8 @@ const VIEWS: [View; 9] = [
     View::Alerts,
 ];
 const STATUS_EVERY: f64 = 0.5;
+/// The usual height of what is said about an alert, so that the list does not move from one to another.
+const READING: f32 = 186.0;
 const PLACES_EVERY: f64 = 1.0;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
@@ -155,6 +157,8 @@ pub struct Window {
     quota: Option<Dialog>,
     /// The connection that would be closed, and whose it is.
     cutting: Option<(String, Tie)>,
+    /// The programs that would be blocked, among which there is a part of Windows.
+    blocking: Vec<Program>,
     /// The process that would be ended, what it is called and its services.
     ending: Option<(ProcessKey, String, Vec<String>)>,
     /// Ackwatch would be taken out of this computer, and whether with what was saved.
@@ -214,6 +218,7 @@ impl Window {
             detail: None,
             quota: None,
             cutting: None,
+            blocking: Vec::new(),
             ending: None,
             removing: None,
             installing: None,
@@ -320,12 +325,12 @@ impl Window {
             .refresh((), now, |()| ask(Command::Places).into_iter().next());
         self.told_places(settings.lang.t());
         self.firewall.refresh(now, &mut *ask);
-        // While they are being looked at, those that are new stay marked.
+        // While the list is being looked at, those that are new stay marked.
         if std::mem::replace(&mut self.before, self.view) == View::Alerts
             && self.view != View::Alerts
         {
-            ask(Command::Alerts(AlertCommand::AllSeen));
-            self.alerts = Poll::new(STATUS_EVERY);
+            ask(Command::Alerts(AlertCommand::Left));
+            self.alerts.again();
         }
         self.alerts.refresh((), now, |()| alerts::status(&mut *ask));
         if self.packets.saving {
@@ -496,22 +501,45 @@ impl Window {
         {
             let row = Frame::new().fill(colors.paper);
             let row = row.inner_margin(Margin::symmetric(12, 6));
-            let (only, lang) = (&mut table.severity, settings.lang);
-            let bar = |ui: &mut Ui| alerts::bar(ui, known, only, table::now_ms(), lang);
+            let (total, lang) = (table.total(), settings.lang);
+            let shown = (total > 0).then(|| table.query(&self.filter, 0, 0, lang));
+            let only = &mut table.severity;
+            let bar = |ui: &mut Ui| alerts::bar(ui, known, shown, only, table::now_ms(), lang);
             if let Some(order) = Panel::top("alerts").frame(row).show(ui, bar).inner {
+                let cleared = match &order {
+                    AlertCommand::Clear { query } => Some(query.clone()),
+                    _ => None,
+                };
                 self.message = alerted(&mut *ask, order, t);
-                self.alerts = Poll::new(STATUS_EVERY);
+                if let Some(query) = cleared {
+                    table.gone(false);
+                    if let Some(Event::AlertRows { total: left, .. }) =
+                        ask(Command::Query(*query)).pop()
+                        && left as usize == total
+                        && self.message == Told::Nothing
+                    {
+                        self.message = Told::Done(t.alerts_only_critical.into());
+                    }
+                }
+                table.again();
+                self.alerts.again();
             }
-            let line = table.current();
-            let alert = line.and_then(|line| line.alert.as_ref());
-            self.reading
-                .choose(table.selected().next().is_some(), alert);
-            let below = Panel::bottom("alert").exact_size(136.0).frame(row);
-            let below = below.show(ui, |ui| {
-                self.reading
-                    .show(ui, &mut *ask, self.firewall.status(), lang)
-            });
-            asked = below.inner.or(asked);
+            let lines: Vec<_> = table.lines().collect();
+            if let [line] = lines[..]
+                && let Some(alert) = line.alert.as_ref().filter(|alert| !alert.seen)
+                && self.reading.opens(alert.id)
+            {
+                ask(Command::Alerts(AlertCommand::Seen { id: alert.id }));
+                self.alerts.again();
+            }
+            if !lines.is_empty() {
+                let below = Panel::bottom("alert").frame(row).show(ui, |ui| {
+                    ui.set_min_height(READING);
+                    let firewall = self.firewall.status();
+                    self.reading.show(ui, &mut *ask, &lines, firewall, lang)
+                });
+                asked = below.inner.or(asked);
+            }
         }
         if self.view == View::History {
             table.past = Some(self.history.past());
@@ -568,7 +596,8 @@ impl Window {
             action = self.act(chosen, &mut *ask, settings).or(action);
         }
         self.limit(ui, &mut *ask, settings.lang);
-        self.cut(ui, ask, t);
+        self.cut(ui, &mut *ask, t);
+        self.block(ui, ask, t);
         let asked = self.end(ui, t).or(self.remove(ui, t));
         asked.or(self.install(ui, settings)).or(action)
     }
@@ -618,18 +647,13 @@ impl Window {
             Chosen::Folder(path) => return Some(Action::Folder(path)),
             Chosen::Site(address) => return Some(Action::Site(address)),
             Chosen::Decide {
-                path,
-                name,
-                decision,
-            } => {
-                let done = match decision {
-                    Decision::Allow => t.menu_allowed,
-                    Decision::Block => t.menu_blocked,
-                };
-                let order = FirewallCommand::Decide { path, decision };
-                self.message = decided(&mut *ask, order, done, &name, t);
-                self.reading.decided();
+                programs,
+                decision: Decision::Block,
+            } if programs.iter().any(Program::is_vital) => self.blocking = programs,
+            Chosen::Decide { programs, decision } => {
+                self.decide(&mut *ask, &programs, decision, t);
             }
+            Chosen::Wall => self.go(View::Firewall),
             Chosen::Rule(rule) => {
                 self.go(View::Firewall);
                 self.firewall.write(rule);
@@ -646,16 +670,26 @@ impl Window {
                 self.message = decided(&mut *ask, order, t.menu_passed, &name, t);
                 self.reading.decided();
             }
-            Chosen::Mute(name) => {
-                let order = AlertCommand::Mute {
-                    name: name.clone(),
-                    on: true,
-                };
+            Chosen::Mute(names) => {
+                let done = counted(t.alert_muted, t.alert_muted_some, names.len());
+                let done = done.replace("{name}", &names[0]);
+                let order = AlertCommand::Mute { names, on: true };
                 self.message = match alerted(&mut *ask, order, t) {
-                    Told::Nothing => Told::Done(t.alert_muted.replace("{name}", &name)),
+                    Told::Nothing => {
+                        self.tables[View::Alerts as usize].gone(false);
+                        Told::Done(done)
+                    }
                     failed => failed,
                 };
-                self.alerts = Poll::new(STATUS_EVERY);
+                self.alerts.again();
+            }
+            Chosen::Remove(ids) => {
+                let one = ids.len() == 1;
+                self.message = alerted(&mut *ask, AlertCommand::Remove { ids }, t);
+                if self.message == Told::Nothing {
+                    self.tables[View::Alerts as usize].gone(one);
+                }
+                self.alerts.again();
             }
             Chosen::Ignore { name, on } => {
                 let done = match on {
@@ -765,6 +799,45 @@ impl Window {
         }
         self.cutting = None;
         self.tables[self.view as usize].take_focus();
+    }
+
+    /// Asks before blocking a part of Windows.
+    fn block(&mut self, ui: &Ui, ask: Ask, t: &'static Texts) {
+        if self.blocking.is_empty() {
+            return;
+        }
+        let count = self.blocking.len();
+        let title = counted(t.vital_title, t.vital_title_some, count);
+        let title = title.replace("{name}", &self.blocking[0].name);
+        let vital = self.blocking.iter().filter(|one| one.is_vital());
+        let names = vital.map(|one| &*one.name).collect::<Vec<_>>().join(", ");
+        let help = t.vital_help.replace("{names}", &names);
+        let Some(go_on) = confirm(ui, [&title, &help, t.fw_block], t) else {
+            return;
+        };
+        let programs = std::mem::take(&mut self.blocking);
+        if go_on {
+            self.decide(ask, &programs, Decision::Block, t);
+        }
+        self.tables[self.view as usize].take_focus();
+    }
+
+    /// Up to the first one that cannot be changed.
+    fn decide(&mut self, ask: Ask, programs: &[Program], decision: Decision, t: &'static Texts) {
+        let (one, some) = match decision {
+            Decision::Allow => (t.menu_allowed, t.menu_allowed_some),
+            Decision::Block => (t.menu_blocked, t.menu_blocked_some),
+        };
+        let done = counted(one, some, programs.len());
+        for Program { path, name } in programs {
+            let path = path.clone();
+            let order = FirewallCommand::Decide { path, decision };
+            self.message = decided(&mut *ask, order, &done, name, t);
+            if matches!(self.message, Told::Failed(_)) {
+                break;
+            }
+        }
+        self.reading.decided();
     }
 
     /// Asks before ending a process.
@@ -1042,11 +1115,20 @@ impl Window {
         }
     }
 
-    /// All of them, so the one that was told is there.
-    pub fn see_alerts(&mut self) {
+    /// Opens the one that was told, among all of them.
+    pub fn see_alert(&mut self, ask: Ask, id: u64) {
         self.go(View::Alerts);
         self.filter.clear();
-        self.tables[View::Alerts as usize].severity = None;
+        let table = &mut self.tables[View::Alerts as usize];
+        (table.severity, table.sort) = (None, None);
+        // It has just happened: it is among the first ones.
+        let query = table.query("", 0, 500, Lang::En);
+        if let Some(Event::AlertRows { rows, .. }) = ask(Command::Query(query)).pop()
+            && let Some(at) = rows.iter().position(|alert| alert.id == id)
+        {
+            table.jump(at);
+            table.take_focus();
+        }
     }
 
     /// How the download ended, once.
@@ -3206,12 +3288,12 @@ mod tests {
         let mut harness = stage(Fake::default());
         click(&mut harness, "Alertas 2");
         harness.get_by_label_contains("example.com, Alemania");
-        harness.get_by_label_contains("Puerto 3000");
+        harness.get_by_label_contains("3 puertos: 3000, 3001, 9229");
         harness.get_by_label_contains("3 GB hoy, y su media es de 200 MB al día");
         assert_eq!(harness.query_all_by_label_contains("nuevo").count(), 2);
         assert_eq!(ordered(&harness), []);
         click(&mut harness, "Red");
-        assert_eq!(ordered(&harness), [AlertCommand::AllSeen]);
+        assert_eq!(ordered(&harness), [AlertCommand::Left]);
     }
 
     #[test]
@@ -3219,33 +3301,121 @@ mod tests {
         let mut harness = stage(Fake::default());
         click(&mut harness, "Alertas 2");
         for (button, severity) in [
-            ("Graves 1", Some(Severity::Critical)),
-            ("A revisar 1", Some(Severity::Review)),
+            ("Graves: 1 nueva", Some(Severity::Critical)),
+            ("A revisar: 1 nueva", Some(Severity::Review)),
             ("Todas", None),
         ] {
             click(&mut harness, button);
             assert_eq!(harness.state().fake.last_query().severity, severity);
         }
         // From a card, whatever was being looked for does not hide it.
-        click(&mut harness, "Graves 1");
+        click(&mut harness, "Graves: 1 nueva");
         harness.state_mut().window.filter = "chrome".into();
-        harness.state_mut().window.see_alerts();
+        let Stage { window, fake, .. } = harness.state_mut();
+        window.see_alert(&mut |command| fake.ask(command), 3);
         harness.run_steps(5);
-        let query = harness.state().fake.last_query();
-        assert_eq!((&*query.filter, query.severity), ("", None));
+        harness.get_by_label("node.exe ha abierto varios puertos que se ven desde la red");
+        assert_eq!(ordered(&harness), [AlertCommand::Seen { id: 3 }]);
+        let severity = harness.state().window.tables[View::Alerts as usize].severity;
+        assert_eq!((&*harness.state().window.filter, severity), ("", None));
+        // The keyboard goes on from there.
+        harness.key_press(Key::ArrowDown);
+        harness.run_steps(4);
+        let table = &harness.state().window.tables[View::Alerts as usize];
+        assert_eq!(table.selected().collect::<Vec<_>>(), ["2"]);
+    }
+
+    #[test]
+    fn the_alerts_are_cleared_and_brought_back() {
+        let removed = Event::Alerts(Box::new(AlertStatus {
+            watching: true,
+            removed: 12,
+            ..AlertStatus::default()
+        }));
+        let mut harness = stage(Fake {
+            answers: vec![removed],
+            ..Fake::default()
+        });
+        harness.state_mut().window.go(View::Alerts);
+        harness.run_steps(5);
+        harness.state_mut().window.filter = "curl".into();
+        harness.run_steps(5);
+        click(&mut harness, "Limpiar lista");
+        // Those that this engine leaves can only be critical.
+        harness.get_by_label_contains("Solo quedan graves");
+        let Some(AlertCommand::Clear { query }) = ordered(&harness).pop() else {
+            panic!("{:?}", ordered(&harness));
+        };
+        assert_eq!((query.view, &*query.filter), (View::Alerts, "curl"));
+        click(&mut harness, "Deshacer (12)");
+        assert_eq!(ordered(&harness).pop(), Some(AlertCommand::Undo));
+    }
+
+    #[test]
+    fn several_alerts_are_dealt_with_at_once() {
+        let mut harness = stage(Fake::default());
+        click(&mut harness, "Alertas 2");
+        for row in ["example.com, Alemania", "3 puertos"] {
+            let row = harness.get_by_label_contains(row);
+            row.click_modifiers(Modifiers::COMMAND);
+            harness.run_steps(4);
+        }
+        harness.get_by_label("2 alertas elegidas");
+        click(&mut harness, "Permitir los 2");
+        harness.get_by_label("2 programas quedan permitidos en el cortafuegos");
+        let asked = harness.state().fake.asked.iter();
+        let decided = asked.filter(|one| matches!(one, Command::Firewall(_)));
+        assert_eq!(decided.count(), 2);
+        click(&mut harness, "Quitar las 2 de la lista");
+        let last = ordered(&harness).pop();
+        assert_eq!(last, Some(AlertCommand::Remove { ids: vec![4, 3] }));
+        assert!(harness.query_by_label("2 alertas elegidas").is_none());
+    }
+
+    #[test]
+    fn a_part_of_windows_is_blocked_only_after_asking() {
+        let mut events = crate::fake::canonical();
+        let own = |event: &Event| matches!(event, Event::AlertRows { .. });
+        let mut rows = events.swap_remove(events.iter().position(own).unwrap());
+        if let Event::AlertRows { rows, .. } = &mut rows {
+            rows[1].path = Some(r"C:\Windows\System32\LSASS.exe".into());
+        }
+        let mut harness = stage(Fake {
+            answers: vec![rows],
+            ..Fake::default()
+        });
+        click(&mut harness, "Alertas 2");
+        let decided = |harness: &Harness<Stage>| {
+            let asked = harness.state().fake.asked.iter();
+            asked
+                .filter(|one| matches!(one, Command::Firewall(_)))
+                .count()
+        };
+        for (answer, expected) in [("Cancelar", 0), ("Bloquear", 1)] {
+            menu(&mut harness, "nuevo Grave", "Bloquear en el cortafuegos");
+            harness.get_by_label("¿Bloquear curl.exe?");
+            assert_eq!(decided(&harness), 0);
+            harness.get_all_by_label(answer).last().unwrap().click();
+            harness.run_steps(4);
+            assert_eq!(decided(&harness), expected);
+        }
     }
 
     #[test]
     fn the_chosen_alert_says_why_it_matters_and_blocks_its_program() {
         let mut harness = stage(Fake::default());
         click(&mut harness, "Alertas 2");
-        harness.get_by_label_contains("Elige una alerta");
+        // Until one is chosen, all the room is for the list.
+        assert!(harness.query_by_label("Quitar de la lista").is_none());
         harness
             .get_by_label_contains("example.com, Alemania")
             .click();
         harness.run_steps(5);
         harness.get_by_label("Otro curl.exe, de otra carpeta, se ha conectado a Internet");
         harness.get_by_label_contains("Los virus se disfrazan así");
+        harness.get_by_label_contains("Nadie lo firma");
+        harness.get_by_label_contains("93.184.215.14:443");
+        harness.get_by_label_contains("Qué hacer: bloquéalo y pasa el antivirus");
         click(&mut harness, "Bloquear");
         let decided = |harness: &Harness<Stage>| {
             let asked = harness.state().fake.asked.iter();
@@ -3281,6 +3451,8 @@ mod tests {
         harness.run_steps(5);
         harness.get_by_label_contains("activa antes el cortafuegos");
         assert!(harness.query_by_label("Bloquear").is_none());
+        click(&mut harness, "Ir al cortafuegos");
+        assert_eq!(harness.state().window.view, View::Firewall);
     }
 
     #[test]
@@ -3295,11 +3467,11 @@ mod tests {
         click(&mut harness, "Sin aviso: 1");
         click(&mut harness, "Volver a avisar de updater.exe");
         let kind = |kind, on| AlertCommand::Kind { kind, on };
-        let name = "updater.exe".to_string();
+        let names = vec!["updater.exe".to_string()];
         let expected = [
             kind(AlertKind::Connected, false),
             kind(AlertKind::Proxy, true),
-            AlertCommand::Mute { name, on: false },
+            AlertCommand::Mute { names, on: false },
         ];
         assert_eq!(ordered(&harness), expected);
         harness.state_mut().fake.refusal = Some(Event::Error {
@@ -3307,9 +3479,9 @@ mod tests {
             message: "no".into(),
         });
         menu(&mut harness, "node.exe", "No avisar de este programa");
-        let name = "node.exe".to_string();
+        let names = vec!["node.exe".to_string()];
         let last = ordered(&harness).pop();
-        assert_eq!(last, Some(AlertCommand::Mute { name, on: true }));
+        assert_eq!(last, Some(AlertCommand::Mute { names, on: true }));
         harness.get_by_label("No se pudo cambiar: no");
     }
 

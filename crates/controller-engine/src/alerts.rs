@@ -43,6 +43,9 @@ pub fn is_remote(port: u16) -> bool {
     REMOTE.contains(&port)
 }
 
+/// Nobody reads more ports of a program.
+const PORTS: usize = 100;
+
 /// How much it matters. It may change once it is known who signs it.
 pub fn severity(alert: &Alert) -> Severity {
     use SignatureStatus::{Invalid, Pending, Unsigned, Valid};
@@ -53,7 +56,8 @@ pub fn severity(alert: &Alert) -> Severity {
         // Whoever wants to go unnoticed takes the name of another.
         What::Connected { moved: true, .. } if signed == Some(Unsigned) => Severity::Critical,
         What::Connected { .. } if matches!(signed, Some(Valid | Pending)) => Severity::Usual,
-        What::Listening { port } if is_remote(*port) => Severity::Critical,
+        What::Listening { port, .. } if is_remote(*port) => Severity::Critical,
+        What::Listening { .. } if matches!(signed, Some(Valid | Pending)) => Severity::Usual,
         What::Connected { .. } | What::Listening { .. } | What::Spike { .. } => Severity::Review,
         What::Proxy { now } if now.is_empty() => Severity::Usual,
         What::Proxy { .. } => Severity::Critical,
@@ -90,6 +94,8 @@ pub struct Alerts {
     /// The networks with a bad name that each one has connected to. Empty: where is not kept.
     met: BTreeMap<String, BTreeSet<String>>,
     ports: BTreeMap<String, BTreeSet<u16>>,
+    /// Those told about for opening ports, by folder: the next ones only go to their row.
+    openers: BTreeSet<String>,
     /// The last day each one used too much.
     spikes: BTreeMap<String, u32>,
     /// `None`: not known yet.
@@ -108,6 +114,41 @@ pub struct Alerts {
     last_id: u64,
     /// Those whose card was shown.
     carded: BTreeSet<u64>,
+    /// What can be brought back, the last one at the end.
+    #[serde(skip)]
+    removed: Vec<Removed>,
+}
+
+/// What was removed at once.
+#[derive(Debug, Clone, PartialEq)]
+struct Removed {
+    alerts: Vec<Alert>,
+    /// Those that are no longer told about since then.
+    muted: Vec<String>,
+}
+
+/// Of an alert about ports, which program it is about. Those of remote control are told one by one.
+fn opener(name: Option<&String>, path: Option<&String>, what: &What) -> Option<String> {
+    match what {
+        What::Listening { port, .. } if !is_remote(*port) => {
+            path.map(|path| shape(path)).or_else(|| name.cloned())
+        }
+        _ => None,
+    }
+}
+
+/// Puts these ports before those of the alert.
+fn join(what: &mut What, with: &What) {
+    if let What::Listening { port, more } = what
+        && let What::Listening {
+            port: new,
+            more: rest,
+        } = with
+    {
+        more.insert(0, std::mem::replace(port, *new));
+        more.splice(0..0, rest.iter().copied());
+        more.truncate(PORTS - 1);
+    }
 }
 
 /// Who it is about.
@@ -132,6 +173,25 @@ impl Alerts {
                 signature.status = SignatureStatus::Unknown;
             }
         }
+        // Up to 0.4.10 there was one for each port.
+        for alert in std::mem::take(&mut self.list) {
+            let own = opener(alert.name.as_ref(), alert.path.as_ref(), &alert.what);
+            if let Some(row) = self.row(own.as_ref()) {
+                row.seen &= alert.seen;
+                join(&mut row.what, &alert.what);
+                continue;
+            }
+            self.openers.extend(own);
+            self.list.push(alert);
+        }
+    }
+
+    /// The alert about the ports of this program.
+    fn row(&mut self, own: Option<&String>) -> Option<&mut Alert> {
+        let own = own?;
+        self.list.iter_mut().find(|alert| {
+            opener(alert.name.as_ref(), alert.path.as_ref(), &alert.what).as_ref() == Some(own)
+        })
     }
 
     /// The first time, whether its name was known from another folder.
@@ -265,13 +325,27 @@ impl Alerts {
             .is_some_and(|who| self.muted.contains(&who.name));
         // A bad name is not a matter of what is usual.
         let learning = self.learning(now_ms).is_some() && what.kind() != AlertKind::Listed;
-        if learning || self.off.contains(&what.kind()) || muted {
-            return;
-        }
         let (name, path, signature) = match who {
             Some(who) => (Some(who.name), who.path, Some(who.signature)),
             None => (None, None, None),
         };
+        // What Ackwatch itself does is no news.
+        let here = std::env::current_exe().ok();
+        let here = here.as_ref().and_then(|here| here.to_str());
+        let itself = here.zip(path.as_deref());
+        let itself = itself.is_some_and(|(here, path)| here.eq_ignore_ascii_case(path));
+        if learning || self.off.contains(&what.kind()) || muted || itself {
+            return;
+        }
+        let own = opener(name.as_ref(), path.as_ref(), &what);
+        if let Some(row) = self.row(own.as_ref()) {
+            row.signature = signature; // the file may be another one by now
+            return join(&mut row.what, &what);
+        }
+        // It was already told, and removed.
+        if own.is_some_and(|own| !self.openers.insert(own)) {
+            return;
+        }
         self.last_id += 1;
         self.list.push(Alert {
             id: self.last_id,
@@ -282,9 +356,8 @@ impl Alerts {
             signature,
             what,
         });
-        if self.list.len() > MOST {
-            self.list.remove(0);
-        }
+        let extra = self.list.len().saturating_sub(MOST);
+        self.list.drain(..extra);
     }
 
     /// The clock may be wrong for a while. `sure`: it has said the same for days.
@@ -338,14 +411,42 @@ impl Alerts {
         match command {
             AlertCommand::Told { id } => drop(self.carded.insert(id)),
             AlertCommand::Seen { id } => see(&|alert| alert.id == id),
-            AlertCommand::AllSeen => see(&|_| true),
+            AlertCommand::Left => {
+                see(&|alert| severity(alert) != Severity::Critical);
+                self.removed.clear();
+            }
             AlertCommand::Kind { kind, on: true } => drop(self.off.remove(&kind)),
             AlertCommand::Kind { kind, on: false } => drop(self.off.insert(kind)),
-            AlertCommand::Mute { name, on: false } => drop(self.muted.remove(&name)),
-            AlertCommand::Mute { name, on: true } => {
-                see(&|alert| alert.name.as_ref() == Some(&name));
-                self.muted.insert(name);
+            AlertCommand::Mute { names, on: false } => {
+                self.muted.retain(|name| !names.contains(name));
             }
+            AlertCommand::Mute { names, on: true } => {
+                let new = names.iter().filter(|name| !self.muted.contains(*name));
+                let muted = new.cloned().collect();
+                self.muted.extend(names.iter().cloned());
+                let about = |alert: &Alert| {
+                    let name = alert.name.as_ref();
+                    name.is_some_and(|name| names.contains(name))
+                };
+                self.remove(about, muted);
+            }
+            AlertCommand::Remove { ids } => self.remove(|alert| ids.contains(&alert.id), vec![]),
+            AlertCommand::Clear { .. } => {} // the monitor says which ones they are
+            AlertCommand::Undo => {
+                if let Some(last) = self.removed.pop() {
+                    self.muted.retain(|name| !last.muted.contains(name));
+                    self.list.extend(last.alerts);
+                    self.list.sort_by_key(|alert| alert.id);
+                }
+            }
+        }
+    }
+
+    /// Takes them out of the list. What was learned stays: they are not told again.
+    fn remove(&mut self, which: impl Fn(&Alert) -> bool, muted: Vec<String>) {
+        let alerts: Vec<_> = self.list.extract_if(.., |alert| which(alert)).collect();
+        if !alerts.is_empty() || !muted.is_empty() {
+            self.removed.push(Removed { alerts, muted });
         }
     }
 
@@ -372,6 +473,7 @@ impl Alerts {
             critical: critical as u32,
             off: self.off.iter().copied().collect(),
             muted: self.muted.iter().cloned().collect(),
+            removed: self.removed.last().map_or(0, |last| last.alerts.len()) as u32,
         }
     }
 
@@ -426,7 +528,10 @@ impl AlertTable {
                 let all = [site, place(Column::Country), place(Column::Owner), network];
                 all.into_iter().flatten().collect()
             }
-            What::Listening { port } => vec![port.to_string()],
+            What::Listening { port, more } => {
+                let all = std::iter::once(port).chain(more);
+                all.map(u16::to_string).collect()
+            }
             What::Spike { used, usual } => vec![used.to_string(), usual.to_string()],
             What::Proxy { now } => now.iter().map(|proxy| proxy.value.clone()).collect(),
             What::Dns { adapter, now } => std::iter::once(adapter).chain(now).cloned().collect(),

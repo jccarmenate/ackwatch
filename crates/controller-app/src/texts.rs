@@ -1219,9 +1219,15 @@ texts! {
     menu_block:
         "Bloquear en el cortafuegos",
         "Block in the firewall";
+    menu_block_some:
+        "Bloquear los {count} en el cortafuegos",
+        "Block all {count} in the firewall";
     menu_allowed:
         "{name} queda permitido en el cortafuegos",
         "{name} is now allowed in the firewall";
+    menu_allowed_some:
+        "{count} programas quedan permitidos en el cortafuegos",
+        "{count} programs are now allowed in the firewall";
     info:
         "Información",
         "Information";
@@ -1291,6 +1297,18 @@ texts! {
     menu_blocked:
         "{name} queda bloqueado en el cortafuegos",
         "{name} is now blocked in the firewall";
+    menu_blocked_some:
+        "{count} programas quedan bloqueados en el cortafuegos",
+        "{count} programs are now blocked in the firewall";
+    vital_title:
+        "¿Bloquear {name}?",
+        "Block {name}?";
+    vital_title_some:
+        "¿Bloquear los {count} programas?",
+        "Block all {count} programs?";
+    vital_help:
+        "Es parte de Windows: {names}. Sin red pueden fallar cosas como las actualizaciones, iniciar sesión con tu cuenta o las carpetas compartidas. Se deshace en la pestaña Cortafuegos.",
+        "Part of Windows: {names}. Without the network, things like updates, signing in with your account or shared folders may fail. It is undone in the Firewall tab.";
     minute_label:
         "Bajada y subida del último minuto. Máximo: {max}",
         "Down and up over the last minute. Peak: {max}";
@@ -1457,14 +1475,35 @@ texts! {
         "Puerto abierto",
         "Open port";
     alert_listening_help:
-        "Avisa cuando un programa abre un puerto TCP al que se puede llegar desde la red. Una vez por programa y puerto. Los que bloquea el Firewall de Windows no cuentan, hasta que deja de hacerlo.",
-        "Tells you when a program opens a TCP port that can be reached from the network. Once per program and port. Those that Windows Firewall blocks do not count, until it stops doing so.";
+        "Avisa cuando un programa abre un puerto TCP al que se puede llegar desde la red: una vez por programa, y los siguientes se añaden a esa alerta. Los que sirven para usar este equipo desde otro avisan siempre. Los que bloquea el Firewall de Windows no cuentan, hasta que deja de hacerlo.",
+        "Tells you when a program opens a TCP port that can be reached from the network: once per program, and the next ones are added to that alert. Those used to control this computer from another always tell. Those that Windows Firewall blocks do not count, until it stops doing so.";
     alert_listening_title:
         "{name} ha abierto un puerto que se ve desde la red",
         "{name} has opened a port that can be reached from the network";
+    alert_ports_title:
+        "{name} ha abierto varios puertos que se ven desde la red",
+        "{name} has opened several ports that can be reached from the network";
+    alert_remote_title:
+        "{name} ha abierto un puerto para usar este equipo desde otro",
+        "{name} has opened a port to use this computer from another";
     alert_port:
         "Puerto {port}",
         "Port {port}";
+    alert_ports:
+        "{count} puertos: {ports}",
+        "{count} ports: {ports}";
+    alert_port_open:
+        "El puerto {ports} sigue abierto",
+        "Port {ports} is still open";
+    alert_port_closed:
+        "El puerto ya está cerrado",
+        "The port is now closed";
+    alert_ports_open:
+        "Siguen abiertos: {ports}",
+        "Still open: {ports}";
+    alert_ports_closed:
+        "Ya no tiene ninguno abierto",
+        "None of them is open any more";
     alert_port_remote:
         "Puerto {port}, para usar este equipo desde otro",
         "Port {port}, to use this computer from another";
@@ -1522,21 +1561,84 @@ texts! {
     alert_mute:
         "No avisar de este programa",
         "Do not tell about this program";
+    alert_mute_some:
+        "No avisar de estos {count} programas",
+        "Do not tell about these {count} programs";
+    alert_mute_help:
+        "Quita sus alertas y no vuelve a avisar, ni de lo grave. Se deshace en «Sin aviso».",
+        "Removes their alerts and stops telling, even about what is critical. It is undone in “Left out”.";
+    alert_remove:
+        "Quitar de la lista",
+        "Remove from the list";
+    alert_remove_some:
+        "Quitar las {count} de la lista",
+        "Remove all {count} from the list";
+    alert_remove_help:
+        "Lo que ya se ha avisado no vuelve a avisar. También con la tecla Supr.",
+        "What was already told is not told again. The Delete key does it too.";
+    alert_allow_some:
+        "Permitir los {count}",
+        "Allow all {count}";
+    alert_block_some:
+        "Bloquear los {count}",
+        "Block all {count}";
+    alert_wall:
+        "Ir al cortafuegos",
+        "Go to the firewall";
+    alert_signed_by:
+        "Lo firma {signer}",
+        "Signed by {signer}";
+    alert_signed:
+        "Tiene una firma válida",
+        "Its signature is valid";
+    alert_unsigned:
+        "Nadie lo firma",
+        "Nobody signs it";
+    alert_broken:
+        "Su firma no es válida",
+        "Its signature is not valid";
+    alert_unknown:
+        "No se sabe si está firmado",
+        "It is not known whether it is signed";
     alert_muted:
         "Ya no se avisará de {name}",
         "{name} will no longer be told about";
+    alert_muted_some:
+        "Ya no se avisará de {count} programas",
+        "{count} programs will no longer be told about";
     alerts_which:
         "Qué se vigila…",
         "What is watched…";
     alerts_which_help:
         "Todo queda en esta lista. En la pantalla solo salen las graves.",
         "Everything stays in this list. Only the critical ones appear on the screen.";
-    alerts_choose:
-        "Elige una alerta para saber por qué importa y qué puedes hacer.",
-        "Choose an alert to know why it matters and what you can do.";
+    alerts_chosen:
+        "{count} alertas elegidas",
+        "{count} alerts selected";
+    alerts_new_one:
+        "{name}: 1 nueva",
+        "{name}: 1 new";
+    alerts_new:
+        "{name}: {count} nuevas",
+        "{name}: {count} new";
+    alerts_clear:
+        "Limpiar lista",
+        "Clear list";
+    alerts_clear_help:
+        "Quita las alertas que se ven ahora. Las graves se quedan, salvo que elijas «Graves». Lo que ya se ha avisado no vuelve a avisar.",
+        "Removes the alerts that are showing. The critical ones stay, unless you choose “Critical”. What was already told is not told again.";
+    alerts_only_critical:
+        "Solo quedan graves. Para limpiarlas, elige antes «Graves»",
+        "Only critical ones are left. To clear them, choose “Critical” first";
+    alerts_undo:
+        "Deshacer ({count})",
+        "Undo ({count})";
+    alerts_undo_help:
+        "Devuelve a la lista las últimas alertas que quitaste, hasta que salgas de la pestaña",
+        "Puts the last alerts you removed back in the list, until you leave the tab";
     alert_services:
-        "Es parte de Windows: bloquearlo cortaría todos sus servicios, también el que busca las webs.",
-        "It is part of Windows: blocking it would cut all of its services, also the one that finds sites.";
+        "Es parte de Windows y no se bloquea desde aquí: dejaría sin red a muchos de sus servicios, como las actualizaciones.",
+        "It is part of Windows and is not blocked from here: many of its services, like updates, would lose the network.";
     severity:
         "Importancia",
         "Importance";
@@ -1568,38 +1670,74 @@ texts! {
         "Se llama como un programa que ya conocías, pero está en otra carpeta y nadie lo firma. Los virus se disfrazan así.",
         "It is called like a program you already knew, but it is in another folder and nobody signs it. Viruses disguise themselves like that.";
     why_unsigned:
-        "No se sabe quién ha hecho este programa. Si no lo conoces, bloquéalo.",
-        "It is not known who made this program. If you do not know it, block it.";
+        "No se sabe quién ha hecho este programa. Pasa con muchos programas pequeños, y también con los que esconden algo.",
+        "It is not known who made this program. It happens with many small programs, and also with those that hide something.";
     why_signed:
         "Está firmado: se sabe quién lo ha hecho.",
         "It is signed: it is known who made it.";
     why_remote:
-        "Por ese puerto se puede manejar este equipo desde otro. Si no lo usas para eso, apágalo.",
-        "Through that port this computer can be controlled from another. If you do not use it for that, turn it off.";
+        "Por ese puerto se puede manejar este equipo desde otro.",
+        "Through that port this computer can be controlled from another.";
     why_listening:
-        "Otros equipos de la red pueden conectarse a este programa.",
-        "Other computers on the network can connect to this program.";
+        "Un puerto es una puerta: por ella, otros equipos de tu red pueden hablar con este programa. Windows, los juegos y los programas de música lo hacen mucho.",
+        "A port is a door: through it, other computers on your network can talk to this program. Windows, games and music programs do it a lot.";
     why_spike:
-        "Puede ser una descarga grande, o que envía algo sin que lo sepas.",
-        "It may be a big download, or it may be sending something without you knowing.";
+        "Puede ser una descarga grande o una copia en la nube, o que envía algo sin que lo sepas.",
+        "It may be a big download or a copy to the cloud, or it may be sending something without you knowing.";
     why_proxy:
-        "Lo que haces en Internet puede pasar por ahí, y quien lo maneja puede verlo. Si no lo has puesto tú, quítalo en la configuración de Windows.",
-        "What you do on the Internet may go through it, and whoever runs it may see it. If you did not set it, remove it in the settings of Windows.";
+        "Un proxy es un intermediario: lo que haces en Internet puede pasar por él, y quien lo maneja puede verlo.",
+        "A proxy is a middleman: what you do on the Internet may go through it, and whoever runs it may see it.";
     why_no_proxy:
         "Lo que haces en Internet ya no pasa por ningún proxy.",
         "What you do on the Internet no longer goes through a proxy.";
     why_dns:
-        "Esos servidores deciden a qué sitio te lleva cada web. Si no los has puesto tú, quítalos en la configuración de Windows.",
-        "Those servers decide where each site takes you. If you did not set them, remove them in the settings of Windows.";
+        "Los servidores DNS dicen a qué dirección te lleva cada web. Uno malo puede llevarte a una falsa.",
+        "DNS servers say where each site takes you. A bad one can take you to a fake one.";
     why_hosts:
-        "Esa web se abrirá en la dirección que dice el archivo, aunque sea un sitio falso. Si no lo has puesto tú, bórralo de ahí.",
-        "That site will open at the address in the file, even if it is a fake one. If you did not put it there, delete it.";
+        "Esa web se abrirá en la dirección que dice el archivo, aunque sea un sitio falso.",
+        "That site will open at the address in the file, even if it is a fake one.";
     why_hosts_nowhere:
         "Esos nombres no llevan a ningún sitio de fuera. Se suele hacer para quitar anuncios.",
         "Those names do not lead anywhere outside. It is usually done to block ads.";
     why_near:
         "Lleva a un equipo de tu propia red, como un filtro de anuncios.",
         "It leads to a computer on your own network, like an ad filter.";
+    todo_nothing:
+        "Qué hacer: nada, es normal.",
+        "What to do: nothing, it is normal.";
+    todo_wait:
+        "Qué hacer: espera un momento, se está comprobando quién lo firma.",
+        "What to do: wait a moment, who signs it is being checked.";
+    todo_listed:
+        "Qué hacer: bloquéalo y pasa el antivirus. Si es tu navegador, cierra la página que tenías abierta.",
+        "What to do: block it and run your antivirus. If it is your browser, close the page you had open.";
+    todo_broken:
+        "Qué hacer: bloquéalo y vuelve a descargar el programa de su web.",
+        "What to do: block it and download the program from its site again.";
+    todo_moved:
+        "Qué hacer: bloquéalo y pasa el antivirus, salvo que hayas puesto tú esa otra copia.",
+        "What to do: block it and run your antivirus, unless you put that other copy there yourself.";
+    todo_unsigned:
+        "Qué hacer: si lo has instalado o abierto tú, es normal. Si no te suena, bloquéalo.",
+        "What to do: if you installed or opened it, it is normal. If you do not know it, block it.";
+    todo_remote:
+        "Qué hacer: si usas este equipo desde otro, es normal. Si no, desactívalo en los ajustes del programa o, si es de Windows, en Configuración, Sistema, Escritorio remoto.",
+        "What to do: if you use this computer from another, it is normal. If not, turn it off in the settings of the program or, if it belongs to Windows, in Settings, System, Remote Desktop.";
+    todo_spike:
+        "Qué hacer: mira en Consumo si baja o sube. Si sube mucho y no sabes qué es, bloquéalo.",
+        "What to do: see in Usage whether it downloads or uploads. If it uploads a lot and you do not know what, block it.";
+    todo_proxy:
+        "Qué hacer: si lo has puesto tú, tu empresa o una VPN, es normal. Si no, quítalo en Configuración, Red e Internet, Proxy.",
+        "What to do: if you, your company or a VPN set it, it is normal. If not, remove it in Settings, Network and Internet, Proxy.";
+    todo_dns:
+        "Qué hacer: si los has puesto tú, es normal. Si no, vuelve a «Automático» en Configuración, Red e Internet.",
+        "What to do: if you set them, it is normal. If not, go back to “Automatic” in Settings, Network and Internet.";
+    todo_hosts:
+        "Qué hacer: si no lo has puesto tú, borra esa línea del archivo hosts, en Windows, System32, drivers, etc.",
+        "What to do: if you did not put it there, delete that line of the hosts file, in Windows, System32, drivers, etc.";
+    todo_near:
+        "Qué hacer: si tienes un filtro así, es normal. Si no, averigua qué equipo es.",
+        "What to do: if you have a filter like that, it is normal. If not, find out which computer it is.";
     alerts_muted:
         "Sin aviso: {count}",
         "Left out: {count}";

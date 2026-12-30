@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Endpoint, Place, ProxySetting, Signature};
+use crate::{Endpoint, Place, ProxySetting, Query, Signature};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Alert {
@@ -38,7 +38,13 @@ pub enum What {
         place: Option<Place>,
     },
     /// On a port that can be reached from the network.
-    Listening { port: u16 },
+    Listening {
+        /// The last one.
+        port: u16,
+        /// The others of the same program, the latest first. Those of remote control go apart.
+        #[serde(default)]
+        more: Vec<u16>,
+    },
     /// Today, against its daily average, in bytes.
     Spike { used: u64, usual: u64 },
     /// Those there are now. Empty: none.
@@ -106,16 +112,27 @@ pub enum AlertCommand {
     Seen {
         id: u64,
     },
-    AllSeen,
+    /// Whoever was looking at the list has left it. The critical ones are only seen by opening them,
+    /// and what was removed no longer comes back.
+    Left,
     Kind {
         kind: AlertKind,
         on: bool,
     },
-    /// Not to tell about this program, or to tell again.
+    /// Not to tell about these programs, whose alerts go, or to tell again.
     Mute {
-        name: String,
+        names: Vec<String>,
         on: bool,
     },
+    Remove {
+        ids: Vec<u64>,
+    },
+    /// Removes those that this finds. The critical ones, only if it asks for them alone.
+    Clear {
+        query: Box<Query>,
+    },
+    /// Brings back the last ones removed.
+    Undo,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -133,4 +150,6 @@ pub struct AlertStatus {
     /// The kinds that are off.
     pub off: Vec<AlertKind>,
     pub muted: Vec<String>,
+    /// How many `Undo` would bring back.
+    pub removed: u32,
 }

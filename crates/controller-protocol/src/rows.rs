@@ -19,6 +19,20 @@ pub fn can_be_cut(name: &str) -> bool {
     !name.to_lowercase().contains("svchost.exe")
 }
 
+/// Windows leans on it: without the network, signing in, sharing files or updating may fail.
+pub fn is_vital(name: &str) -> bool {
+    const VITAL: [&str; 7] = [
+        "system",
+        "smss.exe",
+        "csrss.exe",
+        "wininit.exe",
+        "winlogon.exe",
+        "services.exe",
+        "lsass.exe",
+    ];
+    VITAL.iter().any(|vital| name.eq_ignore_ascii_case(vital))
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProcessRow {
     pub key: ProcessKey,

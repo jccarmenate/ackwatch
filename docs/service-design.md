@@ -6,6 +6,7 @@ Status: approved by the user on 2026-12-25 and built in 0.2.12. What has changed
 - So is closing a connection, since 0.2.32. Ending a process is done by the window, with the permissions of whoever is looking.
 - The protocol grows with each version: it is no longer 13, and window and service have to be of the same one.
 - Ackwatch updates itself since 0.3.6, and then offers to update the service, as below.
+- It installs itself since 0.4.8, in the same folder the service is copied to. The two do not need each other.
 - `--turn-off-firewall` was called `--desactivar-cortafuegos` until 0.3.0. The old name still works.
 
 ## What and why

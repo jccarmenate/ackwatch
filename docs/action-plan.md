@@ -17,7 +17,7 @@
 | 6 | Built, except the map and the alert about a new country | [destinations-design.md](destinations-design.md) |
 | 7 | Built | [Phase 7](#phase-7--active-diagnostics-3-weeks--07) |
 | 4 | Dropped: the search by fields does [almost all of it](#phase-4--unified-filter-language-3-weeks--04) | — |
-| 9 | Started: downloads, updates signed with a key of ours, guide and license. The signature that Windows asks for is missing | [Phase 9](#phase-9--product-4-weeks--09-beta) |
+| 9 | Started: downloads, updates signed with a key of ours, installer, guide and license. The signature that Windows asks for is missing | [Phase 9](#phase-9--product-4-weeks--09-beta) |
 | 10 | Started early: 0.3.0 was already a public beta. The testers are missing | [Phase 10](#phase-10--public-beta--10-3-weeks) |
 
 Parts of several phases were brought forward at the user's request, so the number of a version no longer says which phase it is: this table does. What each version brought is in the [changelog](../CHANGELOG.md).
@@ -151,7 +151,7 @@ It is not a task-by-task implementation plan: that is written **per phase**, jus
 
 **4. Process attribution is late.** A packet is assigned to its flow instantly by the 5-tuple. The flow gets its process when ETW or the connection table confirm it, whichever comes first: 64 ms at the median and almost half a second at p95 (S2). The interface shows the process as soon as it is resolved. Cases without an owner (ICMP, packets dropped by the firewall, kernel traffic) are shown as such, not made up.
 
-**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, a test mutates packets cargo-fuzz looks for what breaks them ([how](development.md#looking-for-what-breaks-it)), and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
+**5. What parses bytes from the network does not use `unsafe` and is fuzzed.** Dissectors process data controlled by anyone on the network, inside a privileged process. The dissection crate forbids `unsafe`, a test mutates packets, cargo-fuzz looks for what breaks them ([how](development.md#looking-for-what-breaks-it)), and a dissector that fails degrades to "uninterpreted data", it never takes down the engine.
 
 ### Repository structure
 
@@ -301,8 +301,6 @@ From Phase 0:
 
 0.2.46 fixes the four points of the fourth audit: clearing a long capture loses nothing, and a slow disk does not hold up the window.
 
-0.3.0 is the first one that can be downloaded, as a beta: GitHub builds it and leaves it in Releases, without an installer or a signature ([how](development.md#publishing-a-version)). 0.3.1 brings the decisions of simplewall. 0.3.2 puts a colored light on what gets through the firewall and what does not. 0.3.3 lets each notice have its sound. 0.3.4 and 0.3.5 fix the six points of the fifth audit: three of the firewall, the sound that could not be stopped, and how a version is published. 0.3.6 looks for new versions and changes to them, with a signature of its own. 0.4.0 changes the name to Ackwatch and brings along what was saved under the old one. 0.4.1 has its own icon. 0.4.2 compares name servers and looks at the port and the certificate of another machine. 0.4.3 fixes what the security review of the service found. 0.4.4 removes itself from the computer, with everything it had put in Windows. 0.4.5 keeps out the libraries that other programs put in all the windows, such as that of MSI Afterburner. 0.4.6 leaves alone what another program keeps under our earlier name. 0.4.7 tells how much each alert matters, and only the critical ones appear on the screen. 0.4.8 installs itself, and opens when the computer starts. 0.4.9 opens a panel with what can be done with each program of the firewall.
-
 **What is left:** the frames of the Wi-Fi network itself.
 
 **Exit criterion:** capture a sustained 100 Mbit/s without losses on the reference machine; open a pcapng of a million packets in less than 5 seconds and move through it smoothly; 24 hours of accumulated fuzzing without crashes; the exported pcapng keeps the process of each packet.
@@ -384,15 +382,9 @@ Here the engine separates from the interface, because history and alerts require
 
 **Exit criterion:** two weeks of beta without new critical errors, and at least half of the testers say they would keep using it.
 
-### If the schedule tightens: order of cuts
+### If the schedule tightens
 
-From first to last to be sacrificed, moving the feature to a 1.x:
-
-1. What is left of Phase 8 (block and cut).
-2. Phase 7 except the "where does it fail?" assistant.
-3. Native capture backend.
-
-Never cut: process attribution, dissector fuzzing, the split into a service, code signing.
+What was going to be cut first (Phases 7 and 8 and the capture without Npcap) is built, so there is nothing left to cut. Never cut: process attribution, dissector fuzzing, the split into a service, code signing.
 
 ## Quality
 
@@ -415,7 +407,7 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 | The interface is slow on modest machines | Low | Medium | On the development one it uses 0.10% of the processor ([measurements](phase-1-measurements.md)); it still has to be tried on a modest one |
 | Packets grows without end | High | High | A dissector or a view only goes in when a diagnosis needs it |
 | A faulty dissector compromises a privileged process | Low | Very high | No `unsafe`, fuzzing, controlled degradation, service with a minimal surface |
-| Antivirus or SmartScreen block the app (capture tools raise suspicion) | High | High | The first betas are not signed: the guide says what Windows will ask and how to check the download. Then, signing; submission for analysis; gradual reputation |
+| Antivirus or SmartScreen block the app (capture tools raise suspicion) | High | High | The betas are not signed: the guide says what Windows will ask and how to check the download. Then, signing; submission for analysis; gradual reputation |
 | No signing route available for your situation | Medium | High | Still to be decided, with the alternatives already identified. Meanwhile, the updates carry a signature of our own |
 | The key that signs the updates is lost, or somebody else gets it | Low | High | A copy with a password, away from the computer; it is not in GitHub; [what to do](development.md#the-key) in each case |
 | ETW loses events under heavy load | Medium | Medium | Size the buffers; count lost events and show them, never hide them |
@@ -424,7 +416,16 @@ Never cut: process attribution, dissector fuzzing, the split into a service, cod
 
 ## Next steps
 
-Finish [Phase 1](plans/phase-1-plan.md): a week using Ackwatch instead of TCPView. Turn on the firewall and the service, and go through their part of the [release checklist](release-checklist.md#firewall). Test Phase 2 with a [real proxy](release-checklist.md#network). Try updating from the program as administrator, with the firewall and with the service, once there is a version after 0.3.6. Then, what is left of [Phase 3](#phase-3--packet-capture-and-dissection-6-weeks--03).
+To reach 1.0:
+
+1. **Try what only a real computer shows.** That it opens after a restart and is uninstalled from Windows ([checklist](release-checklist.md#installing)), on Windows 10 and 11 just installed.
+2. **A week of real use** with the [firewall](release-checklist.md#firewall) and the [service](release-checklist.md#service) on and simplewall off, instead of TCPView. It also closes [Phase 1](plans/phase-1-plan.md).
+3. **Update from the program** as administrator, with the firewall and with the service on. Without them, 0.4.0 to 0.4.1 went well.
+4. **Accessibility** with a screen reader, and a review of both languages.
+5. **Decide how Windows' own signature is obtained**, and sign.
+6. **Find the testers**, with a short guide for them.
+
+Phase 2 also has to be tried with a [real proxy](release-checklist.md#network). After 1.0: notifications of Windows, the map, the route over IPv6, winget and a website.
 
 ## Sources
 

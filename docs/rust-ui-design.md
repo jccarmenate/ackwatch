@@ -4,7 +4,8 @@ Status: approved by the user (2026-12-22) and built. What has changed since:
 
 - The overlay can be edited and dragged since 0.2.16 ([design](ui-improvements-design.md#the-overlay-edited-by-whoever-uses-it)).
 - There are more tabs than then, and the main window has been redone twice ([design](ui-improvements-design.md)).
-- Closing the window with the overlay hidden does not end the program if the firewall or the quotas need it.
+- Closing the window with the overlay hidden does not end the program if the firewall or the quotas need it, nor if it opens with the computer.
+- Starting with Windows was out of scope. It came in 0.4.8, with an installer inside the program itself.
 - The engine can go in a service since 0.2.12 ([design](service-design.md)).
 
 ## What and why

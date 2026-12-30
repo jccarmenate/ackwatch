@@ -108,7 +108,7 @@ Plain words look everywhere, so `80` also finds the PID 8080. With the name of a
 
 Several go together and all must match: `program:chrome port:443`. A dash in front leaves out: `port:443 -program:chrome`. The fields also work in Spanish: `puerto:`, `programa:`, `sitio:`, `país:`, `dueño:` and `lista:`. Not every table has them all: when it lacks one, it says so.
 
-**Closing the main window** leaves the on-screen speed and the icon by the clock running. With the on-screen speed hidden, the program ends, unless the firewall is on or, without the service, there are quotas to count: then it stays in the icon. Opening Ackwatch again brings the running one to the front.
+**Closing the main window** leaves the on-screen speed and the icon by the clock running. With the on-screen speed hidden, the program ends, unless it opens when the computer starts, the firewall is on or, without the service, there are quotas to count: then it stays in the icon, and *Exit* there ends it. Opening Ackwatch again brings the running one to the front.
 
 ## With and without administrator
 
@@ -234,7 +234,7 @@ Off by default. It is turned on from its tab, as administrator. From then on **n
 - **With a VPN, allow the VPN first:** until then nothing connects and no names are resolved.
 - **Alongside simplewall**, each program needs permission in both. The tab shows ⚠ simplewall while it is active.
 - In full screen the notice does not appear: it stays in the tab.
-- **Turn it off before deleting Ackwatch**, because the filters stay in Windows. If something goes wrong, this removes them without opening the window (if Ackwatch is open, it notices within a minute; the service stops by itself while it is done):
+- **Do not just delete Ackwatch**: [remove it](#removing-it), because the filters stay in Windows. If something goes wrong, this takes them away without opening the window (if Ackwatch is open, it notices within a minute; the service stops by itself while it is done):
 
   ```powershell
   & "$env:ProgramFiles\Ackwatch\ackwatch.exe" --turn-off-firewall

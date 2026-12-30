@@ -36,7 +36,7 @@ With the `.zip` of the draft in Releases.
 - [ ] Repeat and **accept**: a single window remains, without the notice and with speeds.
 - [ ] With one open, open another, with and without administrator: the first comes to the front and the second leaves.
 - [ ] With one open without administrator, open another with it: only the one that measures remains.
-- [ ] Close with the overlay in view: the overlay and the icon stay. Close with it hidden: the program ends.
+- [ ] Close with the overlay in view: the overlay and the icon stay. Close with it hidden, without installing it and with the firewall off: the program ends.
 - [ ] After closing the elevated one, `logman query -ets` (as administrator) does not show `net-controller-monitor`.
 - [ ] Kill it from Task Manager and open it again: it measures again.
 - [ ] While it measures, `logman stop net-controller-monitor -ets` as administrator: the basic mode notice appears, and within 10 seconds it measures again.
@@ -60,7 +60,8 @@ Turning it on cuts the network for anything without permission: save your work f
 - [ ] Without administrator, the tab explains it and does not let you turn it on.
 - [ ] Turn it on: `curl.exe` brings up the notice and does not connect. Allow: it connects. Names are resolved.
 - [ ] The notice does not take the focus from what is being typed, does not cover the overlay and does not appear with a full-screen game.
-- [ ] Block, allow and forget several rows at once from the tab.
+- [ ] Choose a program: its panel opens with the decision that holds marked. Change it there and with the right click: the light follows, and so does the program. The arrows go to the next one with the panel open; × and Esc close it.
+- [ ] Choose several with Ctrl and with Shift: block, allow and forget all of them at once.
 - [ ] Restart Windows: Ackwatch opens by itself, only the icon and the overlay, without asking for permissions. What is blocked is also blocked before signing in.
 - [ ] Close Ackwatch completely: what is blocked stays blocked. Restart Windows: the decisions, *My rules* and whoever was waiting for an answer are still in the tab.
 - [ ] Turn it off: the list and the rules are still there. Change one and turn it on: it holds.
@@ -79,7 +80,7 @@ Turning it on cuts the network for anything without permission: save your work f
 As administrator, in Usage:
 
 - [ ] With the firewall off, give `curl.exe` 5 MB per day with *Block on reaching it* and download 10 MB: the notice says it was not blocked, once.
-- [ ] With it on, the same during a long download: the notice appears, the download stops, and the Firewall tab says *Quota used up*. Remove the quota: it connects again.
+- [ ] With it on, the same during a long download: the notice appears, the download stops, and the Firewall tab says *Quota used up*, with its light in red, and so does its panel. Remove the quota: it connects again.
 - [ ] Close the window with a quota set: the icon stays, and it keeps counting.
 - [ ] Close it completely and open it again: the quota is still there, and what was already told is not told again.
 
@@ -114,13 +115,16 @@ As administrator:
 
 As administrator, once the first 24 hours are over:
 
-- [ ] A copy of `curl.exe` with a new name asks for `https://example.com`: a card says that it connected for the first time, who signs it and where. A second time, nothing.
+- [ ] With the firewall off, a copy of `curl.exe` with a new name asks for `https://example.com`: it is in the list as *Usual*, with who signs it and where, without a card. A second time, nothing.
+- [ ] The same with a program that nobody signs: *To review*, also without a card, and the number of the tab goes up.
+- [ ] That one again, in another folder: *Critical*, with a card. Choosing it in the list says why, and what to do.
 - [ ] *Do not tell about this program*, and then *Left out*: it is there, and can be brought back.
-- [ ] A program that listens on every address, on a port below 49152: a card. Only on 127.0.0.1: nothing.
-- [ ] Turn on a proxy in the settings of Windows: a card within seconds. Turn it off: another one.
-- [ ] In full screen there is no card, and the tab says how many have not been seen.
-- [ ] With Windows Firewall on, a new program that listens on the network without a rule is *Blocked by Windows* in Ports, and another computer cannot connect to it. Allowed, within half a minute it is *Visible from the network*, the other computer connects, and the alert comes.
-- [ ] Other DNS servers set by hand on the Wi-Fi: one alert. Back to automatic and set again: none. Connecting the VPN: none.
+- [ ] A program that listens on every address: *To review* on port 8000, and a card on 5900. Only on 127.0.0.1: nothing.
+- [ ] With the firewall on, *Block* in a card blocks its program. *See* goes to the alert.
+- [ ] Turn on a proxy in the settings of Windows: a card within seconds. Turn it off: another alert, without a card.
+- [ ] In full screen there is no card, and the tab says how many critical ones or to review have not been seen.
+- [ ] With Windows Firewall on, a new program that listens on the network without a rule is *Blocked by Windows* in Ports, and another computer cannot connect to it. Allowed, within half a minute it is *Visible from the network*, the other computer connects, and the alert is in the list.
+- [ ] Other DNS servers of the Internet set by hand on the Wi-Fi: one alert, with a card. Back to automatic and set again: none. Connecting the VPN: none.
 - [ ] A line `203.0.113.9 test.example` in `hosts`: one alert. Removed: none.
 - [ ] With *Networks with a bad reputation* on, in the first 24 hours too: nothing is told in normal use. Never connect to one of them on purpose.
 - [ ] Without administrator, `type "$env:ProgramFiles\Ackwatch\history\alerts.json"` is denied.

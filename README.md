@@ -43,7 +43,7 @@ A small window, always on top, that clicks go through. You choose what it shows,
 Off by default. Once on, **no program connects without permission**: the first time one tries, a notice says who it is, who signed it and where it is going. You can allow it for an hour, block it at certain hours, or write rules by program, site, address, port, adapter, account and time.
 
 > [!IMPORTANT]
-> With a VPN, allow the VPN first: until then nothing connects. And turn the firewall off before deleting Ackwatch, because its filters stay in Windows. [What to know before turning it on](docs/user-guide.md#before-turning-it-on), including how to remove them if something goes wrong.
+> With a VPN, allow the VPN first: until then nothing connects. And do not just delete Ackwatch: [remove it](docs/user-guide.md#removing-it), because its filters stay in Windows. [What to know before turning it on](docs/user-guide.md#before-turning-it-on), including how to remove them if something goes wrong.
 
 ## Getting started
 

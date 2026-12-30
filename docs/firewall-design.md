@@ -89,7 +89,8 @@ checked when seen blocked; the next one goes through.
 - **Automatic start †.** When turned on, `ackwatch.exe` is copied to `Program Files\Ackwatch` and a Windows task opens it at
   sign-in, as administrator and without a window, only with the overlay and the icon. The copy is mandatory: an elevated
   task pointing to a user folder would give administrator to any program that changes the file. For the same reason, the
-  decisions are saved there and not in the user's folder.
+  decisions are saved there and not in the user's folder. Since 0.4.8 the task can also be chosen without the firewall:
+  turning the firewall off leaves it if it was.
 - **What is kept.** The filters are permanent in Windows and need nobody open. In `decisiones.json`, and again in
   `decisiones.copia` in case the first one is damaged: the decisions, the rules and, since 0.2.22, the programs waiting for an
   answer and the addresses and paths the rules have found. What was seen is written once a minute if there is something new,
@@ -103,7 +104,8 @@ checked when seen blocked; the next one goes through.
 - The notice says `svchost.exe`, not which service inside it: Windows does not tell.
 - Allowing a program applies to that path: if it is replaced by another in the same place, it is still allowed. Like
   simplewall.
-- If Ackwatch is deleted without turning it off first, the filters stay. The installer (Phase 9) will solve it.
+- If Ackwatch is deleted by hand, the filters stay. Removing it from *Settings* (since 0.4.4) or from the installed
+  applications of Windows (since 0.4.8) takes them away.
 - Another program with administrator can remove these filters. simplewall can protect its own; here they are only put back
   when Ackwatch opens or something changes.
 - There is no mode that lasts only until the next restart, which simplewall offers: the filters are always permanent.

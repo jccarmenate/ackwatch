@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.12 — unreleased
+## 0.4.12 — 2026-12-30
 
 - **The Alerts tab is simpler.** Each alert is one row, under its day, with what happened, and the usual ones are in gray. What to do about the chosen one is beside the list, with its buttons, and no longer below. In a narrow window it is still below.
 - **The cards on the screen are about half as big**: only who it is, who signs it, where it goes and the buttons.

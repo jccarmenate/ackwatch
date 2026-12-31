@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.11 — unreleased
+## 0.4.11 — 2026-12-30
 
 - **The alerts can be cleared.** *Clear list* removes those showing, and the Delete key or *Remove from the list*, the chosen ones, with *Undo*. The critical ones stay until you remove them on purpose. What was already told is not told again.
 - **One alert per program, and not one for each port.** Its ports are added to the same alert, and if the program is signed it is *Usual* and does not count in the number of the tab. Those to use this computer from another are still told one by one. The alerts you already had are put together too, and Ackwatch no longer tells about itself.

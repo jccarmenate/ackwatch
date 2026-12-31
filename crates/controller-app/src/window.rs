@@ -53,8 +53,8 @@ const VIEWS: [View; 9] = [
     View::Alerts,
 ];
 const STATUS_EVERY: f64 = 0.5;
-/// The usual height of what is said about an alert, so that the list does not move from one to another.
-const READING: f32 = 186.0;
+/// With less, what is said about an alert goes below the list and not beside it.
+const BESIDE: f32 = 860.0;
 const PLACES_EVERY: f64 = 1.0;
 /// To check a port it has to be taken for an instant: not too often.
 const PORT_EVERY: f64 = 2.0;
@@ -504,7 +504,7 @@ impl Window {
             let (total, lang) = (table.total(), settings.lang);
             let shown = (total > 0).then(|| table.query(&self.filter, 0, 0, lang));
             let only = &mut table.severity;
-            let bar = |ui: &mut Ui| alerts::bar(ui, known, shown, only, table::now_ms(), lang);
+            let bar = |ui: &mut Ui| alerts::bar(ui, known, shown, only, lang);
             if let Some(order) = Panel::top("alerts").frame(row).show(ui, bar).inner {
                 let cleared = match &order {
                     AlertCommand::Clear { query } => Some(query.clone()),
@@ -533,12 +533,21 @@ impl Window {
                 self.alerts.again();
             }
             if !lines.is_empty() {
-                let below = Panel::bottom("alert").frame(row).show(ui, |ui| {
-                    ui.set_min_height(READING);
+                let panel = match ui.available_width() >= BESIDE {
+                    true => Panel::right("alert").default_size(360.0),
+                    false => Panel::bottom("alert_below").default_size(260.0),
+                };
+                let panel = panel.resizable(true).size_range(180.0..=480.0);
+                let frame = Frame::new().fill(colors.paper).inner_margin(16);
+                let told = panel.frame(frame).show(ui, |ui| {
+                    let area = ScrollArea::vertical().auto_shrink(false);
+                    let area = area.id_salt("alert");
                     let firewall = self.firewall.status();
-                    self.reading.show(ui, &mut *ask, &lines, firewall, lang)
+                    let show =
+                        |ui: &mut Ui| self.reading.show(ui, &mut *ask, &lines, firewall, lang);
+                    area.show(ui, show).inner
                 });
-                asked = below.inner.or(asked);
+                asked = told.inner.or(asked);
             }
         }
         if self.view == View::History {
@@ -3301,15 +3310,15 @@ mod tests {
         let mut harness = stage(Fake::default());
         click(&mut harness, "Alertas 2");
         for (button, severity) in [
-            ("Graves: 1 nueva", Some(Severity::Critical)),
-            ("A revisar: 1 nueva", Some(Severity::Review)),
+            ("Graves 1", Some(Severity::Critical)),
+            ("A revisar 1", Some(Severity::Review)),
             ("Todas", None),
         ] {
             click(&mut harness, button);
             assert_eq!(harness.state().fake.last_query().severity, severity);
         }
         // From a card, whatever was being looked for does not hide it.
-        click(&mut harness, "Graves: 1 nueva");
+        click(&mut harness, "Graves 1");
         harness.state_mut().window.filter = "chrome".into();
         let Stage { window, fake, .. } = harness.state_mut();
         window.see_alert(&mut |command| fake.ask(command), 3);
@@ -3456,6 +3465,28 @@ mod tests {
     }
 
     #[test]
+    fn what_is_said_of_an_alert_goes_beside_the_list_if_there_is_room() {
+        for small in [false, true] {
+            let mut harness = stage(Fake::default());
+            if small {
+                narrow(&mut harness);
+            }
+            harness.state_mut().window.go(View::Alerts);
+            harness.run_steps(5);
+            let row = harness.get_by_label_contains("example.com, Alemania");
+            row.click();
+            harness.run_steps(5);
+            let row = harness.get_by_label_contains("nuevo Grave").rect();
+            let told = harness.get_by_label_contains("Los virus se disfrazan así");
+            let told = told.rect();
+            match small {
+                true => assert!(told.top() > row.bottom(), "{row} {told}"),
+                false => assert!(told.left() > 500.0 && told.top() < 300.0, "{told}"),
+            }
+        }
+    }
+
+    #[test]
     fn each_kind_of_alert_is_turned_off_and_a_program_brought_back() {
         use controller_protocol::AlertKind;
         let mut harness = stage(Fake::default());
@@ -3463,8 +3494,6 @@ mod tests {
         click(&mut harness, "Qué se vigila…");
         click(&mut harness, "Primera conexión");
         click(&mut harness, "Cambio de proxy"); // it was off
-        click(&mut harness, "Qué se vigila…");
-        click(&mut harness, "Sin aviso: 1");
         click(&mut harness, "Volver a avisar de updater.exe");
         let kind = |kind, on| AlertCommand::Kind { kind, on };
         let names = vec!["updater.exe".to_string()];
@@ -3517,7 +3546,7 @@ mod tests {
             answers: vec![Event::Alerts(Box::new(AlertStatus {
                 watching: true,
                 learning_until_ms: Some(soon),
-                muted: vec!["updater.exe".into()],
+                removed: 12,
                 ..AlertStatus::default()
             }))],
             ..Fake::default()
@@ -3527,16 +3556,20 @@ mod tests {
         harness.state_mut().window.go(View::Alerts);
         harness.run_steps(5);
         harness.get_by_label_contains("Quedan 5 h");
+        let mut before = 0.0;
         for name in [
             "Todas",
             "Graves",
             "A revisar",
+            "Deshacer (12)",
+            "Limpiar lista",
             "Qué se vigila…",
-            "Sin aviso: 1",
         ] {
             let rect = harness.get_by_label(name).rect();
-            assert!(rect.right() < MIN_SIZE[0], "{name} {rect}");
+            assert!(rect.left() > before, "{name} {rect}");
+            before = rect.right();
         }
+        assert!(before < MIN_SIZE[0], "{before}");
     }
 
     #[test]

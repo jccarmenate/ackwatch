@@ -6,14 +6,17 @@ use controller_protocol::{
     FirewallRow, FirewallStatus, Pointed, Query, RowState, Severity, SignatureStatus, View, What,
 };
 use controller_win::clock;
-use eframe::egui::{Button, Checkbox, Frame, Label, Popup, PopupCloseBehavior, RichText, Ui};
+use eframe::egui::{
+    Align, Button, Checkbox, Frame, Label, Layout, Popup, PopupCloseBehavior, RichText, ScrollArea,
+    Ui,
+};
 
 use crate::{
     firewall::{decision, rule},
     format::{age, bytes},
     look::{light, palette},
     poll::Poll,
-    table::{Ask, Chosen, Program, Table, counted, ids, names, programs},
+    table::{Ask, Chosen, Program, Table, counted, ids, names, now_ms, programs},
     texts::{Lang, Texts},
     views::{Line, endpoint},
 };
@@ -128,6 +131,23 @@ pub fn title(alert: &Alert, t: &'static Texts) -> String {
     title.replace("{name}", alert.name.as_deref().unwrap_or_default())
 }
 
+/// The day it was, and the hour.
+pub fn when(at_ms: u64, now_ms: u64, t: &'static Texts) -> (String, String) {
+    let Some((month, day, hour, minute)) = clock::local(at_ms) else {
+        return Default::default();
+    };
+    let is = |ms| clock::local(ms).is_some_and(|(of, on, ..)| (of, on) == (month, day));
+    let day = if is(now_ms) {
+        t.today.into()
+    } else if is(now_ms.saturating_sub(86_400_000)) {
+        t.yesterday.into()
+    } else {
+        let month = t.months.split(' ').nth(usize::from(month) - 1);
+        format!("{day} {}", month.unwrap_or_default())
+    };
+    (day, format!("{hour}:{minute:02}"))
+}
+
 /// Several ports: how many, and which ones up to `most`.
 fn several(port: u16, more: &[u16], most: usize, t: &'static Texts) -> String {
     let all = std::iter::once(&port).chain(more).take(most);
@@ -196,19 +216,18 @@ pub fn details(what: &What, lang: Lang) -> String {
     }
 }
 
-/// Which rows are seen, what is watched, who is left out, clearing the list, and whether it is still
+/// Which rows are seen, clearing the list, what is watched and who is left out, and whether it is still
 /// learning. What has to be asked for. `shown`: what finds the rows in the list, if there are any.
 pub fn bar(
     ui: &mut Ui,
     status: &AlertStatus,
     shown: Option<Query>,
     only: &mut Option<Severity>,
-    now_ms: u64,
     lang: Lang,
 ) -> Option<AlertCommand> {
     let t = lang.t();
     let mut order = None;
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         let review = status.unseen.saturating_sub(status.critical);
         for (which, name, new) in [
             (None, t.severity_all, 0),
@@ -221,72 +240,70 @@ pub fn bar(
         ] {
             let name = match new {
                 0 => name.into(),
-                1 => t.alerts_new_one.replace("{name}", name),
-                new => {
-                    let text = t.alerts_new.replace("{name}", name);
-                    text.replace("{count}", &new.to_string())
-                }
+                new => format!("{name} {new}"),
             };
             ui.selectable_value(only, which, name);
         }
-        let which = ui.button(t.alerts_which).on_hover_text(t.alerts_which_help);
-        // Not as a menu: its style hides the boxes that are not ticked.
-        Popup::from_toggle_button_response(&which)
-            .frame(Frame::popup(ui.style()).inner_margin(12))
-            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                for which in [
-                    AlertKind::Connected,
-                    AlertKind::Listed,
-                    AlertKind::Listening,
-                    AlertKind::Spike,
-                    AlertKind::Proxy,
-                    AlertKind::Dns,
-                    AlertKind::Hosts,
-                ] {
-                    let (name, help) = kind(which, t);
-                    let mut on = !status.off.contains(&which);
-                    let tick = ui.add_enabled(status.watching, Checkbox::new(&mut on, name));
-                    if tick.on_hover_text(help).changed() {
-                        order = Some(AlertCommand::Kind { kind: which, on });
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let which = ui.button(t.alerts_which).on_hover_text(t.alerts_which_help);
+            // Not as a menu: its style hides the boxes that are not ticked.
+            Popup::from_toggle_button_response(&which)
+                .frame(Frame::popup(ui.style()).inner_margin(12))
+                .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    for which in [
+                        AlertKind::Connected,
+                        AlertKind::Listed,
+                        AlertKind::Listening,
+                        AlertKind::Spike,
+                        AlertKind::Proxy,
+                        AlertKind::Dns,
+                        AlertKind::Hosts,
+                    ] {
+                        let (name, help) = kind(which, t);
+                        let mut on = !status.off.contains(&which);
+                        let tick = ui.add_enabled(status.watching, Checkbox::new(&mut on, name));
+                        if tick.on_hover_text(help).changed() {
+                            order = Some(AlertCommand::Kind { kind: which, on });
+                        }
                     }
-                }
-            });
-        if !status.muted.is_empty() {
-            let count = status.muted.len().to_string();
-            let muted = t.alerts_muted.replace("{count}", &count);
-            ui.menu_button(muted, |ui| {
-                for name in &status.muted {
-                    let again = t.alerts_unmute.replace("{name}", name);
-                    if ui.button(again).clicked() {
-                        order = Some(AlertCommand::Mute {
-                            names: vec![name.clone()],
-                            on: false,
-                        });
+                    if status.muted.is_empty() {
+                        return;
                     }
-                }
-            });
-        }
-        if let Some(query) = shown
-            && ui
-                .button(t.alerts_clear)
-                .on_hover_text(t.alerts_clear_help)
-                .clicked()
-        {
-            let query = Box::new(query);
-            order = Some(AlertCommand::Clear { query });
-        }
-        if status.removed > 0 {
-            let count = status.removed.to_string();
-            let undo = ui.button(t.alerts_undo.replace("{count}", &count));
-            if undo.on_hover_text(t.alerts_undo_help).clicked() {
-                order = Some(AlertCommand::Undo);
+                    ui.separator();
+                    ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
+                        for name in &status.muted {
+                            let again = t.alerts_unmute.replace("{name}", name);
+                            if ui.button(again).clicked() {
+                                order = Some(AlertCommand::Mute {
+                                    names: vec![name.clone()],
+                                    on: false,
+                                });
+                            }
+                        }
+                    });
+                });
+            if let Some(query) = shown
+                && ui
+                    .button(t.alerts_clear)
+                    .on_hover_text(t.alerts_clear_help)
+                    .clicked()
+            {
+                let query = Box::new(query);
+                order = Some(AlertCommand::Clear { query });
             }
-        }
+            if status.removed > 0 {
+                let count = status.removed.to_string();
+                let undo = ui.button(t.alerts_undo.replace("{count}", &count));
+                if undo.on_hover_text(t.alerts_undo_help).clicked() {
+                    order = Some(AlertCommand::Undo);
+                }
+            }
+        });
     });
     if let Some(until) = status.learning_until_ms {
         // Rounded up: the first day is not 23 hours.
-        let left = age(now_ms, until + 3_599_999);
+        let left = age(now_ms(), until + 3_599_999);
         let text = t.alerts_learning.replace("{time}", &left);
         ui.add(Label::new(RichText::new(text).color(palette(ui).quiet)).wrap());
     }
@@ -327,12 +344,8 @@ fn open_ports(ask: Ask, path: &str, lang: Lang) -> Option<Vec<u16>> {
     }
 }
 
-/// When it was, who signs the program and whether its ports are still open.
-fn facts(alert: &Alert, open: Option<&[u16]>, t: &'static Texts) -> String {
-    let when = clock::local(alert.at_ms).map(|(month, day, hour, minute)| {
-        let month = t.months.split(' ').nth(usize::from(month) - 1);
-        format!("{day} {}, {hour}:{minute:02}", month.unwrap_or_default())
-    });
+/// Who signs the program and whether its ports are still open.
+fn facts(alert: &Alert, open: Option<&[u16]>, t: &'static Texts) -> [Option<String>; 2] {
     let signed = alert.signature.as_ref().map(|own| match own.status {
         SignatureStatus::Valid => match &own.signer {
             Some(signer) => t.alert_signed_by.replace("{signer}", signer),
@@ -358,8 +371,7 @@ fn facts(alert: &Alert, open: Option<&[u16]>, t: &'static Texts) -> String {
         }
         _ => None,
     };
-    let all = [when, signed, still].into_iter().flatten();
-    all.collect::<Vec<_>>().join(". ")
+    [signed, still]
 }
 
 impl Reading {
@@ -373,8 +385,8 @@ impl Reading {
         self.opened.replace(id) != Some(id)
     }
 
-    /// What happened, why it matters, what to do, and the buttons to do it. Of several, only the
-    /// buttons.
+    /// What happened, why it matters, what to do, the buttons to do it and what else is known. Of
+    /// several, only the buttons.
     pub fn show(
         &mut self,
         ui: &mut Ui,
@@ -384,13 +396,13 @@ impl Reading {
         lang: Lang,
     ) -> Option<Chosen> {
         let t = lang.t();
-        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.spacing_mut().item_spacing.y = 8.0;
         let one = match lines {
             [line] => line.alert.as_ref(),
             _ => None,
         };
         match one {
-            Some(alert) => self.tell(ui, &mut *ask, alert, lang),
+            Some(alert) => tell(ui, alert, t),
             None => {
                 let count = lines.len().to_string();
                 ui.strong(t.alerts_chosen.replace("{count}", &count));
@@ -417,7 +429,7 @@ impl Reading {
                 [Program { path, name }] => {
                     let now = ui.input(|input| input.time);
                     self.rule
-                        .refresh(path.clone(), now, |path| Some(rule(ask, path)));
+                        .refresh(path.clone(), now, |path| Some(rule(&mut *ask, path)));
                     let decided = self.rule.value().and_then(Option::as_ref);
                     decision(ui, decided, firewall.available, path, name, t)
                 }
@@ -425,20 +437,6 @@ impl Reading {
             };
         }
         ui.horizontal_wrapped(|ui| {
-            let names = names(lines.iter().copied());
-            let mute = counted(t.alert_mute, t.alert_mute_some, names.len());
-            if !names.is_empty() && ui.button(mute).on_hover_text(t.alert_mute_help).clicked() {
-                chosen = Some(Chosen::Mute(names));
-            }
-            if let [
-                Line {
-                    path: Some(path), ..
-                },
-            ] = lines
-                && ui.button(t.menu_folder).clicked()
-            {
-                chosen = Some(Chosen::Folder(path.clone()));
-            }
             let remove = counted(t.alert_remove, t.alert_remove_some, lines.len());
             if ui
                 .button(remove)
@@ -447,20 +445,35 @@ impl Reading {
             {
                 chosen = Some(Chosen::Remove(ids(lines.iter().copied())));
             }
+            let names = names(lines.iter().copied());
+            if names.is_empty() {
+                return;
+            }
+            ui.menu_button(t.more, |ui| {
+                let mute = counted(t.alert_mute, t.alert_mute_some, names.len());
+                if ui.button(mute).on_hover_text(t.alert_mute_help).clicked() {
+                    chosen = Some(Chosen::Mute(names));
+                }
+                if let [
+                    Line {
+                        path: Some(path), ..
+                    },
+                ] = lines
+                    && ui.button(t.menu_folder).clicked()
+                {
+                    chosen = Some(Chosen::Folder(path.clone()));
+                }
+            });
         });
+        if let Some(alert) = one {
+            self.known(ui, ask, alert, lang);
+        }
         chosen
     }
 
-    fn tell(&mut self, ui: &mut Ui, ask: Ask, alert: &Alert, lang: Lang) {
+    /// When it was, and what else is known of it.
+    fn known(&mut self, ui: &mut Ui, ask: Ask, alert: &Alert, lang: Lang) {
         let t = lang.t();
-        let quiet = palette(ui).quiet;
-        let matters = severity(alert);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().interact_size.y = 18.0;
-            light(ui, matters);
-            ui.strong(level(matters, t));
-            ui.label(title(alert, t));
-        });
         let mut open = None;
         if let (AlertKind::Listening, Some(path)) = (alert.what.kind(), &alert.path) {
             let now = ui.input(|input| input.time);
@@ -488,14 +501,33 @@ impl Reading {
             }
             what => details(what, lang),
         };
-        let about = [Some(details), remote, alert.path.clone()];
-        let about = about.into_iter().flatten().collect::<Vec<_>>().join(", ");
-        for text in [facts(alert, open, t), about] {
+        let (day, time) = when(alert.at_ms, now_ms(), t);
+        let [signed, still] = facts(alert, open, t);
+        ui.add_space(4.0);
+        ui.spacing_mut().item_spacing.y = 3.0;
+        let quiet = palette(ui).quiet;
+        let all = [Some(format!("{day}, {time}")), signed, Some(details), still];
+        for text in all
+            .into_iter()
+            .chain([remote, alert.path.clone()])
+            .flatten()
+        {
             ui.add(Label::new(RichText::new(text).color(quiet)).wrap());
         }
-        ui.add(Label::new(why(alert, t)).wrap());
-        ui.add(Label::new(RichText::new(todo(alert, t)).strong()).wrap());
     }
+}
+
+/// What happened, why it matters and what to do.
+fn tell(ui: &mut Ui, alert: &Alert, t: &'static Texts) {
+    let matters = severity(alert);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = 18.0;
+        light(ui, matters);
+        ui.colored_label(palette(ui).quiet, level(matters, t));
+    });
+    ui.add(Label::new(RichText::new(title(alert, t)).size(16.0).strong()).wrap());
+    ui.add(Label::new(why(alert, t)).wrap());
+    ui.add(Label::new(RichText::new(todo(alert, t)).strong()).wrap());
 }
 
 /// The buttons to decide about several programs at once.
@@ -520,6 +552,18 @@ fn decide(ui: &mut Ui, programs: &[Program], able: bool, t: &'static Texts) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_day_is_told_as_it_is_said() {
+        let t = Lang::Es.t();
+        const DAY: u64 = 86_400_000;
+        // At noon in Greenwich, a day before is always the day before.
+        let now = 1_798_632_000_000;
+        assert_eq!(when(now, now, t).0, "Hoy");
+        assert_eq!(when(now - DAY, now, t).0, "Ayer");
+        let (day, time) = when(now - 3 * DAY, now, t);
+        assert!(day.ends_with(" dic") && time.contains(':'), "{day} {time}");
+    }
 
     #[test]
     fn the_first_names_and_how_many_more() {

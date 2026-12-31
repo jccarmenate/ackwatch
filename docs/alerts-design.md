@@ -1,6 +1,6 @@
 # Alerts · design
 
-Approved by the user on 2026-12-27, for 0.2.26; DNS and `hosts`, for 0.2.34, and bad reputation, for 0.2.36; how much each one matters, on 2026-12-30, for 0.4.7; dealing with them, that same day, for 0.4.11. For whoever wants to know when something on the machine stops being as
+Approved by the user on 2026-12-27, for 0.2.26; DNS and `hosts`, for 0.2.34, and bad reputation, for 0.2.36; how much each one matters, on 2026-12-30, for 0.4.7; dealing with them, that same day, for 0.4.11; the list with its panel beside, and the small cards, for 0.4.12. For whoever wants to know when something on the machine stops being as
 always, without watching the window.
 
 ## What it does
@@ -29,7 +29,7 @@ It is worked out from the alert each time (`severity`, in the engine) and not sa
 it is being checked, a first connection is usual, and its card comes out once it is known that nobody signs it.
 
 The notice is the card of the firewall and the quotas, with *Block*, *See* and *Got it*. *Block* needs the firewall on;
-without it, the card says so. It is not offered for `svchost.exe`: all the services of Windows would go with it. The
+without it, the card does not have it, and the tab says why. It is not offered for `svchost.exe`: all the services of Windows would go with it. The
 **Alerts** tab keeps the last 30 days, with a mark on those not seen. Each kind is turned on or off
 in *What is watched…*.
 
@@ -41,15 +41,21 @@ uses the keyboard. None could empty the list, most of it was the ports of signed
 looking for was at the bottom.
 
 - **The latest one is on top.**
-- **The panel below** says when it was, who signs the program, where it connected, whether its ports are still open, why
-  it matters and what to do, with the buttons to do it. With nothing chosen it is not there.
+- **Each alert is one row**, since 0.4.12: its day only in the first of each, how much it matters, what happened and the
+  time. The usual ones are in gray. There is no header to sort by another column: the buttons above choose by importance
+  and the search finds the rest.
+- **The panel beside the list** says why it matters and what to do, with the buttons to do it, and below, what else is
+  known: when it was, who signs the program, where it connected and whether its ports are still open. With nothing
+  chosen it is not there, and in a narrow window it goes below.
+- **The cards only have what is needed to answer**, since 0.4.12, about half as big: that of the firewall, who asks, who
+  signs it, where it goes and its folder; that of an alert, what happened, who signs it and where.
 - **What is done goes for all the chosen ones**, and the button says how many. Shift with the arrows and Ctrl+A choose
   several with the keyboard.
 - **Removing:** *Clear list* removes what is showing, and *Remove from the list* or Delete, the chosen ones. *Undo* brings
   back one step at a time, until the tab is left. What was already told is not told again.
 - **The critical ones do not go with *Clear list***, unless the list shows only those: nobody loses one without
   having looked at it.
-- **Not telling about a program removes its alerts too.** It is undone like the rest, or in *Left out*.
+- **Not telling about a program removes its alerts too.** It is undone like the rest, or in *What is watched…*.
 - ***See*, in the card, opens its alert.**
 - **`svchost.exe` is not blocked from an alert**, nor with the right click in the other lists. In the panel of a program it
   asks first, and so do the other parts of Windows that need the network (`lsass.exe`, `services.exe`…), everywhere but

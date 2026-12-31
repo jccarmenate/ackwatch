@@ -6,8 +6,8 @@ use controller_engine::{alerts::severity, places::far};
 use controller_protocol::{
     Alert, AppStatus, By, Column, ConnectionRow, CustomRule, Endpoint, ErrorCode, Event, Exposure,
     FirewallRow, HistoryRow, Hours, Issue, Land, PacketRow, Period, Place, PortRow, ProcessKey,
-    ProcessRow, Proto, Quota, RowState, Scope, Signature, SignatureStatus, TcpState, Traffic,
-    TrafficRow, UsageRow, View, What, goes_by_services,
+    ProcessRow, Proto, Quota, RowState, Scope, Severity, Signature, SignatureStatus, TcpState,
+    Traffic, TrafficRow, UsageRow, View, What, goes_by_services,
 };
 
 use crate::{
@@ -255,14 +255,12 @@ static FIREWALL: [ColumnDef; 8] = [
     column(Column::Path, |t| t.path, 400.0, false),
 ];
 
-static ALERTS: [ColumnDef; 7] = [
-    column(Column::LastSeen, |t| t.alert_when, 110.0, false),
+/// Without a header: the rest is told beside the list.
+static ALERTS: [ColumnDef; 4] = [
+    column(Column::LastSeen, |t| t.alert_day, 72.0, false),
     column(Column::Severity, |t| t.severity, 100.0, false),
-    column(Column::Alert, |t| t.alert, 150.0, false),
-    column(Column::Name, |t| t.program, 180.0, false),
-    column(Column::Info, |t| t.alert_details, 280.0, false),
-    column(Column::Signature, |t| t.signature, 200.0, false),
-    column(Column::Path, |t| t.path, 300.0, false),
+    column(Column::Info, |t| t.alert, 220.0, false),
+    column(Column::LastSeen, |t| t.alert_time, 60.0, true),
 ];
 
 /// What decides which columns are shown.
@@ -983,32 +981,40 @@ fn app(row: FirewallRow, lang: Lang, now_ms: u64) -> Line {
 }
 
 fn alert(row: Alert, lang: Lang, now_ms: u64) -> Line {
-    let (kind, help) = alerts::kind(row.what.kind(), lang.t());
+    let t = lang.t();
     let remote = match &row.what {
         What::Connected { remote, .. } | What::Listed { remote, .. } => remote.as_ref(),
         _ => None,
     };
     let site = site(remote.and_then(|end| end.ip.parse().ok()));
-    let who = row.name.as_deref();
     let matters = severity(&row);
-    let signature = row.signature.as_ref();
+    let tone = match matters {
+        Severity::Usual => Tone::Quiet,
+        _ => Tone::Normal,
+    };
+    let (day, time) = alerts::when(row.at_ms, now_ms, t);
     Line {
         id: row.id.to_string(),
         cells: vec![
-            age(row.at_ms, now_ms).into(),
+            Cell {
+                tone: Tone::Quiet,
+                ..day.into()
+            },
             Cell {
                 light: Some(matters.into()),
-                help: Some(alerts::why(&row, lang.t())),
-                ..alerts::level(matters, lang.t()).into()
+                tone,
+                help: Some(alerts::why(&row, t)),
+                ..alerts::level(matters, t).into()
             },
             Cell {
-                help: Some(help),
-                ..kind.into()
+                tone,
+                note: alerts::details(&row.what, lang),
+                ..alerts::title(&row, t).into()
             },
-            who.map_or(Cell::default(), |who| program(Some(who), &[], &row.path)),
-            alerts::details(&row.what, lang).into(),
-            signature.map_or(Cell::default(), |own| self::signature(own, lang).into()),
-            row.path.clone().unwrap_or_default().into(),
+            Cell {
+                tone: Tone::Quiet,
+                ..time.into()
+            },
         ],
         name: row.name.clone(),
         path: row.path.clone(),

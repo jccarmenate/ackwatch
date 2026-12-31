@@ -457,9 +457,6 @@ texts! {
     fw_inbound:
         "entrante",
         "inbound";
-    fw_held:
-        "Bloqueado hasta que respondas",
-        "Blocked until you answer";
     fw_broken:
         "La firma de su archivo no es válida: puede estar cambiado",
         "The signature of its file is not valid: it may be altered";
@@ -472,9 +469,6 @@ texts! {
     fw_notice_failed:
         "No se pudo aplicar",
         "Could not be applied";
-    fw_more:
-        "{count} más esperan",
-        "{count} more waiting";
     rule_dns:
         "Nombres de Internet (DNS)",
         "Internet names (DNS)";
@@ -1318,6 +1312,9 @@ texts! {
     today:
         "Hoy",
         "Today";
+    yesterday:
+        "Ayer",
+        "Yesterday";
     month:
         "Últimos 30 días",
         "Last 30 days";
@@ -1444,12 +1441,12 @@ texts! {
     alert:
         "Alerta",
         "Alert";
-    alert_when:
-        "Hace",
-        "Ago";
-    alert_details:
-        "Detalles",
-        "Details";
+    alert_day:
+        "Día",
+        "Day";
+    alert_time:
+        "Hora",
+        "Time";
     alert_connected:
         "Primera conexión",
         "First connection";
@@ -1565,8 +1562,8 @@ texts! {
         "No avisar de estos {count} programas",
         "Do not tell about these {count} programs";
     alert_mute_help:
-        "Quita sus alertas y no vuelve a avisar, ni de lo grave. Se deshace en «Sin aviso».",
-        "Removes their alerts and stops telling, even about what is critical. It is undone in “Left out”.";
+        "Quita sus alertas y no vuelve a avisar, ni de lo grave. Se deshace en «Qué se vigila».",
+        "Removes their alerts and stops telling, even about what is critical. It is undone in “What is watched”.";
     alert_remove:
         "Quitar de la lista",
         "Remove from the list";
@@ -1615,12 +1612,6 @@ texts! {
     alerts_chosen:
         "{count} alertas elegidas",
         "{count} alerts selected";
-    alerts_new_one:
-        "{name}: 1 nueva",
-        "{name}: 1 new";
-    alerts_new:
-        "{name}: {count} nuevas",
-        "{name}: {count} new";
     alerts_clear:
         "Limpiar lista",
         "Clear list";
@@ -1738,9 +1729,6 @@ texts! {
     todo_near:
         "Qué hacer: si tienes un filtro así, es normal. Si no, averigua qué equipo es.",
         "What to do: if you have a filter like that, it is normal. If not, find out which computer it is.";
-    alerts_muted:
-        "Sin aviso: {count}",
-        "Left out: {count}";
     alerts_unmute:
         "Volver a avisar de {name}",
         "Tell about {name} again";

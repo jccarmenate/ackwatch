@@ -242,6 +242,9 @@ pub fn now_ms() -> u64 {
 
 fn copied(line: &Line) -> String {
     let cells: Vec<_> = line.cells.iter().map(Cell::plain).collect();
+    // What the list of alerts does not show.
+    let path = line.path.clone().filter(|_| line.alert.is_some());
+    let cells: Vec<_> = cells.into_iter().chain(path).collect();
     cells.join("\t")
 }
 
@@ -295,6 +298,14 @@ impl Table {
             sums: self
                 .traffic
                 .filter(|by| !matches!(by, Traffic::Conversation(_))),
+        }
+    }
+
+    /// How tall the header is. The alerts have none.
+    fn head(&self) -> f32 {
+        match self.view {
+            View::Alerts => 0.0,
+            _ => HEAD,
         }
     }
 
@@ -458,7 +469,7 @@ impl Table {
         let less = std::mem::replace(&mut self.room, room) - room;
         if less > 0.0
             && let Some(row) = &self.active
-            && (self.top..self.top + self.height - HEAD).contains(&(row.index as f32 * ROW))
+            && (self.top..self.top + self.height - self.head()).contains(&(row.index as f32 * ROW))
         {
             self.height -= less;
             self.reveal(row.index);
@@ -479,7 +490,7 @@ impl Table {
             self.top = visible.top();
             self.height = visible.height();
             let total = self.total();
-            let end = visible.bottom() >= total as f32 * ROW + HEAD - 1.0;
+            let end = visible.bottom() >= total as f32 * ROW + self.head() - 1.0;
             self.following |= end && !self.at_end && self.arriving();
             self.at_end = end;
             self.contents(ui, visible, id, focused, menu_key, filter, lang)
@@ -815,7 +826,7 @@ impl Table {
     /// Scrolls just enough for this row to be in view.
     fn reveal(&mut self, index: usize) {
         let start = index as f32 * ROW;
-        let end = start + ROW + HEAD - self.height;
+        let end = start + ROW + self.head() - self.height;
         if start < self.top {
             self.scroll_to = Some(start);
         } else if end > self.top {
@@ -843,7 +854,7 @@ impl Table {
         if total == 0 {
             return None;
         }
-        let page = (((self.height - HEAD) / ROW) as usize)
+        let page = (((self.height - self.head()) / ROW) as usize)
             .saturating_sub(1)
             .max(1);
         let from = match &self.active {
@@ -917,7 +928,7 @@ impl Table {
         }
         let fixed: f32 = widths.iter().sum();
         let width = fixed.max(visible.width());
-        ui.set_min_size(vec2(width, total as f32 * ROW + HEAD));
+        ui.set_min_size(vec2(width, total as f32 * ROW + self.head()));
         let origin = ui.max_rect().min;
         let grows = self.shape().grows();
         for (def, wide) in defs.iter().zip(&mut widths) {
@@ -934,10 +945,16 @@ impl Table {
                 (start, left)
             })
             .collect();
-        // Sorted by program, its name goes only in the first of its rows.
-        let grouped = self.view == View::Connections
-            && self.process.is_none()
-            && self.order().is_some_and(|sort| sort.column == Column::Name);
+        // Sorted by program, its name goes only in the first of its rows. The day of the alerts, too.
+        let alerts = self.view == View::Alerts;
+        let grouped = alerts
+            || self.view == View::Connections
+                && self.process.is_none()
+                && self.order().is_some_and(|sort| sort.column == Column::Name);
+        let same = |above: &Line, line: &Line| match alerts {
+            true => above.cells[0].text == line.cells[0].text,
+            false => above.name.is_some() && above.name == line.name,
+        };
 
         let seen = visible.translate(origin.to_vec2());
         let back = ui.interact(seen, id, Sense::click());
@@ -945,7 +962,7 @@ impl Table {
             node.set_role(Role::Grid);
             node.set_row_count(total + 1);
         });
-        let (head, body) = seen.split_top_bottom_at_y(seen.top() + HEAD);
+        let (head, body) = seen.split_top_bottom_at_y(seen.top() + self.head());
 
         let mut touched = None;
         let mut double = None;
@@ -955,14 +972,14 @@ impl Table {
             ui.set_clip_rect(ui.clip_rect().intersect(body));
             for (slot, line) in page.lines.iter().enumerate() {
                 let index = page.offset + slot;
-                let top = origin.y + HEAD + index as f32 * ROW;
+                let top = origin.y + self.head() + index as f32 * ROW;
                 let rect = Rect::from_min_size(pos2(origin.x, top), vec2(width, ROW));
                 if !rect.intersects(body) {
                     continue;
                 }
                 let selected = self.selected.iter().any(|one| one.id == line.id);
-                let above = slot.checked_sub(1).map(|above| &page.lines[above].name);
-                let first = above.is_none_or(|above| above.is_none() || *above != line.name);
+                let above = slot.checked_sub(1).map(|above| &page.lines[above]);
+                let first = above.is_none_or(|above| !same(above, line));
                 // The first one in view also says it: the one above cannot be read.
                 let hushed = grouped && !first && !selected && top - ROW >= body.top();
                 let at = self.active.as_ref();
@@ -982,12 +999,18 @@ impl Table {
                     _ if selected => Some(colors.pick),
                     _ if let Some(color) = mark => Some(*color),
                     _ if line.flaw => Some(colors.flaw),
+                    _ if alerts => None,
                     RowState::New => Some(colors.born),
                     RowState::Closed => Some(colors.gone),
                     RowState::Normal => (index % 2 == 1).then_some(colors.stripe),
                 };
                 if let Some(fill) = fill {
                     ui.painter().rect_filled(rect, 0.0, fill);
+                }
+                // Not seen yet. There is no room for the word, which is heard all the same.
+                if alerts && line.state == RowState::New {
+                    let bar = rect.with_max_x(rect.left() + 3.0);
+                    ui.painter().rect_filled(bar, 0.0, colors.ink);
                 }
                 if grouped && first && index > 0 {
                     let line = Stroke::new(1.0, colors.line);
@@ -1005,7 +1028,7 @@ impl Table {
                         Some(mark) if defs[n].id == Column::Name => {
                             NUMBERS.get(mark as usize).copied()
                         }
-                        _ if n == 0 => state_mark(line.state, lang),
+                        _ if n == 0 && !alerts => state_mark(line.state, lang),
                         _ => None,
                     };
                     if line.flaw && defs[n].id == Column::Issue && fill != Some(colors.flaw) {
@@ -1063,10 +1086,17 @@ impl Table {
             back.request_focus();
         }
 
-        ui.painter().rect_filled(head, 0.0, colors.base);
-        let below = Stroke::new(1.0, colors.line);
-        ui.painter().hline(head.x_range(), head.bottom(), below);
-        for (n, (def, &(start, end))) in defs.iter().zip(&edges).enumerate() {
+        if !alerts {
+            ui.painter().rect_filled(head, 0.0, colors.base);
+            let below = Stroke::new(1.0, colors.line);
+            ui.painter().hline(head.x_range(), head.bottom(), below);
+        }
+        let (defs, edges) = if alerts {
+            (&[][..], &[][..])
+        } else {
+            (&defs[..], &edges[..])
+        };
+        for (n, (def, &(start, end))) in defs.iter().zip(edges).enumerate() {
             let rect = Rect::from_x_y_ranges(start..=end, head.y_range());
             self.header(ui, id.with(("column", n)), rect, def, colors, lang);
         }

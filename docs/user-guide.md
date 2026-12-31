@@ -330,11 +330,11 @@ What was not as usual, in the last 30 days. Each alert says how much it matters,
 | **To review** | A program that nobody signs connects for the first time, or opens any other port to the network. Heavy use. DNS servers or names in `hosts` that lead to your own network |
 | **Usual** | A signed program connects for the first time, or opens a port. The proxy is removed. Names in `hosts` that lead nowhere |
 
-The latest one is on top. Choose one to read below when it was, who signs the program, where it connected or whether its ports are still open, why it matters and **what to do**. The buttons to do it are there: block or allow its program in the firewall, stop telling about it, open its folder, or remove the alert. The buttons above the list leave only the critical ones or those to review.
+The latest one is on top, under its day, and those not seen have a bar on their left. Choose one to read beside the list why it matters and **what to do**, with the buttons to do it: block or allow its program in the firewall, or remove the alert. *More…* stops telling about the program or opens its folder. Below them are when it was, who signs the program, where it connected and whether its ports are still open. In a narrow window all that goes below the list. The buttons above the list leave only the critical ones or those to review.
 
 - **To clear the list**, *Clear list* removes what is showing, also after a search. The critical ones stay, unless you choose *Critical* first. *Remove from the list*, or the Delete key, removes the chosen ones. *Undo* brings them back until you leave the tab. What was already told is not told again.
 - **Several at once:** choose them with Ctrl, with Shift, with Shift and the arrows, or all of them with Ctrl+A. The buttons say how many they are about to change.
-- **Do not tell about this program** also removes the alerts it already had, and does not tell even about what is critical. *Left out*, above the list, brings it back.
+- **Do not tell about this program** also removes the alerts it already had, and does not tell even about what is critical. *What is watched…*, above the list, brings it back.
 - `svchost.exe` cannot be blocked from here: most services of Windows, like updates, would lose the network. For other parts of Windows, like `lsass.exe`, it asks first.
 
 | It tells when… | And not again |

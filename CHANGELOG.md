@@ -2,7 +2,7 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
-## 0.4.13 — unreleased
+## 0.4.13 — 2027-01-01
 
 - **The on-screen speed no longer stays behind the other windows.** Something could leave it below them for good, as if it had disappeared. Now it goes back on top by itself in about a second, and so do the cards.
 

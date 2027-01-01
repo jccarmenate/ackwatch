@@ -17,12 +17,12 @@ use windows::{
                 SHQueryUserNotificationState, SetWindowSubclass,
             },
             WindowsAndMessaging::{
-                EnumThreadWindows, GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, GetWindowRect,
-                GetWindowTextW, MB_ICONINFORMATION, SPI_GETWORKAREA, SWP_FRAMECHANGED,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW, SetWindowPos,
-                SystemParametersInfoW, WM_NCCALCSIZE, WS_CAPTION, WS_EX_APPWINDOW,
-                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_SYSMENU,
+                EnumThreadWindows, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW,
+                GetWindowRect, GetWindowTextW, HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible,
+                MB_ICONINFORMATION, SPI_GETWORKAREA, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowLongPtrW,
+                SetWindowPos, SystemParametersInfoW, WM_NCCALCSIZE, WS_CAPTION, WS_EX_APPWINDOW,
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_SYSMENU,
             },
         },
     },
@@ -123,12 +123,35 @@ pub fn hush() {
 /// Out of the taskbar and Alt+Tab, without taking anyone's focus, unless it can be `grabbed`:
 /// Windows does not show how a window without focus moves until it is let go. And without the
 /// close button of a hidden title bar nor a border, which would show through: this thread's window
-/// with that title. It has to be repeated: the windowing library restores its own styles.
+/// with that title. It has to be repeated: the windowing library restores its own styles, and
+/// something else may leave it below the other windows.
 pub fn keep_in_background(title: &str, grabbed: bool) {
     let window = (title, grabbed);
     let title = LPARAM((&raw const window) as isize);
     // SAFETY: `window` lives during the call, and `each` receives it as what it is.
     let _ = unsafe { EnumThreadWindows(GetCurrentThreadId(), Some(each), title) };
+}
+
+/// Whether a window that is not always on top is over this one.
+fn fallen(window: HWND) -> bool {
+    let mut search = (window, false);
+    let found = LPARAM((&raw mut search) as isize);
+    // From the top down. Windows advises against going one by one: the order may change halfway.
+    // SAFETY: `search` lives during the call, and `above` receives it as what it is.
+    let _ = unsafe { EnumWindows(Some(above), found) };
+    search.1
+}
+
+unsafe extern "system" fn above(window: HWND, search: LPARAM) -> BOOL {
+    // SAFETY: `fallen` passes it, and a window that is gone only makes them fail.
+    unsafe {
+        let (until, found) = &mut *(search.0 as *mut (HWND, bool));
+        let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+        *found = window != *until
+            && IsWindowVisible(window).as_bool()
+            && style & WS_EX_TOPMOST.0 as isize == 0;
+        (window != *until && !*found).into()
+    }
 }
 
 unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
@@ -163,6 +186,13 @@ unsafe extern "system" fn each(window: HWND, title: LPARAM) -> BOOL {
                 let only_frame = only_frame | SWP_NOZORDER | SWP_NOACTIVATE;
                 let _ = SetWindowPos(window, None, 0, 0, 0, 0, only_frame);
             }
+            if fallen(window) {
+                // It may still be marked as on top: only by taking that away first is it sure to move.
+                for place in [HWND_NOTOPMOST, HWND_TOPMOST] {
+                    let only_order = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                    let _ = SetWindowPos(window, Some(place), 0, 0, 0, 0, only_order);
+                }
+            }
         }
     }
     true.into()
@@ -192,8 +222,10 @@ mod tests {
             Foundation::RECT,
             Media::Audio::{PlaySoundW, SND_ASYNC, SND_FILENAME, SND_NODEFAULT, SND_NOSTOP},
             UI::WindowsAndMessaging::{
-                CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, WINDOW_EX_STYLE,
-                WS_POPUP, WS_THICKFRAME,
+                CreateWindowExW, DestroyWindow, GetClientRect, GetWindowRect, HWND_BOTTOM,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WINDOW_EX_STYLE,
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_THICKFRAME,
+                WS_VISIBLE,
             },
         },
         core::{HSTRING, w},
@@ -248,6 +280,46 @@ mod tests {
             (whole.right - whole.left, whole.bottom - whole.top),
             (200, 100)
         );
+    }
+
+    #[test]
+    fn what_fell_below_the_others_goes_back_on_top() {
+        let quiet = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        // SAFETY: two windows of this thread, out of every screen, which are destroyed here.
+        unsafe {
+            let window = |title, how| {
+                let style = WS_POPUP | WS_VISIBLE;
+                let [x, y] = [-9_000; 2];
+                CreateWindowExW(
+                    how,
+                    w!("STATIC"),
+                    title,
+                    style,
+                    x,
+                    y,
+                    9,
+                    9,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap()
+            };
+            let other = window(w!("any other"), quiet);
+            let small = window(w!("falls"), quiet | WS_EX_TOPMOST);
+            let only_order = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            SetWindowPos(small, Some(HWND_BOTTOM), 0, 0, 0, 0, only_order).unwrap();
+            assert!(super::fallen(small));
+            // Another window that is changing places at that very moment may seem to be over it.
+            let back = (0..50).any(|_| {
+                super::keep_in_background("falls", false);
+                !super::fallen(small)
+            });
+            DestroyWindow(small).unwrap();
+            DestroyWindow(other).unwrap();
+            assert!(back);
+        }
     }
 
     #[test]

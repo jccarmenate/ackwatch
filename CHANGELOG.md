@@ -2,6 +2,10 @@
 
 What is new in each version. What is left is in the [action plan](docs/action-plan.md).
 
+## 0.4.13 — unreleased
+
+- **The on-screen speed no longer stays behind the other windows.** Something could leave it below them for good, as if it had disappeared. Now it goes back on top by itself in about a second, and so do the cards.
+
 ## 0.4.12 — 2026-12-30
 
 - **The Alerts tab is simpler.** Each alert is one row, under its day, with what happened, and the usual ones are in gray. What to do about the chosen one is beside the list, with its buttons, and no longer below. In a narrow window it is still below.

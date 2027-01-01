@@ -132,7 +132,7 @@ A small window, always on top, with the total speed and the application using th
 
 *Edit…*, next to it in Settings, or *Edit the on-screen speed…*, in the icon by the clock, chooses what it shows, its size, its background and how opaque it is, and its place: a corner, or wherever you drag it while that is open, also on another screen. If that screen is unplugged, it goes back to its corner. It is hidden from the icon or from Settings.
 
-It is not visible over games in exclusive full screen.
+It is not visible over games in exclusive full screen. If something leaves it behind the other windows, it goes back on top in about a second.
 
 ## Processes
 
